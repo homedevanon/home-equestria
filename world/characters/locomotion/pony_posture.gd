@@ -10,6 +10,10 @@ var rate := 0.0
 var refusal := ""
 var _wait := 0.0
 var _rise_clear := true
+## Seconds a stand request has waited for a clear rise box (thread #11 0056: wedged between a bed
+## and a wall she waited forever). After RISE_WAIT she stands in place; the body pushes her free.
+var _rise_blocked := 0.0
+const RISE_WAIT := 1.5
 var ready := false
 var _last_progress := -1.0
 var _last_slope := Basis.IDENTITY
@@ -241,11 +245,13 @@ func update(delta: float) -> void:
 			if next!="stand":
 				kind=next;requested=next;activate_limits(kind);_start_clip(kind,"enter")
 		return
+	if requested!=kind and (phase=="hold" or phase=="enter") and not _rise_clear:
+		_rise_blocked+=delta
+		if _rise_blocked<RISE_WAIT:return
+	else:_rise_blocked=0.0
 	if phase=="hold" and requested!=kind:
-		if not _rise_clear:return
 		_start_clip(kind+"_stand","exit")
 	if phase=="enter" and requested!=kind:
-		if not _rise_clear:return
 		phase="reverse"
 	elif phase=="reverse" and requested==kind:phase="enter"
 	var duration:float=LIBRARY.get_animation(clip).length

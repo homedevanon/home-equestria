@@ -120,6 +120,10 @@ const STAFF: Array[String] = ["aloe", "lotus_blossom"]
 ## preferred, like friends on an outing); a client being served carries none and is left out, so a
 ## chat never pauses the player's work on her.
 const CHAT_PHASES: Array[String] = ["lobby", "queued", "line", "wing_wait"]
+## Phases where Anon is caring for her (footbath, table, cushion): meta "spa_care" while in one.
+## Only then is lifting her refused (pony_grabber.gd, spa_hands.gd); a client walking, waiting in line
+## or stuck can be picked up, which ends her visit (#12 6631: a stuck client could not be freed).
+const CARE_PHASES := ["bath", "soak", "rub_climb", "rub_lying", "rub", "rub_off", "wing_sit", "wing"]
 const TOO_BIG_TEXT := "The ponies are too big for the spa's rooms at this pony size (Settings: pony size)."
 
 var hours_override := -1.0
@@ -631,6 +635,9 @@ func _release(id: String, reason: String) -> void:
 		if visit.sat and actor.get("sleeping") != true and _hard_interrupt(actor).is_empty(): actor.request_posture("stand")
 		_reissue_life_goal(id)
 	if is_instance_valid(actor):
+		# Outside the gate: the lease release above already removed spa_visit, and a care flag left
+		# behind blocked every later chest pickup of her (#12 6631 review).
+		if actor.has_meta("spa_care"): actor.remove_meta("spa_care")
 		if actor.get_meta("spa_visit", "") == visit.owner:
 			actor.remove_meta("spa_visit")
 			if actor.has_meta("spa_client"): actor.remove_meta("spa_client")
@@ -877,6 +884,7 @@ func _advance(id: String) -> void:
 	if not _visits.has(id): return
 	var visit: Dictionary = _visits[id]
 	var population := _population()
+	if is_instance_valid(visit.actor): visit.actor.set_meta("spa_care", str(visit.get("phase", "")) in CARE_PHASES)
 	# A client's own [approach], [sit] or [stay] reply tag while Anon chats with her took her
 	# navigator and ended the visit (board #307, thread 2026-11-01): the lease takes it back
 	# (customer_queue.gd reclaim_from_model) and a walk to a station carries on.

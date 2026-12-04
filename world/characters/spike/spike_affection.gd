@@ -5,6 +5,10 @@ extends Node
 ## grumpy little back-kick with a tail swish. Stretch and yawn fidgets play as clips.
 
 var spike: CharacterBody3D
+## The same body under the name pony_affection.gd uses: the player's kisser and the group hug read
+## `affection.mare` of the pony he hugs (thread #12 8131: hugging Spike hit a missing property).
+var mare: CharacterBody3D:
+	get: return spike
 var kind := ""
 var afterglow_left := 0.0
 var elapsed := 0.0

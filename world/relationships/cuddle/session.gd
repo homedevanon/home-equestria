@@ -47,7 +47,11 @@ func can_begin(body:Node3D)->bool:
 	if mare.get("flight")!=null and mare.flight.active():return false
 	if mare.hoof_hold.active():return false
 	var state:Dictionary=mare.posture_status()
-	return state.requested in ["sit","lie_down"] and state.settled and _gap(body)<2.5
+	return state.requested in ["sit","lie_down"] and state.settled and _gap(body)<2.5*_reach()
+
+## Her size past canon stretches the cuddle's reaches (player board #56 point 4); 1 at canon and below.
+func _reach()->float:
+	return maxf(1.0,float(mare.body_scale))
 
 ## Distance to the player where they really are. A VR rig origin is the room-scale centre, which
 ## a bed or couch rest moves wherever it must put the tracked head; the head is the player.
@@ -95,7 +99,7 @@ func _physics_process(delta:float)->void:
 		var invalid:bool=not is_instance_valid(partner) or locked or partner.get("flying")==true
 		invalid=invalid or not willing() or mare.is_held() or mare.global_position.distance_to(_origin)>.18 or mare.actual_speed>.12
 		invalid=invalid or mare.posture_status().requested not in ["sit","lie_down"] or (nav!=null and nav.command_owner!=_token)
-		if not invalid:invalid=_gap(partner)>2.8
+		if not invalid:invalid=_gap(partner)>2.8*_reach()
 		if not invalid and support!=null:invalid=not is_instance_valid(support) or not partner.get_meta("couch_sleeping",false)
 		if invalid:end()
 	blend=move_toward(blend,1.0 if enabled else 0.0,minf(delta,.05)/.45)
@@ -191,7 +195,7 @@ func partner_support(point:Vector3,radius:float)->Dictionary:
 
 func project_contact(previous:Vector3,goal:Vector3,radius:float)->Vector3:
 	if not previous.is_finite() or not goal.is_finite():return previous
-	var desired:=previous+(goal-previous).limit_length(.025)
+	var desired:=previous+(goal-previous).limit_length(.025*_reach())
 	_capsule.radius=radius*mare.body_scale
 	_query.transform=Transform3D(Basis.IDENTITY,previous);_query.motion=desired-previous
 	var space:=mare.get_world_3d().direct_space_state
@@ -200,7 +204,7 @@ func project_contact(previous:Vector3,goal:Vector3,radius:float)->Vector3:
 	# Floor projection covers targets already touching a cushion at grab time. The ray grows with her
 	# body as the contact radius does (player board #56: from about x1.35 a torso or head contact was
 	# wider than the 18 cm ray, so it pressed into the mattress); unchanged at canon size and below.
-	var reach:=maxf(1.0,mare.body_scale)
+	var reach:=_reach()
 	var ray:=PhysicsRayQueryParameters3D.create(desired+Vector3.UP*.10*reach,desired-Vector3.UP*.18*reach,1,[mare.get_rid()])
 	var hit:=space.intersect_ray(ray)
 	if not hit.is_empty() and hit.normal.y>.65:desired.y=maxf(desired.y,float(hit.position.y)+_capsule.radius)

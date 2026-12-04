@@ -30,6 +30,50 @@ const LOVE := {
 const GIFT_DAYS := 1.0
 const TOGETHER_LOVE_S := 1200.0
 
+## --- Two tracks: friendship and romance (Anon 2026-12-03) ---------------------------------------
+## "make it harder for mares to get a crush because people are saying it's way too easy" and "there
+## needs to be like, a difference between a relationship developing platonically and romantically".
+## Friendly acts (talk, gifts, food, grooming, help, favours, walks, hugs between friends, time
+## together) build friendship and trust; love XP grows from romantic signals. Every number of the
+## romance track is here (pony_impressions.gd commit applies them; bond_ladder.gd LOVE_XP keeps the
+## level thresholds). Setbacks (negative romance) are never touched by any of this.
+##
+## Where a love gain came from (pony_impressions.gd love_source): a LOVE key above, "grooming" (the
+## Grooming mod's commit) or "tag" (her own [romance] tag: the model's judgement that the moment
+## was romantic).
+const ROMANTIC_SOURCES := ["tag", "romantic_talk", "kiss", "her_kiss", "date", "intimacy"]
+## Friendly sources only spill over into love: at most SPILL_PER_DAY love a game day from all of
+## them together, and before a crush never more than SPILL_BEFORE_CRUSH in all.
+const FRIENDLY_SOURCES := ["gift", "activity", "together", "affection", "grooming"]
+const SPILL_PER_DAY := 1
+const SPILL_BEFORE_CRUSH := 6
+## Once they are a couple (dating or further), touch is part of the romance and counts in full.
+const COUPLE_ROMANTIC := ["affection", "grooming"]
+## Diminishing returns: the n-th love gain from the same source on the same game day is worth
+## REPEAT_DECAY^(n-1) of the first (1, 0.6, 0.36, ...). Fractions are carried to the next gain.
+const REPEAT_DECAY := 0.6
+## Her own [romance] judgement is not an act he can repeat: it is held only by the sitting and day
+## limits (pony_impressions.gd), so a long romantic talk keeps showing on the meter.
+const NO_DECAY := ["tag"]
+## Love a game day (before a crush, then after one). Replaces pony_impressions.gd's 8 and 14.
+const LOVE_PER_DAY := [5, 10]
+## The crush bar. Love stops one point short of bond_ladder.gd LOVE_XP.crush until BOTH hold:
+## - friendship XP of at least CRUSH_FRIEND_XP (60 = Good Friend, bond_ladder.gd FRIEND_XP[0]), and
+## - romantic signals that counted on at least CRUSH_ROMANTIC_DAYS different game days.
+## With LOVE_PER_DAY[0] and the decay, a crush takes about six game days of real romance.
+const CRUSH_FRIEND_XP := 60
+const CRUSH_ROMANTIC_DAYS := 3
+## Love XP at which her prompt says she has begun to notice him (bond_rules.gd FIXED_LOVE_XP).
+const NOTICING_XP := 10
+## Her own offers follow the same bar (player_bonds.gd eligible): she asks him on a date once she
+## notices him, asks him to be her partner only with a crush, and proposes only once in love
+## (bond_ladder.gd LOVE_XP.partner). His asks are still hers to answer at any level.
+const OFFER_LOVE := {"date": 10, "dating": 30, "engagement": 150}
+## Old saves (migration): a pony who already had love XP before the tracks existed is credited with
+## one past romantic day per this much love, up to CRUSH_ROMANTIC_DAYS - 1, so nobody near a crush
+## starts the day count from zero. Nobody's level or love XP changes.
+const SEED_DAY_PER_LOVE := 10
+
 ## Agreed plans (outings and dates): how long after the yes the plan stays open, how long together
 ## completes any plan whatever the activity, and how near counts as together.
 const PLAN_SECONDS := 1800.0
@@ -61,7 +105,7 @@ const REFUSALS := [
 	"\\bnot (ready|yet|now|sure|so sure|right now|like that|that way|today|tonight)\\b",
 	"\\b(just|only) friends\\b",
 	"\\b(can't|cannot|couldn't|won't|wouldn't|shouldn't) (be|do|say|go|date|accept|kiss|right now)\\b",
-	"\\b(don't|do not) (think|want|feel|know)\\b",
+	"\\b(don't|do not) (think|want|feel|know)\\b(?! what to say)",
 	"\\btoo (soon|fast|quick|early)\\b", "\\brather not\\b", "\\bneed (some |more )?time\\b",
 	"\\blet's (wait|not|slow)\\b", "\\bslow down\\b", "\\bmaybe\\b", "\\bperhaps\\b", "\\bi'm (sorry|afraid)\\b", "\\bsorry\\b",
 	"\\bhold on\\b", "\\bwhoa\\b", "\\bnot so fast\\b",
@@ -113,8 +157,20 @@ static func asks_out(speech: String) -> bool:
 const HIS_ASK := "\\b(be my (marefriend|girlfriend|coltfriend|boyfriend|special somepony|very special somepony)|go out with me|go steady with me|start dating|date me|be (a couple|mine)|make (it|us|this|things) official|be official)\\b"
 static func he_asks_out(said: String) -> bool:
 	reads += 1
+	return _his_sentence(said, HIS_ASK)
+
+## Thread #11 1413 ("characters agree to move to a higher tier, but the tier never updates"): a
+## proposal in his own words ("Twilight, will you marry me? I love you") is not the strict parser's
+## whole line, and a model that forgets [agreed: engagement] left them dating. Read like he_asks_out,
+## only while they are dating, and only beside her plain yes.
+const HIS_PROPOSAL := "\\b(marry me|be my (wife|husband|bride|fiancee|fiance)|(will|would|could) you (please )?marry|(want|wanna) to marry you|get engaged|be engaged)\\b"
+static func he_proposes(said: String) -> bool:
+	reads += 1
+	return _his_sentence(said, HIS_PROPOSAL)
+
+static func _his_sentence(said: String, pattern: String) -> bool:
 	for sentence: String in RegEx.create_from_string("[.!?\\n]+").sub(lower(said), "|", true).split("|", false):
-		if RegEx.create_from_string(HIS_ASK).search(sentence) != null and RegEx.create_from_string("\\b(don't|do not|won't|never|not|no longer|stop)\\b").search(sentence) == null: return true
+		if RegEx.create_from_string(pattern).search(sentence) != null and RegEx.create_from_string("\\b(don't|do not|won't|never|not|no longer|stop)\\b").search(sentence) == null: return true
 	return false
 
 ## Faces that show romance on her (hybrid_mare/face_poses.gd: "affectionate" draws heart eyes and a

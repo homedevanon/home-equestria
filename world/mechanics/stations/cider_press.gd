@@ -17,6 +17,10 @@ const HELD := preload("res://world/mechanics/stations/held_items.gd")
 const LEDGER := preload("res://world/mechanics/ledger.gd")
 const ITEM_CATALOG := preload("res://world/inventory/item_catalog.gd")
 const SFX := preload("res://world/audio/interaction_sounds.gd")
+const KEG := preload("res://world/items/cider_keg.gd")
+## A keg Anon presses comes with two empty mugs, as a bought one does (shop_items.gd): before, a
+## pressed keg could not be poured, as there was no empty mug to be found (thread #12 1542/1685).
+const MUGS_PER_KEG := 2
 const STATION_ID := "cider_press"
 const GROUP := "mechanics_station_nodes"
 const TUB := "res://world/props/ponyville_kit/barrel.scn"
@@ -157,12 +161,31 @@ func _near_rim(ui: Node, side: String) -> bool:
 
 func can_crank() -> String:
 	if not is_instance_valid(stations): return "The press is not ready"
-	if not stations.inputs_ready(STATION_ID): return "Add apples first (%d/%d)" % [loaded(), needed()]
+	if not stations.inputs_ready(STATION_ID) and not can_fill_from_harvest(): return "Add apples first (%d/%d)" % [loaded(), needed()]
 	return stations.can_work(STATION_ID, "player")
+
+## Apples from Anon's paid harvest baskets wait in the press supply (stations.gd _on_harvested, 8 a
+## basket). Bucked apples are orchard bodies, not briefcase apples, so they never went into the
+## hopper (thread #12 1542/1685): the press now fills itself from that supply when he works it.
+func harvest_apples() -> int:
+	if not is_instance_valid(stations): return 0
+	var total := 0
+	var stock: Dictionary = stations.supply_items(STATION_ID)
+	for item: String in stock:
+		if _apple(item): total += int(stock[item])
+	return total
+
+func can_fill_from_harvest() -> bool:
+	return is_instance_valid(stations) and not stations.inputs_ready(STATION_ID) and harvest_apples() + loaded() >= needed() \
+		and stations.can_work(STATION_ID, "player").is_empty()
 
 ## Starts cranking with this hand (or the desktop click). Ends with stop_crank / the release.
 func start_crank(ui: Node, side: String) -> bool:
 	if not can_crank().is_empty(): return false
+	if not stations.inputs_ready(STATION_ID):
+		var why: String = stations.load_from_supply(STATION_ID, "player")
+		if not why.is_empty() or not stations.inputs_ready(STATION_ID): return false
+		SFX.play_event(self, "prop_harvest_deposit", {}, rim_point())
 	_crank[side] = {"angle": _hand_angle(ui, side) if side != "desktop" else 0.0}
 	set_physics_process(true)
 	return true
@@ -212,7 +235,14 @@ func _flush_work() -> Array[String]:
 	if not made.is_empty():
 		SFX.play_event(self, "prop_place", {}, global_position + Vector3.UP * 0.4)
 		var ui := _ui()
-		if ui != null: LEDGER.say(ui, "The press filled a keg of cider.")
+		if ui != null:
+			var mugs := 0
+			if KEG.ID in made and ui.has_method("spawn_owned_drop"):
+				for index: int in MUGS_PER_KEG:
+					var pose := station_output_pose()
+					pose.origin += global_basis * Vector3(-0.3 - 0.2 * index, 0.0, 0.1)
+					if ui.call("spawn_owned_drop", KEG.MUG_EMPTY, pose) != null: mugs += 1
+			LEDGER.say(ui, "The press filled a keg of cider." + (" Two empty mugs came with it." if mugs == MUGS_PER_KEG else " An empty mug came with it." if mugs == 1 else ""))
 		_crank.clear()
 		set_physics_process(false)
 	elif not _crank.is_empty() and not can_crank().is_empty():
@@ -247,6 +277,7 @@ func station_hint(ui: Node, side: String) -> Dictionary:
 		text = (("Let go over the hopper · Add apple " if vr else "Click · Add apple ") + count) if why.is_empty() else why
 	elif can_crank().is_empty():
 		text = "Grip the rim and turn · Press cider" if vr else "Hold click · Turn the press"
+		if not stations.inputs_ready(STATION_ID): text += " (apples from your harvest baskets)"
 	elif held.is_empty():
 		text = "Cider press · add apples " + count
 	if text.is_empty(): return {}

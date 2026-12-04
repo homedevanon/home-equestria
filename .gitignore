@@ -101,9 +101,6 @@ __pycache__/
 # Local-only head collider.
 /world/characters/hybrid_mare/skull_contact.tres
 
-# Local railway bakes.
-world/railway/*.scn
-world/railway/*.res
 world/zones/cantermore/corridor_proxy/
 
 # Local-only princess models.

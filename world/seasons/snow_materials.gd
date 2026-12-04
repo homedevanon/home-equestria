@@ -21,8 +21,8 @@ const MANIFEST_PATH := "res://world/seasons/materials/manifest.json"
 const GROUP := "season_snow_materials"
 const TICK := 1.0
 const SCAN_BUDGET_USEC := 1500
-## Game children whose subtrees hold the town, its props and the railway.
-const ROOT_NAMES := ["Zones", "RailNetwork"]
+## Game children whose subtrees hold the town and its props.
+const ROOT_NAMES := ["Zones"]
 ## A node is left alone when its name or an ancestor's (below the scan root) contains one of these.
 const EXCLUDE_NODES := ["interior", "room", "lining", "furniture", "inside", "indoor", "bed", "kitchen",
 		"window", "glass", "shadow", "warmup", "fooditem", "food_", "edible", "portion", "shopitem",

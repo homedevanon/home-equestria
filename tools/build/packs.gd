@@ -72,8 +72,14 @@ static func is_game_pack(name: String) -> bool:
 	var exe := OS.get_executable_path().get_file().get_basename()
 	return name.begins_with("HomeEquestria") or (not exe.is_empty() and name.begins_with(exe))
 
+## Once per run: autoload/patch_mount.gd (the first autoload) calls it, then Settings calls it again
+## (older builds without patch_mount.gd only had that second call).
+static var _done := false
+
 static func load_extra_packs() -> PackedStringArray:
 	var loaded := PackedStringArray()
+	if _done: return loaded
+	_done = true
 	if not OS.has_feature("template"): return loaded
 	var exe := OS.get_executable_path()
 	var main_pack := exe.get_basename() + ".pck"

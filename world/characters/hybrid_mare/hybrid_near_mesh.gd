@@ -72,7 +72,9 @@ static var merge_blend_shapes := MERGE_BLEND_SHAPES
 ## 4 inside the ink range). Rollback: false (only the commonest Skin merges, as before).
 const GROUP_BY_SKIN := false
 static var group_by_skin := GROUP_BY_SKIN
-const LID_UNIFORMS := ["eyelid_color", "eyelid_weights", "eyelid_rest_from_pose", "freckle_color", "freckle_spots"]
+const LID_UNIFORMS := ["eyelid_color", "eyelid_weights", "eyelid_rest_from_pose", "freckle_color", "freckle_spots",
+	"eyebag_color", "eyebag_line", "eyebag_arc", "eyebag_span", "eyebag_shadow", "eyebag_shadow_size",
+	"blaze_color", "blaze_ab", "blaze_cd", "blaze_width"]
 
 static var enabled := _enabled_from_args()
 static var cache: Dictionary = {}     # key -> plan {"groups": [...]} (no groups = nothing to merge)

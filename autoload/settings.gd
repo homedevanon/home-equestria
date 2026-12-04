@@ -51,6 +51,7 @@ const DEFAULTS := {
 	"video/quality_base": "High",
 	"video/shadows": "preset",
 	"video/draw_distance": 0,
+	"video/land_distance": 30000,
 	"video/grass_density": 100,
 	"video/foliage_density": 100,
 	# Clouds: "preset" follows the quality tier (flat painted clouds on Low and Very Low),
@@ -136,6 +137,7 @@ const DEFAULTS := {
 	# A quiet check for a newer signed release when a world opens, every 6 hours at most
 	# (world/update/updater.gd, dev 2026-10-28).
 	"updates/check": true,
+	"updates/channel": "stable",
 	# Settings > Updates pressed five times shows the Debug tab and opens the developer tools in
 	# a player build too (world/dev_tools.gd, dev 2026-10-30).
 	"debug/unlocked": false,
@@ -163,12 +165,14 @@ const SPECS := {
 	"video/quality_base": {"type": "choice", "options": [["Very Low", "Very Low"], ["Low", "Low"], ["Medium", "Medium"], ["High", "High"], ["Ultra", "Ultra"]]},
 	"video/shadows": {"type": "choice", "options": [["preset", "Follow preset"], ["off", "Off"], ["very_low", "Very Low"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]]},
 	"video/draw_distance": {"type": "choice", "options": [[0, "Follow preset"], [600, "600 m"], [900, "900 m"], [1500, "1.5 km"], [3000, "3 km"], [6000, "6 km"], [9000, "9 km"], [12000, "12 km"], [15000, "15 km"]]},
+	# Land and sea only (world/terrain/far_landscape.gd); objects keep "Draw distance" (2026-11-30).
+	"video/land_distance": {"type": "choice", "options": [[30000, "Whole map"], [200000, "Infinite"], [15000, "15 km"], [8000, "8 km"]]},
 	"video/grass_density": {"type": "int", "min": 0, "max": 100, "step": 25, "fmt": "%d%%", "zero": "Off"},
 	"video/foliage_density": {"type": "int", "min": 25, "max": 100, "step": 25, "fmt": "%d%%", "note": "new areas"},
 	"video/clouds": {"type": "choice", "options": [["preset", "Follow preset"], ["flat", "Flat sky clouds"], ["volumetric", "Volumetric"]]},
 	"video/weather_particles": {"type": "bool", "labels": ["Off", "On"]},
 	"video/seasonal_effects": {"type": "choice", "options": [["full", "Full"], ["reduced", "Reduced"], ["off", "Off"]]},
-	"video/tree_crowns": {"type": "choice", "options": [["standard", "Standard"], ["classic", "As before 0.3.1"], ["safe", "Safe (restart, no ambient occlusion)"]], "note": "if trees draw as blocks"},
+	"video/tree_crowns": {"type": "choice", "options": [["standard", "Standard"], ["classic", "0.3.0 leaves (restart)"], ["safe", "0.3.0 leaves + safe (restart, no AO)"]], "note": "if trees draw as blocks"},
 	# dev 2026-09-25: try the desktop glow in the headset. Restart the game after changing it.
 	"video/vr_desktop_effects": {"type": "bool", "labels": ["Off (restart)", "On (restart)"]},
 	"video/color_grade": {"type": "bool", "labels": ["Off", "On"]},
@@ -177,7 +181,7 @@ const SPECS := {
 	"video/antialiasing": {"type": "choice", "options": [["preset", "Follow preset"], ["off", "Off"], ["fxaa", "FXAA"], ["smaa", "SMAA"], ["taa", "TAA"], ["msaa2", "MSAA 2x"], ["msaa4", "MSAA 4x"]], "note": "desktop"},
 	"video/ambient_occlusion": {"type": "choice", "options": [["preset", "Follow preset"], ["off", "Off (faster)"], ["on", "On"]], "note": "soft shade in corners"},
 	"video/glow": {"type": "choice", "options": [["preset", "Follow preset"], ["off", "Off (faster)"], ["on", "On"]], "note": "desktop"},
-	"video/upscaler": {"type": "choice", "options": [["preset", "Follow preset"], ["bilinear", "Bilinear"], ["fsr1", "FSR 1"], ["fsr2", "FSR 2"]], "note": "below 100%"},
+	"video/upscaler": {"type": "choice", "options": [["preset", "Follow preset"], ["bilinear", "Bilinear"], ["fsr1", "FSR 1"], ["fsr2", "FSR 2.2"]], "note": "below 100%"},
 	"video/vsync": {"type": "bool", "labels": ["Off", "On"], "note": "desktop"},
 	"video/frames_ahead": {"type": "choice", "options": [["preset", "Follow preset (restart)"], ["off", "Off (restart)"], ["on", "On (restart)"]], "note": "more FPS, +1 frame input lag"},
 	"video/fps_cap": {"type": "choice", "options": [[0, "Unlimited"], [30, "30"], [60, "60"], [72, "72"], [90, "90"], [120, "120"], [144, "144"], [165, "165"], [240, "240"]], "note": "desktop"},
@@ -233,6 +237,9 @@ const SPECS := {
 	"reading/font": {"type": "choice", "options": [["literata", "Literata (book serif)"], ["atkinson", "Atkinson Hyperlegible"], ["dyslexic", "OpenDyslexic"], ["celestia", "Celestia (Equestrian)"]]},
 	"reading/size": {"type": "int", "min": 16, "max": 44, "step": 2, "fmt": "%d px"},
 	"updates/check": {"type": "bool", "labels": ["Off", "On"]},
+	# Nightly builds (world/update/nightly_folder.gd, dev 2026-12-03): new content as it is
+	# made, with its own saves (a copy of the stable ones).
+	"updates/channel": {"type": "choice", "options": [["stable", "Stable"], ["nightly", "Nightly"]], "note": "may break; own saves"},
 	"debug/unlocked": {"type": "bool", "labels": ["Off", "On"]},
 	"debug/perf_capture": {"type": "bool", "labels": ["Off", "On"], "note": "after the next load, measures the game for about a minute and writes a file to the performance folder of the user folder; turn it off afterwards"},
 }
@@ -250,7 +257,7 @@ const TABS := [
 	["AI Settings", []],
 	["Prompts", []],
 	["Saved notes", []],
-	["Graphics", [["Quality preset", "video/quality"], ["Shadows", "video/shadows"], ["Ambient occlusion", "video/ambient_occlusion"], ["Glow", "video/glow"], ["Draw distance", "video/draw_distance"],
+	["Graphics", [["Quality preset", "video/quality"], ["Shadows", "video/shadows"], ["Ambient occlusion", "video/ambient_occlusion"], ["Glow", "video/glow"], ["Draw distance", "video/draw_distance"], ["Land view distance", "video/land_distance"],
 		["Grass density", "video/grass_density"], ["Trees & plants", "video/foliage_density"], ["Max nearby ponies", "ponies/max_nearby"], ["Pony pictures from", "video/pony_impostors"],
 ["Clouds", "video/clouds"], ["Rain & snow particles", "video/weather_particles"], ["Seasonal effects", "video/seasonal_effects"], ["Tree crowns", "video/tree_crowns"], ["Ocean", "video/ocean"], ["Glow in VR", "video/vr_desktop_effects"], ["Colour grade", "video/color_grade"],
 		["Render scale", "video/render_scale"], ["Upscaler", "video/upscaler"], ["Anti-aliasing", "video/antialiasing"], ["V-Sync", "video/vsync"], ["FPS cap", "video/fps_cap"], ["Extra frame ahead", "video/frames_ahead"], ["Window", "video/window"], ["Window size", "video/window_size"]]],
@@ -271,7 +278,7 @@ const TABS := [
 	["Accessibility", [["Subtitles", "access/subtitles"], ["Subtitle size", "access/subtitle_scale"], ["Caption background", "access/caption_card"], ["Background opacity", "access/caption_opacity"], ["Pony speech text", "access/speech_text"], ["Menu text size", "access/ui_scale"], ["Reduced motion", "access/reduced_motion"]]],
 	["Reading", [["Paper", "reading/paper"], ["Font", "reading/font"], ["Text size", "reading/size"]]],
 	["Mods", []],
-	["Updates", [["Check for new versions", "updates/check"]]],
+	["Updates", [["Check for new versions", "updates/check"], ["Builds", "updates/channel"]]],
 	# Hidden until unlocked (world/ui/settings_page.gd _build_debug).
 	["Debug", []],
 ]
@@ -332,6 +339,8 @@ const PACKS_MOUNTED := &"home_equestria_packs_mounted"
 
 
 func _init() -> void:
+	# A nightly build's own user folder gets the stable saves once, before anything reads it.
+	preload("res://world/update/nightly_folder.gd").copy_once()
 	if Engine.has_meta(PACKS_MOUNTED): return
 	# Exported builds: data packs beside the executable, before anything reads res:// from
 	# them (tools/build/packs.gd; a no-op in source runs).
@@ -368,6 +377,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	typing_guard = preload("res://world/ui/typing_guard.gd").new(); typing_guard.name = "TypingGuard"
 	add_child(typing_guard)
+	# A patch pack's adopted copy of this script (REVISION) on a base without copy_once() in _init.
+	preload("res://world/update/nightly_folder.gd").copy_once()
 	var config := ConfigFile.new()
 	var first_launch := config.load(PATH) != OK
 	if not first_launch:
@@ -687,7 +698,7 @@ static func route(player: Node, bus: String) -> void:
 func _apply(key: String) -> void:
 	if key == "video/quality": _write_frames_ahead()
 	if key.begins_with("audio/"): _apply_audio()
-	elif key in ["video/quality", "video/shadows", "video/draw_distance", "video/render_scale", "video/antialiasing", "video/upscaler", "video/ambient_occlusion", "video/glow"]: _apply_quality()
+	elif key in ["video/quality", "video/shadows", "video/draw_distance", "video/land_distance", "video/render_scale", "video/antialiasing", "video/upscaler", "video/ambient_occlusion", "video/glow"]: _apply_quality()
 	elif key in ["video/vsync", "video/fps_cap", "video/window"]: _apply_display(key == "video/window")
 	elif key == "video/window_size": _apply_window_size()
 	elif key == "video/frames_ahead": _write_frames_ahead()
@@ -730,6 +741,7 @@ func _apply_quality() -> void:
 	if SHADOW_TIERS.has(shadows) and shadows != str(mirror.get("video/shadows", "")): overrides.merge(SHADOW_TIERS[shadows])
 	var draw := int(get_value("video/draw_distance"))
 	if draw > 0 and draw != int(mirror.get("video/draw_distance", 0)): overrides["draw_distance"] = float(draw)
+	overrides["landscape_distance"] = float(int(get_value("video/land_distance")))
 	var scale := int(get_value("video/render_scale"))
 	if scale > 0: overrides["render_scale"] = scale / 100.0
 	var aa := str(get_value("video/antialiasing"))
@@ -797,9 +809,35 @@ func frames_ahead_on() -> bool:
 func apply_tree_crowns() -> void:
 	var mode := str(get_value("video/tree_crowns"))
 	RenderingServer.global_shader_parameter_set(&"vegetation_classic_crowns", mode in ["classic", "safe"])
+	_swap_leaf_shader(mode in ["classic", "safe"])
 	if DisplayServer.get_name() == "headless" or OS.has_feature("editor") or OS.has_feature("android"): return
 	var err := write_tree_crowns_launch(mode)
 	if err != OK: push_warning("[settings] could not write the depth pre-pass to launch.cfg: %s" % error_string(err))
+
+## [72] The global above only changes spring, so in summer "classic" and "safe" drew exactly what
+## Standard drew (board card 72: "the tree-crown settings seemingly do nothing"). They now also put
+## the 0.3.0 leaf shader (leaves_classic.gdshader, the source players confirmed draws on AMD Windows)
+## into the shared leaves.gdshader resource. Every leaf material shares that one Shader, and this
+## autoload keeps it loaded, so later-loaded trees get the same code. The copies made from the leaf
+## code (impostor fade band, town tree shadows) sit in static caches keyed by this Shader, so they
+## follow only at the next game start: hence "(restart)" on the label.
+const LEAF_SHADER_PATH := "res://world/terrain/kits/grassy_fields/leaves.gdshader"
+const CLASSIC_LEAF_SHADER_PATH := "res://world/terrain/kits/grassy_fields/leaves_classic.gdshader"
+var _leaf_shader: Shader
+var _leaf_shader_standard_code := ""
+
+func _swap_leaf_shader(classic: bool) -> void:
+	if _leaf_shader == null:
+		if not classic: return
+		_leaf_shader = load(LEAF_SHADER_PATH) as Shader
+		if _leaf_shader == null: return
+		_leaf_shader_standard_code = _leaf_shader.code
+	var want := _leaf_shader_standard_code
+	if classic:
+		var source := load(CLASSIC_LEAF_SHADER_PATH) as Shader
+		if source == null: return
+		want = source.code
+	if _leaf_shader.code != want: _leaf_shader.code = want
 
 ## The launch.cfg half of "Tree crowns" (static so tools/seasons/test_tree_crowns_setting.gd can run it
 ## on a scratch file). A player who never chose Safe keeps a launch.cfg without the key (the engine

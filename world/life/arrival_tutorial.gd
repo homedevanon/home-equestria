@@ -104,7 +104,7 @@ func _text(id: String) -> String:
 		"clothes": return "Press U to open your wardrobe. Take your jacket off or change a colour, then Save outfit or Cancel."
 		"inspect": return "Press J, then click Twilight to see how she feels about you. Press J again to close it."
 		# M-ARR-05: after J the opening waits for him to answer her; nothing said what to do.
-		"talk": return "Answer her: hold T while you speak, or press Enter, type, and press Enter again."
+		"talk": return "Answer her: hold T while you speak, or press Y, type, and press Enter."
 	return ""
 
 func _refresh_text() -> void:

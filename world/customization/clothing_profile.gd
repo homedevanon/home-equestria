@@ -434,7 +434,9 @@ static func player_outfit_line(tree: SceneTree) -> String:
 	for source: Node in tree.get_nodes_in_group("interaction_hint_sources"):
 		var profile: Variant = source.get("clothing")
 		if profile != null and profile is RefCounted and (profile as RefCounted).has_method("outfit_text"):
-			return "- Anon is visibly wearing %s right now. You can see these, and any remark or question about his clothes refers to them. Never deny or make up an item he has on." % (profile as RefCounted).call("outfit_text")
+			# A fact, not a topic (Anon 2026-11-30: a mare "yaps about my wing sandals because she doesn't
+			# know anything about me"): the line exists so no pony denies or invents his clothes.
+			return "- What Anon has on: %s. This is only so you never deny or make up his clothes; it is not something to talk about. Leave his clothes alone unless he brings them up." % (profile as RefCounted).call("outfit_text")
 	return ""
 
 ## A stand-in Anon made for a moment (couch or bed rest, knockdown) wears what the player wears

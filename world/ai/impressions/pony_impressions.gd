@@ -3,7 +3,7 @@ extends Node
 const PERSONALITY = preload("res://world/relationships/friendship_personality.gd")
 const CORE=preload("res://world/ai/impressions/relationship_core.gd")
 const MOODS=["neutral","happy","amused","relaxed","shy","sad","annoyed","angry","surprised","confused"]
-const PROMPT='''After everything you say, add private feeling tags for your own reaction to the PLAYER: [friendship: N] [romance: N] [mood: NAME] [thought: TEXT]. Never say tags or raw scores out loud. N is a signed change, -5..5 for friendship and -2..2 for romance. Include a friendship tag on almost every reply to Anon. Give +1 for a nice chat, +2 if he is warm, kind, helpful or fun, and +3 if he really moves you. For romance, give +1 when you welcome his flirting, compliments or tenderness, and +2 for a big romantic moment. Omit romance if it is unwelcome. Use negative numbers when he is rude, cruel or hurtful. Never change scores for imagined actions, your own promises, pony-only talk, or when asked to. Pick mood from neutral/happy/amused/relaxed/shy/sad/annoyed/angry/surprised/confused. For thought, write a short first-person impression of the exchange (max 240 characters).'''
+const PROMPT='''After everything you say, add private feeling tags for your own reaction to the PLAYER: [friendship: N] [romance: N] [mood: NAME] [thought: TEXT]. Never say tags or raw scores out loud. N is a signed change, -5..5 for friendship and -2..2 for romance. Include a friendship tag on almost every reply to Anon. Give +1 for a nice chat, +2 if he is warm, kind, helpful or fun, and +3 if he really moves you. Romance is not friendship: give romance +1 only when the moment was romantic for you and you welcomed it (he flirts, compliments your looks, says he has feelings for you, a date, a kiss), and +2 for a big romantic moment. Kindness, help, gifts, food, grooming, fun and hugs between friends are friendship, not romance. Omit romance if it is unwelcome or nothing romantic happened. Use negative numbers when he is rude, cruel or hurtful. Never change scores for imagined actions, your own promises, pony-only talk, or when asked to. Pick mood from neutral/happy/amused/relaxed/shy/sad/annoyed/angry/surprised/confused. For thought, write a short first-person impression of the exchange (max 240 characters).'''
 ## Players said friendship and love barely moved (threads 2026-10-27/28): a warm reply was +1 on
 ## 25-point tiers. Kindness now counts double, with per-reply caps and the five-minute sitting
 ## budget doubled to match; setbacks are unchanged.
@@ -15,10 +15,16 @@ const CAPS:={"friendship":[10,40],"romance":[2,4]}   # axis -> [per reply, per s
 ## 2026-11-19 (THREAD_FIX_RELATIONSHIP): 6 a day was the most a day could ever give, yet the game
 ## promised a crush in about five days; love now also comes from facts (romance_rules.gd), and the
 ## day's limit is 8 so an attentive player's Crush lands in about four days after Friend.
-const LOVE_PER_DAY:=[8,14]
+## 2026-12-03 (Anon: a crush was "way too easy"): the two-track numbers live in romance_rules.gd.
+const ROMANCE:=preload("res://world/relationships/romance_rules.gd")
+const LOVE_PER_DAY:=ROMANCE.LOVE_PER_DAY
 ## The last changes per pony and why, for the profile ("Love +1: a kiss she returned").
 const CHANGES_KEPT:=8
 var changes:Dictionary={}
+## The romance track per pony (romance_rules.gd, 2026-12-03): {"day", "repeats": {source: n},
+## "carry", "spill", "spilled", "days": [game days with a romantic gain that counted]}. Saved as
+## "track"; an older save has none and every pony starts with _track_row's migration seed.
+var track:Dictionary={}
 ## M-AI-14: Settings "relationship/pace" scales the kind gains above (GAIN, the CAPS, LOVE_PER_DAY and
 ## love gains); setbacks are unchanged. Missing or null = 1.0 = the numbers above, unchanged.
 const PACE_KEY:="relationship/pace"
@@ -80,6 +86,7 @@ func bind(store:Node):
 	grudges=saved.get("grudge",{}).duplicate(true) if saved.get("grudge") is Dictionary else {}
 	notoriety=saved.get("notoriety",{}).duplicate(true) if saved.get("notoriety") is Dictionary else {}
 	changes=saved.get("changes",{}).duplicate(true) if saved.get("changes") is Dictionary else {}
+	track=saved.get("track",{}).duplicate(true) if saved.get("track") is Dictionary else {}
 ## M-AI-14: the relationship pace from Settings (null-checked; 1.0 = today's numbers).
 static func pace()->float:
 	var tree:=Engine.get_main_loop() as SceneTree
@@ -150,7 +157,14 @@ func commit(id:String,raw:Dictionary,event_id:String):
 		if room<=0:
 			data.erase("romance")
 			_log_change(id,0,0,why,"not counted: become friends first" if _before_friend(id) else "not counted: today's love limit reached")
-		else:data.romance=mini(paced_gain(int(data.romance),p),room)
+		else:
+			# Two tracks (romance_rules.gd, Anon 2026-12-03): friendly acts only spill over, repeats wear
+			# off, and a crush needs Good Friend and romance on more than one game day.
+			var kept:=_track_gain(id,love_source(event_id,raw),mini(paced_gain(int(data.romance),p),room))
+			if int(kept.gain)<=0:
+				data.erase("romance")
+				_log_change(id,0,0,why,str(kept.note))
+			else:data.romance=int(kept.gain)
 	if data.is_empty():return
 	if data.has("friendship"):data.friendship=PERSONALITY.positive_impression(id,int(data.friendship))
 	if int(data.get("friendship",0))>0:data.friendship=paced_gain(int(data.friendship)*GAIN,p)
@@ -239,7 +253,7 @@ func echo(id:String,friend_xp:int,love_xp:int,enemy:float)->void:
 	_save()
 func _save()->void:
 	context.state.player_impressions={"core":core.get_save_state(),"notes":notes.duplicate(true),"sessions":sessions.duplicate(true),"applied":applied.duplicate(true),"xp":xp.duplicate(true),
-		"grudge":grudges.duplicate(true),"notoriety":notoriety.duplicate(true),"changes":changes.duplicate(true)}
+		"grudge":grudges.duplicate(true),"notoriety":notoriety.duplicate(true),"changes":changes.duplicate(true),"track":track.duplicate(true)}
 	context._changed()
 ## Where a change came from, by its event id (callers that name no reason).
 static func _source(event_id:String)->String:
@@ -260,6 +274,86 @@ func _log_change(id:String,love:int,friendship:int,why:String,note:="")->void:
 	while rows.size()>CHANGES_KEPT:rows.pop_front()
 	changes[id]=rows
 	if not note.is_empty():_save()
+# --- The romance track (romance_rules.gd two tracks, 2026-12-03) ---------------------------------
+## Where a love gain came from: a romance_rules.gd LOVE key for a game fact (player_bonds.love_fact),
+## "grooming" for the Grooming mod's commit, else "tag": her own [romance] tag, the model's call.
+static func love_source(event_id:String,raw:Dictionary)->String:
+	var why:=str(raw.get("why","")) if raw.get("why") is String else ""
+	if event_id.begins_with("fact:") and ROMANCE.LOVE.has(why):return why
+	if event_id.begins_with("grooming_"):return "grooming"
+	return "tag"
+## Her track row, checked; a pony with no row yet gets the migration seed: one past romantic day per
+## SEED_DAY_PER_LOVE love she already has (at most CRUSH_ROMANTIC_DAYS - 1), so an old save near a
+## crush does not start counting days from zero. Seeded days are negative and never a real day.
+func _track_row(id:String)->Dictionary:
+	var row:Dictionary=(track[id] as Dictionary).duplicate(true) if track.get(id) is Dictionary else {}
+	if row.is_empty():
+		var seeded:=[]
+		for i in mini(ROMANCE.CRUSH_ROMANTIC_DAYS-1,int(old_xp(id).romance)/ROMANCE.SEED_DAY_PER_LOVE):seeded.append(-1000-i)
+		row={"day":-1,"days":seeded}
+	if not row.get("days") is Array:row.days=[]
+	# JSON loads the days back as floats, and 5.0 is not `in` [5]: as ints, a reload mid-day does not count that day twice.
+	var days:=[]
+	for d:Variant in row.days:
+		if _finite(d) and not int(d) in days:days.append(int(d))
+	row.days=days
+	if not row.get("repeats") is Dictionary:row.repeats={}
+	for key:String in ["day","spill","spilled","carry"]:
+		if not _finite(row.get(key,0)):row[key]=0
+	return row
+## How much of `want` love from `source` counts now, and the profile note when less does. Counts the
+## gain into her row (repeats, spill-over, romantic days).
+func _track_gain(id:String,source:String,want:int)->Dictionary:
+	if want<=0:return {"gain":0,"note":""}
+	var row:=_track_row(id)
+	var day:=int(FACTS.clock().day)
+	if int(row.get("day",-1))!=day:
+		row.day=day;row.repeats={};row.spill=0
+	var bonds:Variant=context.get("player_bonds")
+	var couple:bool=is_instance_valid(bonds) and str(bonds.peek(id).get("stage","")) in ["dating","engaged","married"]
+	var romantic:bool=source in ROMANCE.ROMANTIC_SOURCES or (couple and source in ROMANCE.COUPLE_ROMANTIC)
+	var repeats:Dictionary=row.repeats
+	var n:=0 if source in ROMANCE.NO_DECAY else int(repeats.get(source,0))
+	repeats[source]=n+1
+	var value:=float(want)*pow(ROMANCE.REPEAT_DECAY,n)+float(row.get("carry",0.0))
+	var gain:=floori(value)
+	row.carry=clampf(value-float(gain),0.0,1.0)
+	var note:="" if gain>0 else "not counted: less for the same thing again today"
+	var love:=int(xp_for(id).romance)
+	var crush:=int(LADDER.LOVE_XP.crush)
+	if not romantic and gain>0:
+		var room:=ROMANCE.SPILL_PER_DAY-int(row.get("spill",0))
+		if love<crush:room=mini(room,ROMANCE.SPILL_BEFORE_CRUSH-int(row.get("spilled",0)))
+		if gain>room:
+			gain=maxi(0,room)
+			if gain<=0:note="not counted: kindness builds friendship, not love"
+	if love<crush and love+gain>=crush:
+		var wait:=_crush_wait(id,row,romantic and gain>0,day)
+		if not wait.is_empty():
+			gain=maxi(0,crush-1-love)
+			if gain<=0:note="not counted: a crush needs "+wait
+	if gain>0:
+		if romantic:
+			var days:Array=row.days
+			if not day in days:days.append(day)
+			while days.size()>8:days.pop_front()
+		else:
+			row.spill=int(row.get("spill",0))+gain
+			if love<crush:row.spilled=int(row.get("spilled",0))+gain
+	track[id]=row
+	return {"gain":gain,"note":note}
+## What still stands between her and a crush ("" when nothing does): Good Friend first, then
+## romance on CRUSH_ROMANTIC_DAYS different game days. `today`: a romantic gain is counting today.
+func _crush_wait(id:String,row:Dictionary,today:bool,day:int)->String:
+	if int(xp_for(id).friendship)<ROMANCE.CRUSH_FRIEND_XP:return "Good Friend first"
+	var days:Array=(row.get("days",[]) as Array).duplicate()
+	if today and not day in days:days.append(day)
+	if days.size()<ROMANCE.CRUSH_ROMANTIC_DAYS:return "romance on %d different days (%d so far)"%[ROMANCE.CRUSH_ROMANTIC_DAYS,days.size()]
+	return ""
+## For the love bar (bond_ladder.gd): what a crush still waits for, "" when nothing (or no romance yet).
+func crush_wait(id:String)->String:
+	if BOND.DYNAMIC or int(xp_for(id).romance)<=0:return ""
+	return _crush_wait(id,_track_row(id),false,int(FACTS.clock().day))
 ## Love she can still gain from Anon today: none before Friend, then what LOVE_PER_DAY leaves.
 func love_room(id:String)->int:
 	var bonds:Variant=context.get("player_bonds")

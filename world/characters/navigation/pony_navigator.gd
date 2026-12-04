@@ -436,7 +436,37 @@ var _beat_pony: Object
 ## Clip-tier ponies run their logic at 20 Hz (pony_locomotion.is_logic_tick, dev 2026-09-25:
 ## "the same tickspeed as minecraft"): the route and steering update on her logic beat with
 ## the time that passed, and the velocity request holds in between. HERO ponies run every tick.
+##
+## Crowd batch (pony_locomotion.gd CROWD_BATCH): the navigator of a batch pony joins the navigators
+## batch on her first step; it then steps her (pony_crowd_batch_native.cpp fast_navigator() repeats
+## the off-beat line below) and calls _crowd_full_step() on every other step.
+var _crowd_batched := false
+var _crowd_tried := false
+
 func _physics_process(delta: float) -> void:
+	if _crowd_batched:
+		var batch: Node = LOCO._crowd_batches[1] if is_instance_valid(LOCO._crowd_batches[1]) else null
+		if batch == null or batch.is_node_ready(): _crowd_leave()
+	elif not _crowd_tried:
+		_crowd_join()
+	_crowd_full_step(delta)
+
+
+func _crowd_join() -> void:
+	_crowd_tried = true
+	if not LOCO.crowd_batch_on or pony == null or not LOCO.crowd_batch_script(pony): return
+	var batch: Node = LOCO.crowd_batch(get_tree(), 1)
+	if batch != null and batch.add(self): _crowd_batched = true
+
+
+func _crowd_leave() -> void:
+	var batch: Node = LOCO._crowd_batches[1] if is_instance_valid(LOCO._crowd_batches[1]) else null
+	if batch != null: batch.remove(self)
+	_crowd_batched = false
+
+
+## One physics step (the old _physics_process body).
+func _crowd_full_step(delta: float) -> void:
 	# TYPED_BEAT: off her beat this is the whole callback (typed reads, no script call).
 	if _loco != null and pony == _beat_pony:
 		var tier: int = _loco.sim_tier

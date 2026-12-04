@@ -7,6 +7,7 @@
 #include "frame_owners_native.h"
 #include "pony_air_navigation.h"
 #include "pony_clip_step_native.h"
+#include "pony_crowd_batch_native.h"
 #include "pony_column_sampler.h"
 #include "pony_gait_sampler.h"
 #include "pony_heap.h"
@@ -58,6 +59,7 @@ void initialize_pony_solver(ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(HybridNeckLinkNative); // 2026-11-21 lane links: neck link state and update
 	GDREGISTER_CLASS(HybridHairLinkNative); // 2026-11-21 lane links: hair link state and updates
 	GDREGISTER_CLASS(PonyNavFollowDriverNative); // 2026-11-21 native pony step, lane follow: the follow driver gather and apply
+	GDREGISTER_CLASS(PonyCrowdBatchNative); // 2026-12-03 crowd batch: off-beat steps of clip-tier bodies and navigators in one call
 }
 
 void uninitialize_pony_solver(ModuleInitializationLevel p_level) {

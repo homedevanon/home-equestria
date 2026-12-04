@@ -7,7 +7,7 @@ extends Node3D
 ##   Fluttershy's cottage · wind chimes at the cottage and the boutique on a breezy day ·
 ##   a hearth at the nearest lit house ·
 ##   frogs at the nearest water on warm nights · an owl in a nearby tree at night ·
-##   the town bell on the hour · a rooster at dawn · a distant train now and then ·
+##   the town bell on the hour · a rooster at dawn ·
 ##   a storm wind in a blizzard or gale · bees over the meadows and cicadas on hot afternoons ·
 ##   drips while snow thaws · sparrows in the town's trees by day · sleigh bells far off in winter.
 ## Falling snow and lying snow hush everything distant (snow soaks sound up): less reach, a little quieter.
@@ -51,7 +51,6 @@ const BEDS := {
 ## makes it, placed at that thing; until then a room is quiet.
 const BELL_AT := Vector3(105.0, 0.0, -216.0)
 const ROOSTER_AT := Vector3(13.0, 0.0, -440.0)
-const TRAIN_AT := Vector3(-700.0, 0.0, -330.0)
 ## Sparrow groups: how far one is heard, and the least distance between two groups (metres).
 const SPARROW_REACH := 48.0
 const SPARROW_APART := 9.0
@@ -71,7 +70,6 @@ var _sparrows: Array = []        # AudioStreamPlayer3D, one per group
 var _sleigh_wait := 240.0
 var _seek_wait := 0.0
 var _owl_wait := 40.0
-var _train_wait := 240.0
 var _drip_wait := 8.0
 var _last_hour := -1
 var _weather: Node
@@ -112,11 +110,10 @@ func _ready() -> void:
 		# -17 dB measured 7 dB under the night's crickets on a recording of the square; a town at
 		# noon is at least as present as a field at night.
 		_register("sparrows_%d" % index, group, -12.0 - 2.0 * index)
-	for name: String in ["owl", "bell", "rooster", "train_distant", "train_whistle", "droplets", "sleigh_bells"]:
+	for name: String in ["owl", "bell", "rooster", "droplets", "sleigh_bells"]:
 		var shot := _spatial(name, false, bus, 12.0, 400.0)
 		if shot != null: _shots[name] = shot
 	_owl_wait = _rng.randf_range(30.0, 90.0)
-	_train_wait = _rng.randf_range(150.0, 420.0)
 	_sleigh_wait = _rng.randf_range(120.0, 400.0)
 
 
@@ -285,11 +282,6 @@ func _decide() -> void:
 		if _last_hour == 5 and hour == 6 and dry:
 			_shot("rooster", _ground(ROOSTER_AT), -6.0, 1.0, 25.0)
 		_last_hour = hour
-	if daylight > 0.5:
-		_train_wait -= STEP
-		if _train_wait <= 0.0:
-			_train_wait = _rng.randf_range(360.0, 780.0)
-			_shot("train_whistle" if _rng.randf() < 0.5 else "train_distant", TRAIN_AT + Vector3(0.0, 20.0, 0.0), -3.0 + linear_to_db(hush), 1.0, 140.0)
 	# A sleigh somewhere off in town, now and then on a winter day.
 	if season == "winter" and cover > 0.2 and outdoor > 0.3 and daylight > 0.4 and gust < 0.6:
 		_sleigh_wait -= STEP

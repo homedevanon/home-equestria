@@ -161,6 +161,7 @@ func _show() -> void:
 			body.set_meta("belonging_key", key); body.set_meta("belonging_owner", owner)
 			house.add_child(body)
 			_measure(body)
+			if saved and _writable() and not RULES.wall(str(row.id)) and not _supported(body): saved = false
 			if not saved:
 				var found: Variant = pose_in(house, str(row.id), house.get_world_3d().direct_space_state, body_box(body), [body.get_rid()])
 				row.home = home_id
@@ -206,6 +207,17 @@ static func _measure(body: RigidBody3D) -> void:
 		var bounds: AABB = visual.bounds
 		if bounds.size.length() <= 0.0: continue
 		(shape.shape as BoxShape3D).size = bounds.size.max(Vector3.ONE * .02); shape.position = bounds.get_center()
+
+## Whether a kept gift standing at its saved spot still has floor or a table top under it. The
+## furniture of a home can change between loads, and a gift saved on a table that is gone hung in
+## the air (thread #12 7998: "the flower appears in their home, levitating"); it is placed again.
+static func _supported(body: RigidBody3D) -> bool:
+	var box := body_box(body)
+	if box.size.length() <= 0.0 or not body.is_inside_tree(): return true
+	var bottom := body.global_transform * Vector3(box.get_center().x, box.position.y, box.get_center().z)
+	var query := PhysicsRayQueryParameters3D.create(bottom + Vector3.UP * .02, bottom + Vector3.DOWN * .5, 1, [body.get_rid()])
+	var hit := body.get_world_3d().direct_space_state.intersect_ray(query)
+	return not hit.is_empty() and bottom.y - Vector3(hit.position).y < .04
 
 ## The body's collision box in its own space.
 static func body_box(body: RigidBody3D) -> AABB:

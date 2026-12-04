@@ -209,7 +209,7 @@ void vertex() {
 			float far = smoothstep(22.0, 32.0, dist);
 			// The cheap test first: the drift (three noise lookups) only lowers the limit, and few blades pass.
 			float pick = hash12(seed + 44.1);
-			float most = season_flower_bloom() * far * 0.4;
+			float most = season_flower_bloom() * far * 0.4 * season_live(xz);
 			if (pick < most) {
 				if (pick < most * season_flower_drift(xz))
 					v_flower = vec4(season_flower_palette(int(season_flower_pick(xz) * 8.0)), 1.0);

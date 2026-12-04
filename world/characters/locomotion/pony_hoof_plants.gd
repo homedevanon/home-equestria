@@ -180,6 +180,27 @@ func plant_native(pony: Node3D, positions: PackedVector3Array) -> void:
 		plant(hoof, at)
 
 
+## HERO without the hoof solver (pony_locomotion.gd HOOF_SOLVER, Anon 2026-12-03: "no solver" means
+## only no HOOF solver): no contact pass plants anything, so a hoof plants when its animated sole comes
+## down to the ground plane under the pony (within POSE_PLANT of it, after rising POSE_LIFT above it).
+## soles: world positions of the four soles this step; ground_y: the floor under her.
+const POSE_PLANT := 0.025
+const POSE_LIFT := 0.05
+var _lifted := PackedByteArray([1, 1, 1, 1])
+
+func hero_pose(pony: Node3D, soles: PackedVector3Array, ground_y: float) -> void:
+	var camera: Camera3D = PLAYER_VIEW.camera(pony)
+	if camera == null or camera.global_position.distance_squared_to(pony.global_position) > AUDIBLE_DISTANCE * AUDIBLE_DISTANCE: return
+	var scale: float = pony.body_scale
+	for i in mini(4, soles.size()):
+		var up := soles[i].y - ground_y
+		if _lifted[i] and up <= POSE_PLANT * scale:
+			_lifted[i] = 0
+			pony.hoof_planted.emit(Vector3(soles[i].x, ground_y, soles[i].z))
+		elif not _lifted[i] and up >= POSE_LIFT * scale:
+			_lifted[i] = 1
+
+
 ## HERO, after every contact pass: emit the waiting plants whose shown hoof has arrived.
 func hero(pony: Node3D, delta: float) -> void:
 	var feet: Array = pony.feet

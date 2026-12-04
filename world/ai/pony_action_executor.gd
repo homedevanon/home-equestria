@@ -218,7 +218,7 @@ func submit(actions: Array, targets: Dictionary, turn: int, ai_origin := false) 
 			"pay_player":
 				if is_instance_valid(coordinator): coordinator.dispatch_pay(character_id, action)
 				else: _report(action, "failed", "Payment coordinator unavailable")
-			"give", "ask", "offer_job", "use", "invite", "sell", "buy":
+			"give", "ask", "ask_cancel", "offer_job", "use", "invite", "sell", "buy":
 				# [use] walks her to a station through her day card (stations.gd request_use): an earlier
 				# model move lets go of her navigator first, as [resume_routine] does.
 				if action.type == "use":

@@ -111,7 +111,7 @@ func eligible(d: Node, who: String, here: String, radius: float) -> bool:
 	if preload("res://world/ai/pony_ambient_chatter.gd").hushed(pony): return false
 	if d._now() - float(d.characters[who].get("chat_last", -1e9)) < 120.0: return false
 	var company: Dictionary = pony.get_meta("social_group", {})
-	if company.get("members", []).size() > 1 or str(company.get("id", "")).begins_with("rail:"): return false
+	if company.get("members", []).size() > 1: return false
 	var navigator := pony.get_node_or_null("Navigator")
 	return navigator != null and not is_instance_valid(navigator.get("_follow_target")) and (navigator.command_owner.is_empty() or navigator.command_owner.begins_with("life:"))
 

@@ -300,8 +300,6 @@ func _apply(id: String) -> void:
 		"leader": intent.members[0], "state": intent.stage, "intention": intent.kind})
 	match intent.stage:
 		CORE.Stage.TRAVELLING:
-			if intent.get("mode")=="train":
-				nav.stay();actor.request_posture("stand");return
 			if _at_meeting(id, intent) and actor.grounded():
 				nav.stay()
 				core.arrived(id, entry.lease, intent.ticket)
@@ -533,7 +531,6 @@ func _discover(id: String) -> void:
 		_navigation_stamps[region] = stamp
 		for key in core.state.routes.keys():
 			var route: Dictionary = core.state.routes[key]
-			if route.get("mode")=="train":continue
 			if core.state.places[route.from].region == region and route.revision != stamp:
 				core.state.routes.erase(key)
 		_cancel_stale_journeys("Navigation changed; waiting for a verified route")
@@ -545,16 +542,12 @@ func _discover(id: String) -> void:
 	var at := actor.global_position
 	var place_id: String
 	var tags:Array=["rest","view","walk"]
-	var railway:Node=host.get("railway")
-	var station:String=railway.station_place_near(at) if is_instance_valid(railway) else ""
 	# Perf 0.1.0: the named-place list (a scan of painted spots and authored places) is only read
-	# by the "named place" branch below; the anchor, station and outdoor branches skip building it.
-	var choices: Array = [] if index == 0 or index % 2 != 0 or (not station.is_empty() and index % 3 == 0) else nav.command_places()
+	# by the "named place" branch below; the anchor and outdoor branches skip building it.
+	var choices: Array = [] if index == 0 or index % 2 != 0 else nav.command_places()
 	if index==0:
 		place_id="%s:anchor:%s"%[region,id]
 		if core.state.residents[id].home_region==region:tags.append("home:"+id)
-	elif not station.is_empty() and index%3==0:
-		place_id=station;at=railway.station_exits[station.trim_prefix("rail:")];tags.append("station")
 	elif not choices.is_empty() and index % 2 == 0:
 		var named: String = choices[(index / 2) % choices.size()]
 		at = nav.command_location(named)
@@ -586,7 +579,6 @@ func _discover(id: String) -> void:
 		# the old reservation until the replacement slots pass support checks.
 	for existing: Dictionary in ([] if core.state.places.has(place_id) else core.state.places.values()):
 		var other := CORE.point(existing.position)
-		if "station" in tags and existing.id!=place_id:continue
 		if existing.region == region and absf(other.y - at.y) < .25 and Vector2(other.x - at.x, other.z - at.z).length() < 3:
 			if "home:"+id in tags:
 				if "home:"+id not in existing.tags:existing.tags.append("home:"+id)
@@ -595,7 +587,7 @@ func _discover(id: String) -> void:
 				entry.discover = 1
 			_certify_next_route(service, actor.profile, existing.id)
 			return
-	if not core.state.places.has(place_id) and "station" not in tags and index!=0 and core.state.places.values().filter(func(p): return p.region == region and ":anchor:" not in p.id and not str(p.id).begins_with("rail:")).size() >= 24:
+	if not core.state.places.has(place_id) and index!=0 and core.state.places.values().filter(func(p): return p.region == region and ":anchor:" not in p.id).size() >= 24:
 		return
 	var slots: Array = []
 	var spacing: float = maxf(.85, actor.profile.radius * 2.5)
@@ -622,7 +614,6 @@ func _discover(id: String) -> void:
 	if index == 0:
 		if core.state.residents[id].place.is_empty():core.state.residents[id].place=place_id
 		entry.discover = 1
-	if is_instance_valid(railway):railway.publish_connections()
 	statistics.places += 1
 	_certify_next_route(service, actor.profile, place_id)
 

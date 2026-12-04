@@ -187,7 +187,7 @@ static func change_lines(impressions: Node, id: String, romance: bool) -> Array:
 		if friendship != 0: moved.append("Friendship %+d" % friendship)
 		var why := str(WHY_WORDS.get(str(row.get("why", "")), str(row.get("why", ""))))
 		var note := str(row.get("note", ""))
-		lines.append("Day %d · %s%s" % [int(row.get("day", 0)), (" · ".join(moved) + " · ") if not moved.is_empty() else "", why + (" (" + note + ")" if not note.is_empty() else "")])
+		lines.append("Day %d · %s%s" % [_player_day(int(row.get("day", 0))), (" · ".join(moved) + " · ") if not moved.is_empty() else "", why + (" (" + note + ")" if not note.is_empty() else "")])
 	return lines
 
 ## "Love today: +3; 5 more can count today", or "" before any love.
@@ -237,10 +237,32 @@ func pick(origin:Vector3,direction:Vector3)->Dictionary:
 	query.exclude=_excluded
 	query.collide_with_areas=true
 	var hit:=get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():return {"pony":null,"point":origin+direction*25.}
-	var actor:Node=hit.collider
-	while is_instance_valid(actor) and not actor.is_in_group("sim_ponies"):actor=actor.get_parent()
-	return {"pony":actor if is_instance_valid(actor) and "identity" in actor and actor.identity!=null else null,"point":hit.position}
+	if not hit.is_empty():
+		var actor:Node=hit.collider
+		while is_instance_valid(actor) and not actor.is_in_group("sim_ponies"):actor=actor.get_parent()
+		if is_instance_valid(actor) and "identity" in actor and actor.identity!=null:return {"pony":actor,"point":hit.position}
+	var wall:float=origin.distance_to(hit.position) if not hit.is_empty() else 25.
+	var near:=pony_on_line(get_tree(),origin,direction,wall)
+	if not near.is_empty():return near
+	return {"pony":null,"point":hit.position if not hit.is_empty() else origin+direction*25.}
+
+## Clip-tier ponies have no collision capsule (pony_clip_tier.gd), and with no live solver every pony
+## stays in a clip tier, so the ray above rarely met one (Anon 2026-12-03: "the J ray is really
+## finnicky and barely works"; G had the same fault, player/interactor.gd _pony_on_view_line()).
+## The nearest pony whose body the line passes close to, in front of the first wall: the allowance
+## grows with distance (0.45 m, or about 2.3 degrees far away) so a far pony stays easy to point at.
+static func pony_on_line(tree:SceneTree,origin:Vector3,direction:Vector3,wall:float)->Dictionary:
+	var best:Node3D=null;var best_along:=INF;var best_point:=Vector3.ZERO
+	var to:=origin+direction.normalized()*minf(wall+.3,25.)
+	for node:Node in tree.get_nodes_in_group("sim_ponies"):
+		var pony:=node as Node3D
+		if pony==null or not ("identity" in pony) or pony.identity==null or not pony.is_visible_in_tree():continue
+		var up:=pony.global_basis.y
+		var pair:=Geometry3D.get_closest_points_between_segments(origin,to,pony.global_position+up*.15,pony.global_position+up*.85)
+		var along:=origin.distance_to(pair[0])
+		if (pair[0] as Vector3).distance_to(pair[1])>maxf(.45,along*.04) or along>=best_along:continue
+		best=pony;best_along=along;best_point=pair[1]
+	return {} if best==null else {"pony":best,"point":best_point}
 func ray_input(origin:Vector3,direction:Vector3,pressed:bool):
 	if not active:return
 	if not origin.is_finite() or not direction.is_finite() or direction.length_squared()<.5:
@@ -314,3 +336,11 @@ func _exit_tree():
 	_clear_hand()
 	_highlight(null)
 	if is_instance_valid(owner_ui):owner_ui._claim("right",false);_clear_claim()
+
+
+## "Day N" as the player reads it (1 on this world's first day, time_of_day.gd first_day) for a
+## calendar day; Anon 2026-12-03: new worlds showed "Day 35".
+static func _player_day(calendar_day: int) -> int:
+	var tree := Engine.get_main_loop() as SceneTree
+	var clock: Node = tree.root.get_node_or_null("TimeOfDay") if tree != null else null
+	return int(clock.call("day_number", calendar_day)) if clock != null else calendar_day + 1

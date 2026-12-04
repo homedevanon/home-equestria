@@ -281,11 +281,15 @@ func _setup_geometry() -> void:
 	# each change re-snapshot and re-synced the native grid). Costs about 125 KB a chunk held
 	# (walk_grid.md has the measured figure). The Quest keeps its cap. Rollback:
 	# RESIDENT_BAKED = false, or `-- --walk-grid-resident=off` for one launch.
-	if RESIDENT_BAKED and not _baked.is_empty() and not OS.has_feature("android") \
+	# A town with no bake but with per-chunk keyed caches stays resident too (2026-12-03): the
+	# Ponyville Overhaul compat copy turns BAKED_GRID off (the shipped bake is the old town), which
+	# left the desktop at the 768 cap and reloading about 75 chunks a second in play (session log:
+	# loaded 28,343 for 2,489 keys). The margin is 256 because routes step outside the zone bounds.
+	if RESIDENT_BAKED and (not _baked.is_empty() or chunk_keys) and not OS.has_feature("android") \
 			and not ("--walk-grid-resident=off" in OS.get_cmdline_user_args()):
 		var a := WalkGrid.chunk_of(WalkGrid.column(bounds.position))
 		var b := WalkGrid.chunk_of(WalkGrid.column(bounds.end))
-		max_chunks = maxi(max_chunks, (b.x - a.x + 1) * (b.y - a.y + 1) + 64)
+		max_chunks = maxi(max_chunks, (b.x - a.x + 1) * (b.y - a.y + 1) + 256)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_cache_dir))
 	if _prune_worker < 0 and not ("--keep-walkgrid-folders" in OS.get_cmdline_user_args()):
 		_prune_worker = WorkerThreadPool.add_task(_prune_stale.bind(ProjectSettings.globalize_path("user://navigation/walkgrid"),
@@ -1296,9 +1300,10 @@ func _report_sampling() -> void:
 		_sampling_since = now
 		print("[walk-grid] %s sampling: %d chunks queued (sampled %d, loaded %d so far)" % [zone_id, _queue.size(), _counts.sampled, _counts.loaded])
 	else:
-		print("[walk-grid] %s quiet after %.1f s: sampled %d, loaded %d (derived %d, baked %d), keyed %d, key time %.1f ms" % [
+		print("[walk-grid] %s quiet after %.1f s: sampled %d, loaded %d (derived %d, baked %d), keyed %d, key time %.1f ms, evicted %d, key reloads %d, cap %d" % [
 			zone_id, (now - _sampling_since) / 1000.0, _counts.sampled, _counts.loaded, _counts.derived_loaded, _counts.baked,
-			_counts.keyed, float(_keys.stats.usec) / 1000.0 if _keys != null else 0.0])
+			_counts.keyed, float(_keys.stats.usec) / 1000.0 if _keys != null else 0.0,
+			int(_counts.get("evicted", 0)), int(_counts.get("key_reloaded", 0)), max_chunks])
 
 func ensure_near(pos: Vector3, radius := 18.0) -> Array[Vector2i]:
 	var a := WalkGrid.chunk_of(WalkGrid.column(pos-Vector3(radius,0,radius)))

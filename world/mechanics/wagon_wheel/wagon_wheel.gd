@@ -67,6 +67,15 @@ const WAGON_MIDDLE := Vector3(-0.73, 0.65, 0.0)
 const SPARE_AT := Vector3(3.95, -7.38, -443.74)
 const SPARE_YAW := 1.362       # the barn's own yaw: wheel face parallel to the back wall
 const SPARE_LEAN := -0.15      # top leaning back onto the wall
+## Where the base town's scenery has the wagon and the barn (world/props/ponyville/rnl_scenery.json).
+## A layout mod that moves the farm (the Ponyville overhaul's farmyard is about 500 m away, thread
+## #12 5831/7971) moves these scenery nodes too: then the wagon stays where the layout put it and the
+## spare goes to the same place inside that barn (_use_layout).
+const BASE_WAGON_SPOT := Vector2(42.0, -382.0)
+const BARN := "appleacres_barned_01"
+const BASE_BARN_AT := Vector3(13.404, -9.857, -439.857)
+const BASE_BARN_YAW := 1.36233
+const MOVED_FARM := 2.0        # metres: a scenery node this far from its base spot was moved by a layout
 
 ## The cart only changes (broken <-> mended) while Anon is this far away, so it never pops in front
 ## of him; his own fix is the exception.
@@ -103,6 +112,10 @@ var _showing_broken := false
 var _snapped := false
 var _resync := false        # after another world or checkpoint: show the saved state at once
 var _watched_context: Node
+## The wagon's farmyard spot and the spare's spot and yaw in this town's layout (_use_layout).
+var _wagon_at := WAGON_AT
+var _spare_at := SPARE_AT
+var _spare_yaw := SPARE_YAW
 
 func _ready() -> void:
 	name = "WagonWheel"
@@ -224,9 +237,10 @@ func _find_wagon() -> bool:
 ## point under it, so they move with it.
 func _take_wagon(wagon: Node3D) -> void:
 	_wagon = wagon
+	_use_layout(wagon)
 	_originals.clear()
 	for mesh: Node in wagon.find_children("*", "GeometryInstance3D", true, false): _originals.append(mesh)
-	_wagon.global_position = WAGON_AT
+	_wagon.global_position = _wagon_at
 	_snapped = false
 	_cart = _place_model(APPLE_CART, "AppleCart")
 	_broken_cart = _place_model(BROKEN_CART, "BrokenAppleCart")
@@ -257,14 +271,35 @@ func _forget_wagon() -> void:
 	_spare = null
 	_showing_broken = false
 
-## Sets the wagon on the terrain at WAGON_AT, using the terrain's own height (no ray: it cannot hit
+## The farm spots for this town's layout. The base town keeps WAGON_AT and SPARE_AT. A layout that
+## moved the scenery wagon (thread #12 5831: the overhaul's wagon and Applejack were sent to the old
+## farmyard at (88, -439), the spare to the old barn) keeps the wagon where the layout put it, and the
+## spare at the same place inside the layout's barn.
+func _use_layout(wagon: Node3D) -> void:
+	_wagon_at = WAGON_AT; _spare_at = SPARE_AT; _spare_yaw = SPARE_YAW
+	var own := wagon.global_position
+	# Back from the tree after a move of ours: it already stands at its farmyard spot.
+	if Vector2(own.x, own.z).distance_to(BASE_WAGON_SPOT) > MOVED_FARM and Vector2(own.x, own.z).distance_to(Vector2(WAGON_AT.x, WAGON_AT.z)) > MOVED_FARM:
+		_wagon_at = own
+	var scenery := wagon.get_parent()
+	while scenery != null and scenery.name != SCENERY: scenery = scenery.get_parent()
+	var barn := scenery.find_child(BARN, true, false) as Node3D if scenery != null else null
+	if barn == null: return
+	var barn_at := barn.global_position
+	if Vector2(barn_at.x, barn_at.z).distance_to(Vector2(BASE_BARN_AT.x, BASE_BARN_AT.z)) <= MOVED_FARM: return
+	var yaw := barn.global_basis.orthonormalized().get_euler().y
+	_spare_at = barn_at + Basis(Vector3.UP, yaw - BASE_BARN_YAW) * (SPARE_AT - BASE_BARN_AT)
+	_spare_yaw = SPARE_YAW + yaw - BASE_BARN_YAW
+	print("[wagon_wheel] farm moved by the town layout: wagon at ", _wagon_at, ", spare at ", _spare_at)
+
+## Sets the wagon on the terrain at _wagon_at, using the terrain's own height (no ray: it cannot hit
 ## the wagon itself, and it works before that part of the world has its collision). The terrain may
 ## not answer while the world is still loading; then this is tried again every second.
 func _snap_wagon() -> void:
 	if _snapped or not is_instance_valid(_wagon): return
-	var height: float = WorldTerrain.instance.height_at(WAGON_AT) if is_instance_valid(WorldTerrain.instance) else NAN
+	var height: float = WorldTerrain.instance.height_at(_wagon_at) if is_instance_valid(WorldTerrain.instance) else NAN
 	if not is_finite(height): return
-	_wagon.global_position = Vector3(WAGON_AT.x, height, WAGON_AT.z)
+	_wagon.global_position = Vector3(_wagon_at.x, height, _wagon_at.z)
 	_snapped = true
 
 func _place_model(path: String, node_name: String) -> Node3D:
@@ -463,7 +498,7 @@ func wait_spot() -> Variant:
 	if not is_instance_valid(_wagon): return null
 	var near := _wagon.global_transform * Vector3(WAGON_MIDDLE.x, 0.0, WAITS.WAIT_SIDE)
 	var far := _wagon.global_transform * Vector3(WAGON_MIDDLE.x, 0.0, -WAITS.WAIT_SIDE)
-	var at := near if near.distance_to(SPARE_AT) < far.distance_to(SPARE_AT) else far
+	var at := near if near.distance_to(_spare_at) < far.distance_to(_spare_at) else far
 	var ground: Variant = _ground(at.x, at.z, _wagon.global_position.y)
 	if ground != null: at.y = float(ground)
 	return at
@@ -483,14 +518,14 @@ func _update_spare() -> void:
 		_spare.visible = not _owns_wheel()
 
 func _place_spare() -> void:
-	var ground: Variant = _ground(SPARE_AT.x, SPARE_AT.z, SPARE_AT.y)
+	var ground: Variant = _ground(_spare_at.x, _spare_at.z, _spare_at.y)
 	# The barn floor, not the terrain under it: wait until the barn has loaded.
-	if ground == null or absf(float(ground) - SPARE_AT.y) > 0.5: return
+	if ground == null or absf(float(ground) - _spare_at.y) > 0.5: return
 	_spare = SPARE.new()
 	_spare.wheel = self
 	add_child(_spare)
-	_spare.global_transform = Transform3D(Basis(Vector3.UP, SPARE_YAW) * Basis(Vector3.RIGHT, SPARE_LEAN),
-		Vector3(SPARE_AT.x, float(ground), SPARE_AT.z))
+	_spare.global_transform = Transform3D(Basis(Vector3.UP, _spare_yaw) * Basis(Vector3.RIGHT, SPARE_LEAN),
+		Vector3(_spare_at.x, float(ground), _spare_at.z))
 
 ## Anon has a cart wheel somewhere: in the briefcase, a hand, or dropped in the world.
 func _owns_wheel() -> bool:

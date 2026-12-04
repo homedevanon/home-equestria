@@ -82,7 +82,7 @@ func guide(id:String,hand:Transform3D)->void:
 	var row:Dictionary=targets[id]
 	row.goal=hand*row.hand_offset
 	row.rotation=(hand.basis.get_rotation_quaternion()*Quaternion(row.hand_start).inverse()).normalized()
-	if point(id).distance_to(row.goal)>1.0:release(id)
+	if point(id).distance_to(row.goal)>1.0*session._reach():release(id)   # scales with her size (board #56)
 
 func release(id:String)->void:
 	if not targets.has(id):return
@@ -130,7 +130,7 @@ func _process_modification_with_delta(delta:float)->void:
 				row.goal=session.mare.to_global(row.preferred)
 				if Vector3(row.contact).is_finite():
 					var follow:Vector3=session.partner_point(row.contact_local)
-					if not follow.is_finite() or follow.distance_to(point(id))>.22:row.contact=Vector3.INF
+					if not follow.is_finite() or follow.distance_to(point(id))>.22*session._reach():row.contact=Vector3.INF
 					else:row.goal=follow
 				# Soft muscle memory sags under weight, not a mid-air pin.
 				if not Vector3(row.contact).is_finite():row.goal+=Vector3.DOWN*minf(.085,row.age*.035)*session.mare.body_scale

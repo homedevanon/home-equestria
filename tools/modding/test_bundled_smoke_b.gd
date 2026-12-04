@@ -2,7 +2,7 @@ extends SceneTree
 ## Bundled packs B (overhaul 2026-11-08, W2-BUNDLE-SMOKE-B; M-MOD-14, MOD-07/08/11-16): Pegasus Ride
 ## 2.2.1 (+ devanon patch), Dance Mod 2.1.1 (the author's 2026-11-08 update of Pony Dances, shipped
 ## as-is), Mirror Pool 0.3.4, Pinkie's Pedal Copter 0.4.3, Sit Anywhere 1.1.0, Output Console 1.1.0,
-## Watch Party 1.0.0 (default off, + devanon patch) and Anonfilly v2 (default off). The packs are
+## Watch Party 1.2.0 (default off; its devanon patch for 1.0.0 is built in and retired) and Anonfilly v2 (default off). The packs are
 ## the staged bundled files (<private root>/bundled_mods/, the new dance pack from the overhaul's
 ## quarantined downloads), copied into a scratch install and booted through the real loader
 ## (world/modding/mod_loader.gd) with every other staged pack, entry scripts started by the real
@@ -26,10 +26,10 @@ const BUNDLED := preload("res://world/modding/bundled_mods.gd")
 const BUILDER := preload("res://tools/modding/fixtures/smoke_b/build_patch_packs.gd")
 const SET_B := ["pegasus_ride_v2", "dance_mod", "mirror_pool", "pinkie_copter", "sit_anywhere", "output_console", "watch_party", "anonfilly"]
 ## devanon patch pack id -> the mod it patches; its folder under <private root>/bundled_mods/.
-const PATCHES := {"pegasus_ride_v2_patch": "pegasus_ride_v2", "watch_party_patch": "watch_party", "dance_mod_patch": "dance_mod", "mirror_pool_patch": "mirror_pool"}
-const PATCH_FOLDER := {"pegasus_ride_v2_patch": "pegasus_ride_v2_patch", "watch_party_patch": "watch_party_patch", "dance_mod_patch": "pony_dances_patch", "mirror_pool_patch": "mirror_pool_patch"}
+const PATCHES := {"pegasus_ride_v2_patch": "pegasus_ride_v2", "dance_mod_patch": "dance_mod", "mirror_pool_patch": "mirror_pool"}
+const PATCH_FOLDER := {"pegasus_ride_v2_patch": "pegasus_ride_v2_patch", "dance_mod_patch": "pony_dances_patch", "mirror_pool_patch": "mirror_pool_patch"}
 ## A method only the patch adds, to tell its extension is the running entry.
-const PATCH_MARK := {"pegasus_ride_v2_patch": "_patch_typing", "watch_party_patch": "_patch_search_now", "dance_mod_patch": "_patch_typing", "mirror_pool_patch": "_patch_world_closed"}
+const PATCH_MARK := {"pegasus_ride_v2_patch": "_patch_typing", "dance_mod_patch": "_patch_typing", "mirror_pool_patch": "_patch_world_closed"}
 ## Built but not bundled (DECISIONS.md: Pony Dances ships as-is); in the install only with --dance-patch.
 const NOT_BUNDLED := ["dance_mod_patch"]
 const DEFAULT_OFF := ["watch_party", "anonfilly"]
@@ -653,7 +653,7 @@ func watch_party_on_checks() -> void:
 	check(quiet, "watch_party on: no external process ran at start or in the world before a TV was used")
 	var base := (hub.get_script() as Script).get_base_script() as GDScript
 	var author_searches := base != null and base.source_code.contains("\tfind_ffmpeg()\n\tMods.world_ready")
-	note("watch_party 1.0.0 alone runs `ffmpeg -version` from main.gd _ready: %s" % author_searches)
+	note("watch_party without a patch runs `ffmpeg -version` from main.gd _ready: %s" % author_searches)
 	hub.call("ffmpeg_note")
 	for i in 600:
 		if FileAccess.file_exists(marker) and not str(hub.get("ffmpeg")).is_empty(): break

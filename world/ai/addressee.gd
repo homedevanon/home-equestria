@@ -201,7 +201,9 @@ static func _ends_sentence(gap: String) -> bool:
 ## `gazed`: the pony in his gaze cone or "". `partner`: {id, at, question} of the last pony in an
 ## exchange with him (empty when none). Returns {id, reason, addressed: Array[String], everyone: bool}.
 ## reason: named, everyone, follow_up, gaze, nearest, or "" when nobody can hear.
-static func resolve(text: String, candidates: Array, gazed: String, partner: Dictionary, now: float) -> Dictionary:
+## firm_gaze: Anon aims his crosshair right at `gazed` (aim_listener.gd FIRM_AIM); she then wins over
+## the pony he talked with last.
+static func resolve(text: String, candidates: Array, gazed: String, partner: Dictionary, now: float, firm_gaze := false) -> Dictionary:
 	var result := {"id": "", "reason": "", "addressed": [] as Array[String], "everyone": false}
 	if candidates.is_empty(): return result
 	var order: Array[String] = []
@@ -228,7 +230,9 @@ static func resolve(text: String, candidates: Array, gazed: String, partner: Dic
 		result.addressed = order.duplicate()
 		result.id = gazed if gazed != "" else (fresh if fresh != "" else order[0])
 		result.reason = "everyone"
-	elif fresh != "" and not (greeting_led(text) and gazed != "" and gazed != fresh):
+	# The pony he aims at wins over the one he talked with last (Anon 2026-11-30: "too often do i
+	# speak at a pony and somepony far off gets it"); an unaimed line is still a follow-up.
+	elif fresh != "" and not (gazed != "" and gazed != fresh and (firm_gaze or greeting_led(text))):
 		result.id = fresh; result.reason = "follow_up"
 	elif gazed != "":
 		result.id = gazed; result.reason = "gaze"

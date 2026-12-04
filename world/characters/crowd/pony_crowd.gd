@@ -42,6 +42,12 @@ var _idle_far_beat := IDLE_FAR_BEAT
 const GROUP := &"pony_crowd"
 const MEMBERS := &"sim_ponies"
 enum Tier { HERO, NEAR, FAR }
+## No pony runs the live solver in the game (Anon 2026-11-30: "NO ponies get the solver. AT ALL.
+## intended." The CPU solver placing the hooves was one of the heaviest costs in the game). Every
+## pony plays the solver-baked clips (NEAR/FAR); held, touched, talking and kissing ones too. A body
+## with no baked gaits logs an error to be baked. Only a run without a camera (the offline bake,
+## tools/bake_pony_gaits.gd, records the clips from the solver) still solves. false = old HERO tier.
+const NO_SOLVER := false  # 2026-12-03: "no solver" means no HOOF solver (pony_locomotion.gd HOOF_SOLVER); the full path is back
 
 @export var interval := 0.25
 ## Physics ticks between whole steps of a FAR mare (quality.gd crowd_far_tick_divisor).
@@ -298,11 +304,22 @@ func _apply_quality(_preset: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if CROWD_PROFILE.enabled: _record_crowd_batches()
 	_timer -= delta
 	if _timer > 0.0:
 		return
 	_timer = interval
 	rank()
+
+
+## Under the CPU labels: the crowd batch's time this step (pony_locomotion.gd CROWD_BATCH), as
+## crowd_batch_bodies and crowd_batch_navigators. It includes the full steps it called, whose own
+## labels (hybrid_physics_tier*, navigators) are inside it.
+func _record_crowd_batches() -> void:
+	var now := Time.get_ticks_usec()
+	for batch: Object in get_tree().root.get_meta(&"pony_crowd_batches", []):
+		if is_instance_valid(batch) and batch.get_last_step_us() > 0:
+			CROWD_PROFILE.record("crowd_batch_navigators" if batch.get_role() == 1 else "crowd_batch_bodies", now - batch.get_last_step_us())
 
 
 ## Assign tiers now (tests call this directly).
@@ -341,8 +358,14 @@ func rank() -> void:
 		# is_pinned() is body_pinned() plus talking/listening; past TALK_HERO_DISTANCE only the
 		# body pins count, so the conversation checks are skipped there.
 		var pinned: bool = pony.body_pinned() if distance > TALK_HERO_DISTANCE else pony.is_pinned()
-		if not pinned and not pony.has_clip_tier() and not (pony.has_method("own_far_tier") and pony.own_far_tier()):
-			pinned = true  # a body layout without baked gaits has only the solver
+		if NO_SOLVER and pony.has_clip_tier():
+			# No hoof solver for ponies that walk, talk or kiss: the baked clips. Only a pony the
+			# player has in hand keeps the full path (pony_locomotion.gd hand_pinned()).
+			pinned = pony.has_method("hand_pinned") and pony.hand_pinned()
+		elif not pinned and not pony.has_clip_tier() and not (pony.has_method("own_far_tier") and pony.own_far_tier()):
+			# Members with no pony clips (Spike, other non-pony bodies) keep their own full-rate
+			# path: sending them through the pony clip tiers cost ~50 ms a frame (v17, 2026-11-30).
+			pinned = true
 		if pinned:
 			# Held, touched, thrown, flying, riding a moving support (or up close in a
 			# conversation): the solver, every tick when close or touched, else every other.
@@ -370,7 +393,7 @@ func rank() -> void:
 		# crowd_hero_budget caps the HERO places by distance; a pony in an affection scene (kiss, hug)
 		# keeps hers past the cap (held, touched, carried, ridden, flying and spoken-to ponies are
 		# pinned above and always HERO). At the shipped 1000 the cap is never reached.
-		if (counts.hero < hero_budget or pony.has_meta(&"affection_active")) and entry[1] <= hero_limit and entry[3]:
+		if not NO_SOLVER and (counts.hero < hero_budget or pony.has_meta(&"affection_active")) and entry[1] <= hero_limit and entry[3]:
 			var close: bool = entry[1] <= close_distance
 			var divisor := 1 if close else (2 if entry[1] <= MID_DISTANCE else 3)
 			if pony.resting_hold() and not pony.needs_full_rate():

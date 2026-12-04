@@ -79,10 +79,8 @@ func situation_block(id: String) -> String:
 	if node.has_meta("hayburger_order_context"): lines.append(str(node.get_meta("hayburger_order_context")))
 	if node.has_meta("show_watching"): lines.append(str(node.get_meta("show_watching")))
 	# Pinned letters and agreed meetings (docs/LETTERS_PLAN_2026_10_29.md); "" costs nothing.
-	for provider: Node in host.get_tree().get_nodes_in_group("pony_prompt_notes"):
-		if provider.has_method("prompt_note"):
-			var note: String = str(provider.call("prompt_note", id))
-			if not note.is_empty(): lines.append(note)
+	var notes := _prompt_notes(id)
+	if not notes.is_empty(): lines.append(notes)
 	if node.has_meta("relationship_runtime"):
 		lines.append(node.get_meta("relationship_runtime").prompt_for(id))
 	if entry.has("chat_since") and host._now() - float(entry.get("chat_last", -1e9)) < 120.0 and host._now() - float(entry.chat_since) > 150.0 \
@@ -109,10 +107,29 @@ func _anon_pony_line() -> String:
 		PLAYER_FORM.describe(form), words.subject, words.object, words.subject, words.object, words.possessive]
 
 
-## Human Anon's clothes in plain words, or "" (AnonPony, or no player wardrobe in this scene).
+## Pinned letters and agreed meetings for one pony (letter_post.gd, appointments.gd prompt_note),
+## one per line, "" when none.
+func _prompt_notes(id: String) -> String:
+	if not host.is_inside_tree(): return ""
+	var lines := PackedStringArray()
+	for provider: Node in host.get_tree().get_nodes_in_group("pony_prompt_notes"):
+		if provider.has_method("prompt_note"):
+			var note: String = str(provider.call("prompt_note", id))
+			if not note.is_empty(): lines.append(note)
+	return "\n".join(lines)
+
+## Thread #12 9236/9250/9267: with his outfit in every prompt (solo, group and ambient), everypony
+## talked about Anon's suit after 0.3.2. The line is there so nopony denies or invents his clothes,
+## which only matters when clothes come up: his words this turn name them.
+const OUTFIT_WORDS := "\\b(suit|tie|shirt|jacket|coat|clothes|clothing|outfit|wear|wears|wearing|wore|dressed|dress|hat|shoes|sandals|socks|pants|trousers|scarf|sweater|hoodie|uniform|how do i look)\\b"
+
+## Human Anon's clothes in plain words, or "" (AnonPony, no player wardrobe in this scene, or his
+## words this turn are not about clothes).
 ## Loaded at use: the clothing profile reaches the item catalogue, which a preload here would pull in.
 func _anon_outfit_line() -> String:
 	if not host.is_inside_tree() or PLAYER_FORM.is_pony(PLAYER_FORM.active(host.get_tree())): return ""
+	var said := str(host.get("_player_text")).to_lower() if host.get("_player_text") is String else ""
+	if RegEx.create_from_string(OUTFIT_WORDS).search(said) == null: return ""
 	var profile: Variant = load("res://world/customization/clothing_profile.gd")
 	return str(profile.player_outfit_line(host.get_tree())) if profile != null else ""
 
@@ -521,6 +538,10 @@ func _player_group_prompt(scale := 1.0) -> String:
 		observation.erase("kisses")
 		if node.has_meta("hayburger_order_context"): observation["your_active_order"] = str(node.get_meta("hayburger_order_context"))
 		if node.has_meta("relationship_runtime"): observation["your_relationship"] = node.get_meta("relationship_runtime").prompt_for(id)
+		# Board #49: his letter to her (and their agreed meeting) is in the group prompt too, as in the
+		# solo one; asked about it with other ponies around, she said she never got it.
+		var notes := _prompt_notes(id)
+		if not notes.is_empty(): observation["your_letters_and_meetings"] = notes
 		if node.has_meta("social_group"): observation["walking_company_intention"] = node.get_meta("social_group")
 		var context: Dictionary = host.actions.context(id, host._action_targets(id))
 		for capability: String in context.capabilities:
@@ -535,6 +556,7 @@ func _player_group_prompt(scale := 1.0) -> String:
 			for key in ["your_current_clothing", "your_active_order", "your_relationship"]:
 				if observation.has(key): described.append("- " + str(observation[key]).trim_prefix("- "))
 			if observation.has("walking_company_intention"): described.append("- Out with: " + ", ".join(observation.walking_company_intention.get("members", []).map(func(m): return _name(str(m)))))
+			if observation.has("your_letters_and_meetings"): described.append("- " + str(observation.your_letters_and_meetings))
 			seen = "\n" + "\n".join(described)
 		seen = _clip_lines(seen, maxi(600, int(5000 * scale)))
 		var places: int = maxi(3, int(10 * scale))

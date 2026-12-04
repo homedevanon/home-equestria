@@ -99,8 +99,11 @@ func eligible(actor: Node3D) -> bool:
 	if actor.has_meta("fishing_companion") or float(_cooldown.get(actor.get_instance_id(), 0.0)) > clock: return false
 	var nav: Node = actor.get_node("Navigator")
 	var owner: String = str(nav.command_owner)
-	# Even a routine-owned actor is unavailable while travelling to a goal.
-	return not follow.is_empty() or ((owner.is_empty() or owner.begins_with("life:")) and nav.get("_has_target") != true)
+	# Even a routine-owned actor is unavailable while travelling to a goal. A pony resting after her
+	# own finished command ("rest_after_command", pony_action_executor.gd _release) counts as idle:
+	# one who asked Anon to go fishing walks to the dock with [go_to] and then stood there for good
+	# without a rod (thread #12 9272). The lease gives that owner back when it ends.
+	return not follow.is_empty() or ((owner.is_empty() or owner.begins_with("life:") or owner == "rest_after_command") and nav.get("_has_target") != true)
 
 ## Follow has two existing APIs: desktop Navigator.follow and spoken executor intentions.
 ## Only a target belonging to the actual player qualifies; arbitrary player commands do not.
@@ -424,6 +427,9 @@ func _release(lease: Dictionary, cause := "explicit release") -> void:
 		var life: Node = game.get("life") as Node if is_instance_valid(game) else null
 		if is_instance_valid(life) and life.get("actors") is Dictionary and life.actors.has(lease.id):
 			life.actors[lease.id].goal = Vector3.INF
+		# Her executor's rest timer gave up while the lease held her: start it again, else she
+		# would keep "rest_after_command" (and stand at the dock) for good (thread #12 9272).
+		if str(lease.previous) == "rest_after_command": _resume_rest(lease.actor)
 	var follow: Dictionary = lease.follow
 	if not follow.is_empty():
 		if _same_follow(follow):
@@ -444,6 +450,17 @@ func _release(lease: Dictionary, cause := "explicit release") -> void:
 		_cooldown[lease.actor.get_instance_id()] = clock + 30.0
 		if lease.actor.get_meta("fishing_companion", "") == lease.owner: lease.actor.remove_meta("fishing_companion")
 	leases.erase(lease)
+
+## The executor that left her "rest_after_command" holds her again (pony_action_executor.gd
+## _hold_rest): with Anon near she rests on, else she goes back to her own day.
+func _resume_rest(actor: Node3D) -> void:
+	var director: Node = game.get("director") as Node if is_instance_valid(game) else null
+	var actions: Node = director.get("actions") as Node if is_instance_valid(director) else null
+	if not is_instance_valid(actions) or not actions.get("executors") is Dictionary: return
+	for executor: Node in actions.executors.values():
+		if is_instance_valid(executor) and executor.get("actor") == actor and executor.has_method("_hold_rest"):
+			executor.call("_hold_rest")
+			return
 
 func release_all(cause := "explicit release or teardown") -> void:
 	for lease: Dictionary in leases.duplicate(): _release(lease, cause)

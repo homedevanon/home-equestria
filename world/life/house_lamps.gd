@@ -117,7 +117,7 @@ func _home(id: String, place: String) -> bool:
 		if str(actor.get_meta("house_id", "")) == place: return true
 		var house: Node3D = night_rest.cached_home_house(id) if is_instance_valid(night_rest) and night_rest.has_method("cached_home_house") else population.home_house(id)
 		return house != null and house.contains(actor.global_position)
-	if not ESSENCE.unloaded(population, id): return false   # visiting, on the train
+	if not ESSENCE.unloaded(population, id): return false   # away visiting
 	var resident := ESSENCE.record(population, id)
 	if resident.is_empty(): return false
 	var at := ESSENCE.position(resident)

@@ -25,7 +25,10 @@ const BY_KEY := {
 	"sea": [0.0, 0.0, 0.0, 0.0],
 	"plain": [1.0, 1.0, 1.0, 1.0],
 	"forest": [1.0, 1.0, 1.0, 1.0],
-	"dark_forest": [1.0, 0.85, 1.0, 1.0],
+	# The Everfree is not touched by the seasons at all (Anon 2026-12-01): no snow, no autumn, no
+	# spring blossom or flowers, no wet ground, no ice. All four zero also marks it for
+	# season_live() (season.gdshaderinc), which holds the ground tint and flowers at summer.
+	"dark_forest": [0.0, 0.0, 0.0, 0.0],
 	"desert": [0.0, 0.0, 0.15, 0.0],
 	"badlands": [0.0, 0.0, 0.3, 0.0],
 	"mountain": [1.0, 0.3, 0.8, 1.0],

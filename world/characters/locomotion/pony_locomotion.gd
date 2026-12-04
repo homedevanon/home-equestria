@@ -211,6 +211,12 @@ var _gpu_pose_pending := false
 enum SimTier { HERO, NEAR, FAR }
 const BAKED_GAITS := preload("res://world/characters/locomotion/baked_gaits.gd")
 const HOOF_PLANTS := preload("res://world/characters/locomotion/pony_hoof_plants.gd")
+## The hoof solver: per-tick hoof contacts, planting and ground leg IK (the CPU cost of a full-path
+## pony). Off (Anon 2026-12-03: "no solver means no solver that calculates the trajectory of the
+## hooves and plants it on the ground ... ALL OTHER SOLVERS ARE OK"): near ponies keep the full path
+## (body, secondary, mouth and drink poses, carry, kiss, eyes, capsule) and their legs follow the
+## animated gait. A carried pony, a held hoof and a carry blend still solve their legs (no ground).
+const HOOF_SOLVER := false
 const CLIP_HEAD := preload("res://world/characters/locomotion/pony_clip_head.gd")
 ## NEAR tail springs, eyes and mouth run every third tick; PonyCrowd spreads phases 0..2.
 const NEAR_DIVISOR := 3
@@ -321,6 +327,11 @@ var coarse_motion := false:
 		coarse_motion = value
 		_clock_wake()  # FAR off-beat skip: her off-beat steps now accumulate differently
 var _coarse_motion_delta := 0.0
+## A shown FAR walker's off-beat clip steps run on every other physics step (OFFBEAT_HALF): the
+## skipped step's time waits here and goes into her next step (2026-12-01 base-fps pass: about 29
+## FAR ponies stepped every tick; 30 m and more away, 30 Hz moves under 4 cm a step).
+const OFFBEAT_HALF := true
+var _offbeat_hold := 0.0
 ## One advance after a tier change even on a settled stand: leaving NEAR stops the live head, and
 ## the skins still hold its last look until something updates the skeleton.
 var _clip_refresh := false
@@ -1066,7 +1077,9 @@ func _physics_process(delta: float) -> void:
 	var motion_delta := delta
 	# Physical contact cannot wait for the crowd's quarter-second ranking. Restore the
 	# collider/solver before this step; dialogue alone still follows the crowd's range rule.
-	if sim_tier != SimTier.HERO and body_pinned():
+	# No live solver in the game (pony_crowd.gd NO_SOLVER): asking for it every tick only flipped
+	# the clip tiers each step (Anon 2026-11-30: "why game lagging so hard").
+	if sim_tier != SimTier.HERO and body_pinned() and (hand_pinned() or not (PonyCrowd.NO_SOLVER and preload("res://world/player_view.gd").camera(self) != null)):
 		set_sim_tier(SimTier.HERO, 0)
 		hero_divisor = 1
 		set_detail_divisor(1)
@@ -1093,17 +1106,24 @@ func _physics_process(delta: float) -> void:
 				if coarse_motion or has_meta(PonyCrowd.HIDDEN):
 					_coarse_motion_delta += motion_delta
 					if prof: _cpu_lap("loco_offbeat_coarse", lap)
+				elif OFFBEAT_HALF and ((Engine.get_physics_frames() + sim_phase) & 1) == 1:
+					_offbeat_hold += motion_delta
+					if prof: _cpu_lap("loco_offbeat_hold", lap)
 				else:
-					_clip_step(motion_delta)
+					_clip_step(motion_delta + _offbeat_hold)
+					_offbeat_hold = 0.0
 					if prof: _cpu_lap("loco_offbeat_step", lap)
 			elif prof: _cpu_lap("loco_offbeat_rest", lap)
 			return
 		delta = _far_tick_delta
 		_far_tick_delta = 0.0
-		motion_delta += _coarse_motion_delta
+		motion_delta += _coarse_motion_delta + _offbeat_hold
 		_coarse_motion_delta = 0.0
+		_offbeat_hold = 0.0
 	else:
 		_far_tick_delta = 0.0
+		motion_delta += _offbeat_hold
+		_offbeat_hold = 0.0
 	# Both watchers work on 0.5 s and 2 s timers: on the clip tiers they run on the pony's logic
 	# beat with the time since their last run (HERO, and a pony already swimming, every step).
 	_watch_delta += delta
@@ -1400,17 +1420,26 @@ func _physics_process(delta: float) -> void:
 	if _hero_blend < 1.0: CLIP_TIER.blend_pivot(self, solve_delta)
 	if activity_mouth_pose != null: activity_mouth_pose.apply_body_pivot(pivot)
 	if prof: lap = _cpu_lap("hero_update_body", lap)
+	var hoof_solver := HOOF_SOLVER or _held or carry.blend > 0.0 or hoof_hold.active()
 	if _initialized:
-		_update_contacts(solve_delta)
-		# hoof_planted once the shown hoof is down (pony_hoof_plants.gd), not when the model loads it.
-		_hoof_plants.hero(self, solve_delta)
+		if hoof_solver:
+			_update_contacts(solve_delta)
+			# hoof_planted once the shown hoof is down (pony_hoof_plants.gd), not when the model loads it.
+			_hoof_plants.hero(self, solve_delta)
+		else:
+			_hero_pose_plants()
 		_spawn_settle = maxf(0.0, _spawn_settle - solve_delta)
 	if prof: lap = _cpu_lap("hero_contacts", lap)
-	if _enqueue_solve(solve_delta):
-		if prof: _cpu_lap("hero_enqueue_solve", lap)
-		return
-	_solve_pose(solve_delta)
-	_finish_joint_constraints()
+	if not hoof_solver:
+		# No hoof solver: the legs keep the animated gait; joint limits and the held-hoof layer still run.
+		corrected_pose = source_pose.duplicate()
+		_finish_joint_constraints()
+	else:
+		if _enqueue_solve(solve_delta):
+			if prof: _cpu_lap("hero_enqueue_solve", lap)
+			return
+		_solve_pose(solve_delta)
+		_finish_joint_constraints()
 	if prof: lap = _cpu_lap("hero_solve", lap)
 	var use_correction := corrections_enabled or _held or carry.blend > 0.0
 	if not _gpu_pose_pending:
@@ -1421,6 +1450,19 @@ func _physics_process(delta: float) -> void:
 
 
 ## The unmodified gait source, before secondary motion, carry, hoof holding or constraints.
+## Footfalls from the animated soles while the hoof solver is off (pony_hoof_plants.gd hero_pose).
+func _hero_pose_plants() -> void:
+	if feet.size() != 4 or profile == null or profile.legs.size() != 4: return
+	var camera: Camera3D = preload("res://world/player_view.gd").camera(self)
+	if camera == null or camera.global_position.distance_squared_to(global_position) > HOOF_PLANTS.AUDIBLE_DISTANCE * HOOF_PLANTS.AUDIBLE_DISTANCE: return
+	var frame := global_transform * pivot.transform * _model_frame
+	var fk := _forward_kinematics(source_pose, frame)
+	var soles := PackedVector3Array()
+	for i in 4:
+		soles.append(fk[profile.legs[i].leaf] * Vector3(profile.legs[i].neutral_sole))
+	_hoof_plants.hero_pose(self, soles, global_position.y)
+
+
 func _sample_source_pose() -> Array[Transform3D]:
 	# blended_steps discards the gait at zero weight. Keep a fresh standing copy for the
 	# live secondary/interaction layers without computing those unused gait transforms.
@@ -1461,6 +1503,16 @@ func body_pinned() -> bool:
 	if _support_pins(): return true
 	if thrown != null and thrown.active(): return true
 	return (flight != null and flight.active()) or _held or hoof_hold.leg_index>=0 or not _interaction.is_empty() or carry.blend > 0.0
+
+
+## The player has her in hand: held, being put down, thrown, or held by a hoof. NO_SOLVER means no
+## hoof solver for ponies that walk about (the CPU cost); it was never meant to stop this (Anon
+## 2026-12-03: "by no solver i meant no solver that calculates the trajectory of the hooves and
+## plants it on the ground ... i didn't mean all of this"). With every pony on the clips a
+## picked-up pony stayed on the ground: only the full path moves her to the hands. At most one or
+## two ponies are ever in this state, and only while the player handles them.
+func hand_pinned() -> bool:
+	return _held or carry.blend > 0.0 or hoof_hold.leg_index >= 0 or (thrown != null and (thrown.active() or thrown.launching))
 
 
 ## Pinned reasons that keep the solver at every tick whatever the distance (PonyCrowd.rank()).
@@ -1526,8 +1578,20 @@ func _recover_support() -> void:
 static var transitions := 0
 
 func set_sim_tier(tier: int, phase: int = 0) -> void:
-	# A body layout without baked gaits has nothing to play: she stays on the full solver.
-	if tier != SimTier.HERO and _baked == null:
+	# No live solver in the game (Anon 2026-11-30, pony_crowd.gd NO_SOLVER): every request for it
+	# (crowd, flight, throw, hoof hold, cuddle, house travel...) plays the baked clips instead.
+	# Without a camera (the gait bake, headless tests) the solver stays available.
+	var no_solver: bool = preload("res://world/characters/crowd/pony_crowd.gd").NO_SOLVER \
+			and preload("res://world/player_view.gd").camera(self) != null
+	if no_solver and _baked == null and not has_meta(&"no_bake_reported"):
+		set_meta(&"no_bake_reported", true)
+		push_error("[pony] %s has no baked gaits (body layout not baked): bake it with tools/bake_pony_gaits.gd" % scene_file_path)
+	# A pony in the player's hands, thrown, or held by a hoof keeps the full path: the carry pose,
+	# the lift to the hands and the throw live only there (hand_pinned()).
+	if tier == SimTier.HERO and no_solver and not hand_pinned():
+		tier = SimTier.NEAR
+	# A body layout without baked gaits has nothing to play: outside the game she stays on the solver.
+	if tier != SimTier.HERO and _baked == null and not no_solver:
 		tier = SimTier.HERO
 	# FAR tick clock: any other tier hands her step back to the engine; a new beat schedule wakes her.
 	if _clock_asleep and (tier != SimTier.FAR or phase != _clock_phase or far_tick_divisor != _clock_far_tick \
@@ -1791,7 +1855,7 @@ func _script_clip_logic(dt: float) -> void:
 	var clip_speed := BAKED_GAITS.speed(_baked, _clip_gait) * profile.body_scale
 	# Each clip only near its own baked speed (pony_clip_tier.gd RATE): a slow pony slow-trots
 	# (trot_slow) instead of playing the everyday trot in slow motion.
-	animation.speed_scale = clampf(actual_speed / clip_speed, CLIP_TIER.rate_floor(_clip_gait), CLIP_TIER.RATE.y) \
+	animation.speed_scale = clampf(actual_speed / clip_speed, CLIP_TIER.rate_floor(_clip_gait), CLIP_TIER.rate_ceiling(_clip_gait)) \
 		if moving and clip_speed > 0.0 else 1.0
 	if stepping and actual_speed < 0.05: animation.speed_scale = 0.5
 	# Backing up plays the walk clip in reverse (the same poses, the other way round).
@@ -1858,6 +1922,64 @@ func _make_clip_native() -> bool:
 		"refusal_none": NAV_REFUSAL_NONE, "refusal_support": NAV_REFUSAL_SUPPORT})
 	if not _clip_native.is_configured(): _clip_native = null
 	return _clip_native != null
+
+
+## Crowd batch (2026-12-03, docs/research/PERF_SCAN_2026_12_03.md item 10; private report
+## docs/research/CROWD_BATCH_2026_12_03/REPORT.md). One PonyCrowdBatchNative per role
+## (native/pony_solver/src/pony_crowd_batch_native.cpp) steps every member pony body (role 0,
+## hybrid_mare.gd) or navigator (role 1, pony_navigator.gd) in one native call per physics step. An
+## off-beat clip-tier step runs there in C++, statement for statement with the scripts; every other
+## step calls the member's _crowd_full_step(), the old _physics_process body. Only ponies whose
+## script chain is listed in CROWD_BATCH_SCRIPTS join (a subclass may change the step). A change to
+## the off-beat path of hybrid_mare.gd _crowd_full_step(), _physics_process() below or
+## pony_navigator.gd must be made in the native file too. Rollback: CROWD_BATCH = false, or
+## `-- --crowd-batch=off` for a run (`--crowd-batch=on` turns it on).
+const CROWD_BATCH := true  # 2026-12-03: step parity identical (28 ponies, 1800 steps), follow parity one route a step early (order), plaza step p50 9.1 -> 8.1 ms
+static var crowd_batch_on: bool = _crowd_batch_switch()
+const CROWD_BATCH_SCRIPTS := ["res://world/characters/hybrid_mare/hybrid_mare.gd",
+	"res://world/characters/background/background_pony.gd", "res://world/characters/princesses/princess_hybrid.gd",
+	"res://world/characters/zecora/zecora.gd"]
+## The two batch nodes (role 0 bodies, role 1 navigators), made on first use.
+static var _crowd_batches: Array = [null, null]
+
+
+static func _crowd_batch_switch() -> bool:
+	var args := OS.get_cmdline_user_args()  # no preload here: a loaded script shifts instance ids (port_finish.md)
+	if "--crowd-batch=off" in args: return false
+	if "--crowd-batch=on" in args: return true
+	return CROWD_BATCH
+
+
+## Whether every script from `body`'s own down to hybrid_mare.gd is one the batch knows.
+static func crowd_batch_script(body: Object) -> bool:
+	var script := body.get_script() as Script if body != null else null
+	while script != null:
+		if script.resource_path not in CROWD_BATCH_SCRIPTS: return false
+		if script.resource_path == CROWD_BATCH_SCRIPTS[0]: return true
+		script = script.get_base_script()
+	return false
+
+
+## The batch node of `role`, made (and added to the root at the end of this frame) on first use;
+## null when the switch or the extension is off. Nothing is made while the switch is off.
+static func crowd_batch(tree: SceneTree, role: int, extra: Dictionary = {}) -> Node:
+	var batch: Node = _crowd_batches[role] if is_instance_valid(_crowd_batches[role]) else null
+	if batch != null or not crowd_batch_on or tree == null: return batch
+	if not NATIVE.allowed or not ClassDB.class_exists(&"PonyCrowdBatchNative"): return null
+	batch = ClassDB.instantiate(&"PonyCrowdBatchNative")
+	batch.name = "PonyCrowdBatchNavigators" if role == 1 else "PonyCrowdBatchBodies"
+	var constants := {"role": role, "tier_hero": SimTier.HERO, "tier_near": SimTier.NEAR, "tier_far": SimTier.FAR,
+		"logic_divisor": LOGIC_DIVISOR, "offbeat_half": OFFBEAT_HALF, "tick_skip": tick_skip_enabled,
+		"clip_step_native": clip_step_native, "hidden_meta": PonyCrowd.HIDDEN}
+	constants.merge(extra, true)
+	batch.configure(constants)
+	# pony_crowd.gd reads their times under the CPU labels.
+	var listed: Array = tree.root.get_meta(&"pony_crowd_batches", [])
+	listed.append(batch)
+	tree.root.set_meta(&"pony_crowd_batches", listed)
+	tree.root.add_child.call_deferred(batch, false, Node.INTERNAL_MODE_BACK)
+	_crowd_batches[role] = batch
+	return batch
 
 
 ## Every physics step in the clip tiers: turn toward the logic heading, move the root at the

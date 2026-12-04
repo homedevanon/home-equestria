@@ -24,14 +24,12 @@ static func record(population: Node, id: String) -> Dictionary:
 static func position(resident: Dictionary) -> Vector3:
 	return CORE.point(resident.position) if not resident.is_empty() else Vector3.INF
 
-## No body in the scene: not out as a live actor, not away on a princess visit, not on the train
-## (those two own her while they last). Nor about to come back where a loaded save had her
+## No body in the scene: not out as a live actor, not away on a princess visit (that owns her
+## while it lasts). Nor about to come back where a loaded save had her
 ## (pony_population.resuming): her essence waits rather than walking off before she spawns.
 static func unloaded(population: Node, id: String) -> bool:
 	if population.live.has(id) or population.visiting.has(id): return false
 	if population.has_method("resuming") and population.resuming(id): return false
-	var host: Variant = population.get("host")
-	if is_instance_valid(host) and "railway" in host and is_instance_valid(host.railway) and host.railway.owns(id): return false
 	return true
 
 ## Move her essence toward `to` for `dt` seconds (straight line with the core's detour allowance,

@@ -45,6 +45,17 @@ float season_climate(vec2 xz, int channel) {
 	return textureLod(season_climate_map, uv, 0.0)[channel];
 }
 
+// 1 where the seasons act, 0 where they do not: a climate texel with all four responses zero
+// (the Everfree, Anon 2026-12-01: "the everfree should not be affected by seasons at all"; also
+// the open sea). Smooth over the map's 32 m texels, so the forest edge fades rather than steps.
+// There the ground keeps its summer look: no season ground colour, no spring flower drifts.
+float season_live(vec2 xz) {
+	if (season_climate_rect.z <= 0.0) return 1.0;
+	vec2 uv = clamp((xz - season_climate_rect.xy) / season_climate_rect.zw, vec2(0.0), vec2(1.0));
+	vec4 c = textureLod(season_climate_map, uv, 0.0);
+	return smoothstep(0.0, 0.08, c.r + c.g + c.b + c.a);
+}
+
 // How trodden the snow is at a world point (0 outside the trail window).
 float season_snow_trail(vec2 xz) {
 	if (snow_trail_rect.z <= 0.0) return 0.0;
@@ -147,7 +158,7 @@ vec3 season_ground_turn(vec3 fixed_ground, vec3 world_pos) {
 	vec3 turned_luma = vec3(.2126, .7152, .0722);
 	vec3 turned = fixed_ground;
 	if (season_ground.a > .001)
-		turned = mix(turned, season_ground.rgb * (dot(turned, turned_luma) / max(dot(season_ground.rgb, turned_luma), .00001)), clamp(season_ground.a, 0.0, 1.0));
+		turned = mix(turned, season_ground.rgb * (dot(turned, turned_luma) / max(dot(season_ground.rgb, turned_luma), .00001)), clamp(season_ground.a * season_live(world_pos.xz), 0.0, 1.0));
 	if (season_snow_cover > .001) turned = season_snow_albedo(turned, season_snow_on(vec3(0.0, 1.0, 0.0), world_pos));
 	return turned;
 }

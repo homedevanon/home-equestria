@@ -572,6 +572,8 @@ func firewall_target(event: InputEvent) -> Node3D:
 				# G with a pony in his arms sets her down or throws her: not a pickup.
 				if interactor == null or interactor.get("held") != null or not interactor.has_method("_looking_at_pony"): return null
 				target = interactor.call("_looking_at_pony") as Node3D
+				# Only while she is being cared for; a waiting or stuck client may be lifted (#12 6631).
+				if is_instance_valid(target) and not target.get_meta("spa_care", false): return null
 			KEY_K, KEY_H:
 				target = _client_face_near(AFFECTION_GATE)
 	return target if is_instance_valid(target) and target.has_meta("spa_client") else null

@@ -74,6 +74,9 @@ static func load_grass_palette() -> void:
 	var selection: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://world/terrain/grass_palette.json"))
 	var area:=WorldLayout.footprint(WorldLayout.region(selection.region))
 	var center:=area.get_center();var radius:=area.size.length()*.5
+	# "everywhere" (Anon 2026-11-30: "ponyville is the only place with the ponyville grass"): the
+	# town's own grass on the whole island; the shader varies it (gaea_fragment, grass variety).
+	if bool(selection.get("everywhere",false)):radius=1.0e7
 	_grass_region=Vector4(center.x,center.y,radius,radius+float(selection.edge_blend_m))
 	_grass_slot=int(selection.surface_slot)
 	_original_grass=bool(selection.get("original_grass",false))

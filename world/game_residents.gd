@@ -55,7 +55,6 @@ func _resident_authored_home(id: String, region_id: String, index: int) -> Vecto
 ## the navigation of the region she is visiting, not her home's).
 func _spawn_resident(id: String, region_id: String, at: Vector3, packed: PackedScene, navigation_region := "", requester: Node = null) -> Node3D:
 	host.spawn_failure = ""
-	if is_instance_valid(host.railway) and host.railway.owns(id): return host.railway.spawn_resident(id, packed)
 	var current_region:String=host.life.core.state.residents.get(id,{}).get("region",region_id) if is_instance_valid(host.life) else region_id
 	if navigation_region != "": current_region = navigation_region
 	var navigation: WalkGridService = host._resident_service(current_region, at)

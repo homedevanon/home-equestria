@@ -9,14 +9,14 @@ const AGREED_KINDS := ["dating", "date", "outing", "move_in", "engagement", "mar
 ## 2026-11-19 (THREAD_FIX_RELATIONSHIP): the ways models write relationship and feeling tags.
 const ROMANCE_RULES := preload("res://world/relationships/romance_rules.gd")
 const BOND_TAGS := preload("res://world/relationships/bond_tags.gd")
-const TYPES := ["look_at", "approach", "call_pony", "send_pony", "follow", "go_to", "step", "lead", "stay", "cancel", "resume_routine", "sit", "stand", "lie_down", "fly_to", "hover", "land", "loop_de_loop", "barrel_roll", "circle_over", "sonic_rainboom", "sit_on_seat", "go_home", "go_to_bed", "air_show", "relationship_offer", "relationship_answer", "agreed", "request_space", "buck_player", "cuddle", "kiss_player", "wake_up", "teleport_to_ponyville", "send_letter", "give_house", "move_house", "magic_show", "take_off", "put_on", "meet", "meet_cancel", "pay_player", "give", "offer_job", "use", "ask", "invite", "sell", "buy"]
+const TYPES := ["look_at", "approach", "call_pony", "send_pony", "follow", "go_to", "step", "lead", "stay", "cancel", "resume_routine", "sit", "stand", "lie_down", "fly_to", "hover", "land", "loop_de_loop", "barrel_roll", "circle_over", "sonic_rainboom", "sit_on_seat", "go_home", "go_to_bed", "air_show", "relationship_offer", "relationship_answer", "agreed", "request_space", "buck_player", "cuddle", "kiss_player", "wake_up", "teleport_to_ponyville", "send_letter", "give_house", "move_house", "magic_show", "take_off", "put_on", "meet", "meet_cancel", "pay_player", "give", "offer_job", "use", "ask", "ask_cancel", "invite", "sell", "buy"]
 ## Actions that need spoken words in the same reply (docs/MECHANICS_ARCHITECTURE_2026_11_01.md 4.6).
 const SPEECH_REQUIRED := ["relationship_offer", "relationship_answer", "agreed", "request_space", "buck_player", "cuddle",
-	"teleport_to_ponyville", "give_house", "move_house", "meet", "meet_cancel", "pay_player", "give", "ask", "offer_job", "invite", "sell", "buy"]
+	"teleport_to_ponyville", "give_house", "move_house", "meet", "meet_cancel", "pay_player", "give", "ask", "ask_cancel", "offer_job", "invite", "sell", "buy"]
 ## One intention per channel per reply; everything not listed is "movement".
 const CHANNELS := {"look_at": "gaze", "give_house": "grant", "move_house": "grant", "magic_show": "grant", "pay_player": "money",
 	"take_off": "wardrobe", "put_on": "wardrobe", "meet": "plan", "meet_cancel": "plan",
-	"give": "trade", "sell": "trade", "buy": "trade", "ask": "plan", "offer_job": "plan", "invite": "plan"}
+	"give": "trade", "sell": "trade", "buy": "trade", "ask": "plan", "ask_cancel": "plan", "offer_job": "plan", "invite": "plan"}
 const SPEECH_LIMIT := 2880
 const STEP_DIRECTIONS := ["forward", "back", "left", "right", "away", "aside"]
 const STEP_SPELLINGS := {"forwards": "forward", "ahead": "forward", "backward": "back", "backwards": "back", "backward_s": "back",
@@ -24,7 +24,7 @@ const STEP_SPELLINGS := {"forwards": "forward", "ahead": "forward", "backward": 
 	"side": "aside", "away_from_player": "away", "away_from_you": "away"}
 const FIELDS := {
 	"teleport_to_ponyville": [], "give_house": [], "move_house": [], "magic_show": [], "take_off": ["kind"], "put_on": ["kind"],
-	"meet": ["location_id", "day", "time"], "meet_cancel": [], "pay_player": ["amount"], "give": ["item"], "use": ["station_id"], "offer_job": ["job_id"], "ask": ["want", "reward"], "invite": ["event_id"], "sell": ["item", "price"], "buy": ["item", "price"],
+	"meet": ["location_id", "day", "time"], "meet_cancel": [], "pay_player": ["amount"], "give": ["item"], "use": ["station_id"], "offer_job": ["job_id"], "ask": ["want", "reward"], "ask_cancel": [], "invite": ["event_id"], "sell": ["item", "price"], "buy": ["item", "price"],
 	"call_pony": ["pony_id"], "send_pony": ["pony_id", "target_id"],
 	"request_space": [], "buck_player": [], "cuddle": [], "kiss_player": [], "wake_up": [], "send_letter": [], "relationship_offer": ["kind", "activity", "location_id"], "relationship_answer": ["offer_id", "accept"], "agreed": ["kind"],
 	"look_at": ["target_id", "duration_s"], "approach": ["target_id", "distance_m"],
@@ -99,6 +99,8 @@ const ALIASES := {"lookat": "look_at", "look": "look_at", "goto": "go_to", "walk
 	"work": "use", "use_station": "use", "work_station": "use", "operate": "use",
 	"hire": "offer_job", "job": "offer_job", "offer_work": "offer_job", "hire_player": "offer_job", "employ": "offer_job",
 	"favor": "ask", "favour": "ask", "ask_favor": "ask", "ask_favour": "ask", "quest": "ask",
+	"cancel_favor": "ask_cancel", "cancel_favour": "ask_cancel", "drop_favor": "ask_cancel", "drop_favour": "ask_cancel",
+	"cancel_ask": "ask_cancel", "release_favor": "ask_cancel", "release_favour": "ask_cancel", "favor_cancel": "ask_cancel", "favour_cancel": "ask_cancel",
 	"invite_player": "invite", "invite_to": "invite", "invite_event": "invite",
 	"offer_price": "sell", "sell_to_player": "sell", "price": "sell", "haggle": "sell",
 	"buy_from_player": "buy", "purchase": "buy", "offer_to_buy": "buy"}
@@ -144,6 +146,7 @@ const TAG_HELP := {
 	"offer_job": "[offer_job: JOB] offer Anon paid work today from your list. Tell him where to go and he goes himself. Can pair with one other action",
 	"use": "[use: STATION] go work at a nearby station from your list, like [use: cider_press]",
 	"ask": "[ask: WANT, REWARD] ask Anon a favour. WANT is items with a count (2 apples), fetch PONY, go to LOCATION, or help at JOB. REWARD is bits you hold (10 bits), an item you have, or thanks. One open favour at a time. Works with one other action",
+	"ask_cancel": "[ask_cancel] let Anon off your open favour when he says he can't or won't do it. It leaves his notebook and you stop waiting for it. Say it out loud",
 	"invite": "[invite: EVENT] invite Anon to a town event today from your list. It goes in his notebook. Works with one other action",
 	"give": "[give: ITEM] put an item you really have on your list into Anon's hand. Say it out loud as you give it. Can pair with one other action",
 	"sell": "[sell: ITEM, BITS] Set Anon's price for two minutes on a listed item at your stall here. Say it out loud, and he takes it from the stall himself",
@@ -331,7 +334,8 @@ static func _tag_action(type: String, value: String, turn: int, index: int) -> D
 ## own model go_to/lead in progress (context heading_to) or her pending place outing; in the same
 ## line or her next reply after that invitation. An open-ended "walk with me" keeps [follow].
 const INVITE_PATTERN := "\\b(walk|come|trot|stroll)( along)? with me\\b|\\bcome (along|too)\\b|\\bjoin me\\b|\\btag along\\b|\\bkeep me company\\b|\\baccompany me\\b|\\byou can come\\b|\\b(want|wanna|care|like) to (come|join)\\b|\\bwhy don't you come\\b|\\bcoming with me\\b"
-const PLACE_PATTERNS := ["\\b(?:walk|come|go|trot|head)\\s+(?:along\\s+|over\\s+)?with me\\s+(?:over\\s+|down\\s+|up\\s+)?to\\s+([^,.!?;:\\n]+)",
+## Board #38: her "follow me to Sugarcube Corner" is an invitation to a place like "walk with me to".
+const PLACE_PATTERNS := ["\\b(?:(?:walk|come|go|trot|head)\\s+(?:along\\s+|over\\s+)?with me|follow me)\\s+(?:over\\s+|down\\s+|up\\s+)?to\\s+([^,.!?;:\\n]+)",
 	"\\blet'?s\\s+(?:go|walk|head|trot|stroll)\\s+(?:over\\s+|down\\s+|up\\s+|on\\s+)?to\\s+([^,.!?;:\\n]+)",
 	"(?<!not )(?<!n't )\\b(?:going|heading|headed|off|on my way|walking|trotting|popping|making my way|bound)\\s+(?:over\\s+|down\\s+|up\\s+|back\\s+|out\\s+|across\\s+)?to\\s+([^,.!?;:\\n]+)"]
 ## Where a spoken place name ends ("the library to see Twilight").
@@ -366,6 +370,9 @@ static func _follow_to_lead(actions: Array, speech: String, actor: String, turn:
 	if not place.is_empty(): _invited[actor] = {"place": place, "turn": turn, "next": -1}
 	elif record.is_empty(): _invited.erase(actor)
 	var destination: String = place if not place.is_empty() else str(record.get("place", ""))
+	# Board #38: HIS "walk with me to the balloon" / "follow me to Sugarcube Corner" got [follow: player]
+	# and she trailed him with no destination; the place he named is as certain as one she names.
+	if destination.is_empty(): destination = _his_place(context)
 	if destination.is_empty() or "lead" not in context.get("capabilities", []): return
 	for i in actions.size():
 		var follow: Dictionary = actions[i]
@@ -376,13 +383,35 @@ static func _follow_to_lead(actions: Array, speech: String, actor: String, turn:
 		actions[i] = lead
 		return
 
+## Anon's own invitation to come along to a place (board #38), in his last line to her.
+const HIS_PLACE_PATTERNS := ["\\b(?:walk|come|go|trot|head|fly|stroll)\\s+(?:along\\s+|over\\s+)?with me\\s+(?:over\\s+|down\\s+|up\\s+|back\\s+)?to\\s+([^,.!?;:\\n]+)",
+	"\\bfollow me\\s+(?:over\\s+|down\\s+|up\\s+|back\\s+)?to\\s+([^,.!?;:\\n]+)",
+	"\\blet'?s\\s+(?:go|walk|head|trot|stroll|fly)\\s+(?:over\\s+|down\\s+|up\\s+|on\\s+|back\\s+)?to\\s+([^,.!?;:\\n]+)",
+	"\\b(?:come along|join me|accompany me|tag along)\\s+to\\s+([^,.!?;:\\n]+)"]
+
+## The listed place Anon's last line invites her to, "" when none. His line is context.player_said
+## when a caller sets it, else the conversation director's current player text.
+static func _his_place(context: Dictionary) -> String:
+	var said := str(context.get("player_said", ""))
+	if said.is_empty():
+		var tree := Engine.get_main_loop() as SceneTree
+		var director: Node = tree.get_first_node_in_group("conversation_director") if tree != null else null
+		if director != null and director.get("_player_text") is String: said = str(director.get("_player_text"))
+	if said.strip_edges().is_empty(): return ""
+	return str(_place_in(said.to_lower().replace("’", "'"), context, HIS_PLACE_PATTERNS).place)
+
 ## A listed place she says she is going to or invites Anon to: {"place", "invite"}.
 static func _spoken_place(line: String, context: Dictionary) -> Dictionary:
+	return _place_in(line, context, PLACE_PATTERNS)
+
+## The first listed place one of `patterns` names in `line`: {"place", "invite" (found by one of the
+## first two patterns)}.
+static func _place_in(line: String, context: Dictionary, patterns: Array) -> Dictionary:
 	var locations: Array = context.get("locations", [])
 	if locations.is_empty(): return {"place": "", "invite": false}
-	for index in PLACE_PATTERNS.size():
+	for index in patterns.size():
 		var pattern := RegEx.new()
-		pattern.compile(str(PLACE_PATTERNS[index]))
+		pattern.compile(str(patterns[index]))
 		for found: RegExMatch in pattern.search_all(line):
 			var clause := found.get_string(1).strip_edges() + " "
 			for cut: String in PLACE_CUTS:

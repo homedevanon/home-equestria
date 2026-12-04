@@ -46,112 +46,6 @@
   "links": [
     {
       "from": "ponyville",
-      "id": "rail_ponyville_canterlot",
-      "kind": "rail",
-      "stations": [
-        "ponyville",
-        "canterlot"
-      ],
-      "to": "canterlot",
-      "via": [
-        [
-          900.0,
-          -900.0
-        ]
-      ]
-    },
-    {
-      "from": "ponyville",
-      "id": "rail_ponyville_appleloosa",
-      "kind": "rail",
-      "stations": [
-        "ponyville",
-        "appleloosa"
-      ],
-      "to": "appleloosa",
-      "via": [
-        [
-          600.0,
-          1900.0
-        ]
-      ]
-    },
-    {
-      "from": "appleloosa",
-      "id": "rail_appleloosa_dodge",
-      "kind": "rail",
-      "stations": [
-        "appleloosa",
-        "dodge_city"
-      ],
-      "to": "dodge_city",
-      "via": []
-    },
-    {
-      "from": "canterlot",
-      "id": "rail_canterlot_fillydelphia",
-      "kind": "rail",
-      "stations": [
-        "canterlot",
-        "fillydelphia"
-      ],
-      "to": "fillydelphia",
-      "via": [
-        [
-          3200.0,
-          -1500.0
-        ]
-      ]
-    },
-    {
-      "from": "fillydelphia",
-      "id": "rail_fillydelphia_manehattan",
-      "kind": "rail",
-      "stations": [
-        "fillydelphia",
-        "manehattan"
-      ],
-      "to": "manehattan",
-      "via": []
-    },
-    {
-      "from": "canterlot",
-      "id": "rail_canterlot_crystal_empire",
-      "kind": "rail",
-      "stations": [
-        "canterlot",
-        "crystal_empire"
-      ],
-      "to": "crystal_empire",
-      "via": [
-        [
-          1000.0,
-          -4500.0
-        ]
-      ]
-    },
-    {
-      "from": "ponyville",
-      "id": "rail_ponyville_vanhoover",
-      "kind": "rail",
-      "stations": [
-        "ponyville",
-        "vanhoover"
-      ],
-      "to": "vanhoover",
-      "via": [
-        [
-          -1500.0,
-          -1500.0
-        ],
-        [
-          -3600.0,
-          -2600.0
-        ]
-      ]
-    },
-    {
-      "from": "ponyville",
       "id": "road_ponyville_sweet_apple_acres",
       "kind": "road",
       "to": "sweet_apple_acres",
@@ -1209,9 +1103,9 @@
         110.0
       ],
       "center": [
-        4857.0,
+        8000.0,
         0.0,
-        -5747.0
+        -6300.0
       ],
       "generated": {},
       "id": "yaket_range",

@@ -109,7 +109,7 @@ static func clock_text(minute: int) -> String:
 ## One journal row as a plain line, from `pony`'s point of view.
 func line_text(row: Dictionary, pony: String, with_day := false) -> String:
 	var when := clock_text(int(row.minute))
-	if with_day: when = "Day %d %s" % [int(row.day) + 1, when]
+	if with_day: when = "Day %d %s" % [_player_day(int(row.day)), when]
 	var place := str(row.place)
 	var at := (" at " + place.replace("_", " ")) if place != "" else ""
 	if str(row.kind) == "say":
@@ -290,7 +290,7 @@ func _story_batch(max_ponies: int, max_chars: int) -> Dictionary:
 			continue
 		var group := "[Known to: %s]" % ", ".join(witnesses.map(func(w): return name_of(str(w))))
 		var prefix: Array[String] = []
-		if int(row.day) != day: prefix.append("Day %d" % (int(row.day) + 1))
+		if int(row.day) != day: prefix.append("Day %d" % _player_day(int(row.day)))
 		if group != header or not prefix.is_empty(): prefix.append(group)
 		var at := str(row.place)
 		var key := "%s|%s|%s|%s" % [row.speaker, row.listener, group, at] if kind == "say" else ""
@@ -608,3 +608,11 @@ func record_usage(kind: String, usage: Dictionary) -> void:
 	var output := int(usage.get("completion_tokens", usage.get("output_tokens", 0)))
 	var now := _now()
 	store.add_usage(kind, input, output, now.day, now.minute, cached)
+
+
+## "Day N" as the player reads it (1 on this world's first day, time_of_day.gd first_day) for a
+## calendar day; Anon 2026-12-03: new worlds showed "Day 35".
+static func _player_day(calendar_day: int) -> int:
+	var tree := Engine.get_main_loop() as SceneTree
+	var clock: Node = tree.root.get_node_or_null("TimeOfDay") if tree != null else null
+	return int(clock.call("day_number", calendar_day)) if clock != null else calendar_day + 1

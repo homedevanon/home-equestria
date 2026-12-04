@@ -130,7 +130,7 @@ func _end_round() -> void:
 func _resident(id: String, day: int, hours: float, live: Dictionary, busy: Dictionary, prof: bool, lap: int) -> int:
 	var actor: Node3D = population.live.get(id, {}).get("actor")
 	var alive := is_instance_valid(actor) and actor.is_inside_tree()
-	if not alive and not ESSENCE.unloaded(population, id): return lap   # visiting, on the train
+	if not alive and not ESSENCE.unloaded(population, id): return lap   # away visiting
 	if held.has(id): return lap
 	var card: Dictionary = cards.get(id, {})
 	if card.is_empty() or card.get("day", -1) != day:
@@ -177,7 +177,7 @@ func _whole_pass(delta: float) -> void:
 	for id: String in population.config.assignments.keys():
 		var actor: Node3D = population.live.get(id, {}).get("actor")
 		var alive := is_instance_valid(actor) and actor.is_inside_tree()
-		if not alive and not ESSENCE.unloaded(population, id): continue   # visiting, on the train
+		if not alive and not ESSENCE.unloaded(population, id): continue   # away visiting
 		if held.has(id): continue
 		var card: Dictionary = cards.get(id, {})
 		if card.is_empty() or card.get("day", -1) != day:

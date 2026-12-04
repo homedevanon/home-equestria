@@ -281,7 +281,12 @@ func _embracing(pony: Node3D) -> bool:
 	if pony.get("boop_node")==null or pony.is_held():return false
 	# The cheap test first: most ponies are far away.
 	if pony.global_position.distance_to(camera.global_position)>=1.5:return false
-	var hands:Dictionary=pony.boop_node._hands
+	# Spike's touch node keeps an Array `hands`, not the mare's `_hands` Dictionary (thread #12 8131).
+	var raw:Variant=pony.boop_node.get("_hands")
+	if raw==null:
+		var list:Variant=pony.boop_node.get("hands")
+		raw={"left":list[0],"right":list[1]} if list is Array and list.size()==2 else {}
+	var hands:Dictionary=raw
 	if not is_instance_valid(hands.get("left")) or not is_instance_valid(hands.get("right")):return false
 	var sides:Array[float]=[]
 	for side:String in ["left","right"]:

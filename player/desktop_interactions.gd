@@ -116,6 +116,24 @@ func _available() -> bool:
 	return true
 
 
+## Why can_accept_world_action() is false, for the log (Anon 2026-12-03: "G is not working").
+func refusal() -> String:
+	if not is_instance_valid(camera) or not is_instance_valid(body) or not is_instance_valid(inventory): return "no camera/body/inventory"
+	if get_tree().paused: return "paused"
+	if body.get("controls_locked") == true: return "controls locked"
+	if body.get_meta("knocked_down", false): return "knocked down"
+	if body.get("flying") == true: return "flying"
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: return "mouse not captured"
+	if not _human(): return "not in human form"
+	var focus: Control = get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit: return "typing in %s" % focus.get_path()
+	if inventory.held.has("desktop"): return "hand holds %s" % str(inventory.held.get("desktop"))
+	if inventory.holding_case == "desktop": return "holding the case"
+	var owner: Variant = inventory.get_meta("desktop_activity_owner") if inventory.has_meta("desktop_activity_owner") else null
+	if is_instance_valid(owner) and owner != self: return "desktop owned by %s (%s)" % [owner.get_path(), owner.get_script().resource_path if owner.get_script() else "?"]
+	return "none"
+
+
 func can_accept_world_action() -> bool:
 	if not _available() or inventory.held.has("desktop") or inventory.holding_case == "desktop": return false
 	var owner: Variant = inventory.get_meta("desktop_activity_owner") if inventory.has_meta("desktop_activity_owner") else null

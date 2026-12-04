@@ -466,6 +466,12 @@ const GAZE_RANGE := 6.1
 const GAZE_HALF_ANGLE := deg_to_rad(22.0)
 
 const ADDRESSEE := preload("res://world/ai/addressee.gd")
+const AIM := preload("res://world/ai/aim_listener.gd")
+## The pony Anon aimed at when he started talking, {id, at}: the words arrive only after he stops
+## (speech recognition), when he may already have turned away.
+var _aim_start: Dictionary = {}
+var _was_hearing := false
+var _aim_refresh := 0.0
 ## Last pony in an exchange with Anon, {id, at, text, question}: an unnamed follow-up is for her.
 var _partner: Dictionary = {}
 ## How this player turn chose its pony (addressee.gd resolve) and its line for the group request.
@@ -479,6 +485,10 @@ func pick_listener(text := "") -> String:
 	if not is_instance_valid(player_head) or not player_head.is_inside_tree():
 		return ""
 	var looked := _gazed_listener()
+	var firm := AIM.last_firm
+	if str(_aim_start.get("id", "")) != "" and _now() - float(_aim_start.get("at", -1e9)) < 30.0:
+		looked = str(_aim_start.id); firm = bool(_aim_start.get("firm", false))
+	_aim_start = {}
 	var nearby: Array = []
 	for id: String in characters:
 		var node: Variant = characters[id].node
@@ -493,8 +503,21 @@ func pick_listener(text := "") -> String:
 		var id: String = nearby[i].id
 		if i >= 16 and id != looked and not named.has(id) and id != str(_partner.get("id", "")): continue
 		if id == looked or awareness.can_hear(characters[id].node, player_head, _earshot(id)): candidates.append(nearby[i])
-	_address = ADDRESSEE.resolve(text, candidates, looked, _partner, _now())
+	_address = ADDRESSEE.resolve(text, candidates, looked, _partner, _now(), firm)
 	return str(_address.id)
+
+
+## While Anon's voice is being heard, keep the pony he aimed at as he began (the first one he
+## aims at, if he started talking at nopony); pick_listener uses it when the words arrive.
+func _track_aim(delta: float) -> void:
+	var hearing := is_instance_valid(speech) and str(speech.get("state")) == "hearing"
+	if hearing and (not _was_hearing or str(_aim_start.get("id", "")) == ""):
+		_aim_refresh -= delta
+		if not _was_hearing or _aim_refresh <= 0.0:
+			_aim_refresh = 0.1
+			var id := addressed_now()
+			if id != "" or not _was_hearing: _aim_start = {"id": id, "at": _now(), "firm": AIM.last_firm}
+	_was_hearing = hearing
 
 
 ## The pony Anon is speaking to as he starts typing or talking, before any words exist: the one he
@@ -505,6 +528,11 @@ func addressed_now() -> String:
 
 
 func _gazed_listener() -> String:
+	# The crosshair beam (aim_listener.gd, Anon 2026-11-30); the old cone below is unused.
+	return AIM.aimed(player_head, characters, awareness)
+
+
+func _cone_listener() -> String:
 	var eye: Vector3 = player_head.global_position
 	var forward: Vector3 = -player_head.global_basis.z.normalized()
 	var best := ""
@@ -574,7 +602,11 @@ func handle_text(text: String) -> void:
 	if id != "": _partner = {"id": id, "at": _now(), "text": str(_partner.get("text", "")) if str(_partner.get("id", "")) == id else "", "question": false}
 	if id == "":
 		speech.set_muted(false)
-		hud.set_state(speech.state, "nobody in earshot: \"%s\"" % text.left(60))
+		var note := "nobody in earshot: \"%s\"" % text.left(60)
+		hud.set_state(speech.state, note)
+		# The note stayed up until the next line (thread #11 1807): it clears after 3 s unless replaced.
+		get_tree().create_timer(3.0).timeout.connect(func() -> void:
+			if is_instance_valid(hud) and hud.detail == note: hud.set_state(hud.state, ""))
 		if debug:
 			var nearest := INF
 			for cid in characters:
@@ -1095,11 +1127,21 @@ func _commit_actions() -> bool:
 	if _pending_actions.is_empty(): return true
 	situation_block(_current)
 	var immediate: Array = []
+	var later: Array = []
+	# Transport (and, from a mod, e.g. sitting down to a board game) happens only once all her
+	# sentences are said. The kinds come from the schema's AFTER_SPEECH when a schema copy has it,
+	# then from the Mods filter, so a mod adds a kind without copying this file (2026-12-03).
+	var schema: Script = ACTION_SCHEMA
+	var after_kinds: Variant = schema.get_script_constant_map().get("AFTER_SPEECH", ["teleport_to_ponyville"])
+	var mods := get_node_or_null("/root/Mods")
+	if mods != null and mods.has_method("filter"):
+		var filtered: Variant = mods.call("filter", "director.after_speech_types", after_kinds, {"speaker": _current})
+		if filtered is Array: after_kinds = filtered
 	for action: Dictionary in _pending_actions:
 		if _farewell.has(_current) and _holds.stays(action): _farewell_staying[_current] = true
-		if action.type == "teleport_to_ponyville":
-			_after_speech_actions[_current] = {"action":action.duplicate(true), "turn":_turn_id, "epoch":_intent_epoch}
+		if action.type in after_kinds: later.append(action.duplicate(true))
 		else: immediate.append(action)
+	if not later.is_empty(): _after_speech_actions[_current] = {"actions":later, "turn":_turn_id, "epoch":_intent_epoch}
 	var targets := _commit_targets(_current, immediate)
 	var error: String = actions.commit(_current, immediate, targets, _turn_id)
 	_pending_actions = []
@@ -1366,7 +1408,7 @@ func _on_speech_finished(id: String = "") -> void:
 		else: authored_done.call_deferred()
 	if transport_ready:
 		if int(transport.epoch) == _intent_epoch and int(transport.turn) == _turn_id:
-			var error: String = actions.commit(_current, [transport.action], _action_targets(_current), _turn_id)
+			var error: String = actions.commit(_current, transport.actions, _action_targets(_current), _turn_id)
 			if error != "": _fail("action unavailable after speech: " + error); return
 			# The story may cancel this now-completed turn as its flash begins.
 			if state != "speaking": return
@@ -1493,6 +1535,7 @@ func _process(delta: float) -> void:
 	if started > 0: CPU_PROFILE.record("director", started)
 
 func _process_step(delta: float) -> void:
+	_track_aim(delta)
 	ambient_budget.advance(delta)
 	_summary_wait -= delta
 	if _summary_wait <= 0.0:
@@ -1748,7 +1791,13 @@ func _next_group_beat() -> void:
 
 
 func _voice_error(why: String) -> void:
+	print("[ai] voice error for %s (voice %d): %s" % [_current, _voice_id, why])
 	if not CONTROLS.has_words(_strip_tag(_pending_text)): _finish_silence(); return
+	# Her clip already played and her caption showed; only the end signal was late. Saying the
+	# line again in Ponese gave every such line twice, voice and caption (Anon 2026-12-03:
+	# "there are double captions"; log: same text as voice N and N+1). End the line instead.
+	if why == "voice playback did not finish" and _recorded and state == "speaking":
+		_on_speech_finished(_current); return
 	# A streamed line that broke off after she began it (pcm_speech_player.gd) is not said again
 	# from the start in Ponese: the listener already heard part of it.
 	if why.begins_with("PCM ") and _recorded: _fail(why); return

@@ -112,8 +112,8 @@ static func valid(value: Variant, world_id: String) -> bool:
 			return false
 		if id != str(route.from) + ">" + str(route.to) or not _name(route.get("revision")):
 			return false
-		if route.get("mode","walk") not in ["walk","train"]:return false
-		if route.get("mode")=="train" and (not _name(route.get("service")) or not _number(route.get("seconds"),.01,100000)):return false
+		# Walking routes only (trains were removed 2026-11-30).
+		if route.get("mode","walk")!="walk":return false
 		if not route.get("points") is Array or route.points.size() < 2 or route.points.size() > 8192:
 			return false
 		if not route.points.all(finite_position) or not _number(route.get("length"), 0, 100000):
@@ -145,7 +145,6 @@ static func valid(value: Variant, world_id: String) -> bool:
 			if not _number(resident.get(key)):
 				return false
 		if not _number(resident.get("wander_stops",0),0,100000) or resident.get("wander_stops",0)!=floor(resident.get("wander_stops",0)):return false
-		if resident.has("last_train_arrival") and not _number(resident.last_train_arrival):return false
 		if not resident.get("paused") is bool or not resident.get("last_reason") is String:
 			return false
 		if not resident.get("recent_kinds") is Array or resident.recent_kinds.size() > 4:
@@ -178,13 +177,14 @@ static func valid(value: Variant, world_id: String) -> bool:
 			if journey.has("legs"):
 				if not journey.legs is Array or journey.legs.is_empty() or journey.legs.size()>128:return false
 				if not _number(journey.get("leg"),0,journey.legs.size()-1) or journey.leg!=floor(journey.leg):return false
-				if not journey.get("aboard") is bool or journey.legs[int(journey.leg)]!=journey.route:return false
+				# "aboard" (riding a train) is optional for older saves and never true now.
+				var aboard:Variant=journey.get("aboard",false)
+				if not aboard is bool or aboard or journey.legs[int(journey.leg)]!=journey.route:return false
 				for i in journey.legs.size():
 					if not value.routes.has(journey.legs[i]):return false
 					if i>0 and value.routes[journey.legs[i-1]].to!=value.routes[journey.legs[i]].from:return false
 				var planned:Variant=value.activities[resident.activity]
 				if not planned is Dictionary or value.routes[journey.legs[-1]].to!=planned.get("place"):return false
-				if journey.aboard and value.routes[journey.route].get("mode")!="train":return false
 	for id in value.activities:
 		var activity: Variant = value.activities[id]
 		if not activity is Dictionary or activity.get("id") != id or not KINDS.has(activity.get("kind")):

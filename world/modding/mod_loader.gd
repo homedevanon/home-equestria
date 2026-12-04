@@ -46,6 +46,14 @@ const CORE_SCRIPTS := ["res://world/game.gd", "res://world/game_saves.gd"]
 const BUILT_IN := {"mailbox": "0.3.2", "wagon_wheel": "0.3.2"}
 ## The scenario rules (mod.json "scenario"); loaded when first needed (it preloads this script).
 const SCENARIO_PATH := "res://world/modding/scenario.gd"
+## The hook API number of this game (mods.gd API; the same number, kept here because the loader
+## cannot preload mods.gd without a cycle). mod.json "api" is compared with it (2026-12-03).
+const HOOK_API := 1
+## Game files the game has taken back from old whole-file copies (modding overhaul 2026-12-03,
+## docs/MODDING.md): {"format": 1, "mods": {<mod id>: {up_to, since, files, why}}}.
+const HOOKED_FILES := "res://world/modding/hooked_files.json"
+## Restore packs: the game's own bytes of hooked files, mounted right after the old pack's group.
+const HOOKED_DIR := "user://mods/.hooked"
 
 ## Every pack seen this launch: {file, path, enabled, loose, ids, mounted, error, overrides, game_version,
 ## title, author, version, held, bundled, bundle_id, default_on, superseded_by, reason, patches,
@@ -56,7 +64,7 @@ const SCENARIO_PATH := "res://world/modding/scenario.gd"
 ## Read it through pack_rows() (the Mods autoload's Mods.pack_rows()), which is the stable shape.
 static var packs: Array = []
 ## Every mod found: {id, name, version, author, description, game_version, entry, extends, depends,
-## patches, update_url, scenario ({} or the parsed mod.json "scenario", world/modding/scenario.gd parse()),
+## patches, update_url, api (mod.json "api", 0 when missing), scenario ({} or the parsed mod.json "scenario", world/modding/scenario.gd parse()),
 ## file, bundled, enabled, errors: Array[String]}. Only mods with no errors run.
 static var mods: Array = []
 static var booted := false
@@ -66,12 +74,19 @@ static var bundled_dir := ""
 static var updates_dir := BUNDLED.UPDATES
 ## Tests: true/false in place of the developer-tools check for debug-only bundled mods (null = check).
 static var debug_override: Variant = null
+## Tests: a hooked-files table in place of HOOKED_FILES (null = read the file).
+static var hooked_override: Variant = null
+## The game's own bytes of each hooked file, read before the first mod pack mounted:
+## {path: {"file": PackedByteArray or null, "remap": PackedByteArray or null}}. Kept for the whole run,
+## so a second boot (tests) never takes a mounted pack's copy for the game's.
+static var _base_bytes := {}
 
 ## `bundled`: the bundled-mods folder (null = BUNDLED.dir(); "" = none).
 static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Variant = null, bundled: Variant = null) -> void:
 	booted = true
 	var clock := _Clock.new()
 	packs.clear(); mods.clear()
+	_snapshot_hooked()
 	if dirs.is_empty(): dirs = mod_dirs()
 	if loose_dirs.is_empty() and OS.has_feature("template") and not OS.has_feature("android"):
 		loose_dirs = [OS.get_executable_path().get_base_dir()]
@@ -120,7 +135,8 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 	_one_scenario(ordered)
 	_settle_patches(rows)
 	clock.mark("rules")
-	for row: Dictionary in ordered:
+	for i in ordered.size():
+		var row: Dictionary = ordered[i]
 		if row.enabled and not row.overrides.is_empty() and not row.held:
 			print("[mods] %s replaces %d game file(s): %s" % [row.file, row.overrides.size(), ", ".join(row.overrides.slice(0, 8))])
 		packs.append(row)
@@ -128,6 +144,16 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 		clock.mark("mount " + str(row.file), 20.0)
 		if row.mounted and row.has("checked"): _refresh_checked(row)
 		row.erase("index"); row.erase("checked")
+		# The game takes its hooked files back once the old pack and all its patch packs are mounted,
+		# so neither copy wins over the game's own (2026-12-03). Packs mounted later still win.
+		var head: Dictionary = row if str(row.patch_of).is_empty() else _row(str(row.patch_of))
+		var next_patches := i + 1 < ordered.size() and not head.is_empty() and str(ordered[i + 1].patch_of) == str(head.file)
+		if not next_patches and not head.is_empty() and head.mounted and not (head.hooked as PackedStringArray).is_empty() and not head.get("hooked_done", false):
+			_restore_hooked(head)
+	# "hooked" lists only the files really taken back (a pack that did not mount took none).
+	for row: Dictionary in ordered:
+		if not row.get("hooked_done", false): row.hooked = PackedStringArray()
+		row.erase("hooked_done")
 	# Source runs (development, mod authors): `-- --mod-src <id>` runs res://mods/<id> unpacked.
 	var args := OS.get_cmdline_user_args()
 	for i in args.size():
@@ -163,7 +189,7 @@ static func _new_row(file: String, path: String, loose: bool) -> Dictionary:
 	return {"file": file, "path": path, "enabled": true, "loose": loose, "ids": [], "mounted": false, "error": "",
 		"overrides": PackedStringArray(), "game_version": "", "title": "", "author": "", "version": "", "held": false,
 		"bundled": false, "bundle_id": "", "default_on": false, "superseded_by": "", "reason": "", "patches": {},
-		"patched_by": [], "patch_of": "", "covered": false, "update": "", "update_url": "", "declared": {}, "scenario_held": false, "caution": ""}
+		"patched_by": [], "patch_of": "", "covered": false, "update": "", "update_url": "", "declared": {}, "scenario_held": false, "caution": "", "hooked": PackedStringArray(), "hooked_from": {}}
 
 ## Whether debug-only bundled mods load this launch (world/dev_tools.gd enabled()). Boot runs inside
 ## Settings._init, before the Settings node exists, so the player's Settings > Updates unlock is read
@@ -209,7 +235,8 @@ static func disabled_files() -> PackedStringArray:
 ## scenario ({} or {id, name} of the scenario a mod in it declares, world/modding/scenario.gd),
 ## scenario_held (held because another scenario mod is on), declared ({mod id: {name, version,
 ## author, scenario, depends}} from the pack's mod.json files, also for a pack that is off), caution ("" or
-## the bundled manifest's caution line)}.
+## the bundled manifest's caution line), hooked (game files the game took back from this pack's whole
+## copies, hooked_files.json; 2026-12-03)}.
 static func pack_rows() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for row: Dictionary in packs:
@@ -231,6 +258,10 @@ static func pack_rows() -> Array[Dictionary]:
 		var warning := ""
 		var core: Array = CORE_SCRIPTS.filter(func(path: String) -> bool: return path in (row.overrides as PackedStringArray))
 		if not core.is_empty(): warning = "Replaces the game's %s: new worlds, saving and loading may break when the game updates." % " and ".join(PackedStringArray(core.map(func(path: String) -> String: return path.trim_prefix("res://"))))
+		if warning.is_empty():
+			for mod: Dictionary in mods:
+				if mod.file == row.file and int(mod.get("api", 0)) > HOOK_API:
+					warning = "Made for newer mod hooks (api %d; this game has %d)." % [int(mod.api), HOOK_API]; break
 		out.append({"file": row.file, "ids": (row.ids as Array).duplicate() if not (row.ids as Array).is_empty() else (row.declared as Dictionary).keys(),
 			"title": title, "author": author, "version": version, "bundled": row.bundled, "default_on": row.default_on,
 			"enabled": row.enabled, "mounted": row.mounted, "switched_on": switched_on(str(row.file)), "switchable": switchable(row), "held": row.held,
@@ -238,7 +269,8 @@ static func pack_rows() -> Array[Dictionary]:
 			"patches": (row.patches as Dictionary).duplicate(), "patch_of": row.patch_of, "patched_by": (row.patched_by as Array).duplicate(true), "update": row.update,
 			"update_url": row.update_url, "game_version": row.game_version, "error": row.error, "covered": row.covered,
 			"scenario": scenario_of_row(row), "scenario_held": bool(row.get("scenario_held", false)),
-			"declared": (row.get("declared", {}) as Dictionary).duplicate(true), "caution": str(row.get("caution", ""))})
+			"declared": (row.get("declared", {}) as Dictionary).duplicate(true), "caution": str(row.get("caution", "")),
+			"hooked": (row.get("hooked", PackedStringArray()) as PackedStringArray).duplicate()})
 	return out
 
 ## The scenario a pack declares ({id, name} from its mod.json files), {} when none.
@@ -456,7 +488,8 @@ static func _inspect(row: Dictionary) -> void:
 		if version.is_empty() and built is Dictionary: version = str(built.get("game_version", "")).strip_edges()
 		if not version.is_empty() and (str(row.game_version).is_empty() or version_older(version, str(row.game_version))): row.game_version = version
 		if not doc is Dictionary: continue
-		var info := {"name": str(doc.get("name", id)), "version": str(doc.get("version", "")).strip_edges(), "author": str(doc.get("author", "")), "scenario": {}, "depends": {}}
+		var info := {"name": str(doc.get("name", id)), "version": str(doc.get("version", "")).strip_edges(), "author": str(doc.get("author", "")), "scenario": {}, "depends": {},
+			"api": maxi(0, api_number(doc.get("api", 0)))}
 		# The mods it needs, for the load order (_depends_first()); a wrong shape is reported later.
 		if doc.get("depends") is Dictionary: info.depends = (doc.depends as Dictionary).duplicate()
 		if doc.get("scenario") is Dictionary and doc.scenario.get("id") is String and RegEx.create_from_string(ID_PATTERN).search(str(doc.scenario.id)) != null:
@@ -468,6 +501,104 @@ static func _inspect(row: Dictionary) -> void:
 		if doc.get("patches") is Dictionary:
 			for target: Variant in doc.patches:
 				if not patches.has(str(target)): patches[str(target)] = str(doc.patches[target]).strip_edges()
+	_plan_hooked(row)
+
+## mod.json "api" as a whole number; -1 when it is not one (2026-12-03: JSON numbers are floats).
+static func api_number(value: Variant) -> int:
+	if (value is int or value is float) and float(value) >= 0.0 and float(value) == floorf(float(value)): return int(value)
+	return -1
+
+## The hooked-files table (hooked_override in tests): {"format": 1, "mods": {<id>: {up_to, since, files, why}}}.
+## A missing or unreadable file is an empty table.
+static func hooked_table(path := HOOKED_FILES) -> Dictionary:
+	var doc: Variant = hooked_override if hooked_override is Dictionary else (parse(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null)
+	if not doc is Dictionary or not doc.get("mods") is Dictionary: return {"format": 1, "mods": {}}
+	return doc
+
+## Reads the game's own bytes of every hooked file once, before any mod pack replaces them.
+static func _snapshot_hooked() -> void:
+	var table: Dictionary = hooked_table().mods
+	for id: Variant in table:
+		var spec: Variant = table[id]
+		if not spec is Dictionary or not spec.get("files") is Array: continue
+		for path: Variant in spec.files:
+			if not path is String or _base_bytes.has(path): continue
+			var remap := str(path) + ".remap"
+			_base_bytes[path] = {"file": FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else null,
+				"remap": FileAccess.get_file_as_bytes(remap) if FileAccess.file_exists(remap) else null}
+
+## The files of this pack the game will take back (row.hooked; the restore makes it real): the pack
+## carries a listed mod id at a version not newer than "up_to", and replaces the listed file. A mod
+## that declares "api" 1 or more never matches: a new pack that ships a whole copy means it.
+static func _plan_hooked(row: Dictionary) -> void:
+	var table: Dictionary = hooked_table().mods
+	var out := PackedStringArray()
+	var from := {}
+	for id: String in _ids_of(row):
+		var spec: Variant = table.get(id)
+		if not spec is Dictionary or not spec.get("files") is Array: continue
+		var info: Variant = (row.declared as Dictionary).get(id)
+		if info is Dictionary and int(info.get("api", 0)) >= 1: continue
+		var version := _version_of(row, id)
+		if version_older(str(spec.get("up_to", "")), version): continue
+		for path: Variant in spec.files:
+			if path is String and path in (row.overrides as PackedStringArray) and path not in out:
+				out.append(path); from[path] = [id, version, str(spec.get("since", ""))]
+	row.hooked = out
+	row.hooked_from = from
+
+## Mounts one restore pack with the game's own bytes of the row's hooked files. In a source run the
+## game has <path> and no .remap, so a <path>.remap pointing at <path> is added: an old pack's own
+## .remap cannot send the path elsewhere. Scripts already loaded are loaded again.
+static func _restore_hooked(row: Dictionary) -> void:
+	row.hooked_done = true
+	var kept := PackedStringArray()
+	var folder := ProjectSettings.globalize_path(HOOKED_DIR)
+	DirAccess.make_dir_recursive_absolute(folder)
+	var target := folder.path_join("%d.pck" % _serial); _serial += 1
+	var packer := PCKPacker.new()
+	var why := ""
+	if packer.pck_start(target) != OK: why = "cannot write %s" % target
+	var n := 0
+	for path: String in (row.hooked as PackedStringArray):
+		if not why.is_empty(): break
+		var snap: Variant = _base_bytes.get(path)
+		if not snap is Dictionary or (snap.file == null and snap.remap == null):
+			_hooked_failed(row, path, "the game has no copy of it"); continue
+		var items := {}
+		if snap.file != null: items[path] = snap.file
+		if snap.remap != null: items[path + ".remap"] = snap.remap
+		else: items[path + ".remap"] = ("[remap]\n\npath=\"%s\"\n" % path).to_utf8_buffer()
+		for at: String in items:
+			var source := folder.path_join("%s_%d" % [target.get_file().get_basename(), n]); n += 1
+			var file := FileAccess.open(source, FileAccess.WRITE)
+			if file == null: why = "cannot write %s" % source; break
+			file.store_buffer(items[at]); file.close()
+			if packer.add_file(at, source) != OK: why = "cannot add %s to %s" % [at, target]; break
+		if why.is_empty(): kept.append(path)
+	if why.is_empty() and packer.flush() != OK: why = "cannot write %s" % target
+	if why.is_empty() and not kept.is_empty() and not ProjectSettings.load_resource_pack(target, true): why = "cannot mount %s" % target
+	if not why.is_empty():
+		for path: String in kept: _hooked_failed(row, path, why)
+		row.hooked = PackedStringArray(); return
+	row.hooked = kept
+	for path: String in kept:
+		var from: Array = (row.hooked_from as Dictionary).get(path, ["?", "?", "?"])
+		print("[mods] hooked %s: %s %s carries a whole copy; the game's own copy loads (hooks since %s)" % [path, from[0], from[1], from[2]])
+		if not ResourceLoader.has_cached(path): continue
+		# CACHE_MODE_REPLACE may keep a cached GDScript's old source (GDScriptCache), so a script
+		# already loaded from the old copy also gets the game's text and recompiles (2026-12-03).
+		var loaded := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
+		var snap: Dictionary = _base_bytes[path]
+		if loaded is GDScript and snap.file != null:
+			var text := (snap.file as PackedByteArray).get_string_from_utf8()
+			if (loaded as GDScript).source_code != text:
+				(loaded as GDScript).source_code = text
+				if (loaded as GDScript).reload() != OK: push_warning("[mods] hooked %s: the game's copy did not recompile" % path)
+
+static func _hooked_failed(row: Dictionary, path: String, why: String) -> void:
+	var from: Array = (row.hooked_from as Dictionary).get(path, ["?", "?", "?"])
+	print("[mods] hooked %s: could not restore the game's copy (%s); %s's copy loads" % [path, why, from[0]])
 
 ## The version of mod `id` a row carries (its mod.json, else the bundled manifest's).
 static func _version_of(row: Dictionary, id: String) -> String:
@@ -536,8 +667,11 @@ static func _link_patches(rows: Array) -> void:
 			elif not parent.enabled:
 				patch.reason = "Off while %s is off." % parent.title
 			elif patch.enabled and not is_old(patch):
+				# A hooked file counts as covered: the game takes it back after the group mounts, so
+				# a compat pack that stops shipping it must not leave its parent held (2026-12-03).
 				var mine: PackedStringArray = patch.overrides
-				if not (parent.overrides as PackedStringArray).is_empty() and Array(parent.overrides).all(func(path: String) -> bool: return path in mine):
+				var hooked: PackedStringArray = parent.get("hooked", PackedStringArray())
+				if not (parent.overrides as PackedStringArray).is_empty() and Array(parent.overrides).all(func(path: String) -> bool: return path in mine or path in hooked):
 					parent.covered = true
 			break
 
@@ -685,7 +819,7 @@ static func _mod_folders() -> PackedStringArray:
 static func read_manifest(id: String, row: Dictionary) -> Dictionary:
 	var mod := {"id": id, "name": id, "version": "", "author": "", "description": "", "game_version": "",
 		"entry": "", "extends": [], "depends": {}, "patches": {}, "update_url": "", "scenario": {}, "file": row.file,
-		"bundled": bool(row.get("bundled", false)), "enabled": row.enabled, "errors": []}
+		"bundled": bool(row.get("bundled", false)), "enabled": row.enabled, "errors": [], "api": 0}
 	var errors: Array = mod.errors
 	var regex := RegEx.create_from_string(ID_PATTERN)
 	if regex.search(id) == null: errors.append("folder name must be lower-case letters, digits or _")
@@ -708,6 +842,12 @@ static func read_manifest(id: String, row: Dictionary) -> Dictionary:
 			mod[key] = (doc[key] as Dictionary).duplicate()
 		else: errors.append("%s must map mod ids to versions, like {\"other_mod\": \">=1.0.0\"}" % key)
 	if doc.get("update_url") is String and str(doc.update_url).begins_with("https://"): mod.update_url = str(doc.update_url)
+	# The hook API the mod was made for (2026-12-03): missing = 0, an old pack with every compat rule.
+	if doc.has("api"):
+		if api_number(doc.api) < 0: errors.append("api must be a whole number")
+		else:
+			mod.api = api_number(doc.api)
+			if int(mod.api) > HOOK_API: print("[mods] hook api: %s wants api %d; this game has %d" % [id, int(mod.api), HOOK_API])
 	# A scenario (world/modding/scenario.gd): a broken one stops the mod, like a broken entry.
 	if doc.has("scenario"):
 		var scenario_script := load(SCENARIO_PATH) as GDScript
@@ -847,7 +987,12 @@ static func apply_merges(list: Array) -> void:
 			var base: Variant = merged.get(target, JSON.parse_string(FileAccess.get_file_as_string(target)) if FileAccess.file_exists(target) else null)
 			merged[target] = deep_merge(base, patch)
 	if merged.is_empty(): return
-	var folder := ProjectSettings.globalize_path(MERGED)
+	# One folder per game process (2026-12-03): a second process (a headless tool, a second game)
+	# rewrote the shared merged.pck under a running game, whose mounted pack then read garbage at
+	# the old offsets (the background catalogue failed to parse and the town lost its residents).
+	var parent := ProjectSettings.globalize_path(MERGED)
+	_clear_stale_merges(parent)
+	var folder := parent.path_join(str(OS.get_process_id()))
 	DirAccess.make_dir_recursive_absolute(folder)
 	var packer := PCKPacker.new()
 	var pack := folder.path_join("merged.pck")
@@ -862,6 +1007,18 @@ static func apply_merges(list: Array) -> void:
 	packer.flush()
 	if not ProjectSettings.load_resource_pack(pack, true): push_warning("[mods] could not mount merged data")
 	else: print("[mods] merged %d data file(s)" % merged.size())
+
+## Removes merge folders of game processes that have ended (and the old shared merged.pck).
+static func _clear_stale_merges(parent: String) -> void:
+	if not DirAccess.dir_exists_absolute(parent): return
+	if FileAccess.file_exists(parent.path_join("merged.pck")): DirAccess.remove_absolute(parent.path_join("merged.pck"))
+	for name in DirAccess.get_files_at(parent):
+		if name.ends_with(".json"): DirAccess.remove_absolute(parent.path_join(name))
+	for name in DirAccess.get_directories_at(parent):
+		if not name.is_valid_int() or int(name) == OS.get_process_id() or OS.is_process_running(int(name)): continue
+		var old := parent.path_join(name)
+		for file in DirAccess.get_files_at(old): DirAccess.remove_absolute(old.path_join(file))
+		DirAccess.remove_absolute(old)
 
 ## JSON text, or null when it is not valid (quietly: a broken mod must not flood the log).
 static func parse(text: String) -> Variant:

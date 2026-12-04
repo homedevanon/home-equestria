@@ -50,7 +50,11 @@ const HISTORY_STEP := 8
 ## (2026-10-22) had 18 of 47 220-token lines cut off, most with no visible text at all, and every
 ## cut line paid a second full-prompt request (output recovery). The stated budget is unchanged; only
 ## tokens actually generated are billed. An explicit player "Output tokens" override is sent as is.
-const SPEECH_REASONING_ROOM := 1024
+## Thread #12 1749/1769/2031: DeepSeek replies failed with the output limit until the player raised
+## "Output tokens" to 3000; 220 + 1024 was spent on reasoning. Remote endpoints get 3072 of room (only
+## generated tokens are billed); a local server keeps 1024, as its context may be small.
+const SPEECH_REASONING_ROOM := 3072
+const LOCAL_REASONING_ROOM := 1024
 ## One chat completion at a time against an OpenAI-compatible endpoint or the Anthropic
 ## Messages API. `complete(system, messages, on_done)`; `on_done(text: String, error: String)`.
 
@@ -216,7 +220,7 @@ func build_request(system: String, messages: Array, limits: Dictionary = {}) -> 
 	var generation_budget := maxi(output_budget, 4096) if limits.get("output_recovery", false) else output_budget
 	if limits.has("output_tokens"): generation_budget = output_budget
 	elif provider != "anthropic" and not structured and not limits.get("output_recovery", false) and not generation_overrides.has("max_tokens"):
-		generation_budget = output_budget + SPEECH_REASONING_ROOM
+		generation_budget = output_budget + (LOCAL_REASONING_ROOM if is_local() else SPEECH_REASONING_ROOM)
 	notes.append("OUTPUT BUDGET: %d tokens max, including tags. Finish every sentence and tag within this limit, keeping your answer shorter so it doesn't get cut off. Drop optional thoughts and unchanged feelings before cutting dialogue." % output_budget)
 	if live_mode: live += "\n" + "\n".join(notes)
 	else: system += "\n" + "\n".join(notes)

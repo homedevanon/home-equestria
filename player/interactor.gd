@@ -172,6 +172,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if FLIGHT_INPUT.reserves_mouse(event,body): return
 		if "controls_locked" in body and body.controls_locked: return
 		body = body.get_parent()
+	# Mods claim keys and clicks here with a priority, so two mods no longer fight over one key
+	# and the game's own action runs only when no claim took it (modding hooks, 2026-12-03).
+	var mods := get_node_or_null("/root/Mods")
+	if mods != null and mods.has_method("route_input") and bool(mods.call("route_input", event)):
+		get_viewport().set_input_as_handled()
+		return
 	# A left click interacts like E (dev 2026-09-30: "clicking should be interact/use"): sit,
 	# open a door, pet. The inventory takes the click first when a held thing has a use.
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
@@ -211,6 +217,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _try_pick_up():
 					_pick_from = Time.get_ticks_msec() / 1000.0
 					get_viewport().set_input_as_handled()
+				else: print("[interact] G: no pony in view (ray hit %s)" % (_ray.get_collider() if _ray.is_colliding() else "nothing"))
+			else: print("[interact] G refused: %s" % desktop_actions.call("refusal"))
 		KEY_R:
 			_toggle_follow()
 
@@ -221,6 +229,11 @@ func _interact() -> bool:
 	if _ray.is_colliding() and _ray.get_collider() != null and _ray.get_collider().has_meta("painting_easel"):
 		var easel: Variant = _ray.get_collider().get_meta("painting_easel")
 		if is_instance_valid(easel): return bool((easel as Node).call("desktop_begin"))
+	# Mods answer "what is in view" here instead of shipping a copy of this file. The board games
+	# box and table came in this way (board_games_compat hooks.gd, 2026-12-03). Asked whether or
+	# not a pony is held; a provider checks ctx.held itself.
+	var mods := get_node_or_null("/root/Mods")
+	if mods != null and mods.has_method("use_in_view") and bool(mods.call("use_in_view", _use_context())): return true
 	# Carrying a pony (busy below), the door in view still opens: past her, world only.
 	if is_instance_valid(held) and _toggle_door_past_held(): return true
 	if is_instance_valid(desktop_actions) and desktop_actions.busy(): return false
@@ -229,6 +242,17 @@ func _interact() -> bool:
 		_ray.get_collider().toggle_door()
 		return true
 	return _try_pet()
+
+## What a use provider sees (Mods.use_in_view, DESIGN 1.6). Every key is always present, so a
+## provider never has to guess (2026-12-03).
+func _use_context() -> Dictionary:
+	var origin := _ray.global_position
+	var direction := (-_ray.global_basis.z).normalized()
+	var hitting := _ray.is_colliding() and _ray.get_collider() != null
+	var hit_point := _ray.get_collision_point() if hitting else origin + direction * REACH
+	return {"player": self, "origin": origin, "direction": direction, "reach": REACH,
+		"distance": origin.distance_to(hit_point) if hitting else REACH, "hit": _ray.get_collider() if hitting else null,
+		"hit_point": hit_point, "held": held if is_instance_valid(held) else null, "tree": get_tree()}
 
 func _toggle_door_past_held() -> bool:
 	var door := door_past_held()
@@ -261,16 +285,38 @@ func _try_seat() -> bool:
 	return seat != null and body.sit_on(seat)
 
 func _looking_at_pony() -> Node3D:
-	if not _ray.is_colliding():
-		return null
-	var hit := _ray.get_collider()
-	if hit == null:
-		return null
+	var hit: Object = _ray.get_collider() if _ray.is_colliding() else null
 	# The pony script lives on the CharacterBody3D itself.
-	if hit.has_method("pet"):
+	if hit != null and hit.has_method("pet"):
 		return hit
-	var parent = hit.get_parent()
-	return parent if parent != null and parent.has_method("pet") else null
+	var parent = hit.get_parent() if hit is Node else null
+	if parent != null and parent.has_method("pet"): return parent
+	return _pony_on_view_line()
+
+
+## Clip-tier ponies have no collision capsule (pony_clip_tier.gd enter), and with no live solver
+## (pony_crowd.gd NO_SOLVER, 2026-11-30) every pony stays in a clip tier, so the ray above never met
+## one and G picked up nothing (Anon 2026-12-03: "i can't pick up ponies anymore"). The nearest pony
+## whose body the view line passes within PICK_RADIUS of, not behind a wall, from plain geometry.
+const PICK_RADIUS := 0.32
+func _pony_on_view_line() -> Node3D:
+	var from := _ray.global_position
+	var to := _ray.to_global(_ray.target_position)
+	var wall := from.distance_to(_ray.get_collision_point()) if _ray.is_colliding() else INF
+	var best: Node3D = null
+	var best_along := INF
+	for node: Node in get_tree().get_nodes_in_group("sim_ponies"):
+		var pony := node as Node3D
+		if pony == null or not pony.has_method("pet") or pony.global_position.distance_to(from) > REACH + 1.0: continue
+		var up := pony.global_basis.y
+		var low := pony.global_position + up * 0.2
+		var high := pony.global_position + up * 0.75
+		var pair := Geometry3D.get_closest_points_between_segments(from, to, low, high)
+		if (pair[0] as Vector3).distance_to(pair[1]) > PICK_RADIUS: continue
+		var along := from.distance_to(pair[0])
+		if along > wall + 0.25 or along >= best_along: continue
+		best = pony; best_along = along
+	return best
 
 
 ## Body part is inferred from where the ray lands relative to her, so petting
@@ -325,6 +371,9 @@ func _try_pick_up() -> bool:
 	if is_instance_valid(desktop_actions): desktop_actions.pony_acquired()
 	SOUNDS.play_at(pony, "prop_contact_cloth")
 	print("[interact] picked up %s" % pony.name)
+	# Mods hear every pickup without copying this file (2026-12-03).
+	var mods := get_node_or_null("/root/Mods")
+	if mods != null and mods.has_method("emit_event"): mods.call("emit_event", "interact.picked_up", [pony])
 	return true
 
 

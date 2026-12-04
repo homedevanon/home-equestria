@@ -141,6 +141,8 @@ static func emission_points(trees: Array, mode: String, origin: Vector3, max_poi
 			if kind == EVERGREEN: continue
 		else: continue
 		var at: Vector3 = rec.position
+		# No petals where the seasons do not act (the Everfree: deciduous share 0, climate_map.gd).
+		if mode == "petals" and use_climate and CLIMATE.sample(Vector2(at.x, at.z), 1) < 0.5: continue
 		if mode == "leaves" and use_climate:
 			# Deciduous share 0..1: a stable per-tree hash keeps that share of the crowns.
 			var share := CLIMATE.sample(Vector2(at.x, at.z), 1)

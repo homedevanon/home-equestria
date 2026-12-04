@@ -52,7 +52,8 @@ static func unseed_romance(xp: int) -> int:
 	return clampi(roundi(85.0 + (x - 400.0) / 20.0), 0, 100)
 
 ## facts: {"met", "stage", "familiarity", "trust", "friend_xp", "love_xp", "romance" (may romance at
-## all), "stallion", "turned_down" (a dating ask refused recently), "together_s", "ready_s"}.
+## all), "stallion", "turned_down" (a dating ask refused recently), "together_s", "ready_s",
+## "crush_wait" (pony_impressions.gd crush_wait: what a crush still waits for)}.
 ## Returns {"friendship": row, "love": row or {}} where a row is
 ## {"names", "level" (0-based), "name", "next", "have", "need", "fill" (0..1), "max", "waiting"}.
 ## With the key "standing" (player_bonds.standing(), relationship overhaul 2026-11-21) the levels
@@ -131,6 +132,8 @@ static func _love_row(f: Dictionary) -> Dictionary:
 	# yet" for now (dev: "Crush, rejected back to platonic"); love XP is kept for later.
 	if stage not in ["friend", "close_friend"] or bool(f.get("turned_down", false)) or xp < int(LOVE_XP.crush):
 		var waiting := "Become friends first" if stage not in ["friend", "close_friend"] else ("Turned down for now" if bool(f.get("turned_down", false)) else "")
+		# The crush bar (romance_rules.gd two tracks, 2026-12-03): what a crush still waits for.
+		if waiting.is_empty() and not str(f.get("crush_wait", "")).is_empty(): waiting = "Needs " + str(f.crush_wait)
 		return {"names": names, "level": -1, "name": "No crush yet", "next": "Crush", "have": mini(xp, int(LOVE_XP.crush)),
 			"need": int(LOVE_XP.crush), "fill": clampf(float(xp) / float(LOVE_XP.crush), 0.0, 1.0), "max": false, "waiting": waiting}
 	# A crush: the bar is time together until one of you is ready to ask (player_bonds READY_TOGETHER_S).

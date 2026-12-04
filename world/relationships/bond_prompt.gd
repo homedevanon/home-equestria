@@ -233,6 +233,11 @@ const PLAN_PLAIN := {"date": "date", "outing": "outing", "meeting": "meeting"}
 const PLAN_UNKNOWN := "plans"
 ## couple.cold: {title} and {next_step} by what they are.
 const COLD_TITLE := {"couple": "marefriend", "engaged": "fiancee", "married": "wife"}
+## The old path's titles when no day is known (legacy_track; Anon 2026-12-03, thread #12 6413/6866: a
+## marefriend forgot they were dating, a fiancee forgot the engagement).
+const ARE_COUPLE_UNDATED := "You and he are a couple: you are his marefriend."
+const ARE_ENGAGED_UNDATED := "You are engaged to him. He already proposed and you said yes."
+const ARE_MARRIED_UNDATED := "You are married to him."
 const COLD_NEXT := {"couple": "a proposal", "engaged": "a wedding", "married": "anything more"}
 const HOME_UNNAMED := "the home you share"
 const WEIGH_NO_TAG := "no tag"
@@ -343,6 +348,31 @@ static func live(standing: Dictionary) -> String:
 	lines.append(_weigh(s))
 	lines.append(_repair(s))
 	if bool(s.get("ask_flag", false)): lines.append(_say("ASK_HER", {}, s))
+	var kept := PackedStringArray()
+	for line: String in lines:
+		if not line.strip_edges().is_empty(): kept.append(line)
+	return "\n".join(kept)
+
+## The old relationship path (bond_rules.gd DYNAMIC off, the default) named only a level ("love
+## level Crush") and never said which track she is on (Anon 2026-12-03: "there needs to be like, a
+## difference between a relationship developing platonically and romantically"). The same final
+## wording as the YOU AND ANON block: how close they are, and for an adult how she feels and what
+## they are, so a close friend acts as a close friend and a partner never forgets they are together.
+## s: {"id", "romance", "closeness" (bond_rules.gd CLOSENESS), "heart" (HEART), "status" (none,
+## couple, engaged, married), "since_day" (-1 unknown), "words" (player pronouns)}.
+static func legacy_track(s: Dictionary) -> String:
+	var lines := PackedStringArray()
+	var closeness := str(s.get("closeness", "acquaintance"))
+	var romance := bool(s.get("romance", false))
+	s["new"] = closeness in ["stranger", "acquaintance"]
+	# For an adult the acquaintance's romance note says it all (as live() does for a new acquaintance).
+	if closeness in BOND.CLOSENESS and closeness != "stranger" and not (romance and closeness == "acquaintance"):
+		lines.append(_say("CLOSE_" + closeness.to_upper(), {}, s))
+	if romance:
+		lines.append(heart_note(s))
+		var status := str(s.get("status", "none"))
+		if status in COLD_TITLE and int(s.get("since_day", -1)) < 0: lines.append(_say("ARE_" + status.to_upper() + "_UNDATED", {}, s))
+		else: lines.append(_are(s))
 	var kept := PackedStringArray()
 	for line: String in lines:
 		if not line.strip_edges().is_empty(): kept.append(line)

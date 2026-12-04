@@ -25,6 +25,11 @@ var _hop_seconds := 0.0
 
 func bind(actor: CharacterBody3D) -> void: pony = actor
 func active() -> bool: return state != "idle"
+## True inside launch() (2026-12-03): the release drops her held state before the throw is
+## airborne, and pony_locomotion.gd hand_pinned() must still count her as in the player's hands, or
+## the no-solver tier rule puts her on the baked clips for one tick and leaving them re-seats her on
+## the floor with zero speed (every throw died where it started).
+var launching := false
 
 func launch(momentum: Vector3) -> bool:
 	if not momentum.is_finite() or momentum.length() < 2.0 or not pony._held: return false
@@ -32,6 +37,7 @@ func launch(momentum: Vector3) -> bool:
 		pony.posture = preload("res://world/characters/locomotion/pony_posture.gd").new()
 		pony.posture.bind(pony)
 	if not pony.posture.ready: return false
+	launching = true
 	_start = pony.global_transform
 	_initial = pony.corrected_pose.duplicate(); _initial_pivot = pony.pivot.transform
 	pony.end_interaction()
@@ -47,6 +53,7 @@ func launch(momentum: Vector3) -> bool:
 	if _pose == null: _pose = POSE.new(); _pose.bind(pony,false)
 	_pose.choose("glide")
 	state = "airborne"; elapsed = 0.0; _sounded = false; caught = false; impact_count = 0
+	launching = false
 	if pony.has_signal("physical_reaction"): pony.emit_signal("physical_reaction", "thrown")
 	return true
 

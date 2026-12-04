@@ -6,9 +6,6 @@ const MAX_EVENTS := 8192
 const MAX_MEMORIES := 64
 const CHOICES_PER_REVIEW := 24
 const INVITATION_DISTANCE := 50.0
-const TRAIN_NIGHT_SHARE := Vector2(.01,.03)
-const TRAIN_DAY_SHARE := Vector2(.06,.09)
-const TRAIN_LEISURE_BREAK := 300.0
 # Stable names survive JSON without numeric enum conversion.
 const Stage := {"TRAVELLING": "travelling", "SPENDING_TIME": "spending_time"}
 
@@ -69,9 +66,11 @@ func register_place(id: String, region: String, position: Vector3, tags: Array, 
 		"capacity":capacity,"reserved":reservations,"enabled":true,"slots":slots.duplicate(true),"radius":radius}
 	state.revision += 1; return true
 
-func certify_route(from: String, to: String, points: PackedVector3Array, revision: String, mode := "walk", service := "", seconds := 0.0) -> bool:
+## Walking routes only. Trains were removed 2026-11-30; `mode`, `service` and `seconds` stay in the
+## signature for callers built against the old one (a mod copy), and anything but "walk" is refused.
+func certify_route(from: String, to: String, points: PackedVector3Array, revision: String, mode := "walk", _service := "", _seconds := 0.0) -> bool:
 	if not state.places.has(from) or not state.places.has(to) or points.size()<2 or revision.is_empty(): return false
-	if mode not in ["walk","train"] or (mode=="train" and (service.is_empty() or not is_finite(seconds) or seconds<=0)):return false
+	if mode != "walk":return false
 	for p in points: if not p.is_finite(): return false
 	if points[0].distance_to(point(state.places[from].position))>2 or points[-1].distance_to(point(state.places[to].position))>2: return false
 	var encoded: Array=[]; var length:=0.0
@@ -79,7 +78,6 @@ func certify_route(from: String, to: String, points: PackedVector3Array, revisio
 		encoded.append(vector(points[i]))
 		if i>0: length+=points[i-1].distance_to(points[i])
 	state.routes[from+">"+to]={"from":from,"to":to,"points":encoded,"length":length,"revision":revision}
-	if mode=="train":state.routes[from+">"+to].merge({"mode":mode,"service":service,"seconds":seconds})
 	state.revision+=1; return true
 
 func attach(id: String, position: Vector3, rotation := Vector3.ZERO) -> int:
@@ -117,7 +115,6 @@ func detach(id: String, lease: int, position: Vector3, rotation := Vector3.ZERO)
 	var activity: Dictionary = state.activities.get(resident.activity, {})
 	if not resident.journey.is_empty():
 		var route: Dictionary=state.routes.get(resident.journey.route,{})
-		if route.get("mode","walk")=="train":return true
 		var progress := _project(route,position)
 		if progress >= 0:
 			resident.journey.progress = progress
@@ -202,8 +199,7 @@ func propose(leader: String, kind: String, place_id: String, companions: Array =
 			resident.position = activity.targets[id].duplicate()
 		elif not plan.is_empty() and plan.status=="ready":
 			var legs:Array=plan.legs.map(func(leg):return leg.id)
-			resident.journey={"route":legs[0],"legs":legs,"leg":0,"progress":0.0,"speed":float(resident.profile.get("travel_speed",2.2)),"aboard":false}
-			# Allow one missed departure plus the actual service journey, not a walking ETA.
+			resident.journey={"route":legs[0],"legs":legs,"leg":0,"progress":0.0,"speed":float(resident.profile.get("travel_speed",2.2))}
 			activity.deadline=maxf(activity.deadline,float(state.elapsed)+meeting_grace+plan.seconds*3)
 		elif state.routes.has(route_id) and state.routes[route_id].get("mode","walk")=="walk":
 			resident.journey = {"route": route_id, "progress": 0.0,
@@ -227,7 +223,7 @@ func arrived(id: String, lease: int, ticket: String) -> bool:
 	var resident:Dictionary=state.residents[id]
 	if not resident.journey.is_empty() and resident.journey.has("legs"):
 		var route:Dictionary=state.routes.get(resident.journey.route,{})
-		if route.is_empty() or route.get("mode","walk")=="train":return false
+		if route.is_empty():return false
 		if point(resident.position).distance_to(intent(id).target)>1:return false
 		_next_leg(id,activity);return true
 	if not at_activity(id, point(state.residents[id].position)): return false
@@ -366,7 +362,6 @@ func _travel(activity: Dictionary) -> void:
 		if route.is_empty():
 			cancel(activity.id, "Route is no longer available")
 			return
-		if route.get("mode","walk")=="train":continue # Only the actual rail service advances riders.
 		resident.journey.progress = minf(float(route.length), float(resident.journey.progress) + float(resident.journey.speed))
 		resident.position = vector(_route_point(route, float(resident.journey.progress)))
 		if float(resident.journey.progress) >= float(route.length):
@@ -377,46 +372,10 @@ func _next_leg(id:String,activity:Dictionary)->void:
 	var route:Dictionary=state.routes.get(journey.get("route",""),{})
 	if not route.is_empty():resident.place=route.to;resident.region=state.places[route.to].region
 	if journey.has("legs") and int(journey.leg)+1<journey.legs.size():
-		journey.leg=int(journey.leg)+1;journey.route=journey.legs[journey.leg];journey.progress=0.0;journey.aboard=false
+		journey.leg=int(journey.leg)+1;journey.route=journey.legs[journey.leg];journey.progress=0.0
 		return
 	if not _leases.has(id):resident.position=activity.targets[id].duplicate()
 	_arrive(id,activity)
-
-func train_boarded(id:String,service_id:String)->bool:
-	var intent_now:=intent(id)
-	if intent_now.get("mode")!="train" or intent_now.get("service")!=service_id:return false
-	if state.residents[id].journey.get("aboard",false):return false
-	if point(state.residents[id].position).distance_to(intent_now.target)>2:return false
-	state.residents[id].journey.aboard=true;return true
-
-func train_arrived(id:String,service_id:String,station_place:String,position:Vector3)->bool:
-	var intent_now:=intent(id)
-	if intent_now.get("mode")!="train" or intent_now.get("service")!=service_id or intent_now.get("arrival")!=station_place:return false
-	if not state.residents[id].journey.get("aboard",false) or position.distance_to(point(state.places[station_place].position))>2:return false
-	state.residents[id].position=vector(position)
-	state.residents[id].last_train_arrival=float(state.elapsed)
-	_next_leg(id,state.activities[intent_now.ticket]);return true
-
-func train_demand() -> Dictionary:
-	# Count the whole outward journey, including its walk and wait, but not the
-	# destination activity or final walk after the last train leg.
-	var travelling:=0
-	for resident:Dictionary in state.residents.values():
-		var journey:Dictionary=resident.journey
-		var legs:Array=journey.get("legs",[])
-		for index in range(int(journey.get("leg",0)),legs.size()):
-			if state.routes.get(legs[index],{}).get("mode")=="train":
-				travelling+=1;break
-	var climate:Dictionary=state.get("travel_clock",{"hours":12.0,"daylight":daylight})
-	var random:=RandomNumberGenerator.new()
-	# Day's sample changes at midnight (its weight is zero); night's sample
-	# changes at noon. One night therefore keeps its draw across midnight.
-	random.seed=hash("%d/train-day/%d"%[int(state.seed),floori(float(climate.hours)/24)])
-	var day:=random.randf_range(TRAIN_DAY_SHARE.x,TRAIN_DAY_SHARE.y)
-	random.seed=hash("%d/train-night/%d"%[int(state.seed),floori((float(climate.hours)-12)/24)])
-	var night:=random.randf_range(TRAIN_NIGHT_SHARE.x,TRAIN_NIGHT_SHARE.y)
-	var share:=lerpf(night,day,clampf(float(climate.daylight),0,1))
-	return {"target":roundi(state.residents.size()*share),"travelling":travelling,"share":share}
 
 func set_travel_clock(day:int,hours:float,light:float)->void:
 	state["travel_clock"]={"hours":day*24.0+hours,"daylight":clampf(light,0,1)}
@@ -436,8 +395,6 @@ func _decide(id: String) -> void:
 	propose(id, choice.kind, choice.place, companions)
 
 func _choose_activity(resident: Dictionary) -> Dictionary:
-	var demand:=train_demand() if transport_available else {"target":0,"travelling":0}
-	var encourage_trip:bool=demand.travelling<demand.target and float(state.elapsed)-float(resident.get("last_train_arrival",-TRAIN_LEISURE_BREAK))>=TRAIN_LEISURE_BREAK
 	var needs := {
 		"social": float(resident.wants.social) * float(resident.profile.get("sociability", .65)),
 		"rest": 1.0 - float(resident.wants.energy),
@@ -488,17 +445,17 @@ func _choose_activity(resident: Dictionary) -> Dictionary:
 		if "HOUSE" in place.tags:
 			if kind != "rest" or not ("home:" + str(resident.id) in place.tags): continue
 			if daylight > 0.6 and _roll(resident.id, str(place.id) + str(int(float(state.elapsed) / 600.0))) > 0.2: continue
-		# Population demand admits new autonomous train trips; explicit proposals
-		# still use their ordinary availability/route checks. Never interrupt a trip
-		# already under way just because roster size or demand changed.
-		if place.region!=resident.region and kind!="explore" and not encourage_trip:
+		# Only exploring leaves the region on its own; explicit proposals still use their
+		# ordinary availability/route checks. (Population-driven train trips went with the
+		# railway, 2026-11-30.)
+		if place.region!=resident.region and kind!="explore":
 			continue
 		if not place.reserved.is_empty() or not _can_join(resident, place, kind):
 			continue
 		var distance := point(resident.position).distance_to(point(place.position))
 		# While town navigation warms, start a nearby outing rather than reserve
 		# a distant unknown route and stand waiting for its entire corridor.
-		# Verified longer trips and regional train visits remain candidates.
+		# Verified longer trips remain candidates.
 		if place.region == resident.region and distance > 40 and _leases.has(resident.id) and not state.routes.has(str(resident.place) + ">" + str(place.id)):
 			continue
 		# Company needs actual company. Count willing, available neighbours before
@@ -526,7 +483,6 @@ func _choose_activity(resident: Dictionary) -> Dictionary:
 			if peer.get("region")==place.region and point(peer.position).distance_to(point(place.position))<35:
 				score+=maxf(0,float(resident.profile.friends[friend]))*.5
 		if place.region!=resident.region:score-=.35
-		if encourage_trip and place.region!=resident.region and kind!="explore":score+=1.25
 		if town.has_area():
 			var here := point(resident.position)
 			if not town.has_point(Vector2(here.x, here.z)) and in_town: score += 1.0   # strayed: come home
@@ -545,8 +501,7 @@ func _choose_companions(resident: Dictionary, choice: Dictionary) -> Array:
 	if not social_enabled:
 		return []
 	var place: Dictionary = state.places[choice.place]
-	# Regional visits join company at the destination; no group waits indefinitely
-	# for more seats than the current two-car service offers on one departure.
+	# Regional visits join company at the destination.
 	if place.region!=resident.region:return []
 	var has_friends: bool = resident.get("company_with", []).any(func(peer): return _sticky(resident, peer))
 	if not KINDS[choice.kind].company or (float(resident.wants.social) <= .35 and not has_friends):
@@ -629,9 +584,9 @@ func intent(id: String) -> Dictionary:
 	if not resident.journey.is_empty() and resident.journey.has("legs"):
 		var route:Dictionary=state.routes.get(resident.journey.route,{})
 		if route.is_empty():return {}
-		result["mode"]=route.get("mode","walk");result["service"]=route.get("service","");result["arrival"]=route.to
-		result.target=point(state.places[route.from if result.mode=="train" else route.to].position)
-		if result.mode=="walk" and int(resident.journey.leg)==resident.journey.legs.size()-1:result.target=point(activity.targets[id])
+		result["mode"]="walk";result["arrival"]=route.to
+		result.target=point(state.places[route.to].position)
+		if int(resident.journey.leg)==resident.journey.legs.size()-1:result.target=point(activity.targets[id])
 	return result
 
 func take_outcomes() -> Array:
@@ -677,7 +632,6 @@ func checkpoint() -> Dictionary:
 		var resident: Dictionary = result.residents[id]
 		if resident.journey.is_empty():
 			continue
-		if result.routes.get(resident.journey.route,{}).get("mode","walk")=="train":continue
 		var progress := _project(result.routes.get(resident.journey.route, {}), point(resident.position))
 		if progress < 0:
 			resident.journey = {}
@@ -733,7 +687,7 @@ func restore(value: Dictionary) -> bool:
 		for id in activity.members:
 			var resident:Dictionary=state.residents[id]
 			if resident.region!=state.places[activity.place].region and not resident.journey.has("legs"):
-				cancel(activity.id,"Regional visit needs a train connection");break
+				cancel(activity.id,"Regional visit needs a transport connection");break
 	return true
 
 ## Explicit long journeys traverse the certified coarse graph; local stroll selection
@@ -745,5 +699,7 @@ func plan_journey(from: String, to: String, purpose := "explore") -> Dictionary:
 		var edge: Dictionary = state.routes[id]
 		var path := PackedVector3Array()
 		for value in edge.points: path.append(point(value))
-		planner.add_corridor(id, edge.from, edge.to, path, edge.get("mode","walk"), float(edge.get("seconds",maxf(.01,float(edge.length)/2.2))), edge.revision)
-	return planner.plan(from,to,["walk"] if purpose=="explore" else ["walk","train"],"train" if purpose=="visit" else "")
+		planner.add_corridor(id, edge.from, edge.to, path, "walk", maxf(.01,float(edge.length)/2.2), edge.revision)
+	# A regional visit needs a transport service; none exists since trains were removed (2026-11-30).
+	if purpose=="visit":return {"status":"unreachable","legs":[]}
+	return planner.plan(from,to,["walk"])

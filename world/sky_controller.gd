@@ -781,7 +781,7 @@ func _apply_quality() -> void:
 	# The active camera's far clip follows the preset; cameras made later set their own.
 	var camera := preload("res://world/player_view.gd").camera(self)
 	if camera != null:
-		camera.far = Quality.get_value("draw_distance", 9000.0)
+		camera.far = preload("res://world/terrain/far_landscape.gd").view_distance(Quality)
 	env.sdfgi_enabled = Quality.get_value("sdfgi", false)
 	env.volumetric_fog_enabled = Quality.get_value("volumetric_fog", false)
 	env.ssao_enabled = Quality.get_value("ssao", false)
@@ -901,7 +901,8 @@ func _apply_time() -> void:
 	# only (dev 2026-10-14: every daybreak and dusk fogged up and he could barely see).
 	var dawn_mist: float = golden if TimeOfDay.hours < 12.0 and _misty_morning() else 0.0
 	var density_mul: float = Quality.get_value("fog_density_mul", 1.0)
-	var draw: float = Quality.get_value("draw_distance", 9000.0)
+	# Haze over the whole visible land (far landscape), not just the object draw distance.
+	var draw: float = preload("res://world/terrain/far_landscape.gd").view_distance(Quality)
 	var haze_begin: float = (LOOK_HAZE_BEGIN if LOOK_HAZE else draw * FOG_CLEAR) * _pmul("fog_clear_mul")
 	env.fog_depth_begin = lerpf(haze_begin, minf(haze_begin, FOG_DAWN_BEGIN), dawn_mist)
 	var local_fog := clampf(float(_profile.get("local_fog", 0.0)), 0.0, 1.0)

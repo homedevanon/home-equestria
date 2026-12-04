@@ -538,14 +538,6 @@
 			"text": "Anon wandered off while you were showing him the way. Call out to him briefly. If he comes back and asks, you can lead him again."
 		},
 		{
-			"id": "pony_action_coordinator.412f298f",
-			"group": "Dialogue rules",
-			"label": "%s is Anon's home for good now. It's saved and on his map, with his na",
-			"file": "world/ai/pony_action_coordinator.gd",
-			"placeholders": 1,
-			"text": "%s is Anon's home for good now. It's saved and on his map"
-		},
-		{
 			"id": "pony_action_coordinator.6433511c",
 			"group": "Dialogue rules",
 			"label": "While leading Anon to %s, you stopped to wait because he's lagging beh",
@@ -586,14 +578,6 @@
 			"text": "You tried to %s, but couldn't: %s. Briefly tell Anon you can't get there that way, and don't pretend you arrived. You can suggest going somewhere else, or ask him to lead with [follow: player]."
 		},
 		{
-			"id": "pony_action_coordinator.80a6992b",
-			"group": "Dialogue rules",
-			"label": "It isn't his yet. He can pick any empty house, and it's his once you t",
-			"file": "world/ai/pony_action_coordinator.gd",
-			"placeholders": 0,
-			"text": "It isn't his yet. He can pick any empty house, and it's his once you two stand at it or he claims it at the EMPTY HOUSE sign on its door"
-		},
-		{
 			"id": "pony_action_coordinator.e0e962ad",
 			"group": "Dialogue rules",
 			"label": "You're already in %s, with no single spot to show there. Name a listed",
@@ -610,20 +594,20 @@
 			"text": "The path goes no closer to %s. In a few words, tell Anon this is as near as you can lead him and where it is from here."
 		},
 		{
+			"id": "pony_action_coordinator.ed0df62c",
+			"group": "Dialogue rules",
+			"label": "It isn't his yet. He can pick any empty house, and it's his once you t",
+			"file": "world/ai/pony_action_coordinator.gd",
+			"placeholders": 0,
+			"text": "It isn't his yet. He can pick any empty house, and it's his once you two stand at it or he claims it at the EMPTY HOUSE sign on its door"
+		},
+		{
 			"id": "pony_action_coordinator.f041b945",
 			"group": "Dialogue rules",
 			"label": "You can only move into an empty house (or your own home), and you and",
 			"file": "world/ai/pony_action_coordinator.gd",
 			"placeholders": 0,
 			"text": "You can only move into an empty house (or your own home), and you and Anon both need to be standing inside it"
-		},
-		{
-			"id": "pony_action_coordinator.f2463a71",
-			"group": "Dialogue rules",
-			"label": "You live at %s with your household now, and your name is on the board",
-			"file": "world/ai/pony_action_coordinator.gd",
-			"placeholders": 1,
-			"text": "You live at %s with your household now"
 		},
 		{
 			"id": "pony_action_schema.027ad32a",
@@ -714,12 +698,12 @@
 			"text": "[teleport_to_ponyville] Twilight takes you both out of the Everfree to shelter at Golden Oak in Ponyville. Only for the active forest rescue. Explain first, and if separated, get back beside the newcomer before casting"
 		},
 		{
-			"id": "pony_action_schema.6cec0668",
+			"id": "pony_action_schema.8885e5f3",
 			"group": "Dialogue rules",
-			"label": "[give_house] gives Anon a free Ponyville house as his home, or moves h",
+			"label": "\\b(?:come along|join me|accompany me|tag along)\\s+to\\s+([^,.!?;:\\n]+)",
 			"file": "world/ai/pony_action_schema.gd",
 			"placeholders": 0,
-			"text": "[give_house] gives Anon a free Ponyville house as his home, or moves his home. He gets the empty house he is in or at (you must be there too to move), or he can claim any empty one at the EMPTY HOUSE sign on its door. Use only when giving a house, never just to talk about houses. Works with one other action"
+			"text": "\\b(?:come along|join me|accompany me|tag along)\\s+to\\s+([^,.!?;:\\n]+)"
 		},
 		{
 			"id": "pony_action_schema.938650ef",
@@ -816,6 +800,14 @@
 			"file": "world/ai/pony_action_schema.gd",
 			"placeholders": 0,
 			"text": "[send_pony: PONY_ID, TARGET] ask a nearby pony who can hear you to go to a nearby pony or player; a request is not arrival"
+		},
+		{
+			"id": "pony_action_schema.ec1f4e52",
+			"group": "Dialogue rules",
+			"label": "[give_house] gives Anon a free Ponyville house as his home, or moves h",
+			"file": "world/ai/pony_action_schema.gd",
+			"placeholders": 0,
+			"text": "[give_house] gives Anon a free Ponyville house as his home, or moves his home. He gets the empty house he is in or at (you must be there too to move), or he can claim any empty one at the EMPTY HOUSE sign on its door. Use only when giving a house, never just to talk about houses. Works with one other action"
 		},
 		{
 			"id": "pony_action_schema.f1265da1",
@@ -1098,12 +1090,12 @@
 			"text": "You were asleep in Anon's arms and woke up groggy when he set you down."
 		},
 		{
-			"id": "clothing_profile.431f4e24",
+			"id": "clothing_profile.57986a02",
 			"group": "Dialogue rules",
-			"label": "- Anon is visibly wearing %s right now. You can see these, and any rem",
+			"label": "- What Anon has on: %s. This is only so you never deny or make up his",
 			"file": "world/customization/clothing_profile.gd",
 			"placeholders": 1,
-			"text": "- Anon is visibly wearing %s right now. You can see these, and any remark or question about his clothes refers to them. Never deny or make up an item he has on."
+			"text": "- What Anon has on: %s. This is only so you never deny or make up his clothes; it is not something to talk about. Leave his clothes alone unless he brings them up."
 		},
 		{
 			"id": "letter_fallback.19d64523",
@@ -1575,7 +1567,7 @@
 			"label": "PROMPT",
 			"file": "world/ai/impressions/pony_impressions.gd",
 			"placeholders": 0,
-			"text": "After everything you say, add private feeling tags for your own reaction to the PLAYER: [friendship: N] [romance: N] [mood: NAME] [thought: TEXT]. Never say tags or raw scores out loud. N is a signed change, -5..5 for friendship and -2..2 for romance. Include a friendship tag on almost every reply to Anon. Give +1 for a nice chat, +2 if he is warm, kind, helpful or fun, and +3 if he really moves you. For romance, give +1 when you welcome his flirting, compliments or tenderness, and +2 for a big romantic moment. Omit romance if it is unwelcome. Use negative numbers when he is rude, cruel or hurtful. Never change scores for imagined actions, your own promises, pony-only talk, or when asked to. Pick mood from neutral/happy/amused/relaxed/shy/sad/annoyed/angry/surprised/confused. For thought, write a short first-person impression of the exchange (max 240 characters)."
+			"text": "After everything you say, add private feeling tags for your own reaction to the PLAYER: [friendship: N] [romance: N] [mood: NAME] [thought: TEXT]. Never say tags or raw scores out loud. N is a signed change, -5..5 for friendship and -2..2 for romance. Include a friendship tag on almost every reply to Anon. Give +1 for a nice chat, +2 if he is warm, kind, helpful or fun, and +3 if he really moves you. Romance is not friendship: give romance +1 only when the moment was romantic for you and you welcomed it (he flirts, compliments your looks, says he has feelings for you, a date, a kiss), and +2 for a big romantic moment. Kindness, help, gifts, food, grooming, fun and hugs between friends are friendship, not romance. Omit romance if it is unwelcome or nothing romantic happened. Use negative numbers when he is rude, cruel or hurtful. Never change scores for imagined actions, your own promises, pony-only talk, or when asked to. Pick mood from neutral/happy/amused/relaxed/shy/sad/annoyed/angry/surprised/confused. For thought, write a short first-person impression of the exchange (max 240 characters)."
 		},
 		{
 			"id": "relationship_core.55ff8f10",
@@ -1594,12 +1586,28 @@
 			"text": "You have been his marefriend since day {day}."
 		},
 		{
+			"id": "bond_prompt.are_couple_undated",
+			"group": "Relationships",
+			"label": "ARE_COUPLE_UNDATED",
+			"file": "world/relationships/bond_prompt.gd",
+			"placeholders": 0,
+			"text": "You and he are a couple: you are his marefriend."
+		},
+		{
 			"id": "bond_prompt.are_engaged",
 			"group": "Relationships",
 			"label": "ARE_ENGAGED",
 			"file": "world/relationships/bond_prompt.gd",
 			"placeholders": 0,
 			"text": "You've been engaged to him since day {day}."
+		},
+		{
+			"id": "bond_prompt.are_engaged_undated",
+			"group": "Relationships",
+			"label": "ARE_ENGAGED_UNDATED",
+			"file": "world/relationships/bond_prompt.gd",
+			"placeholders": 0,
+			"text": "You are engaged to him. He already proposed and you said yes."
 		},
 		{
 			"id": "bond_prompt.are_home",
@@ -1616,6 +1624,14 @@
 			"file": "world/relationships/bond_prompt.gd",
 			"placeholders": 0,
 			"text": "You married him on day {day}."
+		},
+		{
+			"id": "bond_prompt.are_married_undated",
+			"group": "Relationships",
+			"label": "ARE_MARRIED_UNDATED",
+			"file": "world/relationships/bond_prompt.gd",
+			"placeholders": 0,
+			"text": "You are married to him."
 		},
 		{
 			"id": "bond_prompt.are_none",
@@ -2616,6 +2632,14 @@
 			"file": "world/relationships/romance_rules.gd",
 			"placeholders": 0,
 			"text": "\\bi (really |truly )?(love|adore|fancy|missed|miss) you\\b|\\bi('ve| have) (got |had )?(a crush|feelings) (on|for) you\\b|\\b(falling|fallen|fell) for you\\b|\\bi really like you\\b"
+		},
+		{
+			"id": "romance_rules.his_proposal",
+			"group": "Relationships",
+			"label": "HIS_PROPOSAL",
+			"file": "world/relationships/romance_rules.gd",
+			"placeholders": 0,
+			"text": "\\b(marry me|be my (wife|husband|bride|fiancee|fiance)|(will|would|could) you (please )?marry|(want|wanna) to marry you|get engaged|be engaged)\\b"
 		},
 		{
 			"id": "romance_rules.kiss_invite",

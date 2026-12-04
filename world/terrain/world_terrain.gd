@@ -177,6 +177,9 @@ func _ready() -> void:
 	terrain.material.set_shader_param("macro_variation1", Color(0.90, 0.95, 0.86))
 	terrain.material.set_shader_param("macro_variation2", Color(1.0, 0.98, 0.92))
 	preload("res://world/terrain/gaea_material.gd").apply(terrain)
+	# The whole island past the loaded terrain, on every tier (2026-11-30).
+	var far_land := preload("res://world/terrain/far_landscape.gd").new()
+	far_land.name = "FarLandscape"; add_child(far_land)
 	if has_data():
 		_region_files = _scan_regions(active_data_dir())
 		window_m = _tier_window()

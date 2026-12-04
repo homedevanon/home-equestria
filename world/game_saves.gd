@@ -8,7 +8,6 @@ const INVENTORY=preload("res://world/inventory/inventory_store.gd")
 const CLOTHES=preload("res://world/customization/clothing_profile.gd")
 const LIFE=preload("res://world/life/living_world.gd")
 const CLOCK=preload("res://autoload/time_of_day.gd")
-const RAIL = preload("res://world/railway/rail_service.gd")
 const POPULATION=preload("res://world/population/pony_population_config.gd")
 const LIFE_CHECKPOINT=preload("res://world/life/life_checkpoint.gd")
 const SAVE_FILE=preload("res://world/save_file.gd")
@@ -164,7 +163,7 @@ static func migrate(doc:Dictionary)->Dictionary:
 		from=next
 	return result if from==FORMAT else {}
 
-## Format 1: the clock was only day + hours; no living world, roster or railway yet.
+## Format 1: the clock was only day + hours; no living world or roster yet.
 static func _from_1(doc:Dictionary)->Dictionary:
 	var day:=floorf(maxf(_number(doc.get("day")),0));var hours:=clampf(_number(doc.get("hours",8)),0,23.99)
 	doc.clock={"version":1,"day":day,"hours":hours,"day_length_minutes":CLOCK.DEFAULT_DAY_LENGTH_MINUTES,"active_seconds":0.0,"sunset_clock_rate":.4}
@@ -227,7 +226,7 @@ static func prepare(raw:Variant,world_id:String)->Dictionary:
 	return {"verdict":"","doc":doc,"notes":notes,"repaired":repaired}
 
 ## Defaults for keys an older or hand-edited document may lack, and drop optional parts an
-## update made invalid (living world, train, roster, resident rows) rather than the save.
+## update made invalid (living world, roster, resident rows) rather than the save.
 static func _tolerate(doc:Dictionary,world_id:String)->Array[String]:
 	var notes:Array[String]=[]
 	_adopt_bought_clothes(doc)
@@ -251,25 +250,17 @@ static func _tolerate(doc:Dictionary,world_id:String)->Array[String]:
 			for region:Dictionary in POPULATION.regions():regions[str(region.id)]=true
 			var kept:={}
 			for id in doc.population.assignments:
-				if known.has(id) and regions.has(str(doc.population.assignments[id])):kept[id]=doc.population.assignments[id]
+				if (known.has(id) or not POPULATION.catalogue_ok()) and regions.has(str(doc.population.assignments[id])):kept[id]=doc.population.assignments[id]
 			doc.population.assignments=kept
 		if not POPULATION.new().apply_data(doc.population):doc.population={};notes.append("The resident list was reset.")
-	if doc.has("railway") and not RAIL.valid(doc.railway):doc.erase("railway");notes.append("The train was reset.")
+	# Older saves may carry a "railway" entry (trains were removed 2026-11-30); it means nothing now.
+	doc.erase("railway")
 	if not doc.get("life") is Dictionary:doc.life={}
 	if not doc.life.is_empty():
 		doc.life=LIFE_CHECKPOINT.migrate(doc.life)
-		if not LIFE.valid(doc.life,world_id) or not _rail_matches(doc):doc.life={};notes.append("Pony plans were reset.")
+		if not LIFE.valid(doc.life,world_id):doc.life={};notes.append("Pony plans were reset.")
 	doc.context=CONTEXT.migrate_state(doc.get("context"))
 	return notes
-
-## Every resident riding the train is aboard the saved train. Needs a valid doc.life.
-static func _rail_matches(doc:Dictionary)->bool:
-	for id in doc.life.residents:
-		var journey:Dictionary=doc.life.residents[id].journey
-		if journey.get("aboard",false):
-			if not doc.has("railway") or id not in doc.railway.travellers:return false
-			if doc.life.routes[journey.route].get("service")!=doc.railway.route:return false
-	return true
 
 static func valid(doc:Variant,world_id:String)->bool:
 	return invalid_reason(doc,world_id)==""
@@ -282,8 +273,6 @@ static func invalid_reason(doc:Variant,world_id:String)->String:
 	if not doc.get("life") is Dictionary or not doc.get("population") is Dictionary:return "life/population shape"
 	if not doc.life.is_empty() and not LIFE.valid(doc.life,world_id):return "life"
 	if not doc.population.is_empty() and not POPULATION.new().apply_data(doc.population):return "population roster"
-	if doc.has("railway") and not RAIL.valid(doc.railway):return "railway"
-	if not doc.life.is_empty() and not _rail_matches(doc):return "rail journeys"
 	if not valid_vector(doc.get("position")):return "player position"
 	if not CONTEXT._valid_state(doc.get("context"),world_id):return "world context"
 	if not INVENTORY.valid_document(doc.get("inventory")):return "inventory"
@@ -466,7 +455,6 @@ func snapshot()->Dictionary:
 	# remains eligible next load; ordinary movement or successful repair stamps it.
 	if not pending_cottage_feet.is_finite() or at.distance_to(pending_cottage_feet) > .001:
 		result["cottage_layout_revision"] = COTTAGE_RESUME.REVISION
-	if "railway" in host and is_instance_valid(host.railway): result["railway"] = host.railway.checkpoint()
 	if "balloon" in host and is_instance_valid(host.balloon):result["balloon"]=host.balloon.checkpoint()
 	if "food_world" in host and is_instance_valid(host.food_world): result["food"] = host.food_world.snapshot()
 	if "shop_world" in host and is_instance_valid(host.shop_world): result["shops"] = host.shop_world.snapshot()
@@ -985,13 +973,6 @@ func _restore(doc:Dictionary)->bool:
 	pending_cottage_feet = Vector3.INF
 	if not valid(doc,host.context_world_id):return false
 	var notes:Array=doc.get("load_notes",[]).duplicate()
-	if doc.has("railway") and "railway" in host and is_instance_valid(host.railway):
-		var staged_rail := RAIL.new(); staged_rail.configure(host.railway.service.route)
-		# An update that changed the line can reject the saved train; drop the train (and
-		# plans of ponies riding it) instead of the whole save.
-		if not staged_rail.restore(doc.railway):
-			doc=doc.duplicate();doc.erase("railway");notes.append("The train was reset.")
-			if not doc.life.is_empty() and not _rail_matches(doc):doc.life={};notes.append("Pony plans were reset.")
 	if host.world_context._read_only or not host.inventory.inventory.writable or not host.inventory.clothing.writable:return false
 	if not host.world_context.restore_checkpoint(doc.context):return false
 	_restore_story(doc)
@@ -1037,8 +1018,6 @@ func _restore(doc:Dictionary)->bool:
 	# camera (once attached) is the pony's eye ahead of it.
 	if _flat_rig(body):feet=body.global_position
 	body.global_position+=destination-feet;body.velocity=Vector3.ZERO
-	if doc.has("railway") and "railway" in host and is_instance_valid(host.railway):
-		if not host.railway.restore(doc.railway):notes.append("The train was reset.")
 	restore_residents(doc)
 	# Any present marker (including unknown/future values) fails closed for this
 	# optional positional repair; it never rejects an otherwise valid checkpoint.

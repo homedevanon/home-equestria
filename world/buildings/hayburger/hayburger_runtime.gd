@@ -291,7 +291,7 @@ func _served(order: Dictionary, _reward: int) -> void:
 	if is_instance_valid(game) and is_instance_valid(game.get("relationship_runtime")):
 		game.relationship_runtime.shared_activity("meal",room.global_position,"meal_"+str(get_instance_id())+"_"+str(order.id),[str(order.customer_id)])
 	_cancel_order_speech()
-	customers.on_order_served(order, 20)
+	customers.on_order_served(order, SHIFT.REWARD_BITS)
 	# Facts stream (world/mechanics/facts.gd): counters only; the meal memory is shared_activity's.
 	# With the jobs core, pay_unit already added it with the tip.
 	if LEGACY.old_jobs() or _jobs() == null:
@@ -303,6 +303,8 @@ func _served(order: Dictionary, _reward: int) -> void:
 func _customer_arrived(id: String, display_name: String) -> void:
 	if _working and shift.add_customer(id, display_name):
 		customers.sync_orders(shift.snapshot().orders)
+		# Order bell (thread #12 5934): the counter bell rings when a customer places an order.
+		if is_instance_valid(_bell) and _bell.is_inside_tree(): _bell.play()
 
 func _customer_departed(id: String) -> void:
 	if id == _order_speech_customer: _cancel_order_speech()

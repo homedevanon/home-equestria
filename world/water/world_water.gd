@@ -7,6 +7,9 @@ extends Node3D
 ## depth. Created beside WorldTerrain by ZoneManager.setup.
 
 const TOON_WATER := "res://addons/godotshaders/toon_water.gdshader"
+## Rivers, lakes and canals: the sea's look (Anon 2026-11-30: "unify water everywhere"). The toon
+## shader stays for the classic sea plane.
+const INLAND_WATER := "res://world/water/inland_water.gdshader"
 const RIVERS := "res://world/water/rivers.json"
 const LAKES := "res://world/water/lakes.json"
 ## Water in Ponyville's canal trenches, a height grid derived from the terrain
@@ -76,9 +79,10 @@ static func _load_json(path: String) -> Variant:
 
 func _material(sea: bool, ice_kind := ICE_NONE) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
-	material.shader = load(TOON_WATER)
+	material.shader = load(TOON_WATER if sea else INLAND_WATER)
 	material.set_shader_parameter("ice_kind", ice_kind)
 	water_materials.append(material)
+	if not sea: _bind_inland(material)
 	if sea:
 		material.set_shader_parameter("wave_amplitude", 0.35)
 		material.set_shader_parameter("wave_frequency", 0.12)
@@ -155,6 +159,19 @@ func _apply_ocean_setting() -> void:
 		ocean.queue_free()
 		ocean = null
 	if is_instance_valid(_sea): _sea.visible = not wanted
+	for item: ShaderMaterial in water_materials: _bind_inland(item)
+
+
+## The live FFT ocean's slopes and foam texture for an inland material (none: flat, same colours).
+func _bind_inland(material: ShaderMaterial) -> void:
+	if material.shader == null or material.shader.resource_path != INLAND_WATER: return
+	var live: bool = is_instance_valid(ocean) and not ocean.is_queued_for_deletion() and ocean.material != null
+	material.set_shader_parameter("has_fft", live)
+	if not live:
+		material.set_shader_parameter("foam_texture", load("res://world/water/ocean/foam.res"))
+		return
+	for param in ["ocean_derivatives", "cascade_size", "cascade_count", "foam_texture"]:
+		material.set_shader_parameter(param, ocean.material.get_shader_parameter(param))
 
 
 func _on_setting_changed(key: String) -> void:

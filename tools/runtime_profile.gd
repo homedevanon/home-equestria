@@ -36,6 +36,18 @@ func _ready() -> void:
 
 
 func begin(game: Node) -> void:
+	# Optional start spot and hour, to profile where a player saw low fps (Anon 2026-12-01: "i am
+	# still getting subpar fps", Ponyville centre at 08:00): --profile-at X,Z --profile-hour 8
+	var args := OS.get_cmdline_user_args()
+	var at := _arg(args, "--profile-at", "")
+	if at != "" and is_instance_valid(game.player):
+		var xz := at.split_floats(",")
+		var ground: float = WorldTerrain.instance.height_at(Vector3(xz[0], 0.0, xz[1]))
+		if is_finite(ground):
+			game.player.global_position = Vector3(xz[0], ground + 1.5, xz[1])
+			game.player.velocity = Vector3.ZERO
+	var hour := _arg(args, "--profile-hour", "")
+	if hour != "": get_node("/root/TimeOfDay").hours = float(hour)
 	CPU_SCOPES.reset()
 	_ready_at = Time.get_ticks_usec()
 	_transition_frame = true

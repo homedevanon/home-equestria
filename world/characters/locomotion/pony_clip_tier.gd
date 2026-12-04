@@ -375,18 +375,28 @@ static func end_overlap(pony: Node) -> void:
 ## band's floor. Each split sits where both neighbouring clips stay inside RATE, so no travelling
 ## clip plays in slow motion (dev 2026-10-31: slow ponies used "the walk animation but
 ## slowmotionified").
+## The baked four-beat walk (Anon 2026-11-30: "the WALK ... needs to be added functionally into the
+## game for when a pony is walking under a certain speed"): every pony asked for less than
+## WALK_EXIT walks, and only one asked for more than WALK_ENTRY trots. The choice follows the asked
+## speed only: a follower's actual speed swings round the line as she catches up, and reading it
+## flicked the gait walk / slow trot every half second (the jitter in company). The walk clip may
+## play up to WALK_RATE_CEIL x its baked 0.3 m/s so the legs keep up with the body.
+const WALK_EXIT := 0.55
+const WALK_ENTRY := 0.65
+const WALK_RATE_CEIL := 2.2
 static func choose_gait(profile: Resource, gait: String, wanted: float, speed: float) -> String:
 	var gallop_ready: bool = wanted >= profile.gallop_entry and speed >= profile.gallop_entry - 0.8
+	var walk_exit: float = WALK_EXIT * profile.body_scale; var walk_entry: float = WALK_ENTRY * profile.body_scale
 	match gait:
 		"gallop":
 			if wanted < profile.gallop_exit or speed < profile.gallop_exit - 0.8:
-				return trot_band(profile, "", speed)
+				return "walk" if wanted > 0.0 and wanted < walk_exit else trot_band(profile, "", speed)
 		"walk":
 			if gallop_ready: return "gallop"
-			if wanted >= profile.trot_entry: return trot_band(profile, "", speed)
+			if wanted >= walk_entry: return trot_band(profile, "", speed)
 		_:
 			if gallop_ready: return "gallop"
-			if wanted > 0.0 and wanted < profile.trot_exit and speed < profile.trot_entry: return "walk"
+			if wanted > 0.0 and wanted < walk_exit: return "walk"
 			return trot_band(profile, gait, speed)
 	return gait
 
@@ -406,6 +416,10 @@ const FAST_MARGIN := 0.07
 
 static func rate_floor(clip_gait: String) -> float:
 	return WALK_RATE_FLOOR if clip_gait == "walk" else RATE.x
+
+
+static func rate_ceiling(clip_gait: String) -> float:
+	return WALK_RATE_CEIL if clip_gait == "walk" else RATE.y
 
 
 ## Which trot clip for `speed`, keeping the current one (`gait`) inside a small margin either side

@@ -31,7 +31,7 @@ uniform int cascade_count = 4;
 uniform float foam_weight[4];
 uniform float foam_bias = 0.58;
 uniform float amplitude = 1.0;
-uniform float foam_coverage = 1.0;
+uniform float foam_coverage = 0.7;  // white edges toned down, Anon 2026-11-30 (was 1.0)
 uniform float foam_scale = 0.09;
 uniform sampler2D foam_texture : filter_linear_mipmap_anisotropic, repeat_enable;
 
@@ -51,11 +51,11 @@ uniform float shore_gamma = 0.78;
 uniform float shore_break_span = 0.13;
 uniform float shore_curl = 1.0;
 uniform float shore_runup = 1.0;
-uniform float shore_enabled = 1.0;
+uniform float shore_enabled = 0.0;  // breaking shore waves: off (Anon 2026-11-30: "very angular")
 
 // look
-uniform vec3 deep_color : source_color = vec3(0.07, 0.25, 0.45);
-uniform vec3 shallow_color : source_color = vec3(0.16, 0.62, 0.66);
+uniform vec3 deep_color : source_color = vec3(0.055, 0.2, 0.37);  // a shade darker, Anon 2026-11-30 (was 0.07, 0.25, 0.45)
+uniform vec3 shallow_color : source_color = vec3(0.12, 0.5, 0.54);  // a shade darker, Anon 2026-11-30 (was 0.16, 0.62, 0.66)
 uniform vec3 surf_color : source_color = vec3(0.45, 0.85, 0.80);
 uniform vec3 foam_color : source_color = vec3(0.93, 0.97, 1.0);
 uniform vec3 sky_tint : source_color = vec3(0.62, 0.75, 0.9);
@@ -346,7 +346,10 @@ void vertex() {
 	// hide the water sheet well below dry land (beyond the swash zone): the rendered sand is only
 	// known to a few dm here, and a sheet just under it shows through in patches
 	float below = ground < 3.0 ? ground - 1.5 : min(ground - 3.0, -1.5);
-	y = (y < ground && swash < 0.5) ? min(y, below) : y;
+	// Only well inland (Anon 2026-11-30): sinking the sheet vertex by vertex at the shore drew the
+	// ocean grid's squares as a stair-step coastline. At the shore the terrain cuts the water and the
+	// fragment fades it (shore_fade).
+	y = (ground > y + 3.0 && swash < 0.5) ? min(y, below) : y;
 
 	vec3 world = vec3(lag.x + total.x, sea_level + y, lag.y + total.z);
 	VERTEX = vec3((world.x - origin.x) / node_size, world.y - origin.y, (world.z - origin.z) / node_size);
@@ -433,6 +436,8 @@ void fragment() {
 	float alpha = mix(0.35, 1.0, smoothstep(0.0, 2.5, true_depth));
 	alpha = mix(alpha, 0.55, v_swash * smoothstep(0.3, 0.0, true_depth));
 	ALPHA = max(alpha, foam);
+	// Smooth waterline where the coast data puts dry ground (see the vertex note).
+	ALPHA *= 1.0 - smoothstep(0.05, 0.6, v_ground - v_height);
 }
 
 // ------------------------------------------------------------ light: cel bands + a hard sun glint

@@ -16,7 +16,7 @@ func add_place(id: String, position: Vector3) -> bool:
 func add_corridor(id: String, from: String, to: String, points: PackedVector3Array,
 		mode: String, seconds: float, revision: String) -> bool:
 	if not places.has(from) or not places.has(to) or from==to or revision.is_empty() or points.size()<2: return false
-	if not is_finite(seconds) or seconds<=0 or mode not in ["walk","fly","train"]: return false
+	if not is_finite(seconds) or seconds<=0 or mode not in ["walk","fly"]: return false
 	if points[0].distance_to(places[from])>2 or points[-1].distance_to(places[to])>2: return false
 	for point in points:
 		if not point.is_finite(): return false
@@ -27,7 +27,7 @@ func invalidate(revision: String) -> void:
 	for id in corridors.keys():
 		if corridors[id].revision==revision:corridors.erase(id)
 
-func plan(from: String, to: String, modes: Array = ["walk","train"], required_mode := "") -> Dictionary:
+func plan(from: String, to: String, modes: Array = ["walk"], required_mode := "") -> Dictionary:
 	if not places.has(from) or not places.has(to):return {"status":"needs_local_connection","legs":[]}
 	if not required_mode.is_empty() and required_mode not in modes:return {"status":"unreachable","legs":[]}
 	var graph:=Search.new();var ids:Array=places.keys();ids.sort();var indices:Dictionary={};var edges:Dictionary={}
@@ -36,7 +36,7 @@ func plan(from: String, to: String, modes: Array = ["walk","train"], required_mo
 		indices[ids[i]]=i
 		for layer in layers:graph.add_point(i+layer*ids.size(),places[ids[i]])
 	# A second layer means the required mode has actually been used. Merely offering
-	# a train alongside a faster walking shortcut must not turn a visit into a hike.
+	# another mode alongside a faster walking shortcut must not turn a visit into a hike.
 	var keys:Array=corridors.keys();keys.sort()
 	for id in keys:
 		var edge:Dictionary=corridors[id]

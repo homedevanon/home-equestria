@@ -1,0 +1,16 @@
+{
+	"format": 1,
+	"mods": {
+		"board_games": {
+			"up_to": "1.2.0",
+			"since": "2026-12-03",
+			"files": [
+				"res://player/interactor.gd",
+				"res://player/desktop_player.gd",
+				"res://world/ai/voice_hud.gd",
+				"res://world/ai/conversation_director.gd"
+			],
+			"why": "the game has use providers, the words owner and after-speech kinds for it"
+		}
+	}
+}

@@ -5,18 +5,21 @@ var game: Node3D
 var material: Object
 var _view := 0
 const VIEWS := [
-	{"name":"Ponyville", "at":Vector2(137,-227), "lift":2.0, "target":Vector3(900,320,-2200)},
-	{"name":"Town overlook", "at":Vector2(-550,120), "lift":160.0, "target":Vector3(200,0,-250)},
-	{"name":"Foal Mountain", "at":Vector2(2750,-450), "lift":180.0, "target":Vector3(3737,490,-1027)},
-	{"name":"Northern range", "at":Vector2(4000,-3000), "lift":1100.0, "target":Vector3(4857,1500,-5747)}
+	{"name":"Ponyville, facing Mount Canter", "at":Vector2(137,-227), "lift":2.0, "target":Vector3(780,1200,-2850)},
+	{"name":"Ponyville beach", "at":Vector2(1168,2388), "lift":3.0, "target":Vector3(2000,-80,3400)},
+	{"name":"Canterlot ledge", "at":Vector2(780,-1990), "lift":8.0, "target":Vector3(117,-20,-164)},
+	{"name":"Mount Canter from the air", "at":Vector2(780,-600), "lift":900.0, "target":Vector3(780,1400,-2850)},
+	{"name":"Yaket Range", "at":Vector2(5600,-3800), "lift":700.0, "target":Vector3(8000,1800,-6300)},
+	{"name":"Northern fjords", "at":Vector2(1490,-5200), "lift":600.0, "target":Vector3(1490,1600,-7000)}
 ]
 
 func _ready() -> void:
 	game=get_parent();material=WorldTerrain.instance.terrain.material
 	if game.xr_active:queue_free();return
-	var panel:=PanelContainer.new();panel.position=Vector2(18,18);add_child(panel)
+	# Hidden by default so the FPS readout under it shows (Anon 2026-11-30); F7 shows/hides it.
+	var panel:=PanelContainer.new();panel.position=Vector2(18,18);add_child(panel);_panel=panel;panel.visible=false
 	var box:=VBoxContainer.new();panel.add_child(box)
-	var title:=Label.new();title.text="EQUESTRIA · TERRAIN REVIEW · Esc for buttons / F6 next view";box.add_child(title)
+	var title:=Label.new();title.text="EQUESTRIA · TERRAIN REVIEW · Esc for buttons / F6 next view / F7 hide";box.add_child(title)
 	var row:=HBoxContainer.new();box.add_child(row)
 	for i in VIEWS.size():
 		var button:=Button.new();button.text=VIEWS[i].name;button.focus_mode=Control.FOCUS_NONE
@@ -49,9 +52,13 @@ func choose_view(index: int) -> void:
 	# Streamed zone collision may still be arriving after a large teleport; stay in fly mode.
 	print("[terrain-review] ",entry.name," at ",player.position)
 
+var _panel: Control
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F6:
 		choose_view((_view+1)%VIEWS.size());get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F7 and is_instance_valid(_panel):
+		_panel.visible=not _panel.visible;get_viewport().set_input_as_handled()
 
 func cost() -> void:
 	# Paired palette measurements in one live game, after cold loading. No screenshots.

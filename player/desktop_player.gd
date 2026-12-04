@@ -66,6 +66,33 @@ var view_hold := false
 var form_driver: Node = null
 
 var flying := false
+## Fly speed: the mouse wheel (while flying) multiplies it, Shift multiplies by FLY_SHIFT_BOOST.
+const FLY_WHEEL_STEP := 1.15
+const FLY_SHIFT_BOOST := 12.0
+var fly_multiplier := 1.0
+var _fly_label: Label
+var _fly_label_left := 0.0
+
+
+func _show_fly_speed() -> void:
+	if _fly_label == null:
+		var layer := CanvasLayer.new(); layer.layer = 50; add_child(layer)
+		_fly_label = Label.new(); _fly_label.position = Vector2(24, 24)
+		_fly_label.add_theme_font_size_override("font_size", 22)
+		_fly_label.add_theme_color_override("font_outline_color", Color.BLACK)
+		_fly_label.add_theme_constant_override("outline_size", 6)
+		layer.add_child(_fly_label)
+	var v := fly_speed * fly_multiplier
+	_fly_label.text = "Fly speed %s m/s  (Shift x%d = %s m/s)" % [_fmt_speed(v), int(FLY_SHIFT_BOOST), _fmt_speed(v * FLY_SHIFT_BOOST)]
+	_fly_label.visible = true
+	_fly_label_left = 2.0
+
+
+static func _fmt_speed(v: float) -> String:
+	if v >= 1000.0: return "%.1f k" % (v / 1000.0)
+	if v >= 10.0: return "%d" % int(v)
+	if v >= 0.1: return "%.2f" % v
+	return "%.4f" % v
 ## Debug fly that ignores collision (Shift+\).
 var noclip := false
 ## Shared across footwear and pony form; grounded full stamina has no recovery work.
@@ -226,6 +253,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if controls_locked: return
+	if flying and event is InputEventMouseButton and event.pressed \
+			and (event as InputEventMouseButton).button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		# Each notch scales fly speed by a fixed ratio with no practical ceiling or floor:
+		# fine steps up close, and enough notches cross the whole map in one tap.
+		var up := (event as InputEventMouseButton).button_index == MOUSE_BUTTON_WHEEL_UP
+		fly_multiplier = clampf(fly_multiplier * (FLY_WHEEL_STEP if up else 1.0 / FLY_WHEEL_STEP), 1e-6, 1e12)
+		_show_fly_speed()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var mm := event as InputEventMouseMotion
 		if headset_view:
@@ -476,7 +512,8 @@ func _physics_process(delta: float) -> void:
 						if sleeper != null: sleeper.sleep()
 				else:
 					_space_hold = 0.0; _slept_hold = false
-			# Typing is not getting up: the key is a physical one (PR #17, AZERTY "a").
+			# Typing (the chat box, the game board's talk line: any LineEdit or TextEdit, typing()) is not
+			# getting up: the key is a physical one, so on AZERTY an "a" stood Anon up (PR #17, M-INP-01).
 			var q_pressed := not _typing and InputMap.has_action("stand_up") and Input.is_action_pressed("stand_up")
 			# Q in the wake picker means "stay awake" (world/life/wake_picker.gd), not "get up".
 			var force_up := q_pressed and not _q_held and not has_meta("sleep_picking")
@@ -569,7 +606,7 @@ func toggle_wing_flight() -> bool:
 	return wing_flight.active
 
 func _fly(input: Vector2, sprinting: bool) -> void:
-	var speed := fly_speed * (3.0 if sprinting else 1.0)
+	var speed := fly_speed * fly_multiplier * (FLY_SHIFT_BOOST if sprinting else 1.0)
 	var vertical := 0.0
 	if not controls_locked and not _typing and Input.is_action_pressed("move_jump"):
 		vertical += 1.0
@@ -759,6 +796,9 @@ func recenter_view() -> void:
 ## interpolated body and a rig moved by other code carries the view at once. AnonPony: the form
 ## driver places the anchor (place_view) before this runs.
 func _process(_delta: float) -> void:
+	if _fly_label != null and _fly_label.visible:
+		_fly_label_left -= _delta
+		if _fly_label_left <= 0.0: _fly_label.visible = false
 	_sanitize_head()
 	if not is_instance_valid(form_driver) and view_anchor != null:
 		view_anchor.transform = Transform3D(Basis.IDENTITY, global_transform.affine_inverse() * get_global_transform_interpolated().origin)

@@ -80,7 +80,7 @@ static func unimplemented(region_id: String) -> bool:
 func _protected(id: String) -> bool:
 	if population.visiting.has(id) or population._spawning == id: return true
 	var host: Node = population.host
-	for transport: String in ["railway", "balloon"]:
+	for transport: String in ["balloon"]:
 		var transport_owner: Variant = host.get(transport) if transport in host else null
 		if is_instance_valid(transport_owner) and transport_owner.owns(id): return true
 	var day: Node = host.get_node_or_null("DayRunner")

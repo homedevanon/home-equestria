@@ -1,6 +1,52 @@
 
+	// Grass without the 12 m repeat grid (gaea_surface t3d_untiled), on fully grassy ground only so
+	// path edges keep their height blend.
+	// Always the town's grass (0) here, whatever grass the control names: the town's paint and the
+	// rebuilt ground name different grasses, and their edge showed as a line (Anon 2026-11-30). The
+	// grass variety below mixes the others back in by broad noise.
+	if (gaea_grass_id>=0 && gaea_grass_share>.85) {
+		float gs=_texture_uv_scale_array[0];
+		vec2 guv=v_vertex.xz*gs;
+		vec3 g=t3d_untiled(0,guv,dFdx(guv),dFdy(guv))*_texture_color_array[0].rgb;
+		ALBEDO=mix(ALBEDO,g*color_map.rgb*macrov,smoothstep(.85,1.0,gaea_grass_share));
+	}
 	if (gaea_amount>.001) {
 		ALBEDO=mix(ALBEDO,gaea_albedo(v_vertex,w_normal,gaea_style,gaea_favorite)*color_map.rgb,gaea_amount);
+	}
+
+	// Grass variety (Anon 2026-11-30: the Ponyville grass on the whole island, "it just needs to
+	// be varied"). Broad patches of the light and the bright grass, then a tint: lush and cool on
+	// low flats, drier and olive up the hills and on slopes. Grass only, never on rock. Set
+	// GV_STRENGTH to 0.0 to remove it.
+	{
+		const float GV_STRENGTH = 1.0;
+		float gv_on = GV_STRENGTH * clamp(gaea_grass_share, 0.0, 1.0) * (1.0 - clamp(gaea_style.r, 0.0, 1.0));
+		if (gv_on > .01) {
+			float gv_a = broad_variation(v_vertex.xz / 650.0) * .6 + broad_variation(v_vertex.xz / 170.0 + 11.3) * .4;
+			float gv_b = broad_variation(v_vertex.xz / 1300.0 + 43.1);
+			if (gaea_grass_id >= 0 && gaea_grass_share > .85 && v_vertex_xz_dist < 2500.0) {
+				// Light (2) or bright (17) grass by a second broad noise, blended softly where they
+				// meet (a hard switch drew a sharp curved line); both are read only in that band.
+				float gv_mix = smoothstep(.52, .78, gv_a) * .6 * smoothstep(.85, 1.0, gaea_grass_share);
+				if (gv_mix > .01) {
+					float gv_w = smoothstep(.4, .6, gv_b);
+					vec2 gv_uv = v_vertex.xz * _texture_uv_scale_array[2];
+					vec2 gv_dx = dFdx(gv_uv); vec2 gv_dy = dFdy(gv_uv);
+					vec3 gv_g = vec3(0.0);
+					if (gv_w < .999) gv_g += (1.0 - gv_w) * t3d_untiled(2, gv_uv, gv_dx, gv_dy) * _texture_color_array[2].rgb;
+					if (gv_w > .001) gv_g += gv_w * t3d_untiled(17, gv_uv, gv_dx, gv_dy) * _texture_color_array[17].rgb;
+					ALBEDO = mix(ALBEDO, gv_g * color_map.rgb * macrov, gv_mix * gv_on);
+				}
+			}
+			float gv_high = smoothstep(70.0, 330.0, v_vertex.y + (gv_a - .5) * 140.0);
+			float gv_slope = smoothstep(.05, .28, 1.0 - normalize(w_normal).y);
+			float gv_dry = clamp(max(gv_high, gv_slope * .75) + (gv_b - .5) * .6, 0.0, 1.0);
+			vec3 gv_tint = mix(vec3(.90, 1.05, .86), vec3(1.12, 1.0, .72), gv_dry);
+			vec3 gv_luma = vec3(.2126, .7152, .0722);
+			vec3 gv_t = ALBEDO * gv_tint;
+			gv_t *= dot(ALBEDO, gv_luma) * mix(1.04, .96, gv_dry) / max(dot(gv_t, gv_luma), .0001);
+			ALBEDO = mix(ALBEDO, gv_t, gv_on);
+		}
 	}
 
 	// Seasons: green ground turns toward the season's colour (value kept). The uniforms and the
@@ -10,7 +56,7 @@
 		vec3 s_chroma = ALBEDO / max(max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)), .0001);
 		float s_green = smoothstep(.02, .18, s_chroma.g - s_chroma.r) * smoothstep(.02, .2, s_chroma.g - s_chroma.b);
 		vec3 s_turned = season_ground.rgb * (dot(ALBEDO, s_luma) / max(dot(season_ground.rgb, s_luma), .00001));
-		ALBEDO = mix(ALBEDO, s_turned, clamp(season_ground.a * s_green, 0.0, 1.0));
+		ALBEDO = mix(ALBEDO, s_turned, clamp(season_ground.a * s_green * (season_ground.a > .001 ? season_live(v_vertex.xz) : 1.0), 0.0, 1.0));
 	}
 
 	// Spring flower drifts beyond the grass (125 m): the meadow keeps the drifts' colour bands to
@@ -19,7 +65,7 @@
 	if (season_spring > .0005 && LOOK_SPRING_GROUND > 0.0 && PROJECTION_MATRIX[3][3] < .5 && v_vertex_xz_dist > 60.0) {
 		vec3 f_chroma = ALBEDO / max(max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b)), .0001);
 		float f_green = smoothstep(.02, .18, f_chroma.g - f_chroma.r) * smoothstep(.02, .2, f_chroma.g - f_chroma.b);
-		float f_on = LOOK_SPRING_GROUND * season_flower_bloom() * smoothstep(60.0, 125.0, v_vertex_xz_dist) * season_flower_drift(v_vertex.xz) * f_green;
+		float f_on = LOOK_SPRING_GROUND * season_flower_bloom() * smoothstep(60.0, 125.0, v_vertex_xz_dist) * season_flower_drift(v_vertex.xz) * f_green * season_live(v_vertex.xz);
 		if (f_on > .001) ALBEDO = mix(ALBEDO, season_flower_palette(int(season_flower_pick(v_vertex.xz) * 8.0)), f_on);
 	}
 
@@ -146,8 +192,20 @@
 	{
 		vec3 c_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		float c_line = 700.0 + 30.0 * (sin(c_world.x * .004 + sin(c_world.z * .003) * 2.0) + sin(c_world.z * .005 + c_world.x * .001));
-		float c_cover = smoothstep(c_line - 60.0, c_line + 80.0, c_world.y) * smoothstep(.35, .62, normalize(w_normal).y);
-		ALBEDO = mix(ALBEDO, vec3(.92, .94, .98), clamp(c_cover, 0.0, 1.0));
+		// Look 2026-12-04 (Anon on Everhoof: "fix the textures of the snow; it's very blocky"): the cap
+		// was one flat white with a hard slope rule, so on terraced slopes it lay in straight blocky bands.
+		// Now two noise scales move the line and the slope limit (drifts and gaps, not bands), the blend
+		// is wider, steep flanks go a cold blue, and the rock's texture detail is smoothed under it.
+		float c_jit = (broad_variation(c_world.xz / 41.0) - .5) * .55 + (broad_variation(c_world.xz / 11.0 + 3.7) - .5) * .30;
+		float c_up = normalize(w_normal).y;
+		float c_cover = smoothstep(c_line - 70.0, c_line + 90.0, c_world.y + c_jit * 110.0)
+			* smoothstep(.26, .74, c_up + c_jit * .24);
+		c_cover = clamp(c_cover, 0.0, 1.0);
+		vec3 c_snow = season_snow_albedo(vec3(.92, .94, .98), 1.0) * mix(vec3(1.0), vec3(.88, .93, 1.04), clamp((1.0 - c_up) * 3.5, 0.0, 1.0));
+		ALBEDO = mix(ALBEDO, c_snow, c_cover);
+		roughness = mix(roughness, .82, c_cover);
+		mat.normal_rough.xz *= 1.0 - .65 * c_cover;
+		mat.normal_map_depth *= 1.0 - .55 * c_cover;
 	}
 
 	// Cloud shadows (look 2026-11-10): soft patches of shade that drift with the clouds, so the

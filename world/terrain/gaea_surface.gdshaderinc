@@ -16,7 +16,8 @@ uniform float season_rain = 0.0;
 // read it) but not litter or wetness (the blades add those themselves, so the probe never lags).
 const uint SEASON_PROBE_LAYERS = 524288u;
 // Spring: how strongly a flower drift tints the ground beyond the grass (gaea_fragment.gdshaderinc).
-const float LOOK_SPRING_GROUND = 0.28;
+// Off (Anon 2026-11-30: the far colour bands "look gross"; flowers only up close). Was 0.28.
+const float LOOK_SPRING_GROUND = 0.0;
 // Derived from the accepted study shader; see tools/build_gaea_material.py.
 uniform vec4 gaea_grass_region = vec4(0.0);
 uniform int gaea_grass_slot = 0;
@@ -75,6 +76,38 @@ vec3 untiled(int slot, vec2 uv, vec2 dx, vec2 dy) {
     // Approximate variance preservation: prevent washed-out blend centres.
     // This is not the full histogram-transform method of Deliot/Heitz.
     vec3 average=surface_mean[slot];
+    return clamp(average+(color-average)*inversesqrt(dot(w,w)),vec3(0),vec3(1));
+}
+
+// Terrain3D's own textures without a repeat grid (Anon 2026-11-30: "a very noticeable
+// checkerboard pattern of squares where the grass texture repeats"). Cellwise detiling stays off
+// for grass (it seams at every cell); this blends three randomly shifted, rotated samples on a
+// hex grid like untiled() above, so there is neither a grid nor a seam.
+vec3 t3d_shifted(int id, vec2 uv, vec2 dx, vec2 dy, vec2 cell) {
+    vec3 seed = tile_random(cell);
+    float angle = seed.z * 6.28318530718;
+    mat2 rotation = mat2(vec2(cos(angle),sin(angle)),vec2(-sin(angle),cos(angle)));
+    return textureGrad(_texture_array_albedo,vec3(rotation*uv+seed.xy,float(id)),rotation*dx,rotation*dy).rgb;
+}
+
+vec3 t3d_untiled(int id, vec2 uv, vec2 dx, vec2 dy) {
+    vec2 grid = vec2(uv.x-uv.y*0.57735026919,uv.y*1.15470053838)*2.0;
+    vec2 cell = floor(grid);
+    vec2 f = fract(grid);
+    vec2 a; vec2 b; vec2 c; vec3 w;
+    if (f.x+f.y < 1.0) {
+        a=cell; b=cell+vec2(1,0); c=cell+vec2(0,1);
+        w=vec3(1.0-f.x-f.y,f.x,f.y);
+    } else {
+        a=cell+vec2(1,1); b=cell+vec2(0,1); c=cell+vec2(1,0);
+        w=vec3(f.x+f.y-1.0,1.0-f.x,1.0-f.y);
+    }
+    w = w*w*w;
+    w /= dot(w,vec3(1.0));
+    vec3 s0 = t3d_shifted(id,uv,dx,dy,a); vec3 s1 = t3d_shifted(id,uv,dx,dy,b); vec3 s2 = t3d_shifted(id,uv,dx,dy,c);
+    vec3 color = s0*w.x+s1*w.y+s2*w.z;
+    // Keep the contrast a plain sample has (the blend centre would wash out).
+    vec3 average = (s0+s1+s2)/3.0;
     return clamp(average+(color-average)*inversesqrt(dot(w,w)),vec3(0),vec3(1));
 }
 

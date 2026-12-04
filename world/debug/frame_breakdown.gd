@@ -27,7 +27,7 @@ const CATEGORIES := {
 	"Foliage, trees and grass": ["biome_foliage", "vegetation_color_field", "painted_tree_batches", "ground_grass"],
 	"Player (body, hands, inventory)": ["anon_body", "anon_ik", "head_guard", "inventory", "interaction_hints",
 		"interactor", "grabber", "vr_rig", "briefcase", "stash"],
-	"World services (rail, zones)": ["rail_network", "zone_proxies"],
+	"World services (zones)": ["zone_proxies"],
 	"UI and map": ["world_map_hud"],
 }
 

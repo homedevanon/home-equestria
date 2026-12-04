@@ -50,7 +50,9 @@ const CLIMATE := preload("res://world/seasons/climate_map.gd")
 const DEV_TOOLS := preload("res://world/dev_tools.gd")
 ## Moved from weather.gd (unchanged values).
 const SEASON_LOOK := {
-	"spring": {"leaf": Color(0.45, 0.85, 0.35), "leaf_amount": 0.25, "ground": Color(0.5, 0.85, 0.35), "ground_amount": 0.2, "snow": 0.0, "flowers": 1.8},
+	# Spring ground: a soft, cool new-growth green, not lime (Anon 2026-12-01: pink trees over lime
+	# grass looked wrong). Was ground Color(0.5, 0.85, 0.35) at 0.2.
+	"spring": {"leaf": Color(0.45, 0.85, 0.35), "leaf_amount": 0.25, "ground": Color(0.44, 0.66, 0.42), "ground_amount": 0.35, "snow": 0.0, "flowers": 1.8},
 	"summer": {"leaf": Color(0.3, 0.6, 0.2), "leaf_amount": 0.0, "ground": Color(0.55, 0.75, 0.3), "ground_amount": 0.0, "snow": 0.0, "flowers": 1.0},
 	"autumn": {"leaf": Color(1.0, 0.42, 0.08), "leaf_amount": 0.9, "ground": Color(0.82, 0.66, 0.28), "ground_amount": 0.6, "snow": 0.0, "flowers": 0.25},
 	"winter": {"leaf": Color(0.55, 0.5, 0.42), "leaf_amount": 0.55, "ground": Color(0.7, 0.7, 0.62), "ground_amount": 0.5, "snow": 0.0, "flowers": 0.0},

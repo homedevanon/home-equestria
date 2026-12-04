@@ -19,6 +19,9 @@ extends RefCounted
 ## sits in memory, which rules out ZIPReader.read_file.
 
 const KEY_PATH := "res://world/update/release_public_key.pem"
+## The nightly channel's own key (tools/release_signing.py nightly-keygen): trusted for nightly
+## manifests only, never for a stable update.
+const NIGHTLY_KEY_PATH := "res://world/update/nightly_public_key.pem"
 const ROOTS_PATH := "res://world/update/tls_roots.pem"
 const PLATFORMS := ["linux", "windows", "android"]
 const CHUNK := 1 << 20
@@ -70,13 +73,15 @@ static func signature_ok(manifest_bytes: PackedByteArray, sig_text: String, key:
 
 ## The checked manifest, or {"error": why}. Order: signature, then parse, then the version must be
 ## newer than the running one (an old signed manifest cannot roll a player back).
-static func verified_manifest(manifest_bytes: PackedByteArray, sig_text: String, key: CryptoKey, current_version: String) -> Dictionary:
+static func verified_manifest(manifest_bytes: PackedByteArray, sig_text: String, key: CryptoKey, current_version: String, channel := "stable") -> Dictionary:
 	if not signature_ok(manifest_bytes, sig_text, key): return {"error": "bad signature"}
 	var parsed: Variant = JSON.parse_string(manifest_bytes.get_string_from_utf8())
 	if not (parsed is Dictionary): return {"error": "manifest is not an object"}
 	var manifest: Dictionary = parsed
 	if not (manifest.get("format") is float or manifest.get("format") is int) or int(manifest.get("format")) != 1: return {"error": "unknown manifest format"}
-	if str(manifest.get("channel", "")) != "stable": return {"error": "not the stable channel"}
+	# A manifest is signed for one channel (stable, nightly): the nightly one can never
+	# pass for a stable release, and the other way round.
+	if str(manifest.get("channel", "")) != channel: return {"error": "not the %s channel" % channel}
 	var version := str(manifest.get("version", ""))
 	if version_parts(version).is_empty(): return {"error": "bad version %s" % version}
 	if not newer(version, current_version): return {"error": "version %s is not newer than %s" % [version, current_version]}

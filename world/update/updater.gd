@@ -6,15 +6,20 @@ extends Node
 ## repo cannot ship an update). One shared node under the tree's root (shared()) serves the title
 ## page, the pause menu and Settings > Updates: each shows which version this is and whether it is
 ## the newest (version_line()), plus an update button when a newer version is out;
-## pressing it downloads this system's archive into user://update_staging/, checks the signed size
-## and sha256, unpacks it there and hands over to a small script that waits for the game to close,
-## moves the new files in (replaced ones go to user://update_staging/backup/, put back if any move
+## pressing it downloads this system's archive into <install folder>/.update_staging/, checks the
+## signed size and sha256, unpacks it there and hands over to a small script that waits for the game
+## to close, moves the new files in (replaced ones go to .update_staging/backup/, put back if any move
 ## fails) and starts the game again.
 ##
 ## Linux and Windows exports install in place. A game run from source or the editor, an AppImage,
 ## an install folder the player cannot write to, and Android/Quest only say a version is out and
 ## open the release page. No build key (world/update/release_public_key.pem missing) = no
 ## updater at all. Requests carry only a fixed User-Agent: no ids, no telemetry.
+##
+## Player count (dev 2026-12-03): an exported build with update checks on downloads COUNT_FILE once
+## per user folder, ever. GitHub's download count of that file is the number of players. It sends
+## nothing but the same fixed User-Agent; user://player_counted keeps it from repeating through
+## updates and reinstalls. Update checks off = no count.
 ##
 ## GitHub's API allows 60 unauthenticated requests an hour per address, so a shared or busy
 ## connection got HTTP 403 and "Could not reach the release" (player reports, Nov 4 2026). On a 403,
@@ -23,6 +28,13 @@ extends Node
 ## and mirrors them), with the same signature check. A check that got a manifest and a valid
 ## signature is kept for an hour (user://update_check.json), so repeated presses do not spend the
 ## limit. The signed manifest's optional "mods" section goes to world/update/mod_updates.gd.
+##
+## Channels (dev 2026-12-03): Settings > Updates > Builds picks stable (GitHub's Latest release) or
+## nightly (the rolling pre-release tagged "nightly": patch packs made by
+## tools/build/release_patch.py --nightly, signed for that channel only). A nightly build
+## keeps its own user folder (world/update/nightly_folder.gd). Switching to nightly takes
+## its newest build whatever its number; switching back moves the nightly files (its patch pack
+## and override.cfg) out of the install folder and restarts on the stable build underneath.
 
 signal changed
 
@@ -32,6 +44,10 @@ const STYLE := preload("res://world/ui/menu_style.gd")
 const ICON := preload("res://world/ui/menu_icon.gd")
 const VERSION := preload("res://world/debug/version.gd")
 const API := "https://api.github.com/repos/homedevanon/home-equestria/releases/latest"
+## The nightly channel's rolling pre-release (never GitHub's Latest).
+const NIGHTLY_TAG := "nightly"
+const API_NIGHTLY := "https://api.github.com/repos/homedevanon/home-equestria/releases/tags/" + NIGHTLY_TAG
+const NIGHTLY := preload("res://world/update/nightly_folder.gd")
 const DOWNLOADS := "https://github.com/homedevanon/home-equestria/releases/download/"
 ## The non-API address of the Latest release's files: no rate limit, a redirect to DOWNLOADS/<tag>/.
 const LATEST_DOWNLOAD := "https://github.com/homedevanon/home-equestria/releases/latest/download/"
@@ -49,6 +65,9 @@ const STATE := "user://update_state.cfg"
 const CHECK_CACHE := "user://update_check.json"
 const CACHE_SECONDS := 3600
 const MOD_UPDATES := "res://world/update/mod_updates.gd"
+## A tiny file on the "stats" pre-release (never GitHub's Latest, so the updater never sees it).
+const COUNT_FILE := "https://github.com/homedevanon/home-equestria/releases/download/stats/hello.txt"
+const COUNTED := "user://player_counted"
 
 static var _told_no_key := false
 
@@ -58,6 +77,8 @@ var latest := ""
 var status := ""                 # player-facing progress or problem
 var platform := ""
 var can_install := false
+## True while a nightly build offers the way back to stable (check()).
+var _leave := false
 var quit_game := Callable()      # the pause menu's quit (it autosaves first)
 var staging := STAGING           # tests use a temp folder
 var state_path := STATE          # tests use a temp file
@@ -66,6 +87,8 @@ var running_version := ""        # tests: the version this copy claims to be (""
 ## Tests: func(url, to_file, limit, accept) -> [result, code, headers, body] in place of the network.
 var transport := Callable()
 var _key: CryptoKey
+## The nightly channel's key (update_verify.gd NIGHTLY_KEY_PATH); null in a build without one.
+var _nightly_key: CryptoKey
 var _page := RELEASES
 var _manifest: Dictionary = {}
 var _assets: Dictionary = {}     # release file name -> download address
@@ -88,6 +111,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process(false)   # only the progress line while installing
 	_key = VERIFY.load_public_key()
+	_nightly_key = VERIFY.load_public_key(VERIFY.NIGHTLY_KEY_PATH) if FileAccess.file_exists(VERIFY.NIGHTLY_KEY_PATH) else null
 	if _key == null:
 		if not _told_no_key: print("[update] this build has no release key; updates are off")
 		_told_no_key = true
@@ -95,6 +119,12 @@ func _ready() -> void:
 	platform = "linux" if OS.has_feature("linuxbsd") else "windows" if OS.has_feature("windows") else "android" if OS.has_feature("android") else ""
 	if platform == "": state = "off"; return
 	can_install = _why_not_install() == ""
+	# The download, its unpacked copy and the backup go on the install folder's drive, not user://
+	# (thread #12 5087: the game on D: with 1.33 TB free asked for 13.6 GB free on C:). An older
+	# version's installer reported in user://update_staging: read (and empty) that one first.
+	if can_install and staging == STAGING:
+		_after_install()
+		staging = install_staging()
 	_http = HTTPRequest.new()
 	_http.use_threads = true; _http.max_redirects = 0; _http.download_chunk_size = 1 << 20
 	_http.request_completed.connect(func(result: int, code: int, headers: PackedStringArray, body: PackedByteArray) -> void: _reply = [result, code, headers, body])
@@ -113,6 +143,56 @@ func _ready() -> void:
 	# Every launch: this node is made once per run (shared()). Headless test fixtures never call out.
 	if wanted != false and DisplayServer.get_name() != "headless":
 		check()
+		_count_once()
+	Settings.changed.connect(_on_setting)
+
+
+## Builds switched: forget the other channel's check and ask again.
+func _on_setting(key: String) -> void:
+	if key != "updates/channel" or state in ["off", "working"]: return
+	_manifest = {}; latest = ""; _leave = false; state = "idle"; status = ""
+	_refresh()
+	if Settings.get_value("updates/check") != false: check()
+
+
+## Back to the stable build: the nightly patch pack and override.cfg move from the install
+## folder to the backup folder and the game restarts on the stable build underneath. The stable
+## user folder's channel goes back to stable. Returns why it could not, or "" (the game quits).
+func leave_nightly() -> String:
+	if not can_install: return _why_not_install()
+	var install_dir := OS.get_executable_path().get_base_dir()
+	var retire: Array[String] = []
+	for name in DirAccess.get_files_at(install_dir):
+		if name == "override.cfg" or (name.begins_with("HomeEquestria-update-") and name.get_extension() == "pck"): retire.append(name)
+	NIGHTLY.set_stable_channel()
+	DirAccess.make_dir_recursive_absolute(staging)
+	latest = "the stable game"
+	# Merged nightlies live inside the game's packs: the merge helper puts the full release's file
+	# table back (world/update/pck_merge.gd revert()), after the layered leftovers above move out.
+	var script := _write_script(ProjectSettings.globalize_path(staging), [], install_dir, retire, true)
+	if script.is_empty(): return "Could not write the install script."
+	var pid := OS.create_process("/bin/sh", [script]) if platform == "linux" else OS.create_process("cmd.exe", cmd_arguments(script))
+	if pid <= 0: return "Could not start the installer."
+	print("[update] leaving the nightly channel: %s move out; the game restarts" % ", ".join(retire))
+	status = "Going back to the stable game: it restarts in a moment."; _refresh()
+	if quit_game.is_valid(): quit_game.call()
+	else: get_tree().quit()
+	return ""
+
+
+## The one-time player count (see the top of this file). Only exported builds count, so the editor,
+## source runs and test runs never do. A failed download tries again next launch.
+func _count_once() -> void:
+	if OS.has_feature("editor") or not OS.has_feature("template") or FileAccess.file_exists(COUNTED): return
+	var http := HTTPRequest.new()
+	http.max_redirects = 4; http.timeout = 30.0; http.body_size_limit = 4096
+	add_child(http)
+	http.request_completed.connect(func(result: int, code: int, _h: PackedStringArray, _b: PackedByteArray) -> void:
+		if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+			var f := FileAccess.open(COUNTED, FileAccess.WRITE)
+			if f != null: f.store_string(Time.get_date_string_from_system() + "\n")
+		http.queue_free())
+	if http.request(COUNT_FILE, PackedStringArray(["User-Agent: " + USER_AGENT])) != OK: http.queue_free()
 
 
 ## The one updater of this run, made on first use under the tree's root (it outlives the title
@@ -130,6 +210,7 @@ static func shared(from: Node) -> Node:
 func version_line() -> String:
 	var mine := _mine()
 	if mine == "": return "Development copy (run from source)"
+	if _leave: return "You have nightly build %s. Builds is set to Stable." % mine
 	if latest != "" and state in ["available", "working", "failed"]:
 		return "You have an outdated version (%s). Newest: %s" % [mine, latest]
 	if state == "current": return "You have the newest version (%s)" % mine
@@ -160,6 +241,7 @@ func _refresh() -> void:
 	_views = _views.filter(func(view: Dictionary) -> bool: return is_instance_valid(view.button))
 	var outdated := latest != "" and state in ["available", "working", "failed"]
 	var action := ("Update to %s now" if can_install else "Get %s from the release page") % latest
+	if _leave: action = "Go back to the stable game (restarts)"
 	for view: Dictionary in _views:
 		view.line.text = version_line()
 		view.button.visible = outdated
@@ -173,6 +255,11 @@ func _refresh() -> void:
 ## The pause menu button: install here when this copy can, else open the release page.
 func press() -> void:
 	if state == "working": return
+	if _leave:
+		state = "working"; _refresh()
+		var why := leave_nightly()
+		if why != "": state = "failed"; status = why; _refresh()
+		return
 	if not can_install:
 		OS.shell_open(_page if _page.begins_with(RELEASES + "/") else RELEASES)
 		status = _why_not_install(); _refresh(); return
@@ -184,6 +271,11 @@ func press() -> void:
 ## version is newer. Quiet: failures only log.
 func check() -> bool:
 	if state in ["off", "checking", "working"]: return false
+	# A nightly build with Stable chosen: the way back is to leave, not to download.
+	_leave = build_channel() == NIGHTLY_TAG and channel() == "stable"
+	if _leave:
+		latest = "the stable game"; state = "available"; status = ""
+		_refresh(); return true
 	var before := state
 	state = "checking"
 	var saved := ConfigFile.new(); saved.load(state_path)
@@ -209,16 +301,34 @@ func _find_update() -> Dictionary:
 	if got.is_empty():
 		got = await _fetch_release()
 		if got.has("error"): return got
-		if VERIFY.signature_ok(got.manifest, got.sig, _key): _save_check(got)
+		if VERIFY.signature_ok(got.manifest, got.sig, _channel_key()): _save_check(got)
 	_hand_mods(got.manifest, got.sig)
-	return VERIFY.verified_manifest(got.manifest, got.sig, _key, _mine())
+	# Switching channel takes that channel's newest build whatever its number.
+	var mine := _mine() if channel() == build_channel() else "0.0.0"
+	return VERIFY.verified_manifest(got.manifest, got.sig, _channel_key(), mine, channel())
+
+
+## The channel chosen in Settings > Updates > Builds.
+## The key a manifest of the chosen channel must be signed with: the stable release key, or the
+## nightly key for the nightly channel (each is trusted for its own channel only).
+func _channel_key() -> CryptoKey:
+	return _nightly_key if channel() == NIGHTLY_TAG else _key
+
+func channel() -> String:
+	var chosen: Variant = Settings.get_value("updates/channel") if is_inside_tree() else null
+	return NIGHTLY_TAG if str(chosen) == NIGHTLY_TAG else "stable"
+
+
+## The channel of the running build: a nightly build runs in the nightly user folder.
+static func build_channel() -> String:
+	return NIGHTLY_TAG if NIGHTLY.active() else "stable"
 
 
 ## The latest release's manifest and signature: {"manifest": bytes, "sig": text} or {"error"}.
 ## The API first (it lists the release page and every file); on its rate limit (403/429) or a
 ## network error, the release download address, which has no limit.
 func _fetch_release() -> Dictionary:
-	var reply := await _fetch(API, "", 4 << 20, "application/vnd.github+json")
+	var reply := await _fetch(API_NIGHTLY if channel() == NIGHTLY_TAG else API, "", 4 << 20, "application/vnd.github+json")
 	if reply.has("error"):
 		if not (int(reply.get("code", 0)) in [403, 429] or int(reply.get("result", 0)) != HTTPRequest.RESULT_SUCCESS): return reply
 		print("[update] the GitHub API refused the check (%s); trying the release download address instead" % reply.error)
@@ -237,7 +347,7 @@ func _fetch_release() -> Dictionary:
 		if _allowed(url, false): _assets[str((asset as Dictionary).get("name", ""))] = url
 		var api_url := str((asset as Dictionary).get("url", ""))
 		if _api_asset(api_url): by_api[str((asset as Dictionary).get("name", ""))] = api_url
-	if not _assets.has(MANIFEST) or not _assets.has(MANIFEST + ".sig"): return {"error": "the latest release has no signed manifest"}
+	if not _assets.has(MANIFEST) or not _assets.has(MANIFEST + ".sig"): return {"error": "the %s release has no signed manifest" % channel()}
 	var manifest := await _fetch_listed(MANIFEST, 1 << 20, by_api)
 	if manifest.has("error"): return manifest
 	var signature := await _fetch_listed(MANIFEST + ".sig", 64 << 10, by_api)
@@ -271,9 +381,10 @@ static func _tag_of(url: String) -> String:
 ## The 403 fallback: releases/latest/download/<file> redirects to the Latest release's file. The
 ## file list is not known this way; install() asks for each archive by name (_find_assets()).
 func _fetch_latest_download() -> Dictionary:
-	var manifest := await _fetch(LATEST_DOWNLOAD + MANIFEST, "", 1 << 20, "application/octet-stream")
+	var from := DOWNLOADS + NIGHTLY_TAG + "/" if channel() == NIGHTLY_TAG else LATEST_DOWNLOAD
+	var manifest := await _fetch(from + MANIFEST, "", 1 << 20, "application/octet-stream")
 	if manifest.has("error"): return manifest
-	var signature := await _fetch(LATEST_DOWNLOAD + MANIFEST + ".sig", "", 64 << 10, "application/octet-stream")
+	var signature := await _fetch(from + MANIFEST + ".sig", "", 64 << 10, "application/octet-stream")
 	if signature.has("error"): return signature
 	_assets.clear()
 	_via = "download"; _tag = str(manifest.get("tag", ""))
@@ -289,7 +400,7 @@ func _cached_check() -> Dictionary:
 	if not (parsed is Dictionary): return {}
 	var cached: Dictionary = parsed
 	var age := Time.get_unix_time_from_system() - float(cached.get("at", 0.0))
-	if age < 0.0 or age > CACHE_SECONDS or str(cached.get("for", "")) != _mine(): return {}
+	if age < 0.0 or age > CACHE_SECONDS or str(cached.get("for", "")) != _mine() or str(cached.get("channel", "stable")) != channel(): return {}
 	var assets: Variant = cached.get("assets", {})
 	if not (assets is Dictionary): return {}
 	_assets.clear()
@@ -306,7 +417,7 @@ func _cached_check() -> Dictionary:
 func _save_check(got: Dictionary) -> void:
 	var file := FileAccess.open(cache_path, FileAccess.WRITE)
 	if file == null: return
-	file.store_string(JSON.stringify({"at": Time.get_unix_time_from_system(), "for": _mine(), "via": _via, "tag": _tag,
+	file.store_string(JSON.stringify({"at": Time.get_unix_time_from_system(), "for": _mine(), "channel": channel(), "via": _via, "tag": _tag,
 		"page": _page, "assets": _assets, "manifest": Marshalls.raw_to_base64(got.manifest), "sig": str(got.sig)}))
 
 
@@ -315,7 +426,7 @@ func _save_check(got: Dictionary) -> void:
 func _hand_mods(manifest: PackedByteArray, sig: String) -> void:
 	if not is_inside_tree() or not ResourceLoader.exists(MOD_UPDATES): return
 	var mods: Node = load(MOD_UPDATES).shared(self)
-	if mods != null: mods.call_deferred("from_signed_manifest", manifest, sig, _key)
+	if mods != null: mods.call_deferred("from_signed_manifest", manifest, sig, _channel_key())
 
 
 ## Where this copy writes its log, for messages that send the player there.
@@ -330,7 +441,7 @@ static func log_path() -> String:
 func _fetch(url: String, to_file: String, limit: int, accept: String, follow := true) -> Dictionary:
 	var tag := ""
 	for hop in 5:
-		if not (url == API or (hop == 0 and _api_asset(url)) or _allowed(url, hop > 0)): return {"error": "refused address %s" % url.get_slice("?", 0)}
+		if not (url == API or url == API_NIGHTLY or (hop == 0 and _api_asset(url)) or _allowed(url, hop > 0)): return {"error": "refused address %s" % url.get_slice("?", 0)}
 		if url.begins_with(DOWNLOADS): tag = _tag_of(url)
 		var reply: Array = await _request(url, to_file, limit, accept)
 		if reply.is_empty(): return {"error": "stopped"}
@@ -429,9 +540,11 @@ func _download_and_install() -> String:
 		halves = halves or (not _assets.has(str(part.name)) and _assets.has(str(part.name) + ".001"))
 	# Download, a joined copy when it comes in parts, and the unpacked game (about 1.5x).
 	var need := int(total * (3.6 if parts.size() > 1 or halves else 2.6)) + (512 << 20)
-	var free := DirAccess.open("user://").get_space_left() if DirAccess.open("user://") != null else 0
-	if free > 0 and free < need: return "Not enough disk space: about %.1f GB free needed." % (need / 1e9)
 	DirAccess.make_dir_recursive_absolute(staging)
+	# The free space of the drive the download goes to (thread #12 5087).
+	var staged := DirAccess.open(staging)
+	var free := staged.get_space_left() if staged != null else 0
+	if free > 0 and free < need: return "Not enough disk space: about %.1f GB free needed on the game's drive." % (need / 1e9)
 	var paths: Array[String] = []
 	var base := 0
 	for i in parts.size():
@@ -542,7 +655,7 @@ func _hand_over(files: String, written: Array) -> String:
 	return "stopped"
 
 
-func _write_script(source: String, relative: Array[String], install_dir: String) -> String:
+func _write_script(source: String, relative: Array[String], install_dir: String, retire: Array[String] = [], revert := false) -> String:
 	var backup := ProjectSettings.globalize_path(staging.path_join("backup"))
 	var result := ProjectSettings.globalize_path(staging.path_join("result.txt"))
 	var log_path := ProjectSettings.globalize_path(staging.path_join("install.log"))
@@ -555,6 +668,20 @@ func _write_script(source: String, relative: Array[String], install_dir: String)
 		args = PackedStringArray(["--xr-mode", "on" if xr != null and xr.is_initialized() else "off"]) + args
 	if not OS.get_cmdline_user_args().is_empty(): args.append("--"); args.append_array(OS.get_cmdline_user_args())
 	var pid := OS.get_process_id()
+	# Update packs of this install are merged INTO the game's packs (world/update/pck_merge.gd, run by
+	# the merge helper with the game's own executable once the game has closed): the next start then
+	# runs the new release as a whole. A failed merge leaves the update pack beside the game, where
+	# tools/build/packs.gd mounts it over the old packs as before.
+	# The helper is named update-merger.bin on purpose: tools/build/packs.gd mounts every
+	# HomeEquestria*.pck beside the executable as game content and the mod loader every other .pck,
+	# and the helper's own class list and project settings must never mount over the game's
+	# (0.3.3 install test, 2026-12-04).
+	var merges: Array[String] = []
+	var merger_here := "update-merger.bin" in relative or FileAccess.file_exists(install_dir.path_join("update-merger.bin"))
+	if merger_here:
+		for file in relative:
+			if file.get_file().begins_with("HomeEquestria-update-") and file.get_extension() == "pck": merges.append(file)
+	var main_pack := exe.get_file().get_basename() + ".pck"
 	var text := ""
 	var path := ""
 	if platform == "linux":
@@ -573,7 +700,16 @@ func _write_script(source: String, relative: Array[String], install_dir: String)
 		text += "fail() {\n\techo \"[update] could not install $1; putting the old files back\"\n"
 		text += "\twhile IFS= read -r f; do mv -f \"$BAK/$f\" \"$DST/$f\"; done < \"$BAK/moved.list\"\n"
 		text += "\techo \"failed %s\" > \"$RESULT\"; start_game; exit 1\n}\n" % latest
+		text += "retire() {\n\tif [ -e \"$DST/$1\" ]; then\n\t\tmkdir -p \"$(dirname \"$BAK/$1\")\" && mv -f \"$DST/$1\" \"$BAK/$1\" || return 1\n"
+		text += "\t\tprintf '%s\\n' \"$1\" >> \"$BAK/moved.list\"\n\tfi\n}\n"
+		for file in retire: text += "retire %s || fail %s\n" % [_sh(file), _sh(file)]
 		for file in relative: text += "put %s || fail %s\n" % [_sh(file), _sh(file)]
+		if revert and merger_here:
+			text += "(cd \"$DST\" && %s --headless --main-pack \"$DST/update-merger.bin\" --script res://merge_main.gd -- --main \"$DST/%s\" --revert yes --data \"$DST/HomeEquestria-data.pck\") && echo \"[update] the game packs are back to the full release\" || echo \"[update] could not put the game packs back\"\n" % [_sh(exe), main_pack]
+		for file in merges:
+			text += "if (cd \"$DST\" && %s --headless --main-pack \"$DST/update-merger.bin\" --script res://merge_main.gd -- --main \"$DST/%s\" --update \"$DST/%s\" --data \"$DST/HomeEquestria-data.pck\"); then\n" % [_sh(exe), main_pack, file]
+			text += "\tmkdir -p \"$BAK/merged\" && mv -f \"$DST/%s\" \"$BAK/merged/\" && echo \"[update] merged %s into the game\"\n" % [file, file]
+			text += "else\n\techo \"[update] could not merge %s; it stays beside the game as a layered pack\"\nfi\n" % file
 		text += "echo \"ok %s\" > \"$RESULT\"\necho \"[update] installed %s\"\nstart_game\n" % [latest, latest]
 	else:
 		path = staging.path_join("install.bat")
@@ -593,7 +729,12 @@ func _write_script(source: String, relative: Array[String], install_dir: String)
 			"set /a n+=1", "if %n% gtr 300 goto gone", "ping -n 2 127.0.0.1 >nul", "goto wait",
 			":gone", ">>\"%LOG%\" echo [update] the game did not close", ">\"%%RESULT%%\" echo failed %s" % latest, "exit /b 1",
 			":closed", "if not exist \"%BAK%\" mkdir \"%BAK%\"", "type nul >\"%BAK%\\moved.list\""]
+		for file in retire: lines.append("call :retire \"%s\" || goto fail" % file.replace("/", "\\"))
 		for file in relative: lines.append("call :put \"%s\" || goto fail" % file.replace("/", "\\"))
+		for file in merges: lines.append("call :merge \"%s\"" % file.replace("/", "\\"))
+		if revert and merger_here:
+			lines.append("start \"\" /wait /D \"%%DST%%\" \"%s\" --headless --main-pack \"%%DST%%\\update-merger.bin\" --script res://merge_main.gd -- --main \"%%DST%%\\%s\" --revert yes --data \"%%DST%%\\HomeEquestria-data.pck\"" % [win.call(exe), main_pack])
+			lines.append("if errorlevel 1 (>>\"%LOG%\" echo [update] could not put the game packs back) else (>>\"%LOG%\" echo [update] the game packs are back to the full release)")
 		lines.append_array([">\"%%RESULT%%\" echo ok %s" % latest, ">>\"%%LOG%%\" echo [update] installed %s" % latest, "goto start_game",
 			":fail", ">>\"%LOG%\" echo [update] could not install; putting the old files back",
 			"for /f \"usebackq delims=\" %%L in (\"%BAK%\\moved.list\") do move /y \"%BAK%\\%%L\" \"%DST%\\%%L\" >nul",
@@ -603,7 +744,13 @@ func _write_script(source: String, relative: Array[String], install_dir: String)
 			"if not exist \"%DST%\\%~1\" goto put_new", "move /y \"%DST%\\%~1\" \"%BAK%\\%~1\" >nul || exit /b 1",
 			">>\"%BAK%\\moved.list\" echo %~1", ":put_new",
 			"for %%F in (\"%DST%\\%~1\") do if not exist \"%%~dpF\" mkdir \"%%~dpF\"",
-			"move /y \"%SRC%\\%~1\" \"%DST%\\%~1\" >nul || exit /b 1", "exit /b 0"])
+			"move /y \"%SRC%\\%~1\" \"%DST%\\%~1\" >nul || exit /b 1", "exit /b 0",
+			":merge", "start \"\" /wait /D \"%%DST%%\" \"%s\" --headless --main-pack \"%%DST%%\\update-merger.bin\" --script res://merge_main.gd -- --main \"%%DST%%\\%s\" --update \"%%DST%%\\%%~1\" --data \"%%DST%%\\HomeEquestria-data.pck\"" % [win.call(exe), main_pack],
+			"if errorlevel 1 (>>\"%LOG%\" echo [update] could not merge %~1; it stays beside the game as a layered pack& exit /b 0)",
+			"if not exist \"%BAK%\\merged\" mkdir \"%BAK%\\merged\"", "move /y \"%DST%\\%~1\" \"%BAK%\\merged\\\" >nul",
+			">>\"%LOG%\" echo [update] merged %~1 into the game", "exit /b 0",
+			":retire", "if not exist \"%DST%\\%~1\" exit /b 0", "for %%F in (\"%BAK%\\%~1\") do if not exist \"%%~dpF\" mkdir \"%%~dpF\"",
+			"move /y \"%DST%\\%~1\" \"%BAK%\\%~1\" >nul || exit /b 1", ">>\"%BAK%\\moved.list\" echo %~1", "exit /b 0"])
 		text = "\r\n".join(lines) + "\r\n"
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null: return ""
@@ -634,6 +781,12 @@ static func cmd_arguments(script: String) -> PackedStringArray:
 
 static func _sh(text: String) -> String:
 	return "'" + text.replace("'", "'\\''") + "'"
+
+
+## Where an install downloads and unpacks: a hidden folder in the install folder, so it uses the
+## drive the game is on and the install script's moves stay on one drive.
+static func install_staging() -> String:
+	return OS.get_executable_path().get_base_dir().path_join(".update_staging")
 
 
 ## Why this copy cannot replace its own files ("" when it can).

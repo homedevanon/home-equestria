@@ -595,7 +595,6 @@ func _sorted_residents(region_id: String) -> Array:
 
 func candidate_position(id: String) -> Vector3:
 	if "balloon" in host and is_instance_valid(host.balloon) and host.balloon.owns(id):return host.balloon.position_for(id)
-	if "railway" in host and is_instance_valid(host.railway) and host.railway.owns(id): return host.railway.position_for(id)
 	# Out in the world when the loaded game was saved: right where she was (tester: Dash saved
 	# beside the player came back at her cloud home).
 	if resuming(id): return saved[id].position
@@ -711,9 +710,9 @@ func startup_candidates() -> Array[String]:
 	var ids: Array[String] = []
 	var cap := nearby_limit()
 	for id: String in config.assignments:
+		if not available.has(id): continue  # kept while the catalogue is unreadable (catalogue_ok())
 		if live.has(id) or visiting.has(id) or int(_startup_failures.get(id, 0)) >= STARTUP_TRIES: continue
-		var rider: bool = "railway" in host and is_instance_valid(host.railway) and host.railway.owns(id)
-		if cap > 0 and live.size() >= cap and not rider: continue
+		if cap > 0 and live.size() >= cap: continue
 		var pos := candidate_position(id)
 		if not pos.is_finite():
 			if NIGHT_REST.SKY_HOMES.has(id) and Time.get_ticks_msec() - _startup_began < 20000: ids.append(id)
@@ -734,7 +733,7 @@ func pinned(actor: Node3D) -> bool:
 	var nav := actor.get_node_or_null("Navigator")
 	# Reserved by a story encounter (crucial-moment presence): never streamed away mid-scene.
 	if nav != null and str(nav.get("reserved_by")) != "" and nav.get("reserved_by") != null: return true
-	if nav != null and nav.command_owner != "" and not str(nav.command_owner).begins_with("social:") and not str(nav.command_owner).begins_with("life:") and not str(nav.command_owner).begins_with("rail:"): return true
+	if nav != null and nav.command_owner != "" and not str(nav.command_owner).begins_with("social:") and not str(nav.command_owner).begins_with("life:"): return true
 	return host.has_method("_population_busy") and host._population_busy(actor)
 
 func reconcile() -> void:
@@ -757,17 +756,16 @@ func reconcile() -> void:
 	if _spawning != "": return
 	var candidates: Array = []
 	# Loop invariants, read once per reconcile instead of once per resident (W2 perf pass).
-	var railway: Node = host.railway if "railway" in host and is_instance_valid(host.railway) else null
 	var cap := nearby_limit()
 	# Under a cap, bonded residents come first and may take a full town's place (bond_ranks()).
 	var bonds: Dictionary = bond_ranks() if BONDS_FIRST and cap > 0 else {}
 	for id: String in config.assignments:
+		if not available.has(id): continue  # kept while the catalogue is unreadable (catalogue_ok())
 		if live.has(id) or visiting.has(id) or _clock < float(retry_at.get(id, 0.0)): continue
-		var rider: bool = railway != null and railway.owns(id)
-		if cap > 0 and live.size() >= cap and not rider and not bonds.has(id): continue
+		if cap > 0 and live.size() >= cap and not bonds.has(id): continue
 		var pos := candidate_position(id)
 		var distance := flat_distance(pos, anchor.global_position)
-		if distance < activate_distance(id): candidates.append({"id": id, "distance": distance, "position": pos, "rider": rider})
+		if distance < activate_distance(id): candidates.append({"id": id, "distance": distance, "position": pos})
 	candidates.sort_custom(func(a, b):
 		var ba: float = bonds.get(a.id, 0.0); var bb: float = bonds.get(b.id, 0.0)
 		if ba != bb: return ba > bb
@@ -776,8 +774,8 @@ func reconcile() -> void:
 		return a.distance < b.distance
 	)
 	for candidate: Dictionary in candidates:
-		if cap <= 0 or live.size() < cap or candidate.rider: _spawn(candidate); return
-		if _make_room_for(candidate.id, bonds, railway): _spawn(candidate); return
+		if cap <= 0 or live.size() < cap: _spawn(candidate); return
+		if _make_room_for(candidate.id, bonds): _spawn(candidate); return
 
 ## Bonds first (thread 43720475, 2026-11-19: a player on a pony cap "doesn't want to spawn without
 ## the ones I've built relationships with"). Only while Settings > Max nearby ponies sets a cap:
@@ -810,7 +808,7 @@ func bond_ranks() -> Dictionary:
 
 ## A full town under a cap: frees one place for bonded `id` by streaming away the lowest-ranked
 ## resident who is out of sight, farther than ROOM_DISTANCE and not busy. False when nopony may go.
-func _make_room_for(id: String, bonds: Dictionary, railway: Node) -> bool:
+func _make_room_for(id: String, bonds: Dictionary) -> bool:
 	var rank: float = bonds.get(id, 0.0)
 	if rank <= 0.0: return false
 	var pick := ""; var pick_rank := INF; var pick_distance := 0.0
@@ -818,7 +816,7 @@ func _make_room_for(id: String, bonds: Dictionary, railway: Node) -> bool:
 		var other_rank: float = bonds.get(other, 0.0)
 		if other_rank >= rank or other_rank > pick_rank: continue
 		var actor: Node3D = (live[other] as Dictionary).actor
-		if not is_instance_valid(actor) or (railway != null and railway.owns(other)): continue
+		if not is_instance_valid(actor): continue
 		var distance := flat_distance(actor.global_position, anchor.global_position)
 		if distance <= ROOM_DISTANCE: continue
 		var seen := anchor is Camera3D and (anchor as Camera3D).is_position_in_frustum(actor.global_position + Vector3.UP * .6)
@@ -896,7 +894,7 @@ func _spawn(candidate: Dictionary) -> void:
 			status.erase(id)
 			if saved.has(id) and saved[id].region == region_id: actor.rotation = saved[id].rotation
 			if from_save: _step_off_prop(actor)
-			if is_instance_valid(life) and not ("railway" in host and is_instance_valid(host.railway) and host.railway.owns(id)): life.attach(id, actor)
+			if is_instance_valid(life): life.attach(id, actor)
 			if saved.has(id) and saved[id].has("resume"):
 				var resume: Dictionary = saved[id].resume
 				saved[id].erase("resume")

@@ -114,6 +114,7 @@ func ladder(id: String) -> Dictionary:
 		"stallion": identity != null and bool(identity.get("stallion")),
 		"turned_down": bonds.offer_on_cooldown(id, "dating") and str(r.stage) in ["friend", "close_friend"],
 		"together_s": float(r.get("together_s", 0.0)), "ready_s": bonds.READY_TOGETHER_S,
+		"crush_wait": str(context.impressions.crush_wait(id)) if context.impressions.has_method("crush_wait") else "",
 		# Anon may ask whenever she could say yes (player_bonds.agreeable); her answer is hers.
 		"can_ask": bonds.agreeable(id, "dating") and not bonds.offer_on_cooldown(id, "dating") if RULES.FACTS else bonds.eligible(id, "dating")})
 
@@ -349,6 +350,9 @@ func _read_reply(id: String, turn: int) -> void:
 		if bonds.answer(id, str(offer.id), "pony", true): print("[bonds] %s accepted %s in her own words (no tag)" % [id, str(offer.kind)])
 	elif offer.is_empty() and his_turn and str(bonds.record_for(id).stage) in ["acquaintance", "friend", "close_friend"] and RULES.he_asks_out(said) and RULES.says_yes(text):
 		if bonds.agree(id, "dating"): print("[bonds] %s said yes to being asked out in his own words (no tag)" % id)
+	# Thread #11 1413: his proposal in his own words and her plain yes, with the tag forgotten.
+	elif offer.is_empty() and his_turn and str(bonds.record_for(id).stage) == "dating" and RULES.he_proposes(said) and RULES.says_yes(text):
+		if bonds.agree(id, "engagement"): print("[bonds] %s said yes to his proposal in his own words (no tag)" % id)
 	elif offer.is_empty() and not _young_player() and RULES.asks_out(text) and bonds.agreeable(id, "dating"):
 		if not bonds.offer(id, "dating", "pony").is_empty(): print("[bonds] %s asked Anon out in her own words (no tag)" % id)
 	elif offer.is_empty() and not (_generated_offer.get(id, {}) as Dictionary).is_empty():

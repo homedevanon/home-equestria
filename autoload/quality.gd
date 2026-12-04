@@ -328,7 +328,7 @@ const CONFIG := {
 		"ocean": "fft",
 		"ocean_cascades": 4,
 		"terrain_mesh_size": 32,
-		"terrain_mesh_lods": 7,
+		"terrain_mesh_lods": 10,  # whole world resident: the clipmap reaches across it (2026-11-30)
 		"terrain_projection": true,
 		"terrain_window_m": 0.0,
 		"terrain_texel_m": 1.0,
@@ -391,7 +391,7 @@ const CONFIG := {
 		"ocean": "fft",
 		"ocean_cascades": 4,
 		"terrain_mesh_size": 48,
-		"terrain_mesh_lods": 7,
+		"terrain_mesh_lods": 10,  # whole world resident: the clipmap reaches across it (2026-11-30)
 		"terrain_projection": true,
 		"terrain_window_m": 0.0,
 		"terrain_texel_m": 1.0,

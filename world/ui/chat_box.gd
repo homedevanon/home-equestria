@@ -1,6 +1,7 @@
 extends CanvasLayer
 const OWNER := preload("res://player/desktop_action_owner.gd")
-## Desktop: press Enter to type what Anon says, Enter again to say it, Escape to cancel.
+## Desktop: press Y to type what Anon says, Enter to say it, Escape to cancel (Y, not Enter, opens it:
+## Anon 2026-11-30 "i really hate enter"; OPEN_KEYS).
 ## The line goes to the conversation director exactly like recognised speech.
 var director: Node
 var player: Node
@@ -30,13 +31,16 @@ func setup(conversation: Node, body: Node, items: Node = null) -> void:
 	panel.add_child(field)
 	visible = false
 
+const OPEN_KEYS: Array[Key] = [KEY_Y]
+
 func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo: return
 	var key: int = event.physical_keycode
 	if visible:
 		if key == KEY_ESCAPE: _close(); get_viewport().set_input_as_handled()
 		return
-	if key != KEY_ENTER and key != KEY_KP_ENTER: return
+	if not key in OPEN_KEYS: return
+	if event.ctrl_pressed or event.alt_pressed or event.meta_pressed: return
 	# Only from ordinary play: no menu, map, briefcase or other text field open.
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: return
 	if get_viewport().gui_get_focus_owner() is LineEdit or get_viewport().gui_get_focus_owner() is TextEdit: return

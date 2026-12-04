@@ -560,7 +560,39 @@ func _clock_extra_sleepable() -> bool:
 var _face_delta := 0.0
 var _carry_reaction := preload("res://world/characters/locomotion/carry_reaction.gd").new()
 
+## Crowd batch (pony_locomotion.gd CROWD_BATCH): she is a member of the bodies batch, which steps her
+## (her own _physics_process is off), or she tried to join once.
+var _crowd_batched := false
+var _crowd_tried := false
+
+## The engine's call: a pony that is not in the crowd batch, or her first step (she joins, and the
+## batch steps her from the next step on). A member whose own processing something switched on
+## again leaves the batch and is stepped here, as before.
 func _physics_process(delta: float) -> void:
+	if _crowd_batched:
+		var batch: Node = _crowd_batches[0] if is_instance_valid(_crowd_batches[0]) else null
+		if batch == null or batch.is_node_ready(): _crowd_leave()
+	elif not _crowd_tried:
+		_crowd_join()
+	_crowd_full_step(delta)
+
+
+func _crowd_join() -> void:
+	_crowd_tried = true
+	if not crowd_batch_on or not crowd_batch_script(self): return
+	var batch: Node = crowd_batch(get_tree(), 0, {"impostor_on_physics": IMPOSTOR_ON_PHYSICS})
+	if batch != null and batch.add(self): _crowd_batched = true
+
+
+func _crowd_leave() -> void:
+	var batch: Node = _crowd_batches[0] if is_instance_valid(_crowd_batches[0]) else null
+	if batch != null: batch.remove(self)
+	_crowd_batched = false
+
+
+## One physics step (the old _physics_process body). The crowd batch calls it for every step it
+## does not run natively (pony_crowd_batch_native.cpp fast_body() repeats its off-beat paths).
+func _crowd_full_step(delta: float) -> void:
 	# FAR off-beat skip (pony_locomotion.gd TICK_SKIP): an asleep step only adds the step's time.
 	if _clock_asleep and _clock_skip(delta): return
 	if _impostor_shown and IMPOSTOR_ON_PHYSICS: _animate_impostor(delta)
@@ -1505,7 +1537,11 @@ func _dress_body_for_race() -> void:
 			mi.visible = identity.has_wings()
 		elif String(mi.name).begins_with(MARK_PREFIX):
 			preload("res://world/characters/hybrid_mare/hybrid_mark_fit.gd").apply(mi,identity.cutie_mark,identity.id)
-			if identity.cutie_mark == null:continue
+			# No mark: hide the patch, whose own texture is Rainbow Dash's mark (a modded blank flank
+			# showed it, 2026-12-03). The base game's blank ponies use an empty sheet instead.
+			if identity.cutie_mark == null:
+				mi.visible = false
+				continue
 			for si in mi.mesh.get_surface_count():
 				var source := mi.get_active_material(si) as StandardMaterial3D
 				if source == null: continue

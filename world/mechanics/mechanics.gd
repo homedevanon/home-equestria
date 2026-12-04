@@ -131,7 +131,13 @@ func _ai_row(id: String, actor: Node3D) -> Dictionary:
 	# [ask] (asks/asks.gd): one open favour at a time; her open one is her line.
 	if asks != null:
 		var open_line: String = asks.prompt_note(id)
-		if not open_line.is_empty(): row.lines.append(open_line)
+		if not open_line.is_empty():
+			row.lines.append(open_line)
+			# Anon may say no to a favour (2026-12-03, Anon: "how do i get out of/cancel a favor?
+			# ... very restrictive of player agency"): she lets him off with [ask_cancel].
+			if str(asks.open_for(id).get("status", "")) != "owed":
+				row.caps.append("ask_cancel")
+				row.lines.append("- If Anon says he can't or won't do it, take it in stride and let him off ([ask_cancel]).")
 		elif asks.can_ask(id).is_empty():
 			row.caps.append("ask"); row.keys["asks_open"] = true; row.keys["ask_from"] = id
 			row.keys["ask_items"] = gifts.givables(id).map(func(entry: Dictionary) -> String: return str(entry.id)) if gifts != null else []
@@ -175,6 +181,11 @@ func dispatch(id: String, actor: Node3D, action: Dictionary) -> Dictionary:
 			if stations != null: result = stations.request_use(id, str(action.get("station_id", "")))
 		"ask":
 			if asks != null: result = _dispatch_ask(id, action)
+		"ask_cancel":
+			if asks != null:
+				var open_row: Dictionary = asks.open_for(id)
+				if open_row.is_empty() or str(open_row.get("status", "")) == "owed": result = {"status": "failed", "reason": "You have no open favour to let him off"}
+				elif asks.cancel(str(open_row.id), "Anon could not do it; she let him off"): result = {"status": "completed", "reason": "Favour dropped from Anon's notebook"}
 		"invite":
 			if asks != null: result = _dispatch_invite(id, action)
 		"sell":

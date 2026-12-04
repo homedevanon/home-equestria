@@ -288,11 +288,13 @@ func eligible(id: String, kind: String) -> bool:
 	if anger(id) >= 35.0: return false
 	match kind:
 		"outing", "hug": return true
-		"date": return rank >= 1 and r.trust >= 15 and interest(id) >= 5
+		# Her own romantic offers follow the romance track (romance_rules.gd OFFER_LOVE, 2026-12-03): a
+		# date once she notices him, asking him out with a crush, proposing once in love.
+		"date": return rank >= 1 and r.trust >= 15 and love_xp(id) >= int(RULES.OFFER_LOVE.date)
 		# No completed date needed (dev 2026-10-31): friends with some trust can ask, and her AI decides.
-		"dating": return rank in [1,2] and r.trust >= 20 and interest(id) >= 5
+		"dating": return rank in [1,2] and r.trust >= 20 and love_xp(id) >= int(RULES.OFFER_LOVE.dating)
 		"move_in": return rank >= 3 and r.trust >= 35
-		"engagement": return rank == 3 and r.dates >= 3 and r.trust >= 50 and day() - r.dating_since >= 3.0
+		"engagement": return rank == 3 and r.dates >= 3 and r.trust >= 50 and day() - r.dating_since >= 3.0 and love_xp(id) >= int(RULES.OFFER_LOVE.engagement)
 		"marriage": return rank == 4 and day() - r.engaged_since >= 1.0
 		"kiss", "flank_touch": return rank >= 3
 	return false
@@ -893,7 +895,11 @@ func prompt_for(id: String) -> String:
 	var known := knowledge(id)
 	var stage := str(r.stage)
 	if not bool(known.get("met", false)) and not bool(known.get("unknown", false)): stage = "none yet (you have not met)"
-	var result := "Your actual relationship with Anon: %s. Trust %.0f/100, familiarity %.0f/100. Completed dates: %d. Shared home: %s." % [stage,r.trust,r.familiarity,r.dates,r.shared_home_id if not r.shared_home_id.is_empty() else "separate homes"]
+	var result := "Your actual relationship with Anon: %s. Trust %.0f/100, familiarity %.0f/100. Completed dates: %d. Shared home: %s." % [str(STAGE_WORDS.get(stage, stage)),r.trust,r.familiarity,r.dates,r.shared_home_id if not r.shared_home_id.is_empty() else "separate homes"]
+	# Which track she is on, in plain words (Anon 2026-12-03; thread #12 6413/6866: a marefriend and a
+	# fiancee forgot what they were when their memories thinned): from the game's own record, every turn.
+	var track := _track_block(id, r) if bool(known.get("met", false)) or bool(known.get("unknown", false)) else ""
+	if not track.is_empty(): result += "\n" + track
 	# The fixed rules (romance is separate from friendship, declining is allowed, no blanket permission,
 	# no scores aloud, no unconfirmed milestones) ride once in the dialogue prompt's fixed head
 	# (director_prompts.gd RELATIONSHIP_RULES); this block is only her live record.
@@ -925,6 +931,42 @@ func prompt_for(id: String) -> String:
 	elif r.stage in ["friend", "close_friend"] and int(r.get("asks_left", ASKS)) <= 0:
 		result += "\nAnon has turned you down twice, so don't ask him again. If he asks you instead, the choice is yours, and you both have to clearly agree."
 	return result
+
+## The stage as her prompt says it: a couple is never just "dating" in passing.
+const STAGE_WORDS := {"acquaintance": "acquaintances", "friend": "friends", "close_friend": "close friends",
+	"dating": "a couple (you are dating)", "engaged": "engaged to be married", "married": "married"}
+
+## Her track in the dev's YOU AND ANON wording (bond_prompt.gd legacy_track): closeness from her
+## friendship level, heart from her love XP (the love bar's thresholds), and what they are from the
+## stage. A title they already have keeps at least the heart it stands for, so no existing couple is
+## told her heart is not in it.
+func _track_block(id: String, r: Dictionary) -> String:
+	var runtime := _relationships()
+	var levels: Dictionary = runtime.ladder(id) if runtime != null and runtime.has_method("ladder") else {}
+	if levels.is_empty() and context != null and is_instance_valid(context.impressions):
+		levels = LADDER.compute({"met": true, "stage": str(r.stage), "familiarity": float(r.familiarity), "trust": float(r.trust),
+			"friend_xp": int(context.impressions.xp_for(id).friendship)})
+	var friend: Dictionary = levels.get("friendship", {}) if levels.get("friendship") is Dictionary else {}
+	var level := int(friend.get("level", 1 if str(r.stage) == "acquaintance" else 2))
+	var status := str({"dating": "couple", "engaged": "engaged", "married": "married"}.get(str(r.stage), "none"))
+	# A partner is at least a good friend: "save your deeper worries for ponies you are closer to" is
+	# not said to his marefriend.
+	if status != "none": level = maxi(level, BOND.CLOSENESS.find("good_friend"))
+	var closeness := str(BOND.CLOSENESS[clampi(level, 1, BOND.CLOSENESS.size() - 1)])
+	var love := love_xp(id)
+	var heart := "none"
+	if love >= int(LADDER.LOVE_XP.hooves): heart = "devoted"
+	elif love >= int(LADDER.LOVE_XP.partner): heart = "in_love"
+	elif love >= int(LADDER.LOVE_XP.crush): heart = "crush"
+	elif love >= RULES.NOTICING_XP: heart = "noticing"
+	if BOND.TITLE_MEANS.has(status) and not BOND.title_matches(status, heart): heart = str(BOND.TITLE_MEANS[status])
+	var since := -1
+	if status in ["couple", "engaged"]:
+		var at := float(r.engaged_since if status == "engaged" else r.dating_since)
+		var clock := get_node_or_null("/root/TimeOfDay") if is_inside_tree() else null
+		if at >= 0.0: since = int(clock.call("day_number", int(floorf(at)))) if clock != null and clock.has_method("day_number") else int(floorf(at))
+	return BOND_PROMPT.legacy_track({"id": id, "romance": bool(adults.get(id, false)) and eligible_for_romance(id), "closeness": closeness,
+		"heart": heart, "status": status, "since_day": since, "words": _player_words()})
 
 ## True while the player is a young AnonPony. Outside the tree (tests) the player is human Anon.
 func _young_player() -> bool:

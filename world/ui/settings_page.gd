@@ -25,8 +25,17 @@ const GROUPS := [
 ## Choices side by side at most; more go in a list.
 const MOST_SEGMENTS := 5
 
+## Shown over the Mods tab, with or without modChad's modManager (2026-12-03). The site's
+## automatic scan badge can look like a review, and no mod has a security review.
+const MODS_WARNING := "No mod is checked by the game's developers. Mods can run any code on your computer. Online listings come from players; the site's automatic \"security check\" is not a review. Install only mods from people you trust."
+
 ## Called after anything visible changes; a SubViewport panel passes its refresh().
 var redraw := Callable()
+# 2026-12-03: modChad's modManager 1.1.1 (bundled, on by default) extends this page and calls
+# these members: font_size, _row_idle, _row_hover, _build_mods(list), _button, _note,
+# _mod_notes, _one_scenario_switch, _mod_updates, _open_mods_folder, _redraw. Keep their
+# names and signatures, or his pack breaks. ponyville_overhaul_compat replaces this file, so
+# rebuild that pack after every change here.
 var font_size := 20
 var xr := false
 var capturing := ""            # action waiting for a key press
@@ -43,6 +52,8 @@ var _room := 400.0
 var _side_scroll: ScrollContainer
 var _scroll: ScrollContainer
 var _status: Label
+## The MODS_WARNING card above _scroll; _show_tab shows it on the Mods tab only.
+var _mods_warning: PanelContainer
 var _quality_note: Label
 var _tab := 0
 var _lighting_controls: Control
@@ -89,6 +100,14 @@ func setup(page_size: Vector2, text_size: int, back_text: String, in_xr := false
 	_scroll = ScrollContainer.new(); _scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; _scroll.follow_focus = true
 	_scroll.get_v_scroll_bar().value_changed.connect(func(_value: float) -> void: _redraw())
+	# 2026-12-03: outside the Mods list, because modChad's modManager clears that list on every rebuild.
+	_mods_warning = PanelContainer.new(); _content.add_child(_mods_warning)
+	_mods_warning.add_theme_stylebox_override("panel", STYLE.rounded(STYLE.box(Color(STYLE.CORAL, 0.1), Color(STYLE.CORAL, 0.45), 1, 14, 14, 10)))
+	var warn_line := HBoxContainer.new(); warn_line.add_theme_constant_override("separation", 10); _mods_warning.add_child(warn_line)
+	var warn_mark := ICON.make("info", font_size - 2, STYLE.CORAL); warn_mark.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	warn_line.add_child(warn_mark)
+	var warn_text := STYLE.label(MODS_WARNING, "", font_size - 4); warn_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	warn_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL; warn_line.add_child(warn_text)
 	_content.add_child(_scroll)
 	var holder := MarginContainer.new(); holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	holder.add_theme_constant_override("margin_right", 14); _scroll.add_child(holder)
@@ -805,6 +824,7 @@ func _show_tab(index: int) -> void:
 	else:
 		provider.hide(); prompts.hide(); _scroll.show()
 	_tab_title.text = current_tab()
+	_mods_warning.visible = current_tab() == "Mods"
 	if _tabs[index] != null: _tab_icon.kind = str(_tabs[index].get_meta("icon_kind", "gear"))
 	if changed: _appear(shown)
 	refresh()

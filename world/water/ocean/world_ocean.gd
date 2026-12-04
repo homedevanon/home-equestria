@@ -431,7 +431,8 @@ func _update_mood(at: Vector3) -> void:
 	var shore := float(blended.shore) * sqrt(wind_mul)
 	material.set_shader_parameter("shore_amplitude", shore)
 	material.set_shader_parameter("shore_period", float(blended.period))
-	material.set_shader_parameter("foam_coverage", clampf(0.8 + (wind_mul - 1.0) * 0.4, 0.6, 1.6))
+	# x0.7: the white edges toned down (Anon 2026-11-30: "a bit too prominent").
+	material.set_shader_parameter("foam_coverage", 0.7 * clampf(0.8 + (wind_mul - 1.0) * 0.4, 0.6, 1.6))
 	# the spectrum is rebuilt only for a real change (same random phases: waves grow, not jump)
 	var clock := get_node_or_null("/root/TimeOfDay")
 	var day := float(clock.day) if clock != null else 0.0

@@ -133,9 +133,11 @@ void vertex() {
 	// cost pass). The roll is the one tested below and `most` bounds every chance it can face,
 	// so the result is unchanged. Outside the ring the flower would be grown to zero anyway.
 	float roll = hash12(cell * 0.93 + 2.7);
-	float most = max(max(stray_chance, patch_chance), max(road_chance, 0.30)) * season_flowers;
+	// The Everfree keeps its summer wildflowers all year and gets no spring drifts (season_live).
+	float live = season_live(xz);
+	float most = max(max(stray_chance, patch_chance), max(road_chance, 0.30)) * mix(1.0, season_flowers, live);
 	float bloom = spring_bloom();
-	most = max(most, SPRING_DRIFT * bloom);
+	most = max(most, SPRING_DRIFT * bloom * live);
 	float spring_chance = 0.0;
 	bool maybe = roll < most && keep;
 	float y = maybe ? ground_height(xz) : 0.0;
@@ -179,8 +181,8 @@ void vertex() {
 	// Shaded forest has sparse wildflowers; the authored poison-joke clearing is blue.
 	float joke_glade = 1.0 - smoothstep(22.0, 31.0, distance(xz, vec2(200.0, 650.0)));
 	if (id == 10 || id == 11) { chance = max(chance * 0.12, joke_glade * 0.30); spring_chance *= 0.25; }
-	chance *= season_flowers;
-	chance = max(chance, spring_chance);
+	chance *= mix(1.0, season_flowers, live);
+	chance = max(chance, spring_chance * live);
 	if (maybe && deployed_footprint(xz)) chance = 0.0;
 	// A late-autumn dusting or winter snow buries the flowers it covers (only cells that would flower pay).
 	if (maybe && roll < chance && season_snow_cover > 0.001 && season_snow_on(vec3(0.0, 1.0, 0.0), vec3(xz.x, y, xz.y)) > 0.35) chance = 0.0;

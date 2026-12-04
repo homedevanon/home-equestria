@@ -2,6 +2,7 @@ extends Node3D
 const VIEW := preload("res://world/player_view.gd")
 const CURRENCY := preload("res://world/ui/currency.gd")
 const SFX := preload("res://world/audio/interaction_sounds.gd")
+const SHIFT := preload("res://world/minigames/hayburger/hayburger_shift.gd")
 ## Physical restaurant stock, grill, assembly tray and service pass. Input adapters
 ## move these same objects on desktop and in VR; only the shift model awards bits.
 const ASSETS: Dictionary = {
@@ -232,7 +233,8 @@ func refresh() -> void:
 			for ingredient: String in order.recipe:
 				step += 1
 				lines.append("%d. %s" % [step,str(INGREDIENT_NAMES.get(ingredient,ingredient)).capitalize()])
-			lines.append(CURRENCY.amount(20))
+			# The tip this order pays (hayburger_shift.gd REWARD_BITS), not the old 20 (board [17]).
+			lines.append("Tip " + CURRENCY.amount(SHIFT.REWARD_BITS))
 			ticket.text = "\n".join(lines)
 
 	_next_step.text = next_step(data) if active else ""

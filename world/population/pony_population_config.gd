@@ -69,6 +69,15 @@ var newcomers_moved := false
 const PONYVILLE_MOVES_2026_10_23 := ["sweetie_drops"]
 var bonbon_moved := false
 
+## False after catalogue() could not read the background catalogue (a damaged or half-written
+## merged mod pack, 2026-12-03): every pony missing from it is then still a resident, not one an
+## update removed. Readers keep such assignments instead of erasing them (load_file, apply_data,
+## game_saves.gd), and the population only skips spawning them.
+static var _catalogue_ok := true
+
+static func catalogue_ok() -> bool:
+	return _catalogue_ok
+
 static func catalogue() -> Dictionary:
 	var result := SIX.duplicate()
 	result.merge(PRINCESSES)
@@ -78,6 +87,8 @@ static func catalogue() -> Dictionary:
 	var path := "res://world/characters/background/catalog.json"
 	if FileAccess.file_exists(path):
 		var extra: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		_catalogue_ok = extra is Dictionary
+		if not _catalogue_ok: push_warning("[population] background catalogue unreadable: residents are kept, not erased")
 		if extra is Dictionary:
 			for id: String in extra:
 				if id not in RETIRED and not result.has(id) and ResourceLoader.exists(str(extra[id])): result[id] = str(extra[id])
@@ -152,7 +163,9 @@ func apply_data(data: Variant, available: Dictionary = {}) -> bool:
 	for r: Dictionary in regions(): region_ids[str(r.id)] = true
 	for id in data.assignments:
 		if id in RETIRED: continue
-		if not available.has(id): error = "Unavailable pony: " + str(id); return false
+		if not available.has(id):
+			if catalogue_ok(): error = "Unavailable pony: " + str(id); return false
+			continue  # catalogue unreadable this run: keep her
 		if not region_ids.has(data.assignments[id]): error = "Unknown region for " + str(id); return false
 	var limit: Variant = data.get("nearby_limit", 24)
 	if not (limit is float or limit is int) or not is_finite(float(limit)) or float(limit) != floorf(float(limit)) or int(limit) < 1 or int(limit) > 64:
@@ -220,7 +233,7 @@ func load_file(path: String = LIVE_PATH) -> bool:
 		var known := catalogue(); var region_ids := {}
 		for r: Dictionary in regions(): region_ids[str(r.id)] = true
 		for id in data.assignments.keys():
-			if not known.has(id) or not region_ids.has(str(data.assignments[id])): data.assignments.erase(id)
+			if (not known.has(id) and catalogue_ok()) or not region_ids.has(str(data.assignments[id])): data.assignments.erase(id)
 	if not apply_data(data): return false
 	var needs_filly_save: bool = not data.get("filly_households_added", false)
 	var needs_zecora_save: bool = not data.get("zecora_added", false) and zecora_added

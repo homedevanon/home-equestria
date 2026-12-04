@@ -316,7 +316,8 @@ func _tick(gid: String) -> void:
 ## speeds NATURALLY"). A smooth per-leader mood drifts over a minute or two, never a step; lazy
 ## hours dawdle more. The four-beat walk remains for final approaches.
 const OUTING_STROLL := Vector2(1.2, 1.8)
-const OUTING_DAWDLE := 0.85
+## The dawdle is the four-beat walk now (Anon 2026-11-30), not the slow trot (was 0.85 m/s).
+const OUTING_DAWDLE := 0.45
 func _outing_speed(id: String) -> float:
 	var body: float = _band(id, "trot_speed").x / 2.2
 	var activity: float = daytime_activity()

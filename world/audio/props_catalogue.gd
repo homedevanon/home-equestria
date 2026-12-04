@@ -109,13 +109,11 @@ const SIZZLE := [preload("res://world/audio/designed/foley/sizzle_loop.res")]
 const SIMMER := [preload("res://world/audio/designed/foley/simmer_loop.res")]
 const FIRE := [preload("res://world/audio/designed/foley/fire_loop.res")]
 const GRILL_START := [preload("res://world/audio/designed/foley/grill_start.res")]
-const WHISTLE := [preload("res://world/audio/designed/foley/train_whistle.res")]
 
 const BITE_CRISP := [preload("res://world/audio/designed/foley/apple_01.res"), preload("res://world/audio/designed/foley/apple_02.res")]
 const BITE_CARROT := [preload("res://world/audio/designed/foley/carrot_01.res"), preload("res://world/audio/designed/foley/carrot_02.res"), preload("res://world/audio/designed/foley/carrot_03.res")]
 const BITE_SOFT := [preload("res://world/audio/designed/foley/chew_01.res"), preload("res://world/audio/designed/foley/chew_02.res"), preload("res://world/audio/designed/foley/chew_03.res")]
 const SIP := [preload("res://world/audio/designed/foley/sip_01.res"), preload("res://world/audio/designed/foley/sip_02.res"), preload("res://world/audio/designed/foley/sip_03.res")]
-const TRAIN_ROLL := [preload("res://world/audio/designed/foley/train_roll_loop.res")]
 
 const MATERIALS := {"wood": WOOD, "metal": METAL, "ceramic": CERAMIC, "glass": GLASS, "soft": SOFT, "cloth": CLOTH, "paper": PAPER}
 
@@ -124,7 +122,6 @@ const EVENTS := {
 	"prop_bite_carrot": {"streams": BITE_CARROT, "volume_db": -23.0, "distance": 3.0, "cooldown": .32, "priority": 2, "concurrency": 2},
 	"prop_bite_soft": {"streams": BITE_SOFT, "volume_db": -26.0, "distance": 3.0, "cooldown": .32, "priority": 2, "concurrency": 2},
 	"prop_sip": {"streams": SIP, "volume_db": -26.0, "distance": 3.0, "cooldown": .45, "priority": 2, "concurrency": 2},
-	"prop_train_roll_loop": {"streams": TRAIN_ROLL, "volume_db": -28.0, "distance": 45.0, "cooldown": .1, "priority": 1, "concurrency": 2, "loop": true, "pitch_min": 1.0, "pitch_max": 1.0},
 	"prop_select": {"streams": SELECT, "volume_db": -29.0, "distance": 2.5, "cooldown": 0.09, "priority": 2, "concurrency": 2},
 	"prop_stow": {"streams": STOW, "volume_db": -21.0, "distance": 4.0, "cooldown": 0.12, "priority": 2, "concurrency": 2},
 	"prop_page": {"streams": PAGE, "volume_db": -21.0, "distance": 3.0, "cooldown": 0.2, "priority": 2, "concurrency": 2},
@@ -159,9 +156,6 @@ const EVENTS := {
 	"prop_balloon_land": {"streams": SOFT, "volume_db": -20.0, "distance": 12.0, "cooldown": 0.8, "priority": 2, "concurrency": 2},
 	"prop_burner": {"streams": STEAM, "volume_db": -28.0, "distance": 12.0, "cooldown": 0.7, "priority": 1, "concurrency": 1},
 	"prop_vent": {"streams": STEAM, "volume_db": -28.0, "distance": 12.0, "cooldown": 0.8, "priority": 1, "concurrency": 1},
-	"prop_train_stop": {"streams": STEAM, "volume_db": -25.0, "distance": 35.0, "cooldown": 2, "priority": 1, "concurrency": 1},
-	"prop_train_departure": {"streams": WHISTLE, "volume_db": -26.0, "distance": 55.0, "cooldown": 5, "priority": 1, "concurrency": 1},
-	"prop_train_door": {"streams": METAL, "volume_db": -29.0, "distance": 12.0, "cooldown": 0.6, "priority": 1, "concurrency": 1},
 	"prop_ui_confirm": {"streams": SELECT, "volume_db": -33.0, "distance": 2.0, "cooldown": 0.1, "priority": 2, "concurrency": 1},
 	"prop_ui_back": {"streams": SWITCH, "volume_db": -34.0, "distance": 2.0, "cooldown": 0.12, "priority": 2, "concurrency": 1},
 	"prop_sizzle_loop": {"streams": SIZZLE, "volume_db": -19.0, "distance": 7.0, "cooldown": .1, "priority": 1, "concurrency": 2, "loop": true, "pitch_min": 1.0, "pitch_max": 1.0},

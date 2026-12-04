@@ -74,7 +74,9 @@ void vertex() {
 	// Spring: the tree's leaf growth and blossom today; this card's share of both.
 	vec4 spring = season_local.x > 0.001 ? vegetation_spring_tree(autumn_tree, blossom_tree) : vec4(1.0, 0.0, 0.0, 1.0);
 	bool in_spring = vegetation_spring_active(spring);
-	float flower = in_spring ? vegetation_spring_flower(spring, fract(card_hash * 16.0)) : 0.0;
+	// The card's place in the crown (not its hash): neighbouring cards flower and go over together.
+	float crown_place = vegetation_crown_place(world_m, MODEL_MATRIX[3].xyz, length(MODEL_MATRIX[1].xyz));
+	float flower = in_spring ? vegetation_spring_flower(spring, crown_place) : 0.0;
 	// Every card of the crown is there and they grow together; a card is at most a sixth larger
 	// or smaller than its neighbours while it grows.
 	float card_size = 1.0;
@@ -109,6 +111,8 @@ void vertex() {
 	// Spring: a card is whole (no leaf eaten away in patches) and there as soon as its tree buds.
 	if (in_spring) { leaf_kept = card_size > 0.001 ? 1.0 : 0.0; leaf_amount = 1.0; }
 	card_vary = (fract(card_hash * 7.31) - 0.5) * 0.3;
+	// In flower the crown is one ramp, a shade deeper low and lighter at the top, not card by card.
+	if (in_spring && flower > 0.0) card_vary = (crown_place - 0.5) * 0.3;
 	blossom_card = vegetation_spring_on() ? 0.0 : vegetation_blossom_on(fract(card_hash * 16.0));
 	// Multiply_4/5 -> AppendVector_0 -> ViewToInstance -> Normalize ->
 	// BillboardSize -> InstanceToWorld. Keep instance scale in the displacement.
@@ -174,7 +178,8 @@ void fragment() {
 		ALBEDO = vegetation_ground_hue(ALBEDO, local_ground_color, ground_hue_strength * leaf_green);
 		ALBEDO = vegetation_season_tint_tree(ALBEDO, source_green, season_local.x, evergreen, card_vary, autumn_tree);
 		// Spring: young leaves are a light yellow green; a growing share of a flowering tree's cards flower.
-		ALBEDO = vegetation_spring_young(ALBEDO, source_green, season_local.x);
+		// The material's own greenness, not the card's: an underside card stayed dark beside a lit one.
+		ALBEDO = vegetation_spring_young(ALBEDO, leaf_green, season_local.x);
 		ALBEDO = vegetation_blossom(ALBEDO, blossom_card);
 		ALBEDO = vegetation_blossom_tree(ALBEDO, spring_card.x, spring_card.z, card_vary);
 		// The last leaves on a bare tree are dead brown ones.
@@ -192,7 +197,7 @@ void fragment() {
 		// screen-space subsurface blur; different lighting model, same source colour.
 		// Snow on the crown is not translucent: it takes the leaf glow away where it lies.
 		BACKLIGHT = (ALBEDO + highlight * fresnel * highlight_strength) * (1.0 - snow);
-		EMISSION = vegetation_spring_light(ALBEDO, spring_card.x, source_green, season_local.x);
+		EMISSION = vegetation_spring_light(ALBEDO, spring_card.x, leaf_green, season_local.x);
 		ROUGHNESS = 1.0;
 	}
 }
