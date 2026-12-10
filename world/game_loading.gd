@@ -11,7 +11,10 @@ const FAR_MESH := preload("res://world/characters/hybrid_mare/hybrid_far_mesh.gd
 const NEAR_MESH := preload("res://world/characters/hybrid_mare/hybrid_near_mesh.gd")
 const IMPOSTORS := preload("res://world/characters/hybrid_mare/pony_impostors.gd")
 
+const FURNISHING_QUEUE := preload("res://world/interiors/house_furnishing_queue.gd")
+
 var host: Node3D
+var furnishing_queue: FURNISHING_QUEUE
 
 
 func _init(owner_node: Node3D) -> void:
@@ -23,6 +26,11 @@ func _init(owner_node: Node3D) -> void:
 ## the player gets control. The clock stands still meanwhile. Gives up after 3 minutes.
 func _load_everything(cover: Node) -> bool:
 	TimeOfDay.hold("loading")
+	if not is_instance_valid(furnishing_queue):
+		furnishing_queue = FURNISHING_QUEUE.new()
+		host.add_child(furnishing_queue)
+	furnishing_queue.anchor = ZoneManager.anchor
+	furnishing_queue.serve_residents = false
 	cover.show_text("Loading the world…")
 	cover.set_progress(0.6)
 	await ZoneManager.wait_until_idle()
@@ -53,15 +61,12 @@ func _load_everything(cover: Node) -> bool:
 	# Only certified old terrain positions qualify, while body physics is held.
 	TERRAIN_RESUME.repair_loaded_position(host)
 	COTTAGE_RESUME.repair_loaded_position(host)
+	furnishing_queue.serve_residents = true
 	return true
 
 
-## Houses lay out their furniture over several frames each, taking turns 200 ms apart
-## (house_interior.gd _furnish_when_ready, interior_furnisher.gd). A town still furnishing when
-## the cover lifted made the first 5-10 s of play run at 70-200 ms frames (thread 43671981 D1;
-## tools/profile/play_bench.gd --post-load --furnish-log: 12 houses left, 75-400 ms of main-thread
-## work each). The houses that have started finish behind the cover; houses still waiting for a
-## bed or floor are not counted, and the wait is bounded.
+## Complete the starting neighbourhood and any already running layouts behind the
+## cover. Distant empty houses stay pending until someone approaches or uses them.
 const FURNISH_WAIT_MS := 20000
 
 func _wait_for_furnishing(cover: Node) -> bool:
@@ -70,7 +75,9 @@ func _wait_for_furnishing(cover: Node) -> bool:
 	while Time.get_ticks_msec() < deadline:
 		var left := 0
 		for house: Node in host.get_tree().get_nodes_in_group("house_interiors"):
-			if house.get("furnish") == true and house.get("_furnished") == true and house.get("furnish_done") != true: left += 1
+			if house.get("furnish") != true or house.get("furnish_done") == true: continue
+			if house.get("_furnished") == true or furnishing_queue.wanted_at_start(house):
+				left += 1
 		if left == 0: break
 		cover.show_text("Furnishing the houses…\n%d to go" % left)
 		if not await SHUTDOWN.seconds(host, 0.1): return false

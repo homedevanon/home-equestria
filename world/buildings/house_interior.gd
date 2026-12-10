@@ -1,6 +1,7 @@
 extends Node3D
 const HOUSE_SHELL_OPS := preload("res://world/buildings/house_shell_ops.gd")
 const HOUSE_FLOOR_FIT := preload("res://world/buildings/house_floor_fit.gd")
+const FURNISHING_QUEUE := preload("res://world/interiors/house_furnishing_queue.gd")
 const HOUSE_BEDS := preload("res://world/buildings/house_beds.gd")
 const INTERIOR_RANGE := preload("res://world/buildings/interior_range.gd")
 const HOUSE_ROUTING := preload("res://world/buildings/house_routing.gd")
@@ -33,6 +34,8 @@ func set_sleepers(ids: Array) -> void:
 	if "player" in _sleepers and partner_id in _sleepers:
 		_sleepers.erase("player");_sleepers.erase(partner_id)
 		_sleepers.push_front(partner_id);_sleepers.push_front("player")
+	if not _furnished and _bed_settled and _sleepers != previous:
+		_furnish_when_ready.call_deferred()
 	# Furniture went in before these sleepers were known: make room for their beds too.
 	if _furnished and (_sleepers.size() + 1) / 2 > maxi(beds_before, 1 + _extra_beds.size()):
 		_furnished = false
@@ -78,6 +81,7 @@ func _furnish_when_ready() -> void:
 			var extra:=_create_bed(index)
 			if extra==null:break
 			_extra_beds.append(extra)
+	if FURNISHING_QUEUE.enqueue(self): return
 	_furnished=true
 	# Every house of a town gets ready in the same few frames: take turns, 200 ms apart (each
 	# works 4 ms a frame for about ten frames).
@@ -91,6 +95,12 @@ func _furnish_when_ready() -> void:
 	var gen:=furnish_gen
 	if at>now:get_tree().create_timer((at-now)/1000.0).timeout.connect(_do_furnish.bind(gen))
 	else:_do_furnish(gen)
+
+func begin_queued_furnishing() -> void:
+	_furnished = true
+	furnish_gen += 1
+	_do_furnish(furnish_gen)
+
 static var _next_furnish_ms:=0
 var furnish_done:=false
 var furnish_gen:=0

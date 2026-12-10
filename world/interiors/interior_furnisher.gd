@@ -116,7 +116,7 @@ func furnish(target: Node3D) -> Array:
 	if _alive(): await FURNISH_LAMPS.run(self)
 	if _alive(): await _run("house", null, ["curtains"])
 	if not _alive(): return []
-	var t1 := Time.get_ticks_usec()
+	var spawn_start := _work_us + Time.get_ticks_usec() - _slice_start
 	# Whatever an earlier run left goes before this layout appears.
 	for node in home.get_children():
 		if node.is_in_group("house_furniture") or node.is_in_group("house_activity_spots"):
@@ -124,11 +124,13 @@ func furnish(target: Node3D) -> Array:
 			node.queue_free()
 	for p: Dictionary in placed:
 		_spawn(p)
+		await _slice()
+		if not _alive(): return []
 	FURNISH_LAMPS.spawn_outdoor(self)
 	if is_instance_valid(home.bed): _dress_bed(home.bed)
 	for extra in home._extra_beds:
 		if is_instance_valid(extra): _dress_bed(extra)
-	spawn_ms = (Time.get_ticks_usec() - t1) / 1000.0
+	spawn_ms = (_work_us + Time.get_ticks_usec() - _slice_start - spawn_start) / 1000.0
 	if not debug_hits.is_empty(): report.append("  shell hits: " + ", ".join(debug_hits))
 	var roles := []
 	for area: Dictionary in areas: roles.append(area.role)
