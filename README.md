@@ -1,6 +1,6 @@
 # Home: Equestria
 
-A VR (and desktop) life-sim in Ponyville. Current version: **0.3.3.5-maredev** ([what's new](https://github.com/homedevanon/home-equestria/releases/tag/0.3.3.5-maredev)). The `main` branch holds the source of the current version. Opt-in Nightly builds: Settings > Updates > Builds > Nightly; their source is on the [`nightly` branch](https://github.com/homedevanon/home-equestria/tree/nightly).
+A VR (and desktop) life-sim in Ponyville. Current version: **0.3.3.5-maredev** ([what's new](https://github.com/homedevanon/home-equestria/releases/tag/0.3.3.5-maredev)). The `main` branch holds the source of the current version; the [`dev` branch](https://github.com/homedevanon/home-equestria/tree/dev) gets each change as it is made (it can need newer data than the release's `source-data` zips). Opt-in Nightly builds: Settings > Updates > Builds > Nightly; their source is on the [`nightly` branch](https://github.com/homedevanon/home-equestria/tree/nightly).
 
 ### New here? Get the Universal Launcher
 
