@@ -152,7 +152,9 @@ func _group_candidates(first: String) -> Array[String]:
 			if not host.awareness.can_hear(node, host.characters[id].node, GROUP.RANGE): compatible = false; break
 		if compatible: ids.append(candidate.id)
 		if ids.size() == GROUP.MAX_MEMBERS: break
-	return ids if not ids.is_empty() and ids[0] == first else []
+	# A group needs the selected listener. Keep the empty result typed for the solo path.
+	if not ids.is_empty() and ids[0] != first: ids.clear()
+	return ids
 
 
 ## Named in his line, by any name she answers to ("Derpy" for Derpy Hooves, "Dash", "Pinky").
