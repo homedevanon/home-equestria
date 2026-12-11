@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bn0ht0m3u8hvd"
-path="res://.godot/imported/bench_bench_albedo.png-54f559a829fa8c514dab8ebb48f447f7.ctex"
+path.s3tc="res://.godot/imported/bench_bench_albedo.png-54f559a829fa8c514dab8ebb48f447f7.s3tc.ctex"
+path.etc2="res://.godot/imported/bench_bench_albedo.png-54f559a829fa8c514dab8ebb48f447f7.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "306236c64303ff7e86be298da9bd0a2c"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/bench_bench_albedo.png"
-dest_files=["res://.godot/imported/bench_bench_albedo.png-54f559a829fa8c514dab8ebb48f447f7.ctex"]
+dest_files=["res://.godot/imported/bench_bench_albedo.png-54f559a829fa8c514dab8ebb48f447f7.s3tc.ctex", "res://.godot/imported/bench_bench_albedo.png-54f559a829fa8c514dab8ebb48f447f7.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

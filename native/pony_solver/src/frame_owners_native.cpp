@@ -4,16 +4,23 @@
 #include <godot_cpp/classes/camera3d.hpp>
 #include <godot_cpp/classes/node3d.hpp>
 #include <godot_cpp/core/class_db.hpp>
+#include <godot_cpp/core/object.hpp>
 #include <godot_cpp/variant/plane.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/typed_array.hpp>
 #include <godot_cpp/variant/vector3.hpp>
+
+#include <algorithm>
+#include <cmath>
 
 namespace godot {
 
 void FrameOwnersNative::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("crowd_view_changes", "camera", "xr", "members", "pivots", "radii"),
 			&FrameOwnersNative::crowd_view_changes);
+	ClassDB::bind_method(D_METHOD("apply_crowd_visibility", "camera", "xr", "members", "pivots", "radii"),
+			&FrameOwnersNative::apply_crowd_visibility);
+	ClassDB::bind_method(D_METHOD("crowd_view_radii", "members"), &FrameOwnersNative::crowd_view_radii);
 }
 
 // pony_crowd.gd _unprofiled_process, the loop after the camera test:
@@ -89,6 +96,68 @@ PackedInt32Array FrameOwnersNative::crowd_view_changes(Object *p_camera, bool p_
 		}
 	}
 	return changes;
+}
+
+bool FrameOwnersNative::apply_crowd_visibility(Object *p_camera, bool p_xr, const Array &p_members,
+		const Array &p_pivots, const PackedFloat32Array &p_radii) const {
+	const PackedInt32Array changes = crowd_view_changes(p_camera, p_xr, p_members, p_pivots, p_radii);
+	if (changes.size() == 1 && changes[0] < 0) {
+		return false;
+	}
+	static const StringName hidden_meta("crowd_hidden");
+	static const StringName set_hidden("set_crowd_hidden");
+	static const StringName refresh_clip("refresh_hidden_clip");
+	for (int64_t i = 0; i < changes.size(); i++) {
+		const int32_t code = changes[i];
+		const int32_t index = code >> 1;
+		if (index >= p_members.size() || index >= p_pivots.size()) {
+			continue;
+		}
+		Node3D *pony = Object::cast_to<Node3D>(p_members[index].get_validated_object());
+		Node3D *pivot = Object::cast_to<Node3D>(p_pivots[index].get_validated_object());
+		if (pony == nullptr || pivot == nullptr || !pony->is_inside_tree()) {
+			continue;
+		}
+		// Visibility signals and script hooks can free either node synchronously.
+		const uint64_t pony_id = pony->get_instance_id();
+		const uint64_t pivot_id = pivot->get_instance_id();
+		if (code & 1) {
+			pony->set_meta(hidden_meta, true);
+			pivot->hide();
+			pony = Object::cast_to<Node3D>(ObjectDB::get_instance(pony_id));
+			if (pony != nullptr && pony->has_method(set_hidden)) {
+				pony->call(set_hidden, true);
+			}
+			continue;
+		}
+		pony->call(refresh_clip);
+		pony = Object::cast_to<Node3D>(ObjectDB::get_instance(pony_id));
+		if (pony == nullptr) {
+			continue;
+		}
+		pony->remove_meta(hidden_meta);
+		if (pony->has_method(set_hidden)) {
+			pony->call(set_hidden, false);
+		}
+		pivot = Object::cast_to<Node3D>(ObjectDB::get_instance(pivot_id));
+		if (pivot != nullptr) {
+			pivot->show();
+		}
+	}
+	return true;
+}
+
+PackedFloat32Array FrameOwnersNative::crowd_view_radii(const Array &p_members) const {
+	PackedFloat32Array radii;
+	radii.resize(p_members.size());
+	float *values = radii.ptrw();
+	const double norm = std::sqrt(3.0);
+	for (int64_t i = 0; i < p_members.size(); i++) {
+		Node3D *pony = Object::cast_to<Node3D>(p_members[i].get_validated_object());
+		const double scale = pony == nullptr ? 1.0 : pony->get_global_basis().get_scale().length() / norm;
+		values[i] = float(2.5 * std::max(1.0, scale));
+	}
+	return radii;
 }
 
 } // namespace godot

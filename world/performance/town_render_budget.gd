@@ -31,8 +31,13 @@ const KEEP_OWN := -1
 ## Shadow cells start at the first LOD with at most this share of their full triangles
 ## (0.4 until the 2026-10-23 GPU pass: 390k shadow triangles at the town hall).
 const SHADOW_DETAIL := 0.15
+## A cell whose LODs never reach SHADOW_DETAIL starts at its coarsest one if that is at most this.
+const SHADOW_DETAIL_FALLBACK := 0.5
 ## Alpha-cut casters merge per material, so their cells are bigger (fewer, fuller meshes).
 const CUT_CELL := 256.0
+## Tree shadow cells (2026-12-05 LOD pass): a 256 m cell held the camera, so its LODs never
+## dropped (distance 0); 64 m cells let the far ones thin out.
+const TREE_SHADOW_CELL := 64.0
 ## Parts that only exist inside a building, by node name (and everything under them).
 const INDOOR := ["HouseInterior", "RestaurantInterior", "PonyBed", "FloorSlab", "FittedFloor", "Baseboard",
 	"Skirting", "FloorUnderlay", "InnerThresholdRamp"]
@@ -40,6 +45,8 @@ const INDOOR := ["HouseInterior", "RestaurantInterior", "PonyBed", "FloorSlab", 
 ## get generated ones on worker threads, so distance lowers their detail like the scenery's.
 ## LOD0 is the unchanged mesh. Meshes under this many triangles are not worth a task.
 const VISIBLE_LOD_MIN_TRIANGLES := 600
+## lod_bias of the merged shadow cells (1.0 = the engine default).
+const SHADOW_LOD_BIAS := 0.25
 ## Occluder triangles per house exterior after simplification (the originals are ~11k).
 const OCCLUDER_TRIANGLES := 1500
 
@@ -75,6 +82,8 @@ func setup(town_root: Node3D) -> void:
 	# The window pieces merge on the frame after the houses are ready; merge the shadows after that.
 	get_tree().create_timer(1.0).timeout.connect(_merge_shadows)
 	get_tree().create_timer(1.5).timeout.connect(_queue_visible_lods)
+	# Late town content (the Overhaul's scenery, meshes other mods swap in) gets its LODs too.
+	get_tree().create_timer(12.0).timeout.connect(_queue_visible_lods)
 
 ## The caster size floor: SMALL_CASTER (Ultra), or the quality tier's small_caster (Low..High 3 m, Very Low 5 m).
 static func small_caster() -> float:
@@ -203,6 +212,9 @@ func _merge_shadows() -> void:
 		shadow.name = "Cell_%d_%d%s%s" % [key[0], key[1], "_double" if key[2] else "", "" if key[3] == 0 else "_cut"]
 		shadow.mesh = mesh
 		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		# A shadow needs only the outline (render budget 2026-12-08: merged house shadows were ~1 M
+		# shadow-pass triangles facing the town): coarser LODs sooner, as the pony shadow proxy does.
+		shadow.lod_bias = SHADOW_LOD_BIAS
 		holder.add_child(shadow)
 		statistics.shadow_cells += 1
 		statistics.merged_triangles += cell.indices.size() / 3
@@ -238,7 +250,7 @@ func _merge_tree_shadows() -> void:
 			for surface in mi.mesh.get_surface_count():
 				var material := mi.get_active_material(surface)
 				if material == null: continue
-				var key := [floori(centre.x / CUT_CELL), floori(centre.z / CUT_CELL), material.get_instance_id()]
+				var key := [floori(centre.x / TREE_SHADOW_CELL), floori(centre.z / TREE_SHADOW_CELL), material.get_instance_id()]
 				if not groups.has(key): groups[key] = {"material": material, "v": PackedVector3Array(), "n": PackedVector3Array(),
 					"uv": PackedVector2Array(), "uv2": PackedVector2Array(), "i": PackedInt32Array()}
 				_append_tree(groups[key], mi.mesh.surface_get_arrays(surface), xf, tree_scale)
@@ -251,12 +263,14 @@ func _merge_tree_shadows() -> void:
 		arrays[Mesh.ARRAY_TEX_UV] = group.uv; arrays[Mesh.ARRAY_TEX_UV2] = group.uv2; arrays[Mesh.ARRAY_INDEX] = group.i
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		mesh.surface_set_material(0, tree_shadow_only(_tree_shadow_material(group.material)))
+		var shadow_material := tree_shadow_only(_tree_shadow_material(group.material))
+		mesh.surface_set_material(0, shadow_material)
 		var shadow := MeshInstance3D.new()
 		shadow.name = "TreeShadow_%d_%d" % [key[0], key[1]]
 		shadow.mesh = mesh
 		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		holder.add_child(shadow)
+		_queue_lods(arrays, shadow, shadow_material, _leaf_cards(group.material))
 	print("[render budget] tree shadows: %d tree meshes into %d shadow meshes" % [casters, groups.size()])
 
 static func _append_tree(into: Dictionary, arrays: Array, xf: Transform3D, tree_scale: float) -> void:
@@ -335,12 +349,13 @@ static func _tree_shadow_material(material: Material) -> Material:
 	copy.shader = _tree_shadow_shaders[original]
 	return copy
 
-func _queue_lods(arrays: Array, shadow: MeshInstance3D, material: Material) -> int:
+func _queue_lods(arrays: Array, shadow: MeshInstance3D, material: Material, cards := false) -> int:
 	var result: Array[Dictionary] = []
 	# Workers own data only. No scene nodes/materials or deferred swap callbacks
 	# can survive scene removal or run after the RenderingServer is destroyed.
-	var task: int = WorkerThreadPool.add_task(_add_lods.bind(arrays, result), false, "Shadow cell LODs")
-	_lod_tasks[task] = {"arrays":arrays, "result":result, "shadow":weakref(shadow), "material":material}
+	var work := _add_card_lods.bind(arrays, result) if cards else _add_lods.bind(arrays, result)
+	var task: int = WorkerThreadPool.add_task(work, false, "Shadow cell LODs")
+	_lod_tasks[task] = {"arrays":arrays, "result":result, "shadow":weakref(shadow), "material":material, "cards":cards}
 	return task
 
 func _poll_lods() -> void:
@@ -354,7 +369,7 @@ func _poll_lods() -> void:
 		var shadow: MeshInstance3D = target.get_ref() as MeshInstance3D
 		var result: Array[Dictionary] = job.result
 		if shadow != null and not result.is_empty():
-			_swap_lods(shadow, job.arrays, result[0], job.material)
+			_swap_lods(shadow, job.arrays, result[0], job.material, not job.get("cards", false))
 		_lod_tasks.erase(task)
 
 func _exit_tree() -> void:
@@ -377,6 +392,7 @@ func _queue_visible_lods() -> void:
 		if source == null: continue
 		if not users.has(source): users[source] = []
 		(users[source] as Array).append(weakref(node))
+	var queued := 0; var queued_triangles := 0
 	for mesh: ArrayMesh in users:
 		if _lod_meshes.has(mesh):
 			_use_lod_mesh(mesh, _lod_meshes[mesh], users[mesh]); continue
@@ -396,6 +412,8 @@ func _queue_visible_lods() -> void:
 		var result: Array[Dictionary] = []
 		var task: int = WorkerThreadPool.add_task(_surface_lods.bind(surfaces, result), false, "Town mesh LODs")
 		_mesh_tasks[task] = {"source": mesh, "surfaces": surfaces, "materials": materials, "names": names, "result": result, "users": users[mesh]}
+		queued += 1; queued_triangles += triangles
+	print("[render budget] visible LODs: %d meshes (%d triangles) queued, %d meshes seen" % [queued, queued_triangles, users.size()])
 
 static func _lod_source(node: Node) -> ArrayMesh:
 	if node is MeshInstance3D and (node as MeshInstance3D).skin == null: return (node as MeshInstance3D).mesh as ArrayMesh
@@ -448,11 +466,42 @@ static func _use_lod_mesh(source: ArrayMesh, mesh: ArrayMesh, users: Array) -> v
 		elif node is MultiMeshInstance3D and (node as MultiMeshInstance3D).multimesh != null and (node as MultiMeshInstance3D).multimesh.mesh == source:
 			(node as MultiMeshInstance3D).multimesh.mesh = mesh
 
+## Leaf card material (leaves.gdshader): each card is a quad around one point that the shader
+## spreads out facing the camera, so mesh simplification would collapse every card.
+static func _leaf_cards(material: Material) -> bool:
+	var shader_material := material as ShaderMaterial
+	return shader_material != null and shader_material.shader != null and shader_material.shader.code.contains("billboard_size_cm")
+
+## Worker thread: LODs for a leaf card mesh by keeping every 2nd, then every 4th card (a card is
+## a triangle pair sharing two corners). Keys are the LOD edge lengths in metres: about 35 m and
+## 105 m away at one pixel of error (High). A mesh not made of pairs gets no LODs.
+static func _add_card_lods(arrays: Array, result: Array[Dictionary]) -> void:
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var cards := indices.size() / 6
+	if cards < 32 or indices.size() % 6 != 0: return
+	for c in mini(cards, 64):
+		var shared := 0
+		for k in 3:
+			var corner := indices[c * 6 + 3 + k]
+			if corner == indices[c * 6] or corner == indices[c * 6 + 1] or corner == indices[c * 6 + 2]: shared += 1
+		if shared < 2: return
+	var lods := {}
+	for level: Array in [[2, 0.05], [4, 0.15]]:
+		var step: int = level[0]
+		var kept := PackedInt32Array()
+		for c in cards:
+			if ((c * 2654435761) >> 13) % step != 0: continue
+			for k in 6: kept.append(indices[c * 6 + k])
+		lods[level[1]] = kept
+	result.append(lods)
+
 ## Worker thread: only its result is shared; main reads it after joining the task.
 static func _add_lods(arrays: Array, result: Array[Dictionary]) -> void:
 	var importer := ImporterMesh.new()
 	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, _lod_input(arrays))
-	importer.generate_lods(60.0, 25.0, [])
+	# Shadow casters only need the silhouette: no normal splits (25 degrees kept every hard edge
+	# as a border the simplifier could not cross, 2026-12-05 LOD pass).
+	importer.generate_lods(180.0, 180.0, [])
 	var lods := {}
 	for i in importer.get_surface_lod_count(0):
 		lods[importer.get_surface_lod_size(0, i)] = importer.get_surface_lod_indices(0, i)
@@ -486,7 +535,7 @@ static func _lod_input(arrays: Array) -> Array:
 	prepared[Mesh.ARRAY_NORMAL] = normals
 	return prepared
 
-static func _swap_lods(shadow: MeshInstance3D, arrays: Array, lods: Dictionary, material: Material) -> void:
+static func _swap_lods(shadow: MeshInstance3D, arrays: Array, lods: Dictionary, material: Material, shift := true) -> void:
 	if not is_instance_valid(shadow) or lods.is_empty(): return
 	# A shadow needs only the caster's silhouette (dev 2026-10-23 triangle pass): start from the
 	# first generated LOD at or below SHADOW_DETAIL of the full triangles and keep the coarser
@@ -494,9 +543,16 @@ static func _swap_lods(shadow: MeshInstance3D, arrays: Array, lods: Dictionary, 
 	var full: int = (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
 	var sizes: Array = lods.keys()
 	sizes.sort_custom(func(a, b) -> bool: return (lods[a] as PackedInt32Array).size() > (lods[b] as PackedInt32Array).size())
+	# 2026-12-05 LOD pass: 50 town cells never got to SHADOW_DETAIL (their coarsest LOD stops at
+	# 25-35 %) and kept their full mesh; such a cell now starts at its coarsest LOD when that is at
+	# most SHADOW_DETAIL_FALLBACK. Leaf card shadows (thinned cards) always start full.
+	var start_at := full * SHADOW_DETAIL
+	if shift and not sizes.is_empty() and (lods[sizes[-1]] as PackedInt32Array).size() > start_at \
+			and (lods[sizes[-1]] as PackedInt32Array).size() <= full * SHADOW_DETAIL_FALLBACK:
+		start_at = (lods[sizes[-1]] as PackedInt32Array).size()
 	for size in sizes:
 		var indices: PackedInt32Array = lods[size]
-		if indices.size() > full * SHADOW_DETAIL: continue
+		if not shift or indices.size() > start_at: continue
 		arrays = arrays.duplicate()
 		arrays[Mesh.ARRAY_INDEX] = indices
 		var coarser := {}
@@ -508,6 +564,8 @@ static func _swap_lods(shadow: MeshInstance3D, arrays: Array, lods: Dictionary, 
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 	mesh.surface_set_material(0, material)
 	shadow.mesh = mesh
+	var start: int = (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
+	if start == full: print("[render budget] shadow LOD: %s keeps full detail (%d triangles, finest LOD %d)" % [shadow.name, full / 3, (lods[sizes[-1]] as PackedInt32Array).size() / 3 if not sizes.is_empty() else -1])
 
 ## Per surface of a static, unskinned, casting, visible mesh: null for a plain opaque surface, the
 ## material for an alpha-cut one (its shadow needs the texture). Empty when the mesh keeps its own
@@ -760,7 +818,101 @@ func _batch_props() -> void:
 		statistics.batched_props += list.size()
 	print("[render budget] %d flowerbed boxes merged; %d repeated props drawn as %d batches" % [
 		statistics.flowerbed_boxes, statistics.batched_props, statistics.prop_batches])
+	_batch_background_houses()
 	_merge_stone()
+
+
+## Background houses (render budget 2026-12-08). Ponyville Overhaul's 140 background houses each draw
+## an 8-surface "Exterior" (~9.3 k triangles, 4 LODs) and a "DoorBacking0", at every distance (range
+## 0-15000): about 9 draws per house, 1,900 draws and ~4 M triangles facing the town from the plaza. The
+## same few house meshes repeat, so each (mesh, materials) group per BG_BATCH_CELL cell becomes one
+## MultiMesh: one draw per surface per batch, the house's own transform (lean included) per
+## instance, the mesh's LODs by the batch's distance. Colliders and nodes stay; only their drawing
+## moves. Houses with their own material overrides batch only with identical ones.
+## Rollback: BG_BATCH = false, or `--bg-batch=off`.
+const BG_BATCH := true
+const BG_BATCH_CELL := 96.0
+## A visibility range end at or past this counts as "drawn at every distance" (the draw distance).
+const BG_DRAWN_EVERYWHERE := 5000.0
+func _batch_background_houses() -> void:
+	if not BG_BATCH or "--bg-batch=off" in OS.get_cmdline_user_args(): return
+	var houses := town.get_node_or_null("BackgroundHouses")
+	if houses == null: return
+	var groups := {}
+	for node in houses.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.mesh == null or mi.skin != null or mi.material_overlay != null or not mi.is_visible_in_tree() or mi.transparency > 0.0: continue
+		if mi.get_child_count() > 0: continue
+		# A house with its own detail switch (Exterior 0-250 m / DistantExterior 250 m+) keeps it: a
+		# batch measures its range from its centre, and both versions would draw near the switch.
+		if mi.visibility_range_begin > 0.0 or (mi.visibility_range_end > 0.0 and mi.visibility_range_end < BG_DRAWN_EVERYWHERE): continue
+		var overrides := []
+		for si in mi.get_surface_override_material_count(): overrides.append(mi.get_surface_override_material(si))
+		var centre := (mi.global_transform * mi.get_aabb()).get_center()
+		var key := [mi.mesh, mi.material_override, overrides, mi.cast_shadow, mi.layers, mi.gi_mode, mi.lod_bias,
+			mi.visibility_range_begin, mi.visibility_range_end, mi.visibility_range_end_margin, mi.visibility_range_fade_mode,
+			floori(centre.x / BG_BATCH_CELL), floori(centre.z / BG_BATCH_CELL)]
+		if not groups.has(key): groups[key] = []
+		(groups[key] as Array).append(mi)
+	var holder := Node3D.new(); holder.name = "BatchedBackgroundHouses"; town.add_child(holder)
+	var before: int = statistics.prop_batches
+	var houses_batched := 0
+	for key: Array in groups:
+		var list: Array = groups[key]
+		if list.size() < 2: continue
+		_make_batch(list, holder)
+		houses_batched += list.size()
+	print("[render budget] background houses: %d meshes drawn as %d batches" % [houses_batched, statistics.prop_batches - before])
+
+
+## One MultiMesh for `list` (same mesh and settings) under `holder`; the props stop drawing themselves.
+func _make_batch(list: Array, holder: Node3D) -> void:
+	var to_holder := holder.global_transform.affine_inverse()
+	var first: MeshInstance3D = list[0]
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = first.mesh
+	mm.instance_count = list.size()
+	var bounds := AABB()
+	for i in list.size():
+		var xf: Transform3D = to_holder * (list[i] as MeshInstance3D).global_transform
+		var instance_bounds: AABB = xf * first.mesh.get_aabb()
+		bounds = instance_bounds if i == 0 else bounds.merge(instance_bounds)
+	var batch_origin := bounds.get_center()
+	var data := PackedFloat32Array(); data.resize(list.size() * 12)
+	for i in list.size():
+		var xf: Transform3D = to_holder * (list[i] as MeshInstance3D).global_transform
+		xf.origin -= batch_origin
+		var b := xf.basis; var o := xf.origin; var k := i * 12
+		data[k] = b.x.x; data[k + 1] = b.y.x; data[k + 2] = b.z.x; data[k + 3] = o.x
+		data[k + 4] = b.x.y; data[k + 5] = b.y.y; data[k + 6] = b.z.y; data[k + 7] = o.y
+		data[k + 8] = b.x.z; data[k + 9] = b.y.z; data[k + 10] = b.z.z; data[k + 11] = o.z
+	mm.buffer = data
+	mm.custom_aabb = AABB(bounds.position - batch_origin, bounds.size)
+	var centre := holder.global_transform * batch_origin
+	var reach := 0.0
+	for mi: MeshInstance3D in list:
+		reach = maxf(reach, (mi.global_transform * mi.get_aabb()).get_center().distance_to(centre))
+	var batch := MultiMeshInstance3D.new(); batch.name = "Batch_%d" % statistics.prop_batches
+	batch.position = batch_origin
+	batch.multimesh = mm
+	batch.set_meta(BATCHED, true)
+	batch.cast_shadow = first.cast_shadow; batch.layers = first.layers
+	batch.gi_mode = first.gi_mode; batch.lod_bias = first.lod_bias
+	batch.material_override = first.material_override
+	if first.visibility_range_end > 0.0: batch.visibility_range_end = first.visibility_range_end + reach
+	if first.visibility_range_begin > 0.0: batch.visibility_range_begin = maxf(0.0, first.visibility_range_begin - reach)
+	batch.visibility_range_end_margin = first.visibility_range_end_margin
+	batch.visibility_range_fade_mode = first.visibility_range_fade_mode
+	holder.add_child(batch)
+	if first.get_surface_override_material_count() > 0 and (first.get_surface_override_material(0) != null or first.get_surface_override_material_count() > 1):
+		# MultiMeshInstance3D has no surface overrides: give the batch a mesh copy carrying them.
+		var copy: ArrayMesh = first.mesh.duplicate()
+		for si in mini(first.get_surface_override_material_count(), copy.get_surface_count()):
+			var m: Material = first.get_surface_override_material(si)
+			if m != null: copy.surface_set_material(si, m)
+		mm.mesh = copy
+	for mi: MeshInstance3D in list: mi.visible = false
+	statistics.prop_batches += 1
+	statistics.batched_props += list.size()
 
 func _batchable(mi: MeshInstance3D) -> bool:
 	if mi.mesh == null or mi.skin != null or mi.material_override != null or mi.material_overlay != null: return false

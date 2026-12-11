@@ -20,9 +20,12 @@ extends Node
 ## copied to the native solver, or any node on her rigs is not the game's own (a mod's modifier or
 ## signal handler, a bone-mounted hat or prop): the lists below.
 ##
-## Rollback: ENABLED = false (or `--rig-batch=off`); with it off this node is never created and
-## the scripts' guards never return. `--rig-batch=on` turns it on for one run.
-const ENABLED := false
+## Sim core uses this batch for audited rigs. `--rig-batch=off` or `--sim-core=off` restores
+## the script path. `--rig-batch=on` can still select it explicitly for parity fixtures.
+const SIM_CORE := preload("res://world/characters/crowd/sim_core_policy.gd")
+const PLAYER_VIEW := preload("res://world/player_view.gd")
+const NECK_LINK_PATH := "res://world/characters/hybrid_mare/hybrid_neck_link.gd"
+const HAIR_LINK_PATH := "res://world/characters/hybrid_mare/hybrid_hair_link.gd"
 const SERIAL_RADIUS := 1.5
 ## Steps between the slow audit of a pony's listeners (her rigs' children are watched at once).
 const AUDIT_STEPS := 15
@@ -61,6 +64,7 @@ const LISTENERS: Array[String] = [
 
 static var _off_by_arg := "--rig-batch=off" in OS.get_cmdline_user_args()
 static var _on_by_arg := "--rig-batch=on" in OS.get_cmdline_user_args()
+static var _threaded_rigs := "--rig-threads=on" in OS.get_cmdline_user_args() and "--rig-threads=off" not in OS.get_cmdline_user_args()
 ## Fixtures: switch it live (true keeps every pony on the scripts), and set the pool use
 ## (-1 every pool thread, 0 the calling thread alone, n the caller plus n pool tasks).
 static var forced_off := false
@@ -78,12 +82,16 @@ var last_batched := 0
 
 
 static func wanted() -> bool:
-	return (ENABLED or _on_by_arg) and not _off_by_arg and ClassDB.class_exists(&"PonyRigBatch")
+	if _off_by_arg or _threaded_rigs or not ClassDB.class_exists(&"PonyRigBatch"): return false
+	# Opt-in only (`--rig-batch=on`), as before the sim core: default-on waits for
+	# tools/profile/rig_batch_parity.gd on this build (review 2026-12-07, B3).
+	return _on_by_arg
 
 
 ## A hybrid mare whose neck link is linked (hybrid_neck_link.gd); bound once her hair rig is there.
 static func register(pony: Node3D) -> void:
 	if not wanted() or pony == null or not pony.is_inside_tree(): return
+	if not _on_by_arg and not SIM_CORE.member(pony): return
 	var driver := _driver(pony.get_tree())
 	if driver != null and not driver._pending.has(pony): driver._pending.append(pony)
 
@@ -112,6 +120,8 @@ func _ready() -> void:
 	var head_scripts: Array = HEAD_SCRIPTS.duplicate()
 	head_scripts.append(BOOP.NosePress)
 	batch.configure(BODY_SCRIPTS, head_scripts, HAIR_SCRIPTS, PackedStringArray(LISTENERS + extra_listeners), BREATH_ARCH, SERIAL_RADIUS, AUDIT_STEPS)
+	if not _on_by_arg:
+		batch.set_check_body_pins(true)
 
 
 func _exit_tree() -> void:
@@ -128,7 +138,11 @@ func _physics_process(delta: float) -> void:
 		return
 	batch.set_tasks(tasks)
 	var eye := Vector3.INF
-	var camera := get_viewport().get_camera_3d()
+	var camera := PLAYER_VIEW.camera(self)
+	if camera == null and not _on_by_arg:
+		batch.release_all()
+		last_batched = 0
+		return
 	if camera != null: eye = camera.global_position
 	last_batched = batch.step(eye, delta)
 
@@ -150,6 +164,14 @@ func _bind(pony: Node3D) -> bool:
 	var neck_link: Variant = pony.get(&"neck_link")
 	var hair_link: Variant = pony.get(&"hair_link")
 	if body == null or head == null or hair == null or not neck_link is Object or not hair_link is Object: return false
+	if not _on_by_arg:
+		var neck_script := neck_link.get_script() as Script
+		var hair_script := hair_link.get_script() as Script
+		if not SIM_CORE.owns_script(neck_script) or neck_script.resource_path != NECK_LINK_PATH: return true
+		if not SIM_CORE.owns_script(hair_script) or hair_script.resource_path != HAIR_LINK_PATH: return true
+		for scripts in [BODY_SCRIPTS, HEAD_SCRIPTS, HAIR_SCRIPTS]:
+			for script: Script in scripts:
+				if not SIM_CORE.owns_script(script): return true
 	var id := pony.get_instance_id()
 	if _bound.has(id):
 		var old: Array = _bound[id]

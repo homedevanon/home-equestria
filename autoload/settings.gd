@@ -131,6 +131,8 @@ const DEFAULTS := {
 	# Second look (bond_rules.gd SECOND_LOOK_KEY, design section 9): "off" or "on". Only the player
 	# turns it on; the game never does, because it spends the player's tokens.
 	"ai/second_look": "off",
+	# Plain speech (world/ai/slop_check.gd, after stop-slop; dev 2026-12-06). Off by default.
+	"ai/stop_slop": false,
 	"reading/paper": "cream",
 	"reading/font": "literata",
 	"reading/size": 26,
@@ -229,6 +231,7 @@ const SPECS := {
 	"access/ui_scale": {"type": "int", "min": 75, "max": 200, "step": 25, "fmt": "%d%%"},
 	"access/reduced_motion": {"type": "bool", "labels": ["Off", "On"]},
 	# Time stops while Anon talks (world/ai/talk_freeze.gd, dev 2026-10-29).
+	"ai/stop_slop": {"type": "bool", "labels": ["Off", "On"], "note": "a hit costs one rewrite"},
 	"ai/freeze_while_talking": {"type": "bool", "labels": ["Off", "On"]},
 	"ai/freeze_while_thinking": {"type": "bool", "labels": ["Off", "On"], "note": "slow local models"},
 	"ai/freeze_effect": {"type": "bool", "labels": ["Off", "On"]},
@@ -247,11 +250,13 @@ const SPECS := {
 const BINDABLE := [["Move forward", "move_forward"], ["Move back", "move_back"], ["Move left", "move_left"],
 	["Move right", "move_right"], ["Sprint", "move_sprint"], ["Jump / fly up", "move_jump"], ["Push to talk", "voice_talk"],
 	["Walk (tap to toggle)", "move_walk"], ["Turn carried pony", "carry_turn"], ["Get up / stay awake", "stand_up"],
-	["Auto-run (tap to toggle)", "auto_run"]]
+	["Auto-run (tap to toggle)", "auto_run"], ["Type to a pony", "chat_open"]]
 ## Actions the game creates itself with these default keys (not in project.godot's [input]): the
 ## playtester's walk toggle and carry turn, and getting up (2026-10-24, made rebindable). Auto-run
 ## (M-INP-07) sits on NumLock, the usual auto-run key, which nothing else in the game uses.
-const CODE_ACTIONS := {"move_walk": KEY_ALT, "carry_turn": KEY_B, "stand_up": KEY_Q, "auto_run": KEY_NUMLOCK}
+## Typing to a pony (world/ui/chat_box.gd): Enter by default again, rebindable (dev 2026-12-04, after
+## 0.3.3 moved it to Y unannounced and a player found typing "broken").
+const CODE_ACTIONS := {"move_walk": KEY_ALT, "carry_turn": KEY_B, "stand_up": KEY_Q, "auto_run": KEY_NUMLOCK, "chat_open": KEY_ENTER}
 ## Page rows: [label, key]. "bind:<action>" is a key capture, "action:<id>" a button.
 const TABS := [
 	["AI Settings", []],
@@ -265,13 +270,13 @@ const TABS := [
 		["Move forward", "bind:move_forward"], ["Move back", "bind:move_back"], ["Move left", "bind:move_left"], ["Move right", "bind:move_right"],
 		["Sprint", "bind:move_sprint"], ["Sprint key", "controls/sprint_toggle"], ["Jump / fly up", "bind:move_jump"], ["Push to talk", "bind:voice_talk"],
 		["Walk (tap to toggle)", "bind:move_walk"], ["Auto-run (tap to toggle)", "bind:auto_run"], ["Turn carried pony", "bind:carry_turn"], ["Get up / stay awake", "bind:stand_up"],
-		["Reset keys to defaults", "action:reset_bindings"], ["Controls map", "action:controls_map"]]],
+		["Type to a pony", "bind:chat_open"], ["Reset keys to defaults", "action:reset_bindings"], ["Controls map", "action:controls_map"]]],
 	["Controls map", []],
 	["VR comfort", [["Start in VR", "vr/start_mode"], ["Play style", "vr/seated"], ["Turning", "vr/turn_mode"], ["Snap angle", "vr/snap_angle"], ["Smooth turn speed", "vr/turn_speed"], ["Movement stick", "vr/move_hand"],
 		["Measure my height now", "action:measure_height"], ["Forget measured height", "action:forget_height"]]],
 	["Audio", [["Master volume", "audio/master"], ["Voice volume", "audio/voice"], ["Effects volume", "audio/sfx"], ["Ambience volume", "audio/ambience"], ["Flight wind volume", "audio/wind"], ["Music volume", "audio/music"], ["Pony voices", "voice/tts"], ["Ponese syllables", "voice/ponese_syllables"]]],
 	["World", [["Day length (time speed)", "world/day_length_minutes"], ["Season length", "world/season_days"], ["Title screen view", "title/view"], ["Rain & snow frequency", "world/weather_frequency"], ["Opening", "world/opening"], ["Anon's height (your real height)", "player/height_cm"], ["Pony size", "ponies/size"],
-		["Relationship pace", "relationship/pace"], ["Second look", "ai/second_look"], ["Boop Makes Mares Horny", "ponies/boop_makes_mares_horny"],
+		["Relationship pace", "relationship/pace"], ["Second look", "ai/second_look"], ["Plain speech (stop-slop)", "ai/stop_slop"], ["Boop Makes Mares Horny", "ponies/boop_makes_mares_horny"],
 		["Ponies freeze while I talk or type", "ai/freeze_while_talking"], ["A pony freezes while she thinks", "ai/freeze_while_thinking"], ["Time-stop look (vignette, slow sound)", "ai/freeze_effect"], ["Summon the Great Evil", "action:spawn_barbiepone"]]],
 	# The population manager (world/ui/population/population_window.gd); its tab button opens the window.
 	["Who lives where", [["Choose who lives where", "action:population_manager"]]],

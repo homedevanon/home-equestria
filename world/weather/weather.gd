@@ -361,11 +361,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not preload("res://world/dev_tools.gd").enabled(): return
 	var key: int = event.physical_keycode
 	if key == KEY_F1:
-		var state := _seasons()
-		if state != null: state.call("step_season")
-		_update_season()
-		for grass in get_tree().root.find_children("GroundGrass", "", true, false):
-			if grass.has_method("notify_terrain_changed"): grass.notify_terrain_changed()
+		step_season(1)
 		_note("Season: " + season + "  (F1 next season)")
 		get_viewport().set_input_as_handled()
 	elif key == KEY_F2:
@@ -378,6 +374,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		_strike()
 		_note("Lightning")
 		get_viewport().set_input_as_handled()
+
+## Developer season jump (F1, the console `season`, Settings > Debug): `steps` seasons on, the
+## look and the grass at once. Returns the season now.
+func step_season(steps: int) -> String:
+	var state := _seasons()
+	if state != null and steps != 0: state.call("step_season", steps)
+	_update_season()
+	for grass in get_tree().root.find_children("GroundGrass", "", true, false):
+		if grass.has_method("notify_terrain_changed"): grass.notify_terrain_changed()
+	return season
+
+## Developer lightning (F3, the console `lightning`).
+func strike() -> void:
+	_strike()
 
 func _note(text: String) -> void:
 	if _label == null:

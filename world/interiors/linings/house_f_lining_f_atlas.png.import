@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dmqjoohk25ody"
-path="res://.godot/imported/house_f_lining_f_atlas.png-e92a6878d679610aa440cd5d83e7d3a6.ctex"
+path.s3tc="res://.godot/imported/house_f_lining_f_atlas.png-e92a6878d679610aa440cd5d83e7d3a6.s3tc.ctex"
+path.etc2="res://.godot/imported/house_f_lining_f_atlas.png-e92a6878d679610aa440cd5d83e7d3a6.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "710cd1228e1a1c849a3b4a61dcfa044e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/interiors/linings/house_f_lining_f_atlas.png"
-dest_files=["res://.godot/imported/house_f_lining_f_atlas.png-e92a6878d679610aa440cd5d83e7d3a6.ctex"]
+dest_files=["res://.godot/imported/house_f_lining_f_atlas.png-e92a6878d679610aa440cd5d83e7d3a6.s3tc.ctex", "res://.godot/imported/house_f_lining_f_atlas.png-e92a6878d679610aa440cd5d83e7d3a6.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://w17qp2ypkelo"
-path="res://.godot/imported/cypress_cypress_albedo.png-1e605ec215c22de7ab225f92065db11c.ctex"
+path.s3tc="res://.godot/imported/cypress_cypress_albedo.png-1e605ec215c22de7ab225f92065db11c.s3tc.ctex"
+path.etc2="res://.godot/imported/cypress_cypress_albedo.png-1e605ec215c22de7ab225f92065db11c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d78c34e1afc6562c054e41505d1b6a92"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/cypress_cypress_albedo.png"
-dest_files=["res://.godot/imported/cypress_cypress_albedo.png-1e605ec215c22de7ab225f92065db11c.ctex"]
+dest_files=["res://.godot/imported/cypress_cypress_albedo.png-1e605ec215c22de7ab225f92065db11c.s3tc.ctex", "res://.godot/imported/cypress_cypress_albedo.png-1e605ec215c22de7ab225f92065db11c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

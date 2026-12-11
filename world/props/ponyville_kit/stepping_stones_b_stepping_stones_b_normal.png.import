@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ctgj84jp101bm"
-path="res://.godot/imported/stepping_stones_b_stepping_stones_b_normal.png-b73192ab6e0d4119414d748de5bd802a.ctex"
+path.s3tc="res://.godot/imported/stepping_stones_b_stepping_stones_b_normal.png-b73192ab6e0d4119414d748de5bd802a.s3tc.ctex"
+path.etc2="res://.godot/imported/stepping_stones_b_stepping_stones_b_normal.png-b73192ab6e0d4119414d748de5bd802a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3a6a1023e654a75f4789435cd075fa5f"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/stepping_stones_b_stepping_stones_b_normal.png"
-dest_files=["res://.godot/imported/stepping_stones_b_stepping_stones_b_normal.png-b73192ab6e0d4119414d748de5bd802a.ctex"]
+dest_files=["res://.godot/imported/stepping_stones_b_stepping_stones_b_normal.png-b73192ab6e0d4119414d748de5bd802a.s3tc.ctex", "res://.godot/imported/stepping_stones_b_stepping_stones_b_normal.png-b73192ab6e0d4119414d748de5bd802a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

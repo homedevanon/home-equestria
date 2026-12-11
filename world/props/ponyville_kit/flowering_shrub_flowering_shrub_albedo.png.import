@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dwi1805f1kf61"
-path="res://.godot/imported/flowering_shrub_flowering_shrub_albedo.png-afd4544d67fa4292cbe5465e1f15bb02.ctex"
+path.s3tc="res://.godot/imported/flowering_shrub_flowering_shrub_albedo.png-afd4544d67fa4292cbe5465e1f15bb02.s3tc.ctex"
+path.etc2="res://.godot/imported/flowering_shrub_flowering_shrub_albedo.png-afd4544d67fa4292cbe5465e1f15bb02.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f5d7941a7f51d87edaf2e518a349bdd6"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/flowering_shrub_flowering_shrub_albedo.png"
-dest_files=["res://.godot/imported/flowering_shrub_flowering_shrub_albedo.png-afd4544d67fa4292cbe5465e1f15bb02.ctex"]
+dest_files=["res://.godot/imported/flowering_shrub_flowering_shrub_albedo.png-afd4544d67fa4292cbe5465e1f15bb02.s3tc.ctex", "res://.godot/imported/flowering_shrub_flowering_shrub_albedo.png-afd4544d67fa4292cbe5465e1f15bb02.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

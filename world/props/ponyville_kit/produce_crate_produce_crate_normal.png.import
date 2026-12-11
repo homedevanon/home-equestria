@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b207r5m53nucs"
-path="res://.godot/imported/produce_crate_produce_crate_normal.png-0724fe5c01f5d5663f81f1a3b7caef87.ctex"
+path.s3tc="res://.godot/imported/produce_crate_produce_crate_normal.png-0724fe5c01f5d5663f81f1a3b7caef87.s3tc.ctex"
+path.etc2="res://.godot/imported/produce_crate_produce_crate_normal.png-0724fe5c01f5d5663f81f1a3b7caef87.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ee6497a6de419d7a9553b1b57f1d6130"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/produce_crate_produce_crate_normal.png"
-dest_files=["res://.godot/imported/produce_crate_produce_crate_normal.png-0724fe5c01f5d5663f81f1a3b7caef87.ctex"]
+dest_files=["res://.godot/imported/produce_crate_produce_crate_normal.png-0724fe5c01f5d5663f81f1a3b7caef87.s3tc.ctex", "res://.godot/imported/produce_crate_produce_crate_normal.png-0724fe5c01f5d5663f81f1a3b7caef87.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

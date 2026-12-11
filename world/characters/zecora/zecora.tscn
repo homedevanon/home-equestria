@@ -2,7 +2,7 @@
 [ext_resource type="Script" path="res://world/characters/zecora/zecora.gd" id="1"]
 [ext_resource type="PackedScene" path="res://world/characters/hybrid_mare/body.glb" id="2"]
 [ext_resource type="Resource" path="res://world/characters/zecora/zecora.tres" id="3"]
-[node name="Zecora" type="CharacterBody3D"]
+[node name="Zecora" type="PonyLocomotionCore"]
 script = ExtResource("1")
 identity = ExtResource("3")
 model_scene = ExtResource("2")

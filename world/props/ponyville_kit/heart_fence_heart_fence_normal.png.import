@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://rtc6ou5clgup"
-path="res://.godot/imported/heart_fence_heart_fence_normal.png-7662aff0fb44abf2c96d1affbd200dee.ctex"
+path.s3tc="res://.godot/imported/heart_fence_heart_fence_normal.png-7662aff0fb44abf2c96d1affbd200dee.s3tc.ctex"
+path.etc2="res://.godot/imported/heart_fence_heart_fence_normal.png-7662aff0fb44abf2c96d1affbd200dee.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "81148b011cbf506957a62acef5b9d27b"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/heart_fence_heart_fence_normal.png"
-dest_files=["res://.godot/imported/heart_fence_heart_fence_normal.png-7662aff0fb44abf2c96d1affbd200dee.ctex"]
+dest_files=["res://.godot/imported/heart_fence_heart_fence_normal.png-7662aff0fb44abf2c96d1affbd200dee.s3tc.ctex", "res://.godot/imported/heart_fence_heart_fence_normal.png-7662aff0fb44abf2c96d1affbd200dee.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

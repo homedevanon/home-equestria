@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bh5b75hx7j7ma"
-path="res://.godot/imported/lupin_clump_lupin_clump_albedo.png-386812b185092d804113412e189f1ea4.ctex"
+path.s3tc="res://.godot/imported/lupin_clump_lupin_clump_albedo.png-386812b185092d804113412e189f1ea4.s3tc.ctex"
+path.etc2="res://.godot/imported/lupin_clump_lupin_clump_albedo.png-386812b185092d804113412e189f1ea4.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "77327c4e43a681ebb6642271a32e23e1"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/lupin_clump_lupin_clump_albedo.png"
-dest_files=["res://.godot/imported/lupin_clump_lupin_clump_albedo.png-386812b185092d804113412e189f1ea4.ctex"]
+dest_files=["res://.godot/imported/lupin_clump_lupin_clump_albedo.png-386812b185092d804113412e189f1ea4.s3tc.ctex", "res://.godot/imported/lupin_clump_lupin_clump_albedo.png-386812b185092d804113412e189f1ea4.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

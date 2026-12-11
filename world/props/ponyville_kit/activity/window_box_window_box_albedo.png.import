@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c0eaitg2iecwi"
-path="res://.godot/imported/window_box_window_box_albedo.png-015fe44e2212b54ecfabe246b5c53fb7.ctex"
+path.s3tc="res://.godot/imported/window_box_window_box_albedo.png-015fe44e2212b54ecfabe246b5c53fb7.s3tc.ctex"
+path.etc2="res://.godot/imported/window_box_window_box_albedo.png-015fe44e2212b54ecfabe246b5c53fb7.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3b2844fde1b8543f2ebe5a83e568b3d9"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/activity/window_box_window_box_albedo.png"
-dest_files=["res://.godot/imported/window_box_window_box_albedo.png-015fe44e2212b54ecfabe246b5c53fb7.ctex"]
+dest_files=["res://.godot/imported/window_box_window_box_albedo.png-015fe44e2212b54ecfabe246b5c53fb7.s3tc.ctex", "res://.godot/imported/window_box_window_box_albedo.png-015fe44e2212b54ecfabe246b5c53fb7.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

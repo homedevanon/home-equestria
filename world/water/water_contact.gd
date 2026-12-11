@@ -1,8 +1,16 @@
-extends RefCounted
+extends WaterContactNative
 ## Shared physical surface queries; rendered waves never become solid floors.
 const MASK := 1 << 15
+## CPU port 2026-12-07 (unit world_misc): surface_above runs in C++
+## (native/pony_solver/src/world_misc_native.cpp WaterContactNative), same query, same result.
+## MASK is repeated there: change both. Rollback: NATIVE_SURFACE = false runs _script_surface_above.
+const NATIVE_SURFACE := true
 
 static func surface_above(space: PhysicsDirectSpaceState3D, point: Vector3) -> float:
+	if NATIVE_SURFACE: return WaterContactNative.native_surface_above(space, point)
+	return _script_surface_above(space, point)
+
+static func _script_surface_above(space: PhysicsDirectSpaceState3D, point: Vector3) -> float:
 	if not point.is_finite(): return -INF
 	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 2048.0, point, MASK)
 	query.hit_back_faces = true

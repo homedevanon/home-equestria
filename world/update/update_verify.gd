@@ -84,20 +84,41 @@ static func verified_manifest(manifest_bytes: PackedByteArray, sig_text: String,
 	if str(manifest.get("channel", "")) != channel: return {"error": "not the %s channel" % channel}
 	var version := str(manifest.get("version", ""))
 	if version_parts(version).is_empty(): return {"error": "bad version %s" % version}
-	if not newer(version, current_version): return {"error": "version %s is not newer than %s" % [version, current_version]}
+	# "version" is the release of the whole patch in "files"; "latest", when present, is the newest
+	# release, reached from there with the steps in "deltas" (tools/build/make_delta.py).
+	var newest := str(manifest.get("latest", version))
+	if version_parts(newest).is_empty(): return {"error": "bad version %s" % newest}
+	if not newer(newest, current_version): return {"error": "version %s is not newer than %s" % [newest, current_version]}
 	if not (manifest.get("files") is Array): return {"error": "no file list"}
+	var why := _bad_files(manifest.files)
+	if why != "": return {"error": why}
+	# Steps, each only one release's changes (tools/build/make_delta.py): {"from", "to", "files"}.
+	if manifest.has("deltas"):
+		if not (manifest.deltas is Array): return {"error": "bad delta list"}
+		for entry: Variant in manifest.deltas:
+			if not (entry is Dictionary) or version_parts(str((entry as Dictionary).get("from", ""))).is_empty() \
+					or not newer(str((entry as Dictionary).get("to", "")), str((entry as Dictionary).get("from", ""))) \
+					or not ((entry as Dictionary).get("files") is Array):
+				return {"error": "bad delta entry"}
+			why = _bad_files((entry as Dictionary).files)
+			if why != "": return {"error": why}
+	return manifest
+
+
+## "" when every file entry is well formed, else why not.
+static func _bad_files(list: Array) -> String:
 	var name_form := RegEx.create_from_string(ASSET_NAME)
 	var hex_form := RegEx.create_from_string("^[0-9a-f]{64}$")
-	for entry: Variant in manifest.files:
-		if not (entry is Dictionary): return {"error": "bad file entry"}
+	for entry: Variant in list:
+		if not (entry is Dictionary): return "bad file entry"
 		var file: Dictionary = entry
 		var name := str(file.get("name", ""))
-		if name_form.search(name) == null or name.begins_with("."): return {"error": "bad file name %s" % name}
-		if not str(file.get("platform", "")) in PLATFORMS: return {"error": "bad platform for %s" % name}
-		if hex_form.search(str(file.get("sha256", "")).to_lower()) == null: return {"error": "bad sha256 for %s" % name}
+		if name_form.search(name) == null or name.begins_with("."): return "bad file name %s" % name
+		if not str(file.get("platform", "")) in PLATFORMS: return "bad platform for %s" % name
+		if hex_form.search(str(file.get("sha256", "")).to_lower()) == null: return "bad sha256 for %s" % name
 		var size: Variant = file.get("size")
-		if not (size is float or size is int) or float(size) != floorf(float(size)) or float(size) <= 0.0: return {"error": "bad size for %s" % name}
-	return manifest
+		if not (size is float or size is int) or float(size) != floorf(float(size)) or float(size) <= 0.0: return "bad size for %s" % name
+	return ""
 
 
 ## The signed manifest without the game-version rule, or {"error": why}: the signature, the format and
@@ -160,7 +181,16 @@ static func newer(candidate: String, current: String) -> bool:
 	return false
 
 
-## This platform's files in manifest order (several = parts of one archive).
+## The step from release `from` (tools/build/make_delta.py): {"version": the release it brings,
+## "parts": this platform's files}, or {} when the manifest has none.
+static func step_from(manifest: Dictionary, platform: String, from: String) -> Dictionary:
+	for entry: Variant in manifest.get("deltas", []):
+		if entry is Dictionary and str((entry as Dictionary).get("from", "")) == from:
+			var parts := files_for({"files": (entry as Dictionary).get("files", [])}, platform)
+			return {"version": str((entry as Dictionary).to), "parts": parts} if not parts.is_empty() else {}
+	return {}
+
+
 static func files_for(manifest: Dictionary, platform: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for entry: Variant in manifest.get("files", []):

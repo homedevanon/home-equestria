@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c8f31wqf4m5b1"
-path="res://.godot/imported/white_picket_white_picket_albedo.png-fb0c303634c5911725faea7fbb77cb4b.ctex"
+path.s3tc="res://.godot/imported/white_picket_white_picket_albedo.png-fb0c303634c5911725faea7fbb77cb4b.s3tc.ctex"
+path.etc2="res://.godot/imported/white_picket_white_picket_albedo.png-fb0c303634c5911725faea7fbb77cb4b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a5266791c942f4f7a47d224f670e7ffc"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/white_picket_white_picket_albedo.png"
-dest_files=["res://.godot/imported/white_picket_white_picket_albedo.png-fb0c303634c5911725faea7fbb77cb4b.ctex"]
+dest_files=["res://.godot/imported/white_picket_white_picket_albedo.png-fb0c303634c5911725faea7fbb77cb4b.s3tc.ctex", "res://.godot/imported/white_picket_white_picket_albedo.png-fb0c303634c5911725faea7fbb77cb4b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

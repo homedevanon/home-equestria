@@ -6,7 +6,7 @@
 radius = 0.32
 height = 1.8
 
-[node name="DesktopPlayer" type="CharacterBody3D"]
+[node name="DesktopPlayer" type="DesktopPlayerNative"]
 collision_layer = 2048
 collision_mask = 1
 script = ExtResource("1")

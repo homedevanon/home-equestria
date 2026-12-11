@@ -1,5 +1,10 @@
-extends CharacterBody3D
+extends PonyLocomotionCore
 ## Desktop locomotion: animation rhythm, world-space contacts, bounded terrain IK.
+## locomotion_core port (2026-12-07): the base PonyLocomotionCore (a CharacterBody3D;
+## native/pony_solver/src/pony_locomotion_core.cpp) holds, under the same names, the members the
+## crowd batch and the native clip step touch on every step (lines marked "# native:
+## PonyLocomotionCore" below; their setters are in C++ with the same side effects). A pony scene's
+## root must be type="PonyLocomotionCore": Godot does not attach this script to a CharacterBody3D. Rollback of the direct field reads: NATIVE_CORE_FIELDS.
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 ## Split by responsibility (2026-10-13). This file stays the pony's motor, crowd tiers and solver
 ## dispatch (the per-step work and its state); cold setup and APIs live beside it.
@@ -128,8 +133,8 @@ const MANE_LINE := Color("1B98D1")
 var navigation_steering := false
 ## Heading change rates in radians per second: while travelling with navigation_steering, and
 ## the stepping turn on the spot. The player's pony raises both (player_pony.gd).
-var steer_turn_rate := 1.8
-var face_turn_rate := 0.45
+# var steer_turn_rate := 1.8  # native: PonyLocomotionCore
+# var face_turn_rate := 0.45  # native: PonyLocomotionCore
 ## Upward speed for the next step (jump()); 0 when none is waiting.
 var _jump_request := 0.0
 var profile := PROFILE.new()
@@ -150,14 +155,14 @@ var actual_speed := 0.0
 var flight: RefCounted
 var thrown: RefCounted
 var placement_recovery := preload("res://world/characters/locomotion/placement_recovery.gd").new()
-var motion_paused := false:
-	set(value):
-		motion_paused = value
-		_clock_wake()  # FAR off-beat skip: a pause or resume changes what her off-beat steps do
+# var motion_paused := false:  # native: PonyLocomotionCore
+#	set(value):
+#		motion_paused = value
+#		_clock_wake()  # FAR off-beat skip: a pause or resume changes what her off-beat steps do
 ## Pegasi also stand on cloud floors (the Cloudominium); everypony else falls through them.
 const CLOUD_LAYER := 1 << 18
 var floor_mask := 1
-var single_step := false
+# var single_step := false  # native: PonyLocomotionCore
 var feet: Array[Dictionary] = []
 var skeleton: Skeleton3D
 var animation: AnimationPlayer
@@ -176,27 +181,27 @@ var _blend := 0.0
 var _stop_elapsed := 0.0
 var _initialized := false
 var _blocked := false
-var _yaw_rate := 0.0
-var _face_direction := Vector3.ZERO
+# var _yaw_rate := 0.0  # native: PonyLocomotionCore
+# var _face_direction := Vector3.ZERO  # native: PonyLocomotionCore
 var _turn_step_speed := 0.0
 var _turn_ground_safe := true
-var _tick := 0
-var _command_speed := 0.0
-var _ground_velocity := Vector3.ZERO
+# var _tick := 0  # native: PonyLocomotionCore
+# var _command_speed := 0.0  # native: PonyLocomotionCore
+# var _ground_velocity := Vector3.ZERO  # native: PonyLocomotionCore
 var _stride_scale := 1.0
 var _slope_angle := 0.0
 var _body_offset := Vector3.ZERO
 var _body_offset_velocity := Vector3.ZERO
-var _previous_horizontal_velocity := Vector3.ZERO
+# var _previous_horizontal_velocity := Vector3.ZERO  # native: PonyLocomotionCore
 var _touch_force := Vector3.ZERO
-var _interaction := ""
+# var _interaction := ""  # native: PonyLocomotionCore
 var _interaction_seconds := 0.0
 var _held := false
 var _hold_target := Vector3.ZERO
 var _hold_velocity := Vector3.ZERO
 ## Yaw the holder wants her at (turning the hand turns her); INF = keep.
 var _hold_yaw := INF
-var _collision_cooldown := 0.0
+# var _collision_cooldown := 0.0  # native: PonyLocomotionCore
 var _hold_root_offset := Vector3.ZERO
 var _joint_limit_correction := 0.0
 var _hand_targets: Dictionary = {}
@@ -226,17 +231,30 @@ const NEAR_DIVISOR := 3
 const LOGIC_DIVISOR := 3
 ## FAR ponies may tick their logic less often than NEAR (PonyCrowd.far_divisor from the quality
 ## tier; LOGIC_DIVISOR by default, so nothing changes on High/Ultra).
-var far_logic_divisor := LOGIC_DIVISOR
+# var far_logic_divisor := LOGIC_DIVISOR:  # native: PonyLocomotionCore
+#	set(value):
+#		if value == far_logic_divisor: return
+#		far_logic_divisor = value
+#		_simcore_publish_navigator_cadence()
 ## HERO solve rate divisor: 1 beside the player, 2 (30 Hz) for HERO mares farther than
 ## PonyCrowd.close_distance. dev 2026-09-17: the gait need not be solved every tick.
-var hero_divisor := 1
+# var hero_divisor := 1  # native: PonyLocomotionCore
 ## Eye and mouth modifier cadence while HERO: NEAR_DIVISOR for a pinned mare beyond
 ## PonyCrowd.hero_distance, else 1 (set by PonyCrowd.rank()).
-var detail_divisor := 1
+# var detail_divisor := 1  # native: PonyLocomotionCore
 ## Physics time a settled rest has skipped since its last run (posture branch).
-var _posture_delta := 0.0
-var sim_tier := SimTier.HERO
-var sim_phase := 0
+# var _posture_delta := 0.0  # native: PonyLocomotionCore
+# var sim_tier := SimTier.HERO:  # native: PonyLocomotionCore
+#	set(value):
+#		if value == sim_tier: return
+#		sim_tier = value
+#		_simcore_publish_navigator_cadence()
+# var sim_phase := 0:  # native: PonyLocomotionCore
+#	set(value):
+#		if value == sim_phase: return
+#		sim_phase = value
+#		_simcore_publish_navigator_cadence()
+var _simcore_navigator_id := 0
 var _crowd: Node
 var _collision: CollisionShape3D
 ## This layout's baked gait library ("baked/<gait>" on `animation`); null keeps her HERO.
@@ -245,16 +263,16 @@ var _baked: AnimationLibrary
 ## clips; HERO holds each contact-model plant until the shown hoof is down.
 var _hoof_plants: RefCounted = HOOF_PLANTS.new()
 ## Physics time since the last clip-tier logic tick, and steps taken since it.
-var _logic_delta := 0.0
-var _logic_steps := 0
-var _clip_gait := ""
-var _clip_gait_hold := 0.0
+# var _logic_delta := 0.0  # native: PonyLocomotionCore
+# var _logic_steps := 0  # native: PonyLocomotionCore
+# var _clip_gait := ""  # native: PonyLocomotionCore
+# var _clip_gait_hold := 0.0  # native: PonyLocomotionCore
 ## Clip-tier travel set by the logic tick: speed wanted, heading, and whether the ground ahead
 ## failed the support check.
-var _clip_wanted := 0.0
-var _clip_yaw := 0.0
-var _clip_blocked := false
-var _clip_probe_logic := 0
+# var _clip_wanted := 0.0  # native: PonyLocomotionCore
+# var _clip_yaw := 0.0  # native: PonyLocomotionCore
+# var _clip_blocked := false  # native: PonyLocomotionCore
+# var _clip_probe_logic := 0  # native: PonyLocomotionCore
 ## Live head in the clip tiers: the secondary's head, gaze and neck-gaze angles at the last two
 ## logic ticks, interpolated every step by pony_clip_head.gd over the clip's neck.
 var clip_head_from := PackedVector3Array([Vector3.ZERO, Vector3.ZERO, Vector3.ZERO])
@@ -262,19 +280,19 @@ var clip_head_to := PackedVector3Array([Vector3.ZERO, Vector3.ZERO, Vector3.ZERO
 var _clip_head: SkeletonModifier3D
 ## Clip tiers: body pitch from the floor under nose and dock, so hooves do not float or sink
 ## on hills the way a flat clip would.
-var _clip_pitch := 0.0
+# var _clip_pitch := 0.0  # native: PonyLocomotionCore
 ## The pivot already holds the converged clip pitch (_clip_step), or the settled posture slope
 ## `_posture_pivot_slope` (_clip_posture_step); any other pivot writer clears them.
-var _clip_pivot_settled := false
-var _posture_pivot_settled := false
+# var _clip_pivot_settled := false  # native: PonyLocomotionCore
+# var _posture_pivot_settled := false  # native: PonyLocomotionCore
 var _posture_pivot_slope := Basis.IDENTITY
 ## Hand-off into the clip tiers (dev 2026-09-17: a visible jump when a mare left HERO range):
 ## the solved pose is baked into a one-key clip the AnimationPlayer crossfades from, and the
 ## HERO pivot (tilt, body height) blends into the clip pivot over `CLIP_HANDOFF_SECONDS`.
 const HANDOFF := "handoff/crowd_handoff"
 const CLIP_HANDOFF_SECONDS := 0.35
-var _clip_from := Transform3D.IDENTITY
-var _clip_blend := 1.0
+# var _clip_from := Transform3D.IDENTITY  # native: PonyLocomotionCore
+# var _clip_blend := 1.0  # native: PonyLocomotionCore
 ## Hand-off back out of the clip tiers (pony_clip_tier.gd leave, dev 2026-11-03 "about 4 m away
 ## ... for like 1 frame she'll zap away ... or her head will jitter"): the solver's pivot eases in
 ## from the clip pivot she showed (`_hero_from`, physics frame `_hero_from_frame`), and a body
@@ -287,18 +305,18 @@ var _overlap_age := -1.0
 var _overlap_exceptions: Array = []
 var _handoff_clip_head := false
 ## HERO's leading-leg phase when she entered the clip tier: the first gait clip starts there.
-var _clip_enter_phase := 0.0
+# var _clip_enter_phase := 0.0  # native: PonyLocomotionCore
 ## Seconds in the clip tier since the last hand-off; the hand-off clip is dropped from the
 ## player once its crossfade is over (it keys every bone, which the mixer would keep walking).
-var _clip_age := 0.0
+# var _clip_age := 0.0  # native: PonyLocomotionCore
 ## Clip-tier postures: physics time the mixer still runs for after a hold clip starts (its
 ## crossfade); after that a settled hold is not advanced at all.
-var _mixer_hold := 0.0
+# var _mixer_hold := 0.0  # native: PonyLocomotionCore
 ## A settled sleep on the clip tiers is one pose: after REST_FREEZE_SECONDS asleep her skeletons
 ## stop updating altogether (their modifiers switch to manual), so skinning, tail, eyes, links and
 ## head cost nothing until she wakes, moves, or comes within hero range.
 const REST_FREEZE_SECONDS := 2.0
-var _rest_frozen := false
+# var _rest_frozen := false  # native: PonyLocomotionCore
 ## Off-screen clip-tier ponies (0.1.0 perf pass). PonyCrowd hides the model pivot of a pony outside
 ## the view (crowd_hidden): nothing of her draws or casts a shadow, yet her three rigs still ran
 ## their modifier passes (live head, eyes, mouth, tail, idle breath) and her NEAR gait clip still
@@ -313,51 +331,51 @@ var _asleep_seconds := 0.0
 ## _clip_age at which the last animation.play() crossfade ends. The hand-off clip is removed
 ## only after that: removing a clip the mixer is still fading out makes every advance fail with
 ## "!has_animation" until the fade would have ended.
-var _clip_blend_end := 0.0
+# var _clip_blend_end := 0.0  # native: PonyLocomotionCore
 ## The baked stand is one key per channel: once its crossfade is over, advancing the mixer
 ## rewrites the same pose and dirties every bone (skins, skeleton_updated) on every step.
 ## Set by _clip_logic while the stand plays; any other clip clears it.
-var _clip_static := false
+# var _clip_static := false  # native: PonyLocomotionCore
 ## Hidden stable gait: the clock is current, but no bone tracks were evaluated.
-var _clip_pose_deferred := false
+# var _clip_pose_deferred := false  # native: PonyLocomotionCore
 ## A FAR pony drawn as a picture (hybrid_mare.gd impostor): under a pixel of movement per tick,
 ## so she moves on her work beats only and her skeleton pose is not evaluated (2026-10-23 CPU pass).
-var coarse_motion := false:
-	set(value):
-		coarse_motion = value
-		_clock_wake()  # FAR off-beat skip: her off-beat steps now accumulate differently
-var _coarse_motion_delta := 0.0
+# var coarse_motion := false:  # native: PonyLocomotionCore
+#	set(value):
+#		coarse_motion = value
+#		_clock_wake()  # FAR off-beat skip: her off-beat steps now accumulate differently
+# var _coarse_motion_delta := 0.0  # native: PonyLocomotionCore
 ## A shown FAR walker's off-beat clip steps run on every other physics step (OFFBEAT_HALF): the
 ## skipped step's time waits here and goes into her next step (2026-12-01 base-fps pass: about 29
 ## FAR ponies stepped every tick; 30 m and more away, 30 Hz moves under 4 cm a step).
 const OFFBEAT_HALF := true
-var _offbeat_hold := 0.0
+# var _offbeat_hold := 0.0  # native: PonyLocomotionCore
 ## One advance after a tier change even on a settled stand: leaving NEAR stops the live head, and
 ## the skins still hold its last look until something updates the skeleton.
-var _clip_refresh := false
+# var _clip_refresh := false  # native: PonyLocomotionCore
 ## Clip time a FAR gait has not been advanced by yet (posed every other step, _clip_step).
-var _clip_advance_delta := 0.0
+# var _clip_advance_delta := 0.0  # native: PonyLocomotionCore
 ## Clip-tier floor and slope come from three real rays every third logic tick (dev
 ## 2026-09-17: mares "literally clip through the floor" on the grid's 0.25 m cells);
 ## the walk grid, then the heightmap, only where the rays find no collision.
-var _clip_floor := NAN
-var _clip_floor_at := Vector3.ZERO
-var _clip_pitch_target := 0.0
+# var _clip_floor := NAN  # native: PonyLocomotionCore
+# var _clip_floor_at := Vector3.ZERO  # native: PonyLocomotionCore
+# var _clip_pitch_target := 0.0  # native: PonyLocomotionCore
 ## A stationary pony's floor refreshes skipped since the last rays (at most CLIP_FLOOR_KEEP), the
 ## yaw those rays were cast at, and whether the centre ray hit real collision.
 const CLIP_FLOOR_KEEP := 12
 ## A floor ray this far under her is checked against the walk grid before she follows it down.
 const CLIP_DROP_CHECK := 0.5
-var _clip_floor_keep := 0
-var _clip_floor_yaw := 0.0
-var _clip_floor_from_ray := false
+# var _clip_floor_keep := 0  # native: PonyLocomotionCore
+# var _clip_floor_yaw := 0.0  # native: PonyLocomotionCore
+# var _clip_floor_from_ray := false  # native: PonyLocomotionCore
 ## The support check ahead (_clip_logic): where and along which heading the last ray certified
 ## support, how far out, and how many logic ticks have reused it.
-var _clip_ahead_certified := false
-var _clip_ahead_skips := 0
-var _clip_ahead_from := Vector3.ZERO
-var _clip_ahead_dir := Vector3.ZERO
-var _clip_ahead_reach := 0.0
+# var _clip_ahead_certified := false  # native: PonyLocomotionCore
+# var _clip_ahead_skips := 0  # native: PonyLocomotionCore
+# var _clip_ahead_from := Vector3.ZERO  # native: PonyLocomotionCore
+# var _clip_ahead_dir := Vector3.ZERO  # native: PonyLocomotionCore
+# var _clip_ahead_reach := 0.0  # native: PonyLocomotionCore
 ## Support recovery. The big world only has terrain collision in a window around the
 ## camera (Terrain3D dynamic mode) and zone bodies arrive seconds after a zone loads, so
 ## a simulated pony can lose her floor, sink, and be trapped when collision appears above
@@ -452,7 +470,7 @@ func _set_pivot_scaled(t: Transform3D) -> void:
 
 ## Step straight backwards at `speed` m/s (0 stops) without turning: the walk played in
 ## reverse, as a horse backs up (dev 2026-10-14). Any other motion request ends it.
-var backing := false
+# var backing := false  # native: PonyLocomotionCore
 const BACK_SPEED_MAX := 0.35
 
 func back_up(speed: float) -> void:
@@ -506,21 +524,21 @@ const NAV_REFUSAL_NONE := 0
 const NAV_REFUSAL_SUPPORT := 1
 const NAV_REFUSAL_TOUCH := 2
 const NAV_REFUSAL_TURN_SUPPORT := 3
-var _nav_motion := false
-var _nav_speed := 0.0
-var _nav_yaw_rate := 0.0
-var _nav_mode := NAV_MODE_STOP
-var _nav_frame := -1
+# var _nav_motion := false  # native: PonyLocomotionCore
+# var _nav_speed := 0.0  # native: PonyLocomotionCore
+# var _nav_yaw_rate := 0.0  # native: PonyLocomotionCore
+# var _nav_mode := NAV_MODE_STOP  # native: PonyLocomotionCore
+# var _nav_frame := -1  # native: PonyLocomotionCore
 ## Feedback for the follower's next tick: what the motor executed and why it refused.
-var nav_executed_speed := 0.0
-var nav_executed_yaw_rate := 0.0
-var nav_refusal := NAV_REFUSAL_NONE
-var nav_wall_normal := Vector3.ZERO
+# var nav_executed_speed := 0.0  # native: PonyLocomotionCore
+# var nav_executed_yaw_rate := 0.0  # native: PonyLocomotionCore
+# var nav_refusal := NAV_REFUSAL_NONE  # native: PonyLocomotionCore
+# var nav_wall_normal := Vector3.ZERO  # native: PonyLocomotionCore
 ## The terrain speed factor of the last step (hills): reported to the follower, which scales its
 ## target speed by it once, instead of the motor scaling the command (see _physics_process).
-var nav_speed_scale := 1.0
+# var nav_speed_scale := 1.0  # native: PonyLocomotionCore
 ## The follower's target travel speed: the gait follows it while the command accelerates toward it.
-var _nav_gait_speed := 0.0
+# var _nav_gait_speed := 0.0  # native: PonyLocomotionCore
 
 
 func accept_navigation_motion(forward_speed: float, yaw_rate: float, mode: int, gait_speed := -1.0) -> void:
@@ -659,12 +677,23 @@ func _attach_eyes(skeleton: Skeleton3D) -> void:
 ## does not glow at night. Night floor matches the unshaded eyes.
 func _update_outlines() -> void:
 	if _outline_materials.is_empty():
+		# Let go of the old materials (set_shading_version() emptied the list with no redress).
+		_outline_brightness_for.clear()
 		return
 	var tod: Node = get_node_or_null("/root/TimeOfDay")
 	var daylight: float = float(tod.call("daylight")) if tod != null and tod.has_method("daylight") else 1.0
 	var brightness := lerpf(0.22, 1.0, smoothstep(0.0, 0.5, daylight))
+	# Same materials already hold this brightness: no 60 Hz re-send (locomotion_core 2026-12-07).
+	if OUTLINE_SET_ONCE and brightness == _outline_brightness and _outline_materials == _outline_brightness_for: return
+	if OUTLINE_SET_ONCE:
+		_outline_brightness = brightness
+		_outline_brightness_for = _outline_materials.duplicate()
 	for mat in _outline_materials:
 		mat.set_shader_parameter("brightness", brightness)
+## The brightness last sent and the materials it went to (_update_outlines). Rollback: OUTLINE_SET_ONCE = false.
+const OUTLINE_SET_ONCE := true
+var _outline_brightness := NAN
+var _outline_brightness_for: Array = []
 
 
 ## Lab flags: --debug-lids <closure> holds the lids, --debug-gaze <yaw rad> holds the gaze.
@@ -960,10 +989,10 @@ var water_escape := preload("res://world/characters/locomotion/pony_water_escape
 ## Cached root motion still runs every physics tick and gait poses keep their 30 Hz cadence:
 ## Godot interpolates adjacent physics transforms, not gaps between sparse body updates.
 ## PonyCrowd sets the divisor from quality.gd crowd_far_tick_divisor.
-var far_tick_divisor := 1
-var _far_tick_delta := 0.0
+# var far_tick_divisor := 1  # native: PonyLocomotionCore
+# var _far_tick_delta := 0.0  # native: PonyLocomotionCore
 ## Physics time since water_escape and placement_recovery last ran (clip tiers: the logic beat).
-var _watch_delta := 0.0
+# var _watch_delta := 0.0  # native: PonyLocomotionCore
 
 ## FAR off-beat skip (perf overhaul 2026-11-21, lane pony_tick; captures/perf_2026-11-21/pony_tick.md).
 ## A FAR pony who is hidden, pictured, resting or paused does nothing on her off-beat steps but add
@@ -979,19 +1008,19 @@ var _watch_delta := 0.0
 ## Rollback: TICK_SKIP = false, or `--tick-skip off` (PonyCrowd).
 const TICK_SKIP := true
 static var tick_skip_enabled := TICK_SKIP
-var _clock_asleep := false
-var _clock_next := 0
+# var _clock_asleep := false  # native: PonyLocomotionCore
+# var _clock_next := 0  # native: PonyLocomotionCore
 ## The skipped steps also add to _coarse_motion_delta (hidden or pictured, not resting or paused).
-var _clock_coarse := false
+# var _clock_coarse := false  # native: PonyLocomotionCore
 ## The beat schedule she fell asleep on: a change wakes her (set_sim_tier).
-var _clock_phase := 0
-var _clock_far_tick := 0
-var _clock_far_logic := 0
+# var _clock_phase := 0  # native: PonyLocomotionCore
+# var _clock_far_tick := 0  # native: PonyLocomotionCore
+# var _clock_far_logic := 0  # native: PonyLocomotionCore
 ## A wake hook fired during this full step: she stays awake after it.
-var _clock_woke := false
+# var _clock_woke := false  # native: PonyLocomotionCore
 ## The far work-beat gate of this step's start held (FAR, slower work beat, not held, not on the
 ## full-rate path, no posture entry or exit animating): _clock_sleepable() reuses it.
-var _clock_gate := false
+# var _clock_gate := false  # native: PonyLocomotionCore
 
 
 ## Something changed what her off-beat steps would do: full steps until she sleeps again (also
@@ -1882,17 +1911,25 @@ func _choose_clip_gait(gait: String, wanted: float, speed: float) -> String:
 ## Native clip step (native pony step port 2026-11-21, lane step; captures/perf_2026-11-21/port_step.md):
 ## PonyClipStepNative (native/pony_solver/src/pony_clip_step_native.cpp) runs _script_clip_step() and
 ## _advance_clip() below in C++, statement for statement with the same engine calls and float types, so
-## the result is bit-identical (tools/profile/port_step_parity.gd). Her members stay script variables:
-## the native step reads and writes the ones it needs by name. It declines, and the script runs, when
+## the result is bit-identical (tools/profile/port_step_parity.gd). The members it needs are
+## PonyLocomotionCore fields it reads directly (NATIVE_CORE_FIELDS), the rest by name. It declines, and the script runs, when
 ## the extension is missing, under `-- --native-solver off`, or for a pony without a pivot, an
 ## AnimationPlayer or a gait profile. The same object runs _clip_logic() (_script_clip_logic() is its
 ## script body). Rollback: NATIVE_CLIP_STEP = false; `-- --native-clip-step on|step|off` overrides it
 ## for a run (`step`: the per-step part only, the logic beat in script).
 const NATIVE_CLIP_STEP := true
 static var _clip_switch := _clip_step_switch()
+## locomotion_core port (2026-12-07): the native clip step and the crowd batch read and write the
+## PonyLocomotionCore fields directly; false (or `-- --core-fields=off`) makes them use get/set by
+## name, as before the port (same values, slower). Rollback switch. PARITY GATE, not run yet (no
+## build had the class on every platform at port time): before a release, run
+## tools/profile/port_step_parity.gd and port_frame_crowd_parity.gd once plain and once with
+## `-- --core-fields=off`; the record hashes must match. If they differ, set this false.
+const NATIVE_CORE_FIELDS := true
+static var core_fields_on: bool = NATIVE_CORE_FIELDS and not ("--core-fields=off" in OS.get_cmdline_user_args())
 static var clip_step_native: bool = _clip_switch != "off"
 static var clip_logic_native: bool = _clip_switch == "on"
-var _clip_native: Object
+# var _clip_native: Object  # native: PonyLocomotionCore
 var _clip_native_tried := false
 
 
@@ -1919,7 +1956,7 @@ func _make_clip_native() -> bool:
 		"stand": BAKED_GAITS.STAND, "handoff": HANDOFF, "clip_floor_keep": CLIP_FLOOR_KEEP, "clip_drop_check": CLIP_DROP_CHECK,
 		"walk_rate_floor": CLIP_TIER.WALK_RATE_FLOOR, "rate": CLIP_TIER.RATE, "slow_split": CLIP_TIER.SLOW_SPLIT,
 		"split_margin": CLIP_TIER.SPLIT_MARGIN, "fast_split_drop": CLIP_TIER.FAST_SPLIT_DROP, "fast_margin": CLIP_TIER.FAST_MARGIN,
-		"refusal_none": NAV_REFUSAL_NONE, "refusal_support": NAV_REFUSAL_SUPPORT})
+		"refusal_none": NAV_REFUSAL_NONE, "refusal_support": NAV_REFUSAL_SUPPORT, "core_fields": core_fields_on})
 	if not _clip_native.is_configured(): _clip_native = null
 	return _clip_native != null
 
@@ -1942,6 +1979,14 @@ const CROWD_BATCH_SCRIPTS := ["res://world/characters/hybrid_mare/hybrid_mare.gd
 ## The two batch nodes (role 0 bodies, role 1 navigators), made on first use.
 static var _crowd_batches: Array = [null, null]
 
+func _simcore_publish_navigator_cadence(initial_elapsed := -1.0) -> void:
+	if _simcore_navigator_id == 0: return
+	var batch: Node = _crowd_batches[1]
+	if not is_instance_valid(batch): return
+	var divisor := 1
+	if sim_tier == SimTier.NEAR: divisor = LOGIC_DIVISOR
+	elif sim_tier == SimTier.FAR: divisor = maxi(1, far_logic_divisor)
+	batch.set_navigator_cadence(_simcore_navigator_id, sim_phase, divisor, initial_elapsed)
 
 static func _crowd_batch_switch() -> bool:
 	var args := OS.get_cmdline_user_args()  # no preload here: a loaded script shifts instance ids (port_finish.md)
@@ -1968,9 +2013,9 @@ static func crowd_batch(tree: SceneTree, role: int, extra: Dictionary = {}) -> N
 	if not NATIVE.allowed or not ClassDB.class_exists(&"PonyCrowdBatchNative"): return null
 	batch = ClassDB.instantiate(&"PonyCrowdBatchNative")
 	batch.name = "PonyCrowdBatchNavigators" if role == 1 else "PonyCrowdBatchBodies"
-	var constants := {"role": role, "tier_hero": SimTier.HERO, "tier_near": SimTier.NEAR, "tier_far": SimTier.FAR,
+	var constants := {"role": role, "sim_core": preload("res://world/characters/crowd/sim_core_policy.gd").enabled, "tier_hero": SimTier.HERO, "tier_near": SimTier.NEAR, "tier_far": SimTier.FAR,
 		"logic_divisor": LOGIC_DIVISOR, "offbeat_half": OFFBEAT_HALF, "tick_skip": tick_skip_enabled,
-		"clip_step_native": clip_step_native, "hidden_meta": PonyCrowd.HIDDEN}
+		"clip_step_native": clip_step_native, "hidden_meta": PonyCrowd.HIDDEN, "core_fields": core_fields_on}
 	constants.merge(extra, true)
 	batch.configure(constants)
 	# pony_crowd.gd reads their times under the CPU labels.
@@ -2283,7 +2328,7 @@ var _hidden_parked := false
 const FAR_RIG_RESTING_AFFECTION := true
 ## A FAR rig went manual past a resting AffectionPose: _physics_process watches her PonyAffection
 ## and hands the rig back the step it starts ticking.
-var _rig_rest_affection := false
+# var _rig_rest_affection := false  # native: PonyLocomotionCore
 ## Her PonyAffection node (relationship_runtime.gd adds it as "Affection"), looked up once.
 var _affection: Node
 

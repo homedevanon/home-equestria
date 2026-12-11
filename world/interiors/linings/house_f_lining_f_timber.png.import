@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://jv5va4h5wy4b"
-path="res://.godot/imported/house_f_lining_f_timber.png-f2fa308d7d5c273f6451f42b908f0993.ctex"
+path.s3tc="res://.godot/imported/house_f_lining_f_timber.png-f2fa308d7d5c273f6451f42b908f0993.s3tc.ctex"
+path.etc2="res://.godot/imported/house_f_lining_f_timber.png-f2fa308d7d5c273f6451f42b908f0993.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "537a4af98ff5c126165a6d933cd5b969"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/interiors/linings/house_f_lining_f_timber.png"
-dest_files=["res://.godot/imported/house_f_lining_f_timber.png-f2fa308d7d5c273f6451f42b908f0993.ctex"]
+dest_files=["res://.godot/imported/house_f_lining_f_timber.png-f2fa308d7d5c273f6451f42b908f0993.s3tc.ctex", "res://.godot/imported/house_f_lining_f_timber.png-f2fa308d7d5c273f6451f42b908f0993.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

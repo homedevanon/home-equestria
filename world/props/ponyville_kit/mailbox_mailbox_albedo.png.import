@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://djwkevq2y6edj"
-path="res://.godot/imported/mailbox_mailbox_albedo.png-a68a83a1bd35195f3ca88e3cf13bd60c.ctex"
+path.s3tc="res://.godot/imported/mailbox_mailbox_albedo.png-a68a83a1bd35195f3ca88e3cf13bd60c.s3tc.ctex"
+path.etc2="res://.godot/imported/mailbox_mailbox_albedo.png-a68a83a1bd35195f3ca88e3cf13bd60c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "83a94ab8fe7a43e45e14c034fbaa4ed8"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/mailbox_mailbox_albedo.png"
-dest_files=["res://.godot/imported/mailbox_mailbox_albedo.png-a68a83a1bd35195f3ca88e3cf13bd60c.ctex"]
+dest_files=["res://.godot/imported/mailbox_mailbox_albedo.png-a68a83a1bd35195f3ca88e3cf13bd60c.s3tc.ctex", "res://.godot/imported/mailbox_mailbox_albedo.png-a68a83a1bd35195f3ca88e3cf13bd60c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

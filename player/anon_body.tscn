@@ -288,7 +288,7 @@ shader_parameter/fresnel = Color(0.15, 0.15, 0.15, 0.2)
 shader_parameter/uv_scale = null
 shader_parameter/uv_offset = null
 
-[node name="AnonBody" type="Node3D"]
+[node name="AnonBody" type="AnonBodyNative"]
 script = ExtResource("1_dvoxf")
 
 [node name="Model" type="Node3D" parent="."]

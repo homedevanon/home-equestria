@@ -11,6 +11,18 @@
 #include "pony_column_sampler.h"
 #include "pony_gait_sampler.h"
 #include "pony_heap.h"
+#include "pony_life_queries_native.h"
+#include "excitement_native.h"
+#include "pony_navigator_native.h"
+#include "world_misc_native.h"
+#include "player_ik_native.h"
+#include "desktop_player_native.h"
+#include "bird_flocks_native.h"
+#include "desktop_anon_native.h"
+#include "pony_locomotion_core.h"
+#include "anon_body_native.h"
+#include "anon_motion_native.h"
+#include "pony_face_native.h"
 #include "pony_navigation_native.h"
 #include "pony_ponese_voice.h"
 #include "pony_wander_job.h"
@@ -36,6 +48,24 @@ void initialize_pony_solver(ModuleInitializationLevel p_level) {
 		return;
 	}
 	GDREGISTER_CLASS(PonySolverNative);
+	// 2026-12-07 native port: excitement.gd calm beat, pony_navigator.gd avoidance answer,
+	// interior_range.gd door detail and water_contact.gd surface (the scripts extend these).
+	GDREGISTER_CLASS(PonyExcitementNative);
+	GDREGISTER_CLASS(PonyNavigatorNative);
+	GDREGISTER_CLASS(InteriorRangeNative);
+	GDREGISTER_CLASS(WaterContactNative);
+	// 2026-12-07 native port, second round: locomotion core state, pony face, player body/IK/motion,
+	// desktop player, birds (each script extends or uses its class).
+	GDREGISTER_CLASS(PonyLocomotionCore);
+	GDREGISTER_CLASS(HybridAttentionNative);
+	GDREGISTER_CLASS(HybridExpressionsNative);
+	GDREGISTER_CLASS(AnonBodyNative);
+	GDREGISTER_CLASS(AnonMotionNative);
+	GDREGISTER_CLASS(PlayerIKNative);
+	GDREGISTER_CLASS(DesktopPlayerNative);
+	GDREGISTER_CLASS(DesktopAnonNative);
+	GDREGISTER_CLASS(BirdFlocksNative);
+	GDREGISTER_CLASS(PonyLifeQueriesNative);
 	GDREGISTER_CLASS(PonyGaitSampler);
 	GDREGISTER_CLASS(PonyWanderJob); // dev 2026-10-20 multithreading: before its factory
 	GDREGISTER_CLASS(PonyColumnSampler); // dev 2026-10-20 multithreading

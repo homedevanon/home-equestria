@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bpic54jr7laya"
-path="res://.godot/imported/house_h_lining_ceiling.png-0b467fb29f579350d6ecb4559c12c432.ctex"
+path.s3tc="res://.godot/imported/house_h_lining_ceiling.png-0b467fb29f579350d6ecb4559c12c432.s3tc.ctex"
+path.etc2="res://.godot/imported/house_h_lining_ceiling.png-0b467fb29f579350d6ecb4559c12c432.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "80314ff4a01b793282c2c43d132f660c"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/interiors/linings/house_h_lining_ceiling.png"
-dest_files=["res://.godot/imported/house_h_lining_ceiling.png-0b467fb29f579350d6ecb4559c12c432.ctex"]
+dest_files=["res://.godot/imported/house_h_lining_ceiling.png-0b467fb29f579350d6ecb4559c12c432.s3tc.ctex", "res://.godot/imported/house_h_lining_ceiling.png-0b467fb29f579350d6ecb4559c12c432.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

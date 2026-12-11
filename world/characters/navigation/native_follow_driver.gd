@@ -35,6 +35,7 @@ const NATIVE_FOLLOW_STATE := true
 
 ## Navigators queued this physics frame (each submits at most once per frame).
 var _rows: Array[Node] = []
+var _has_native_steering := has_method(&"native_submit_steering")
 var _peer_snapshot: Array[WeakRef] = []
 var _peer_snapshot_dirty := true
 var _followers: Array[Node] = []
@@ -117,6 +118,14 @@ func _refresh_peer_snapshot() -> void:
 func submit(navigator: Node) -> void:
 	if NATIVE_FOLLOW_STATE and OBSERVER_CACHE: native_submit(navigator)
 	else: _rows.append(navigator)
+
+
+func submit_steering(navigator: Node, body: Node3D, service: Node, handle: PackedInt64Array,
+		inputs: PackedFloat32Array, frame: int) -> void:
+	if NATIVE_FOLLOW_STATE and OBSERVER_CACHE and _has_native_steering:
+		call(&"native_submit_steering", navigator, body, service, handle, inputs, frame)
+	else:
+		submit(navigator)
 
 
 func _physics_process(delta: float) -> void:

@@ -11,6 +11,9 @@ const STROKE_SECONDS := .7
 const CARRY_PALM := -.03
 ## Bridal carry: how far below her spine and thighs his palms rest.
 const CRADLE_UNDER := .1
+## Boop while carrying (dev 2026-12-06: "add a feature to boop ponies while i'm holding them"): how
+## far the view ray may pass from her nose and still aim at it.
+const HELD_BOOP_AIM := .09
 var camera: Camera3D
 var body: Node3D
 var inventory: Node
@@ -72,7 +75,9 @@ func _present(kind: String, point: Vector3, normal: Vector3) -> bool:
 				left = left.lerp(_bone_point(pony, ["pony_spine1", "pony_neck1"]) + back * CRADLE_UNDER * size, cradled)
 				right = right.lerp(_bone_point(pony, ["pony_tibia_L", "pony_tibia_R", "pony_legLower_L", "pony_legLower_R"]) + Vector3.DOWN * CRADLE_UNDER * .6 * size, cradled)
 			_avatar.set_hold_target("left", Transform3D(facing, left), "hold")
-		_avatar.set_hold_target("right", Transform3D(facing, right), "hold")
+		# A held boop: his right hand leaves its carry spot and comes back to it.
+		if kind == "carry" and _action == "boop": _avatar.set_action_origin(Transform3D(facing, right))
+		else: _avatar.set_hold_target("right", Transform3D(facing, right), "hold")
 		_held_pose = true
 		return true
 	if kind == "pet" and _avatar.update_action_target(kind, point, normal): return true
@@ -305,6 +310,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _begin_hoof(offer): get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventMouseButton or not event.pressed: return
+	if event.button_index == MOUSE_BUTTON_LEFT and is_instance_valid(interactor) and is_instance_valid(interactor.held):
+		if _begin_held_boop(): get_viewport().set_input_as_handled()
+		return
 	if not _social_free() or not _action.is_empty(): return
 	if event.button_index == MOUSE_BUTTON_LEFT:
 		var offer := _select()
@@ -335,6 +343,12 @@ func _physics_process(delta: float) -> void:
 		_claim()
 		var grip: Transform3D = interactor.held.get_grip_transform("chest")
 		_present("carry", grip.origin, -camera.global_basis.z)
+		if _action == "boop":
+			_time += delta
+			_watch_finger()
+			# Ended (his hand is back at her side) or cut short: both hands hold her again at once.
+			if _target != interactor.held or not is_instance_valid(_avatar) or not _avatar.is_busy() or _time >= 2.5:
+				_finish(); _claim(); _present("carry", grip.origin, -camera.global_basis.z)
 		return
 	if _action.is_empty():
 		_clear_hold_pose(); _unclaim(); return
@@ -383,6 +397,34 @@ func _action_contact(kind: String, _at: Vector3, _side: String) -> void:
 	elif kind == "slap": current.flank.desktop_impact(current)
 
 
+## Her nose, when he carries her and looks at it within reach: {target, point, normal, kind}, else {}.
+func _held_boop_offer() -> Dictionary:
+	if not is_instance_valid(interactor) or not is_instance_valid(interactor.held) or not _action.is_empty(): return {}
+	var pony: Node3D = interactor.held
+	var boop: Node = pony.get("boop_node")
+	if not is_instance_valid(boop): return {}
+	var nose: Vector3 = boop.nose_world()
+	var origin := camera.global_position
+	var forward := -camera.global_basis.z
+	var along := (nose - origin).dot(forward)
+	if along <= 0.0 or along > TOUCH_REACH: return {}
+	if (origin + forward * along).distance_to(nose) > HELD_BOOP_AIM: return {}
+	return {"target": pony, "point": nose, "normal": (origin - nose).normalized(), "kind": "boop"}
+
+
+## Boop the pony he carries: his right hand leaves its carry spot, boops her nose and goes back.
+## She stays held: the carry joint holds her, his hands only show it.
+func _begin_held_boop() -> bool:
+	var offer := _held_boop_offer()
+	if offer.is_empty() or not can_accept_world_action() or not is_instance_valid(_avatar): return false
+	_avatar.clear_hold_target("right")
+	if not _avatar.request_action("boop", offer.point, offer.normal, "right"): return false
+	_action = "boop"; _target = offer.target; _offer = offer
+	_point = offer.point; _normal = offer.normal; _time = 0.0; _used = false
+	_present("carry", _target.get_grip_transform("chest").origin, -camera.global_basis.z)
+	return true
+
+
 func pony_acquired() -> void:
 	_claim()
 
@@ -416,8 +458,9 @@ func interaction_hint() -> Dictionary:
 		var key: String = Settings.key_label("carry_turn", "B")
 		var turn := "Hold %s key · Carry normally" % key if interactor.cradled else "Tap %s · Turn around   Hold %s key · Bridal carry" % [key, key]
 		if not interactor.cradled and interactor._cradle_carry() == null: turn = "Tap %s · Turn around" % key
+		var boop_hint := "Click · Boop   " if not _held_boop_offer().is_empty() else ""
 		return {"target": interactor.held, "point": interactor.held.global_position,
-			"text": "Tap G · Put down   Hold G, let go · Throw   %s   Hold K · Kiss" % turn, "outline": null, "visible_pick": true}
+			"text": boop_hint + "Tap G · Put down   Hold G, let go · Throw   %s   Hold K · Kiss" % turn, "outline": null, "visible_pick": true}
 	if _action == "hoof_hold":
 		return {"target": _target, "point": _point, "text": "E · Release hoof", "outline": null, "visible_pick": true}
 	if not _social_free(): return {}
@@ -447,6 +490,7 @@ func _update_cradle_controls(delta: float) -> void:
 		_cradle_rows = [["G", "tap", "Lay in bed" if bed else "Put down"], ["G", "hold", "Throw"],
 			["K", "hold", "Kiss"], [Settings.key_label("carry_turn", "B"), "hold", "Carry normally"]]
 		if interactor.door_past_held() != null: _cradle_rows.insert(0, ["E", "", "Open door"])
+		if not _held_boop_offer().is_empty(): _cradle_rows.insert(0, ["Click", "", "Boop"])
 	_cradle_controls.section("carry", on, "BRIDAL CARRY", _cradle_rows, delta)
 
 

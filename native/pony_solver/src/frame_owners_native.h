@@ -26,6 +26,11 @@ protected:
 public:
 	PackedInt32Array crowd_view_changes(Object *p_camera, bool p_xr, const Array &p_members, const Array &p_pivots,
 			const PackedFloat32Array &p_radii) const;
+
+	// Main-thread scene output. Declines before changing visibility when the view test cannot run.
+	bool apply_crowd_visibility(Object *p_camera, bool p_xr, const Array &p_members, const Array &p_pivots,
+			const PackedFloat32Array &p_radii) const;
+	PackedFloat32Array crowd_view_radii(const Array &p_members) const;
 };
 
 } // namespace godot

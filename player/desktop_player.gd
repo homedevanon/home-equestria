@@ -1,4 +1,4 @@
-extends CharacterBody3D
+extends DesktopPlayerNative
 ## Development player. Not a shipping feature -- it exists so the world can be
 ## walked, framed and debugged without putting a headset on, and so the capture
 ## harness has something to spawn.
@@ -11,6 +11,38 @@ extends CharacterBody3D
 ## and the headset gives pitch. And the AnonPony rig: with a form driver (player/pony_form.gd)
 ## the pony body walks itself, this rig follows it, and the driver places the view
 ## (docs/ANONPONY_DESIGN_2026_10_01.md, 6.2 and 12.3).
+##
+## CPU port (2026-12-07, unit desktop_player): the tick runs in the native base DesktopPlayerNative
+## (native/pony_solver/src/desktop_player_native.cpp). Its hot state lives there as properties under
+## the names it had here (lines marked "native property" below), so get/set by name, `"x" in player`,
+## subclasses and mods keep working. native_physics_process() is _script_physics_process() statement
+## for statement, with C++ copies of the tick helpers (_apply_look, typing, _walking, _sprint_held,
+## _auto_run, _drive, _fly, _pony_step, _update_crouch, _update_bob, _set_eye_y); stand_up,
+## force_stand_up, toggle_couch_sleep and the helper scripts are still called by name. A subclass
+## (a mod) that overrides one of those helpers gets the script tick, so its override still runs.
+## The scene roots (desktop_player.tscn, seated_player.tscn) must be type DesktopPlayerNative.
+## Rollback: NATIVE_TICK = false (or `--native-player=off` for one run).
+const NATIVE_TICK := true
+static var _native_on: bool = NATIVE_TICK and not ("--native-player=off" in OS.get_cmdline_user_args())
+## The helpers native_physics_process() has its own copies of.
+const NATIVE_TICK_HELPERS := ["_apply_look", "typing", "_walking", "_sprint_held", "_auto_run", "_drive",
+		"_fly", "_pony_step", "_update_crouch", "_update_bob", "_set_eye_y", "_script_physics_process"]
+## -1 not decided yet (first tick), 0 script tick, 1 native tick.
+var _native_tick := -1
+
+## The native tick is used only when no script in this node's chain overrides a helper it copies
+## (get_script_method_list() lists an overridden method once per script that defines it).
+func _native_tick_allowed() -> bool:
+	if not _native_on: return false
+	var own := get_script() as Script
+	if own == null: return false
+	var counts := {}
+	for method: Dictionary in own.get_script_method_list():
+		var method_name: String = method.get("name", "")
+		if method_name in NATIVE_TICK_HELPERS: counts[method_name] = int(counts.get(method_name, 0)) + 1
+	for method_name: String in counts:
+		if int(counts[method_name]) > 1: return false
+	return true
 
 const EYE_HEIGHT := 1.7
 var companion_pace := preload("res://player/companion_pace.gd").new()
@@ -18,39 +50,39 @@ var companion_pace := preload("res://player/companion_pace.gd").new()
 const CROUCH_RATIO := 0.55
 const CROUCH_LERP := 12.0
 
-@export var walk_speed := 5.5
-@export var sprint_speed := 8.0
-@export var crouch_speed := 1.3
+# @export var walk_speed := 5.5  -- native property (DesktopPlayerNative)
+# @export var sprint_speed := 8.0  -- native property (DesktopPlayerNative)
+# @export var crouch_speed := 1.3  -- native property (DesktopPlayerNative)
 ## Walk (Settings binding "move_walk", Alt by default; a human's Ctrl already crouches): tap it to
 ## toggle walking, or hold it to walk only while held. Sprint (Shift) still overrides a toggled walk. AnonPony walks on Ctrl as well.
-@export var stroll_speed := 1.8
+# @export var stroll_speed := 1.8  -- native property (DesktopPlayerNative)
 const WALK_TAP := 0.3
-var walk_toggled := false
-var _walk_key_down := false
-var _walk_key_since := 0.0
+# var walk_toggled := false  -- native property (DesktopPlayerNative)
+# var _walk_key_down := false  -- native property (DesktopPlayerNative)
+# var _walk_key_since := 0.0  -- native property (DesktopPlayerNative)
 ## Sprint key mode (Settings controls/sprint_toggle, M-INP-07): false holds it to sprint (the
 ## default, as always); true taps it on and off, and a walk tap ends a toggled sprint.
-var sprint_toggle := false
-var sprint_toggled := false
-var _sprint_key_down := false
+# var sprint_toggle := false  -- native property (DesktopPlayerNative)
+# var sprint_toggled := false  -- native property (DesktopPlayerNative)
+# var _sprint_key_down := false  -- native property (DesktopPlayerNative)
 ## This tick's sprint, read once per tick by _sprint_held().
-var _sprinting := false
+# var _sprinting := false  -- native property (DesktopPlayerNative)
 ## Auto-run (Settings binding "auto_run", NumLock by default): a tap runs him forward until it is
 ## tapped again, he takes forward or back himself, he sits, or something takes the controls.
-var auto_running := false
-var _auto_key_down := false
-@export var fly_speed := 30.0
+# var auto_running := false  -- native property (DesktopPlayerNative)
+# var _auto_key_down := false  -- native property (DesktopPlayerNative)
+# @export var fly_speed := 30.0  -- native property (DesktopPlayerNative)
 @export var mouse_sensitivity := 0.0022
-@export var jump_velocity := 5.0
+# @export var jump_velocity := 5.0  -- native property (DesktopPlayerNative)
 
 ## Head bob. Deliberately gentle: this is a VR project, and while the desktop
 ## rig is only a dev tool, tuning bob to feel good here and then carrying those
 ## numbers into the headset is how people get motion sick. Vertical only, no
 ## roll, and it settles to zero the moment you stop.
-@export var bob_enabled := true
-@export var bob_frequency := 1.9
-@export var bob_amplitude := 0.055
-@export var bob_sprint_scale := 1.5
+# @export var bob_enabled := true  -- native property (DesktopPlayerNative)
+# @export var bob_frequency := 1.9  -- native property (DesktopPlayerNative)
+# @export var bob_amplitude := 0.055  -- native property (DesktopPlayerNative)
+# @export var bob_sprint_scale := 1.5  -- native property (DesktopPlayerNative)
 
 ## Desktop: $Camera3D (labs use it by that path). Seated VR: the headset camera.
 @onready var camera: Camera3D = (get_node_or_null("Camera3D") if has_node("Camera3D") else find_child("XRCamera", true, false)) as Camera3D
@@ -59,17 +91,17 @@ var _auto_key_down := false
 @onready var view_origin: XROrigin3D = find_child("XROrigin", true, false) as XROrigin3D
 @onready var view_anchor: Node3D = find_child("ViewAnchor", true, false) as Node3D
 ## The eye is in a headset (seated_player.tscn).
-var headset_view := false
+# var headset_view := false  -- native property (DesktopPlayerNative)
 ## Someone else owns the eye (the wake's lying and sitting views): no eye writes, no view placing.
-var view_hold := false
+# var view_hold := false  -- native property (DesktopPlayerNative)
 ## AnonPony: player/pony_form.gd. drive() once per physics tick; place_view() for the eye.
-var form_driver: Node = null
+# var form_driver: Node = null  -- native property (DesktopPlayerNative)
 
-var flying := false
+# var flying := false  -- native property (DesktopPlayerNative)
 ## Fly speed: the mouse wheel (while flying) multiplies it, Shift multiplies by FLY_SHIFT_BOOST.
 const FLY_WHEEL_STEP := 1.15
 const FLY_SHIFT_BOOST := 12.0
-var fly_multiplier := 1.0
+# var fly_multiplier := 1.0  -- native property (DesktopPlayerNative)
 var _fly_label: Label
 var _fly_label_left := 0.0
 
@@ -94,27 +126,27 @@ static func _fmt_speed(v: float) -> String:
 	if v >= 0.1: return "%.2f" % v
 	return "%.4f" % v
 ## Debug fly that ignores collision (Shift+\).
-var noclip := false
+# var noclip := false  -- native property (DesktopPlayerNative)
 ## Shared across footwear and pony form; grounded full stamina has no recovery work.
 var wing_flight := preload("res://player/wing_flight.gd").new()
-var wing_sandals_equipped := false
-var _wing_air_time := 0.0
-var controls_locked := false
+# var wing_sandals_equipped := false  -- native property (DesktopPlayerNative)
+# var _wing_air_time := 0.0  -- native property (DesktopPlayerNative)
+# var controls_locked := false  -- native property (DesktopPlayerNative)
 ## Optional cider effects (world/life/player_needs.gd): a tipsy sideways drift.
-var drunk_drift := Vector3.ZERO
+# var drunk_drift := Vector3.ZERO  -- native property (DesktopPlayerNative)
 ## Holding Space while lying down sleeps (world/life/player_sleep.gd); a tap still stands.
-var _space_hold := 0.0
-var _slept_hold := false
+# var _space_hold := 0.0  -- native property (DesktopPlayerNative)
+# var _slept_hold := false  -- native property (DesktopPlayerNative)
 const SLEEP_HOLD := 1.5
-var crouching := false
-var _pitch := 0.0
-var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
+# var crouching := false  -- native property (DesktopPlayerNative)
+# var _pitch := 0.0  -- native property (DesktopPlayerNative)
+# var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)  -- native property (DesktopPlayerNative)
 
-var _stand_eye := EYE_HEIGHT
-var _eye_height := EYE_HEIGHT
-var _stand_capsule_height := 1.8
-var _bob_phase := 0.0
-var _bob_offset := 0.0
+# var _stand_eye := EYE_HEIGHT  -- native property (DesktopPlayerNative)
+# var _eye_height := EYE_HEIGHT  -- native property (DesktopPlayerNative)
+# var _stand_capsule_height := 1.8  -- native property (DesktopPlayerNative)
+# var _bob_phase := 0.0  -- native property (DesktopPlayerNative)
+# var _bob_offset := 0.0  -- native property (DesktopPlayerNative)
 var _ground_step: RefCounted = preload("res://player/ground_step.gd").new()
 var swimming := preload("res://player/player_swimming.gd").new()
 var knockdown := preload("res://player/player_knockdown.gd").new()
@@ -362,12 +394,12 @@ func _turn_seated(angle: float) -> void:
 ## Hips on the seat, eyes 78 cm above it, facing the way the seat faces. Walking, jumping or E
 ## again stands you up in front of it.
 const SEATED_EYE := 0.78
-var seat: Node3D
-var _seated_eye := 0.0
+# var seat: Node3D  -- native property (DesktopPlayerNative)
+# var _seated_eye := 0.0  -- native property (DesktopPlayerNative)
 var _seat_return := Vector3.ZERO
-var _couch_rest: Node
-var _rest_held := false
-var _q_held := false
+# var _couch_rest: Node  -- native property (DesktopPlayerNative)
+# var _rest_held := false  -- native property (DesktopPlayerNative)
+# var _q_held := false  -- native property (DesktopPlayerNative)
 const SEAT_EXIT = preload("res://world/life/couch/exit_space.gd")
 
 func sit_on(target: Node3D) -> bool:
@@ -458,11 +490,11 @@ func stand_up() -> void:
 ## restores the old immediate turn. AnonPony (top-level, non-interpolated camera placed by
 ## place_view) and seated VR still turn at once.
 const LOOK_ON_TICK := false  # lead 2026-11-08: +1 tick mouse latency is Anon's call (frame-ahead rule); warning stays until then
-var _look_pending := Vector2.ZERO
+# var _look_pending := Vector2.ZERO  -- native property (DesktopPlayerNative)
 ## A text field (the chat box, the debug console, a mod's talk line) has the keyboard: polled
 ## keys are letters being typed, not hotkeys (player board #44/#45, GitHub PR #17: "q" or, on
 ## AZERTY, "a" stood Anon up from a bed; Space reached the knockdown). Set once per tick.
-var _typing := false
+# var _typing := false  -- native property (DesktopPlayerNative)
 
 func _apply_look() -> void:
 	if _look_pending == Vector2.ZERO: return
@@ -478,6 +510,15 @@ func typing() -> bool:
 	return focus is LineEdit or focus is TextEdit
 
 func _physics_process(delta: float) -> void:
+	if _native_tick < 0: _native_tick = 1 if _native_tick_allowed() else 0
+	if _native_tick == 1:
+		native_physics_process(delta)
+		return
+	_script_physics_process(delta)
+
+
+## The old tick (NATIVE_TICK = false, `--native-player=off`, or a subclass that overrides a helper).
+func _script_physics_process(delta: float) -> void:
 	_apply_look()
 	_typing = typing()
 	if not wing_flight.active and not wing_flight.resume_pending and wing_flight.charge < wing_flight.CAPACITY: wing_flight.recover(delta)

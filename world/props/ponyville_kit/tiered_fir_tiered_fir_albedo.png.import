@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://e8dninswjv8p"
-path="res://.godot/imported/tiered_fir_tiered_fir_albedo.png-61e19e03279079c799dad24d66ec432e.ctex"
+path.s3tc="res://.godot/imported/tiered_fir_tiered_fir_albedo.png-61e19e03279079c799dad24d66ec432e.s3tc.ctex"
+path.etc2="res://.godot/imported/tiered_fir_tiered_fir_albedo.png-61e19e03279079c799dad24d66ec432e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "a273d54d3ad94ceff64ebcb1abe18606"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/tiered_fir_tiered_fir_albedo.png"
-dest_files=["res://.godot/imported/tiered_fir_tiered_fir_albedo.png-61e19e03279079c799dad24d66ec432e.ctex"]
+dest_files=["res://.godot/imported/tiered_fir_tiered_fir_albedo.png-61e19e03279079c799dad24d66ec432e.s3tc.ctex", "res://.godot/imported/tiered_fir_tiered_fir_albedo.png-61e19e03279079c799dad24d66ec432e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

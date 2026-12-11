@@ -63,6 +63,72 @@ static var _steps_taken := 0
 ## a long frame is not seen, so the identities in view finish before play; 1 in play.
 static var steps_per_frame := 1
 
+## Disk cache (CPU pass 2026-12-08). A far mesh is gathered only from a standing pony
+## (hybrid_mare.gd _far_mesh_can_gather), so a session that starts at night, with the town asleep,
+## built none and every pony drew her full rig (26 draws each instead of a few, 1530 draws for 58
+## ponies in the dev's library view). A built far mesh, its shadow caster and its eyes are now saved
+## (user://cache/far_mesh, on a worker) and loaded by later sessions before any gather: night starts
+## and every reload then show far meshes at once, and the per-identity build (the largest single
+## load-time cost) runs once per install instead of once per session. The file name carries a stamp
+## of the code and data that shape the bake (DISK_STAMP), so a changed bake never loads an old mesh.
+## Rollback: DISK_CACHE = false, or `--far-mesh-disk=off`.
+const DISK_CACHE := true
+const DISK_DIR := "user://cache/far_mesh"
+static var _disk_on := DISK_CACHE and "--far-mesh-disk=off" not in OS.get_cmdline_user_args()
+static var _disk_stamp := ""
+static var _disk_missing: Dictionary = {}   # ids already looked up without a file this session
+
+static func _stamp() -> String:
+	if not _disk_stamp.is_empty(): return _disk_stamp
+	var parts := PackedStringArray([str(ProjectSettings.get_setting("application/config/version", "")),
+		Engine.get_version_info().get("hash", "")])
+	# A source run: the bake's own code and shaders (an exported game changes them only with its version).
+	for path in ["res://world/characters/hybrid_mare/hybrid_far_mesh.gd", "res://world/characters/hybrid_mare/far_pony.gdshader",
+			"res://world/characters/hybrid_mare/far_pony_outline.gdshader", "res://world/characters/hybrid_mare/far_iris.gdshader"]:
+		if FileAccess.file_exists(path): parts.append(FileAccess.get_md5(path))
+	_disk_stamp = "-".join(parts).sha256_text().substr(0, 12)
+	return _disk_stamp
+
+static func _disk_path(id: String, part: String) -> String:
+	return DISK_DIR.path_join("%s_%s_%s.res" % [id.sha256_text().substr(0, 20), _stamp(), part])
+
+## Loads a saved far mesh into the session caches; false when there is none (remembered, so a miss
+## costs one file check per identity per session). Paced like the builds (one per frame).
+static func _load_disk(id: String) -> bool:
+	if not _disk_on or _disk_missing.has(id): return false
+	var path := _disk_path(id, "far")
+	if not FileAccess.file_exists(path):
+		_disk_missing[id] = true
+		return false
+	if not _take_step(): return false
+	preload("res://world/debug/hitch_monitor.gd").mark("far mesh disk " + id)
+	var far := ResourceLoader.load(path, "ArrayMesh", ResourceLoader.CACHE_MODE_IGNORE) as ArrayMesh
+	var shadow := ResourceLoader.load(_disk_path(id, "shadow"), "ArrayMesh", ResourceLoader.CACHE_MODE_IGNORE) as ArrayMesh
+	var eyes_path := _disk_path(id, "eyes")
+	var eyes: ArrayMesh = ResourceLoader.load(eyes_path, "ArrayMesh", ResourceLoader.CACHE_MODE_IGNORE) as ArrayMesh if FileAccess.file_exists(eyes_path) else null
+	if far == null or shadow == null:
+		_disk_missing[id] = true
+		return false
+	cache[id] = far
+	shadow_cache[id] = shadow
+	eyes_cache[id] = eyes
+	return true
+
+## The three meshes of a finished build into the session caches, and onto disk. Saved on the main
+## thread: saving reads the surfaces back from the RenderingServer, which a worker may not do safely
+## in Godot 4.5. It happens once per identity per install, right after the build it belongs to.
+static func _remember(id: String, job: Dictionary) -> void:
+	cache[id] = _assemble(job)
+	shadow_cache[id] = _assemble_shadow(job)
+	eyes_cache[id] = _assemble_eyes(job)
+	if not _disk_on: return
+	_disk_missing.erase(id)
+	DirAccess.make_dir_recursive_absolute(DISK_DIR)
+	for part: String in ["far", "shadow", "eyes"]:
+		var mesh: ArrayMesh = {"far": cache[id], "shadow": shadow_cache[id], "eyes": eyes_cache[id]}[part]
+		if mesh != null and ResourceSaver.save(mesh, _disk_path(id, part)) != OK:
+			push_warning("[far mesh] could not save %s (%s)" % [part, id])
+
 static func discard_pending() -> void:
 	for pending: Dictionary in _pending.values():
 		WorkerThreadPool.wait_for_task_completion(pending.task)
@@ -80,13 +146,15 @@ static func shadow_proxy(pony: Node) -> ArrayMesh:
 
 ## The cached far mesh for `pony`'s identity without gathering; null when not built yet.
 static func cached(pony: Node) -> ArrayMesh:
-	return cache.get(_id(pony))
+	var id := _id(pony)
+	if not cache.has(id): _load_disk(id)
+	return cache.get(id)
 
 
 ## The cached far mesh for `pony`'s identity, or null while it is being built (kicks the build).
 static func request(pony: Node) -> ArrayMesh:
 	var id := _id(pony)
-	if cache.has(id):
+	if cache.has(id) or _load_disk(id):
 		return cache[id]
 	if _pending.has(id):
 		var pending: Dictionary = _pending[id]
@@ -94,9 +162,7 @@ static func request(pony: Node) -> ArrayMesh:
 			WorkerThreadPool.wait_for_task_completion(pending.task)
 			_pending.erase(id)
 			preload("res://world/debug/hitch_monitor.gd").mark("far mesh assemble " + id)
-			cache[id] = _assemble(pending.job)
-			shadow_cache[id] = _assemble_shadow(pending.job)
-			eyes_cache[id] = _assemble_eyes(pending.job)
+			_remember(id, pending.job)
 			return cache[id]
 		return null
 	if not _take_step():
@@ -123,9 +189,7 @@ static func harvest() -> int:
 		WorkerThreadPool.wait_for_task_completion(pending.task)
 		_pending.erase(id)
 		preload("res://world/debug/hitch_monitor.gd").mark("far mesh assemble " + id)
-		cache[id] = _assemble(pending.job)
-		shadow_cache[id] = _assemble_shadow(pending.job)
-		eyes_cache[id] = _assemble_eyes(pending.job)
+		_remember(id, pending.job)
 	return left
 
 
@@ -149,9 +213,7 @@ static func build_now(pony: Node) -> ArrayMesh:
 	if job.is_empty():
 		return null
 	_skin_all(job)
-	cache[id] = _assemble(job)
-	shadow_cache[id] = _assemble_shadow(job)
-	eyes_cache[id] = _assemble_eyes(job)
+	_remember(id, job)
 	return cache[id]
 
 

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dq4gpn3xhkfos"
-path="res://.godot/imported/letter_letter_albedo.png-24d805f6763e393142a66b4d72e08f18.ctex"
+path.s3tc="res://.godot/imported/letter_letter_albedo.png-24d805f6763e393142a66b4d72e08f18.s3tc.ctex"
+path.etc2="res://.godot/imported/letter_letter_albedo.png-24d805f6763e393142a66b4d72e08f18.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9a49a98765499283f5e7147ca3ac0c0f"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/activity/letter_letter_albedo.png"
-dest_files=["res://.godot/imported/letter_letter_albedo.png-24d805f6763e393142a66b4d72e08f18.ctex"]
+dest_files=["res://.godot/imported/letter_letter_albedo.png-24d805f6763e393142a66b4d72e08f18.s3tc.ctex", "res://.godot/imported/letter_letter_albedo.png-24d805f6763e393142a66b4d72e08f18.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

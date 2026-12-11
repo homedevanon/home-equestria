@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dnagnqohmbwjq"
-path="res://.godot/imported/rail_fence_post_rail_fence_post_albedo.png-cc814d0cef823da569e2403c93732a56.ctex"
+path.s3tc="res://.godot/imported/rail_fence_post_rail_fence_post_albedo.png-cc814d0cef823da569e2403c93732a56.s3tc.ctex"
+path.etc2="res://.godot/imported/rail_fence_post_rail_fence_post_albedo.png-cc814d0cef823da569e2403c93732a56.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ee37398b0a3ef0fda29f6e8cba5e3f19"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/rail_fence_post_rail_fence_post_albedo.png"
-dest_files=["res://.godot/imported/rail_fence_post_rail_fence_post_albedo.png-cc814d0cef823da569e2403c93732a56.ctex"]
+dest_files=["res://.godot/imported/rail_fence_post_rail_fence_post_albedo.png-cc814d0cef823da569e2403c93732a56.s3tc.ctex", "res://.godot/imported/rail_fence_post_rail_fence_post_albedo.png-cc814d0cef823da569e2403c93732a56.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

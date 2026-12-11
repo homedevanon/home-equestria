@@ -4,7 +4,7 @@
 [ext_resource type="PackedScene" path="res://world/characters/hybrid_mare/body.glb" id="2_body"]
 [ext_resource type="Resource" path="res://world/characters/mane6/rarity.tres" id="3_identity"]
 
-[node name="Rarity" type="CharacterBody3D"]
+[node name="Rarity" type="PonyLocomotionCore"]
 script = ExtResource("1_hybrid")
 identity = ExtResource("3_identity")
 model_scene = ExtResource("2_body")

@@ -230,7 +230,27 @@ func home_house(id: String) -> Node3D:
 	return null
 
 ## Residents who live in a house, by its place id.
+## CPU port 2026-12-07 (unit world_misc): the match scan runs in Array.find (engine code) over
+## houses.values() instead of a script loop over every resident. Same matches (find compares
+## String and StringName as equal, as == does), same order, same sort; no cache, so writes to
+## `houses` or `config.assignments` by anyone are seen at once. Rollback: RESIDENTS_FIND = false.
+const RESIDENTS_FIND := true
 func residents_of(place_id: String) -> Array:
+	if not RESIDENTS_FIND: return _script_residents_of(place_id)
+	var result := []
+	var places: Array = houses.values()
+	var at := places.find(place_id)
+	if at < 0: return result
+	var ids: Array = houses.keys()
+	var assignments: Dictionary = config.assignments
+	while at >= 0:
+		var id: Variant = ids[at]
+		if assignments.has(id): result.append(id)
+		at = places.find(place_id, at + 1)
+	result.sort()
+	return result
+
+func _script_residents_of(place_id: String) -> Array:
 	var result := []
 	for id in houses:
 		if houses[id] == place_id and config.assignments.has(id): result.append(id)

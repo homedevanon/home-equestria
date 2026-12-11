@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dt6v2yogpsj6x"
-path="res://.godot/imported/watering_can_watering_can_normal.png-50e0989905ce4dc4c4c901d4d3b55845.ctex"
+path.s3tc="res://.godot/imported/watering_can_watering_can_normal.png-50e0989905ce4dc4c4c901d4d3b55845.s3tc.ctex"
+path.etc2="res://.godot/imported/watering_can_watering_can_normal.png-50e0989905ce4dc4c4c901d4d3b55845.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3b5b9f6c989d3ca44be6fb7cdc842c76"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/activity/watering_can_watering_can_normal.png"
-dest_files=["res://.godot/imported/watering_can_watering_can_normal.png-50e0989905ce4dc4c4c901d4d3b55845.ctex"]
+dest_files=["res://.godot/imported/watering_can_watering_can_normal.png-50e0989905ce4dc4c4c901d4d3b55845.s3tc.ctex", "res://.godot/imported/watering_can_watering_can_normal.png-50e0989905ce4dc4c4c901d4d3b55845.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

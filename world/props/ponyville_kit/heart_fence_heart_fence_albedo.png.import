@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cqm4qlxc5b42u"
-path="res://.godot/imported/heart_fence_heart_fence_albedo.png-e1a28ff585cb17a16430ac5d80ff61a8.ctex"
+path.s3tc="res://.godot/imported/heart_fence_heart_fence_albedo.png-e1a28ff585cb17a16430ac5d80ff61a8.s3tc.ctex"
+path.etc2="res://.godot/imported/heart_fence_heart_fence_albedo.png-e1a28ff585cb17a16430ac5d80ff61a8.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "068e5ef13a70c26c802d843981c5a626"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/heart_fence_heart_fence_albedo.png"
-dest_files=["res://.godot/imported/heart_fence_heart_fence_albedo.png-e1a28ff585cb17a16430ac5d80ff61a8.ctex"]
+dest_files=["res://.godot/imported/heart_fence_heart_fence_albedo.png-e1a28ff585cb17a16430ac5d80ff61a8.s3tc.ctex", "res://.godot/imported/heart_fence_heart_fence_albedo.png-e1a28ff585cb17a16430ac5d80ff61a8.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

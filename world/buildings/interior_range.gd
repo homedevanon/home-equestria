@@ -1,4 +1,4 @@
-extends RefCounted
+extends InteriorRangeNative
 ## interior range extracted from house_interior.gd.
 ## State and callback dispatch stay on the owning instance; authored transforms and order are unchanged.
 
@@ -77,8 +77,20 @@ static func start_door_detail(context: Node3D) -> void:
 	context.add_child(timer)
 	timer.timeout.connect(Callable(context, "_tend_door_detail"))
 
+## CPU port 2026-12-07 (unit world_misc): tend_door_detail runs in C++
+## (native/pony_solver/src/world_misc_native.cpp InteriorRangeNative), the same steps on the same
+## `doors` Dictionary. The constants above are repeated there: change both. Rollback:
+## NATIVE_DOOR_DETAIL = false runs _script_tend_door_detail.
+const NATIVE_DOOR_DETAIL := true
+
 ## `doors`: per door, its last open state and its parts' own ranges (kept between calls).
 static func tend_door_detail(context: Node3D, doors: Dictionary) -> void:
+	if NATIVE_DOOR_DETAIL:
+		InteriorRangeNative.native_tend_door_detail(context, doors)
+		return
+	_script_tend_door_detail(context, doors)
+
+static func _script_tend_door_detail(context: Node3D, doors: Dictionary) -> void:
 	var house: Node = context.get_parent()
 	if house == null: return
 	if doors.is_empty():

@@ -1,4 +1,4 @@
-extends Node
+extends PonyNavigatorNative
 ## Plans routes; the locomotion controller remains the sole writer of physics
 ## movement, gait, hoof contacts, and interruption/holding responses.
 
@@ -76,10 +76,9 @@ var _peer_discs := PackedFloat32Array()
 var _peer_discs_msec := -1
 var _planned_with_peers := false
 const PEER_DISC_SECONDS := 10.0
-## Avoidance answers tagged by the frame they arrived in and the intent they were asked for.
-var _avoid_frame := -1
-var _avoid_submit_intent := -1
-var _avoid_answer_intent := -2
+## Avoidance answers tagged by the frame they arrived in and the intent they were asked for:
+## _avoid_frame (-1), _avoid_submit_intent (-1), _avoid_answer_intent (-2) and _safe_velocity are
+## native properties of PonyNavigatorNative (native/pony_solver/src/pony_navigator_native.cpp).
 var _avoid_last_position := Vector3.INF
 signal arrived
 signal route_failed(reason: String)
@@ -159,7 +158,6 @@ var _home := Vector3.ZERO
 var _initialized := false
 var _idle_time := 1.0
 var _map_revision := 0
-var _safe_velocity := Vector3.ZERO
 var _desired_velocity := Vector3.ZERO
 var _stuck_time := 0.0
 var _progress_position := Vector3.ZERO
@@ -179,6 +177,7 @@ var denied_owners: Array = []
 var command_owner := "":
 	set(value):
 		if not reserved_by.is_empty() and value != "" and not OWNERSHIP.admit_owner(self, value): return
+		if command_owner != value and _day_bridge_task >= 0: _cancel_day_bridge(true)
 		command_owner = value
 var command_speed_limit := INF
 var command_pace_target := -1.0
@@ -243,6 +242,8 @@ var _journey_attempt := 0
 var _journey_flights := 0
 ## Bridge approach points still to pass on a trip that crosses the town river (river_crossings.gd).
 var _journey_via: Array = []
+var _day_bridge_task := -1
+var _simcore_prepare_day_route := false
 ## Resolved command locations: id -> [point, msec]; open ground beside a landmark is found
 ## once the walk grid has sampled it, then reused rather than searched every tick.
 var _location_cache: Dictionary = {}
@@ -281,7 +282,7 @@ func _ready() -> void:
 	# Its parent is still adding children then; defer sibling insertion so the
 	# avoidance agent actually enters the tree instead of leaking unattached.
 	pony.add_child.call_deferred(agent)
-	agent.velocity_computed.connect(_on_safe_velocity)
+	agent.velocity_computed.connect(_on_safe_velocity if NATIVE_AVOIDANCE else _script_on_safe_velocity)
 	native_follow = NATIVE_BACKEND.follow_enabled() and pony.has_method("accept_navigation_motion")
 	if native_follow:
 		_native_inputs.resize(NATIVE_INPUT_STRIDE)
@@ -305,6 +306,7 @@ func _movement_refused(kind: String) -> bool:
 
 func go_to(destination: Vector3, route_gait: int = -1, flight_shortcuts := true) -> void:
 	if _movement_refused("go_to"): return
+	_cancel_day_bridge()
 	_flight_shortcuts = flight_shortcuts
 	house_travel.clear(pony)
 	_cancel_queries()
@@ -354,7 +356,17 @@ func go_to(destination: Vector3, route_gait: int = -1, flight_shortcuts := true)
 	_journey_attempt = 0
 	_journey_flights = 0
 	# Over the town river, walk by a bridge: legs and short searches both miss it otherwise.
-	_journey_via = RIVER.route(pony.global_position, destination) if pony != null else []
+	_journey_via = []
+	if pony != null and _simcore_prepare_day_route and command_owner.begins_with("day:"):
+		_day_bridge_task = RIVER.request_route(pony.global_position, destination)
+		reason = "Waiting for bridge route"
+		path.clear()
+		_halt()
+		return
+	if pony != null: _journey_via = RIVER.route(pony.global_position, destination)
+	_finish_travel_start(destination)
+
+func _finish_travel_start(destination: Vector3) -> void:
 	if pony != null and (not _journey_via.is_empty() or _flat_distance(pony.global_position, destination) > JOURNEY_LEG * 1.2):
 		_journey_goal = destination
 		_next_leg()
@@ -365,11 +377,18 @@ func go_to(destination: Vector3, route_gait: int = -1, flight_shortcuts := true)
 		_cancel_queries(); path.clear(); _needs_path = true
 		state = State.MOVING; reason = "Flying there"
 
+func _cancel_day_bridge(clear_target := false) -> void:
+	if _day_bridge_task < 0: return
+	RIVER.discard_route(_day_bridge_task)
+	_day_bridge_task = -1
+	if clear_target: _has_target = false
+
 
 func _flight_landing(destination: Vector3) -> Vector3:
 	return ROUTES.flight_landing(self, destination)
 
 func stay() -> void:
+	_cancel_day_bridge()
 	indoor_yield.clear()
 	peer_passage.clear()
 	_native_intent += 1
@@ -398,6 +417,7 @@ func stay() -> void:
 
 func follow(who: Node3D) -> void:
 	if _movement_refused("follow"): return
+	_cancel_day_bridge(true)
 	house_travel.clear(pony)
 	_native_intent += 1
 	_journey_goal = Vector3.INF
@@ -442,6 +462,7 @@ var _beat_pony: Object
 ## the off-beat line below) and calls _crowd_full_step() on every other step.
 var _crowd_batched := false
 var _crowd_tried := false
+var _simcore_loco: LOCO
 
 func _physics_process(delta: float) -> void:
 	if _crowd_batched:
@@ -450,19 +471,44 @@ func _physics_process(delta: float) -> void:
 	elif not _crowd_tried:
 		_crowd_join()
 	_crowd_full_step(delta)
+	# First callback and any callbacks before the deferred batch enters the tree.
+	if _simcore_loco != null:
+		_simcore_loco._simcore_publish_navigator_cadence(_clip_skipped)
 
 
 func _crowd_join() -> void:
 	_crowd_tried = true
 	if not LOCO.crowd_batch_on or pony == null or not LOCO.crowd_batch_script(pony): return
 	var batch: Node = LOCO.crowd_batch(get_tree(), 1)
-	if batch != null and batch.add(self): _crowd_batched = true
+	if batch == null or not batch.add(self): return
+	_crowd_batched = true
+	if SIM_CORE.member(pony) and SIM_CORE.member(self) and batch.has_method(&"set_navigator_cadence"):
+		var body := pony as LOCO
+		if body != null and body._simcore_navigator_id == 0:
+			_simcore_loco = body
+			body._simcore_navigator_id = get_instance_id()
 
 
 func _crowd_leave() -> void:
+	_forget_steering_row()
+	_simcore_unlink_cadence()
 	var batch: Node = LOCO._crowd_batches[1] if is_instance_valid(LOCO._crowd_batches[1]) else null
 	if batch != null: batch.remove(self)
 	_crowd_batched = false
+
+
+func _simcore_unlink_cadence() -> void:
+	if is_instance_valid(_simcore_loco) and _simcore_loco._simcore_navigator_id == get_instance_id():
+		_simcore_loco._simcore_navigator_id = 0
+	_simcore_loco = null
+
+
+## Native cadence consumes precisely the same elapsed time as the script callback.
+func _simcore_navigator_step(step: float) -> void:
+	_clip_skipped = 0.0
+	var started := Time.get_ticks_usec() if CPU_PROFILE.enabled else 0
+	_logic_step(step)
+	if started > 0: CPU_PROFILE.record("navigators", started)
 
 
 ## One physics step (the old _physics_process body).
@@ -494,6 +540,7 @@ func _crowd_full_step(delta: float) -> void:
 ## call. Rollback: TYPED_BEAT = false.
 static var TYPED_BEAT := true
 const LOCO := preload("res://world/characters/locomotion/pony_locomotion.gd")
+const SIM_CORE := preload("res://world/characters/crowd/sim_core_policy.gd")
 const TYPED_BEAT_SCRIPTS := ["res://world/characters/hybrid_mare/hybrid_mare.gd", "res://world/characters/locomotion/pony_locomotion.gd"]
 var _loco: LOCO
 
@@ -517,6 +564,7 @@ var tick_step := 1.0 / 60.0
 
 func _logic_step(step: float) -> void:
 	tick_step = step
+	_sync_avoidance()
 	var started := Time.get_ticks_usec() if CPU_PROFILE.enabled else 0
 	_navigator_tick(step)
 	if started > 0: CPU_PROFILE.record("nav_logic_tick", started)
@@ -525,6 +573,24 @@ func _logic_step(step: float) -> void:
 		trace.advance(self, step)
 
 
+
+## Sim core (2026-12-07): a FAR pony's avoidance agent stops: no RVO work in the NavigationServer, no
+## agent node step and no velocity_computed call for her each physics tick (49 a tick at the town
+## square). The native steering then runs without avoidance (navigation_batch.cpp has_avoidance false),
+## as it does whenever no answer came. HERO and NEAR ponies keep it. Off with `--sim-core=off`.
+static var AVOID_NEAR := "--avoidance=near" in OS.get_cmdline_user_args()
+func _sync_avoidance() -> void:
+	if not SIM_CORE.enabled or _loco == null or not is_instance_valid(agent): return
+	# 2026-12-07 step budget: only HERO ponies (beside the player: held, touched, spoken to, within a few
+	# metres) keep RVO; NEAR and FAR ponies rely on the native follow driver's own separation
+	# (navigation_batch.cpp). `--avoidance=near` restores NEAR ponies' agents for an A/B.
+	var want: bool = _loco.sim_tier == LOCO.SimTier.HERO or (AVOID_NEAR and _loco.sim_tier == LOCO.SimTier.NEAR)
+	if agent.avoidance_enabled == want: return
+	agent.avoidance_enabled = want
+	agent.process_mode = Node.PROCESS_MODE_INHERIT if want else Node.PROCESS_MODE_DISABLED
+	if not want:
+		_avoid_frame = -1
+		_safe_velocity = Vector3.ZERO
 
 ## Records `label` from `since` and returns the next checkpoint (only called under CPU_PROFILE.enabled).
 static func _cpu_lap(label: String, since: int) -> int:
@@ -570,6 +636,17 @@ func _navigator_tick(delta: float) -> void:
 			pony.face_direction(facing.normalized())
 		state = State.IDLE; reason = "Facing conversation partner"
 		return
+	if _day_bridge_task >= 0:
+		var bridge_route: Variant = RIVER.take_route(_day_bridge_task)
+		if bridge_route == null:
+			_halt()
+			state = State.WAITING
+			reason = "Waiting for bridge route"
+			return
+		_day_bridge_task = -1
+		_journey_via = RIVER.route_heights(bridge_route, pony.global_position.y)
+		_finish_travel_start(_live_goal)
+		if pony.get(&"flight") != null and pony.flight.active(): return
 	if _contact_approach.is_finite():
 		if _flat_distance(pony.global_position, _contact_approach) <= arrival_distance:
 			stay(); state = State.ARRIVED; reason = "Arrived at physical contact approach"
@@ -760,7 +837,7 @@ func _navigator_tick(delta: float) -> void:
 ## Callers waiting for travel must let terrain sampling/path search finish rather
 ## than cancelling its request with another identical movement command.
 func route_pending() -> bool:
-	return _has_target and _request >= 0
+	return _has_target and (_day_bridge_task >= 0 or _request >= 0)
 
 
 func _plan(map: RID) -> bool:
@@ -1049,7 +1126,14 @@ func _pick_pace(restart: bool = true) -> void:
 		pace = clampf(pace, band.x, band.y)
 
 
-func _on_safe_velocity(value: Vector3) -> void:
+## 2026-12-07 native port (unit navigator): the agent's velocity_computed handler runs once per physics
+## tick for every pony with avoidance on. With this on it is PonyNavigatorNative._on_safe_velocity
+## (pony_navigator_native.cpp), the body below line for line; _safe_velocity, _avoid_frame,
+## _avoid_submit_intent and _avoid_answer_intent are native properties either way.
+## Rollback: NATIVE_AVOIDANCE = false (the agent then calls _script_on_safe_velocity).
+const NATIVE_AVOIDANCE := true
+
+func _script_on_safe_velocity(value: Vector3) -> void:
 	_safe_velocity = Vector3(value.x, 0.0, value.z).limit_length(pony.profile.max_travel_speed)
 	# Tagged: the frame it arrived in and the intent whose preferred velocity it answers.
 	_avoid_frame = Engine.get_physics_frames()
@@ -1067,6 +1151,7 @@ func _halt() -> void:
 
 
 func _fail(message: String, failure_state: State = State.UNREACHABLE) -> void:
+	_cancel_day_bridge()
 	_contact_approach = Vector3.INF
 	house_travel.abandon(pony)
 	_has_target = false
@@ -1086,6 +1171,10 @@ static func _flat_distance(a: Vector3, b: Vector3) -> float:
 
 
 func _exit_tree() -> void:
+	_cancel_day_bridge()
+	_simcore_unlink_cadence()
+	if is_instance_valid(_follow_driver) and _follow_driver.has_method(&"native_forget_steering"):
+		_follow_driver.native_forget_steering(self)
 	house_travel.clear(pony)
 	_cancel_queries()
 	if _native_active: _native_clear()
@@ -1133,30 +1222,41 @@ func _native_tick(delta: float) -> void:
 	var target_moving := _moving_goal and command_target_speed > 0.3
 	var frame := Engine.get_physics_frames()
 	var flags := 0
-	if _avoid_frame >= 0 and _avoid_answer_intent == _native_intent: flags |= 1
-	var wall_value: Variant = pony.get(&"nav_wall_normal")
+	# Native properties (PonyNavigatorNative): each read is a property call, so read them once.
+	var avoid_frame: int = _avoid_frame
+	var safe_velocity: Vector3 = _safe_velocity
+	if avoid_frame >= 0 and _avoid_answer_intent == _native_intent: flags |= 1
+	var wall_value: Variant = _simcore_loco.nav_wall_normal if _simcore_loco != null else pony.get(&"nav_wall_normal")
 	var wall: Vector3 = wall_value if wall_value is Vector3 else Vector3.ZERO
 	if wall.length_squared() > 1e-6: flags |= 2
 	if _request >= 0: flags |= 4
 	_native_inputs[0] = cruising
 	_native_inputs[1] = command_target_speed if target_moving else 0.0
 	_native_inputs[2] = flags
-	_native_inputs[3] = _safe_velocity.x
-	_native_inputs[4] = _safe_velocity.z
-	_native_inputs[5] = float(frame - _avoid_frame) / maxf(1.0, float(Engine.physics_ticks_per_second)) if _avoid_frame >= 0 else 1000.0
+	_native_inputs[3] = safe_velocity.x
+	_native_inputs[4] = safe_velocity.z
+	_native_inputs[5] = float(frame - avoid_frame) / maxf(1.0, float(Engine.physics_ticks_per_second)) if avoid_frame >= 0 else 1000.0
 	_native_inputs[6] = wall.x
 	_native_inputs[7] = wall.z
-	_native_inputs[8] = float(pony.nav_executed_speed)
-	_native_inputs[9] = float(pony.nav_executed_yaw_rate)
-	_native_inputs[10] = float(pony.nav_refusal)
+	if _simcore_loco != null:
+		_native_inputs[8] = _simcore_loco.nav_executed_speed
+		_native_inputs[9] = _simcore_loco.nav_executed_yaw_rate
+		_native_inputs[10] = float(_simcore_loco.nav_refusal)
+	else:
+		_native_inputs[8] = float(pony.nav_executed_speed)
+		_native_inputs[9] = float(pony.nav_executed_yaw_rate)
+		_native_inputs[10] = float(pony.nav_refusal)
 	_native_inputs[11] = delta
 	# The motor's hill factor: the follower scales its target once (the motor no longer scales the
 	# command, which compounded with the follower's acceleration window into a crawl uphill).
-	var speed_scale: Variant = pony.get(&"nav_speed_scale")
+	var speed_scale: Variant = _simcore_loco.nav_speed_scale if _simcore_loco != null else pony.get(&"nav_speed_scale")
 	_native_inputs[12] = float(speed_scale) if speed_scale != null else 1.0
 	_native_row_frame = frame
 	_ensure_follow_driver()
-	_follow_driver.submit(self)
+	if _simcore_loco != null:
+		_follow_driver.submit_steering(self, pony, _native_service, _native_handle, _native_inputs, frame)
+	else:
+		_follow_driver.submit(self)
 
 
 ## The native actor for this pony in its service's native world (shared with its route searches).
@@ -1194,7 +1294,13 @@ func command_follow_progress() -> Vector2:
 	return Vector2(_native_route, _native_progress) if _native_active else Vector2(-1, 0)
 
 
+func _forget_steering_row() -> void:
+	if _simcore_loco != null and is_instance_valid(_follow_driver):
+		_follow_driver.native_forget_steering(self)
+
+
 func _native_clear() -> void:
+	_forget_steering_row()
 	NATIVE_ADAPTER.clear(self)
 
 

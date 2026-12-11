@@ -108,6 +108,23 @@ func _kick(mare: Node3D, side: float) -> bool:
 	return true
 
 
+## Nothing under way: no ear flick and no second swish (hybrid_mare.gd HIDDEN_FACE_SKIP).
+func settled() -> bool:
+	return _ear_time < 0.0 and _second_swish < 0.0
+
+
+## A quiet beat's timers alone (hybrid_mare.gd HIDDEN_FACE_SKIP): true when a flick or a swish
+## would start this beat, so the full beat must run.
+func due(delta: float) -> bool:
+	return _ear_wait - delta <= 0.0 or _tail_wait - delta <= 0.0
+
+
+## The countdown advance() does on a quiet beat with nothing due.
+func count_down(delta: float) -> void:
+	_ear_wait -= delta
+	_tail_wait -= delta
+
+
 ## Cut short (asleep, picked up): her ears go back to whatever owns them.
 func cancel(mare: Node3D) -> void:
 	_second_swish = -1.0

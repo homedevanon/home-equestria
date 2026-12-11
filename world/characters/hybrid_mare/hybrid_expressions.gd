@@ -1,4 +1,4 @@
-extends RefCounted
+extends HybridExpressionsNative
 ## Expression weights for the hybrid mare's native face (mouth smile pose, lid relaxation).
 ##
 ## Three layers, the largest wins:
@@ -11,6 +11,14 @@ extends RefCounted
 ## This changes expression weights only; it never plays a body animation.
 ## November 2: the approved expression sheet adds explicit real-teeth/open/tongue
 ## poses. Surprised has a slight real opening; confused stays closed with a slight frown (dev 2026-11-03).
+##
+## CPU port (2026-12-07, unit pony_face): the state advance() touches lives in the native base
+## HybridExpressionsNative (native/pony_solver/src/pony_face_native.cpp) under the names it had
+## here (lines marked "# native:"). Its _native_advance() is advance() on the default face in C++;
+## it declines, changing nothing, while a line face is up or fading or her eyes are not the native
+## eye motion, and _script_advance() runs instead. native_quiet() tells hybrid_mare.gd that nothing
+## is in flight (HIDDEN_FACE_SKIP). Rollback: NATIVE_ADVANCE = false.
+const NATIVE_ADVANCE := true
 const POSES := preload("res://world/characters/hybrid_mare/face_poses.gd")
 const EYE_POSES := POSES.EYE_POSES
 const MOUTH_POSES := POSES.MOUTH_POSES
@@ -19,23 +27,23 @@ const LINE_MOUTH_SHAPES := ["gasp", "smile_big", "smile_teeth", "frown", "frown_
 var _line_pupil := 1.0
 var _line_hearts := 0.0
 var _line_shines := 0.0
-var dialogue_face := ""
+# var dialogue_face := ""  # native: HybridExpressionsNative
 var blush_weight := 0.0
 ## The body owner consumes this request; expressions never move the rig directly.
-var brace_weight := 0.0
-var _line_mix := 0.0
+# var brace_weight := 0.0  # native
+# var _line_mix := 0.0  # native
 const DIALOGUE_RELEASE_DELAY := 3.0
-var _line_release := -1.0
+# var _line_release := -1.0  # native
 var _line_weights: Dictionary = {}
 var _line_sculpt: Dictionary = {}
 var _line_iris_shape := Vector2.ONE
 var _line_brows: Dictionary = {}
-var brow_visuals: Array[MeshInstance3D] = []
-var brow_amount := 0.0
+# var brow_visuals: Array[MeshInstance3D] = []  # native (an Array: append in place reaches it)
+# var brow_amount := 0.0  # native
 
 ## The amount last written to every brow mesh: an unchanged value is not written again (each
 ## write marks the instance's shader parameters for upload; this ran 20 to 60 times a second per pony).
-var _brow_written := -1.0
+# var _brow_written := -1.0  # native
 
 func bind_brow_visual(mesh: MeshInstance3D) -> void:
 	if mesh not in brow_visuals: brow_visuals.append(mesh)
@@ -66,13 +74,13 @@ var _line_iris := 0.0
 var _line_lid := 0.0
 var _line_lid_shape: Dictionary = {}
 ## The show-eye head (openpony_mare.gd), for the line face's iris drop; null keeps irises as they are.
-var show_head: Node
+# var show_head: Node  # native
 ## Happy closed eyes are a brief accent, followed by the pose's open smiling eyes.
 ## The shared cooldown also covers alternating delighted/silly sentence tags.
 const EYE_ACCENT_HOLD := .85
 const EYE_ACCENT_COOLDOWN := 4.0
-var _eye_accent_age := INF
-var _eye_accent_wait := 0.0
+# var _eye_accent_age := INF  # native
+# var _eye_accent_wait := 0.0  # native
 
 func set_dialogue(value: String) -> void:
 	var was_accent: bool = LINE_FACES.get(dialogue_face, {}).has("eye_settle")
@@ -95,44 +103,20 @@ func clear_dialogue() -> void:
 	_line_release = -1.0
 	_eye_accent_age = INF
 
-var mouth: PonyMouth
-var eyes: SkeletonModifier3D
-var rng := RandomNumberGenerator.new()
-var preview := -1 # -1 automatic, 0 small smile, 1 relaxed smile
-var rest_smile := 1.0
+# native (HybridExpressionsNative): mouth (the PonyMouth), eyes (the eye motion), rng, preview
+# (-1 automatic, 0 small smile, 1 relaxed smile), rest_smile 1.0, interest_smile 0.5,
+# interest_lids 0.22, idle_lids_enabled, smile_weight, lid_weight, _rest (eased resting-smile
+# weight), _wait 4.0, _time -1.0, _hold 3.0, _smile 0.65, _lids, _cancel_time -1.0,
+# _cancel_smile, _cancel_lids, _boop_time -1.0, _kiss_time -1.0.
 const SPEAKING_SMILE := 0.6
-var interest_smile := 0.5
-var interest_lids := 0.22
-var idle_lids_enabled := true
-var smile_weight := 0.0
-var lid_weight := 0.0
-var _rest := 0.0      # eased resting-smile weight
-var _wait := 4.0
-var _time := -1.0
-var _hold := 3.0
-var _smile := 0.65
-var _lids := 0.0
-var _cancel_time := -1.0
-var _cancel_smile := 0.0
-var _cancel_lids := 0.0
-var _boop_time := -1.0
-var _kiss_time := -1.0
 ## Boop reaction seconds: eyes shut (rise, hold, release) and the big smile's length.
-var boop_shut_rise := 0.1
-var boop_shut_hold := 1.1
-var boop_shut_release := 0.35
-var boop_smile_length := 2.8
-var _touches:Dictionary={}
-var _touch_weights:=Vector2.ZERO
+# native: boop_shut_rise 0.1, boop_shut_hold 1.1, boop_shut_release 0.35, boop_smile_length 2.8,
+# _touches {} (source -> Vector2(smile, lids)), _touch_weights.
 ## Flustered loop (dev 2026-09-28) while booped or kissed: eyes squeezed shut, a peek, shut
 ## again, at random; ears pinned back and a shy smile. The mare spreads her blush across the
 ## nose with `fluster_amount`. fluster() keeps it going; it eases out once the contact stops.
-var fluster_amount := 0.0
-var _fluster_left := 0.0
-var _fluster_peeks := true
-var _fluster_step := 0.0
-var _fluster_lids := 0.0
-var _fluster_goal := 1.0
+# native: fluster_amount, _fluster_left, _fluster_peeks true, _fluster_step, _fluster_lids,
+# _fluster_goal 1.0.
 func fluster(seconds: float, peeks := true) -> void:
 	_fluster_left = maxf(_fluster_left, seconds)
 	_fluster_peeks = peeks
@@ -141,9 +125,7 @@ func flustered() -> bool:
 ## How far (iris units, as a face's shine_drop) her eye shines sit lower with her lids nearly shut.
 const SHINE_LID_DROP := .3
 ## A half-lidded gaze that overrides every other lid source while on (deep-kiss breather).
-var stare_lids := .5
-var _stare_goal := 0.0
-var _stare_mix := 0.0
+# native: stare_lids .5, _stare_goal, _stare_mix.
 func stare(on: bool, lids := .5) -> void:
 	_stare_goal = 1.0 if on else 0.0
 	stare_lids = lids
@@ -176,6 +158,12 @@ func set_preview(value: int) -> void:
 ## `resting`: standing still and not speaking. `interest`: 0..1 from HybridAttention.
 ## `speaking`: her voice is playing (the default face gives way to the mouth shapes).
 func advance(delta: float, resting: bool, interest: float = 0.0, speaking := false) -> void:
+	if NATIVE_ADVANCE and _native_advance(delta, resting, interest, speaking): return
+	_script_advance(delta, resting, interest, speaking)
+
+
+## advance() in script: a line face, and the rollback (NATIVE_ADVANCE = false).
+func _script_advance(delta: float, resting: bool, interest: float = 0.0, speaking := false) -> void:
 	if preview >= 0: return
 	_update_gaze_mood()
 	_eye_accent_wait = maxf(0.0, _eye_accent_wait - delta)
@@ -286,7 +274,7 @@ func advance(delta: float, resting: bool, interest: float = 0.0, speaking := fal
 ## How her eyes move on whoever she watches (openpony_eye_motion.gd GAZE_MOODS): the line face's
 ## mood, shy while flustered, sleepy while dozing, relaxed in a dreamy stare or a content touch.
 ## Sent to the eyes only when it changes.
-var _gaze_mood := "-"
+# var _gaze_mood := "-"  # native
 func _update_gaze_mood() -> void:
 	var mood := dialogue_face
 	if fluster_amount > .3: mood = "shy"

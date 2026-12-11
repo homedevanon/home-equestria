@@ -13,7 +13,10 @@ const Stage := {"TRAVELLING": "travelling", "SPENDING_TIME": "spending_time"}
 # rules for every kind; adding a kind does not add branches to the simulation.
 const KINDS := preload("res://world/life/activities.gd").KINDS
 const CHECKPOINT := preload("res://world/life/life_checkpoint.gd")
+const SIM_CORE := preload("res://world/characters/crowd/sim_core_policy.gd")
 
+# Query kernels read the current records so direct edits by scripts and mods are visible.
+var _native_queries: RefCounted
 var state: Dictionary = {}
 var social_enabled := true
 var daylight := 1.0
@@ -29,6 +32,8 @@ var transport_available := false
 var town_bounds := {}
 
 func setup(world_id: String, seed_value := 1) -> void:
+	_native_queries = ClassDB.instantiate(&"PonyLifeQueriesNative") if SIM_CORE.enabled \
+		and ClassDB.class_exists(&"PonyLifeQueriesNative") and SIM_CORE.owns_script(get_script()) else null
 	state = {"version":VERSION,"world_id":world_id,"seed":seed_value,"revision":0,"serial":0,"elapsed":0.0,
 		"residents":{},"places":{},"routes":{},"activities":{},"events":[]}
 	_leases.clear()
@@ -409,26 +414,15 @@ func _choose_activity(resident: Dictionary) -> Dictionary:
 	# Always consider the nearest available places as well as the rotating
 	# discovery window. Alphabetical slices alone skipped nearby hangouts and
 	# filled the town's route queue with simultaneous 100-180m errands.
-	var nearby: Array = []
-	var origin := point(resident.position)
-	for place_id: String in places:
-		var candidate: Dictionary = state.places[place_id]
-		if candidate.region != resident.region or not candidate.enabled or not candidate.reserved.is_empty(): continue
-		nearby.append({"id":place_id,"distance":origin.distance_squared_to(point(candidate.position))})
-		nearby.sort_custom(func(a,b): return a.distance < b.distance if a.distance != b.distance else a.id < b.id)
-		nearby.resize(mini(3,nearby.size()))
-	# Her own house is always a candidate, wherever she is in town.
-	for place_id: String in places:
-		var own: Dictionary = state.places[place_id]
-		if "home:" + str(resident.id) in own.tags and own.region == resident.region and own.enabled and own.reserved.is_empty() \
-				and not nearby.any(func(entry): return entry.id == place_id):
-			nearby.append({"id":place_id,"distance":0.0})
+	var queried: Variant = _native_queries.local_places(places, state.places, str(resident.id), resident.region, point(resident.position)) \
+		if _native_queries != null else null
+	var nearby: Array = queried if queried is Array else _local_places(places, resident)
 	var local_choices := nearby.size() * kinds.size()
 	for i in mini(CHOICES_PER_REVIEW, count):
 		var index := posmod(int(resident.get("choice_cursor", 0)), count)
 		var place: Dictionary
 		if i < local_choices:
-			place = state.places[nearby[i / kinds.size()].id]
+			place = state.places[nearby[i / kinds.size()]]
 			index = i
 		else:
 			resident.choice_cursor = index + 1
@@ -497,6 +491,23 @@ func _choose_activity(resident: Dictionary) -> Dictionary:
 			best = {"kind": kind, "place": place.id}
 	return best
 
+func _local_places(places: Array, resident: Dictionary) -> Array:
+	var nearby: Array = []
+	var origin := point(resident.position)
+	for place_id: String in places:
+		var candidate: Dictionary = state.places[place_id]
+		if candidate.region != resident.region or not candidate.enabled or not candidate.reserved.is_empty(): continue
+		nearby.append({"id":place_id,"distance":origin.distance_squared_to(point(candidate.position))})
+		nearby.sort_custom(func(a,b): return a.distance < b.distance if a.distance != b.distance else a.id < b.id)
+		nearby.resize(mini(3,nearby.size()))
+	# Her own house is always a candidate, wherever she is in town.
+	for place_id: String in places:
+		var own: Dictionary = state.places[place_id]
+		if "home:" + str(resident.id) in own.tags and own.region == resident.region and own.enabled and own.reserved.is_empty() \
+				and not nearby.any(func(entry): return entry.id == place_id):
+			nearby.append({"id":place_id,"distance":0.0})
+	return nearby.map(func(entry): return entry.id)
+
 func _choose_companions(resident: Dictionary, choice: Dictionary) -> Array:
 	if not social_enabled:
 		return []
@@ -548,6 +559,10 @@ func _can_join(resident: Dictionary, place: Dictionary, kind := "company") -> bo
 
 func _settled_place(place:Dictionary,id:String)->bool:
 	if "settlement" in place.tags or "home:"+id in place.tags:return true
+	if _native_queries != null:
+		var settled: Variant = _native_queries.has_settled_peer(state.residents, state.activities, id, place.region, place.position)
+		if settled is bool:
+			return settled
 	for peer:Dictionary in state.residents.values():
 		var activity:Dictionary=state.activities.get(peer.activity,{})
 		if peer.id!=id and peer.region==place.region and activity.get("stage",Stage.SPENDING_TIME)==Stage.SPENDING_TIME and point(peer.position).distance_to(point(place.position))<35:return true

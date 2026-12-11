@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bi4y3lyh6b56k"
-path="res://.godot/imported/log_whole_log_whole_normal.png-a42bf562202fa3f9b9aee1f346c83dc6.ctex"
+path.s3tc="res://.godot/imported/log_whole_log_whole_normal.png-a42bf562202fa3f9b9aee1f346c83dc6.s3tc.ctex"
+path.etc2="res://.godot/imported/log_whole_log_whole_normal.png-a42bf562202fa3f9b9aee1f346c83dc6.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "628e32b73083826484cdb94f0726d661"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/activity/log_whole_log_whole_normal.png"
-dest_files=["res://.godot/imported/log_whole_log_whole_normal.png-a42bf562202fa3f9b9aee1f346c83dc6.ctex"]
+dest_files=["res://.godot/imported/log_whole_log_whole_normal.png-a42bf562202fa3f9b9aee1f346c83dc6.s3tc.ctex", "res://.godot/imported/log_whole_log_whole_normal.png-a42bf562202fa3f9b9aee1f346c83dc6.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

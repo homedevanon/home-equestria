@@ -26,7 +26,9 @@ const QUALIFY_SHARED_NAMES := true
 ## the nearest uniquely named place ("TV by Fluttershy's cottage"); closer ones are one place.
 const SAME_PLACE_M := 25.0
 static var _cache: Array = []
+static var _by_id: Dictionary = {}
 static var _stamp := -INF
+static var _tree_id := 0
 
 static func _pretty(id: String) -> String:
 	return id.replace("_", " ").capitalize()
@@ -39,10 +41,13 @@ static func _live_entry(entry: Dictionary, tree: SceneTree) -> bool:
 
 ## All known places, rebuilt at most every 10 s; unloaded anchors expire immediately.
 static func entries(tree: SceneTree) -> Array:
+	_refresh_index(tree)
+	return _cache.filter(func(e): return _live_entry(e, tree))
+
+static func _refresh_index(tree: SceneTree) -> void:
 	var now := Time.get_ticks_msec() * .001
-	if now - _stamp < 10.0 and not _cache.is_empty():
-		_cache = _cache.filter(func(e): return _live_entry(e, tree))
-		return _cache
+	if tree.get_instance_id() == _tree_id and now - _stamp < 10.0 and not _cache.is_empty(): return
+	_tree_id = tree.get_instance_id()
 	_stamp = now
 	var out: Array = []
 	var population: Node = tree.get_first_node_in_group("pony_populations")
@@ -115,7 +120,9 @@ static func entries(tree: SceneTree) -> Array:
 				if e.id == homestead.landmark: entry.position = e.position; break
 		out.append(entry)
 	_cache = out.filter(func(e): return _live_entry(e, tree))
-	return _cache
+	_by_id.clear()
+	for entry: Dictionary in _cache:
+		_by_id.get_or_add(entry.id, []).append(entry)
 
 ## Landmarks that still share a name and stand apart get the nearest uniquely named place in their
 ## label ("Windmill by Carrot's house"), so each name the AI may say is one place. Runs on the 10 s
@@ -150,8 +157,9 @@ static func _qualify_shared(out: Array) -> void:
 			e.label = named
 
 static func find(tree: SceneTree, id: String) -> Dictionary:
-	for e: Dictionary in entries(tree):
-		if e.id == id: return e
+	_refresh_index(tree)
+	for e: Dictionary in _by_id.get(id, []):
+		if _live_entry(e, tree): return e
 	return {}
 
 ## Words of a place name, lower case, without punctuation, possessives or filler words.

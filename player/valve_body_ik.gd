@@ -75,6 +75,18 @@ var _solved_stretch := -1.0
 var _solved_bones := PackedInt32Array()
 var _solved_poses: Array[Transform3D] = []
 var _skipped_delta := 0.0
+## Rollback (2026-12-07, unit player_ik): false runs the GDScript solve (_script_modification_step)
+## again. True hands the solve after the target checks to PlayerIKNative
+## (native/pony_solver/src/player_ik_native.cpp): replay, pelvis, spine, head and limbs with the same
+## engine calls in the same order. A helper object, not a native base: the BodyIK node in
+## anon_body.tscn is saved as type SkeletonModifier3D, and the engine refuses a script whose native
+## base is a subclass of the node's type. While it runs, the solve state (_poles, _arm_axes,
+## _stretch_demand, _solved_*, _skipped_delta) lives in the helper and the script variables of those
+## names stay untouched. Measured before: _modification_step 18.7 us self, _write_global 8.6 us self
+## per physics tick (script profiler, 49 ponies, town square). It needs REPLAY on and FRAME_TRIM off,
+## and a library with the class; otherwise the script solves.
+const NATIVE_STEP := true
+var _native: RefCounted = null # PlayerIKNative, made in _resolve()
 
 
 func _resolve(skel: Skeleton3D) -> void:
@@ -118,6 +130,12 @@ func _resolve(skel: Skeleton3D) -> void:
 		[_find(skel, "RightUpperLeg"), _find(skel, "RightLowerLeg"),
 			_find(skel, "RightFoot"), right_foot_target, Vector3(0.0, 0.3, 1.0)],
 	]
+	_native = null
+	if NATIVE_STEP and REPLAY and not FRAME_TRIM and ClassDB.class_exists(&"PlayerIKNative"):
+		_native = ClassDB.instantiate(&"PlayerIKNative")
+		_native.bind_rig(_pelvis, _head, _spine_chain, _spine_weights, _parents, _rest_offsets,
+			_rest_axes, _rest_lengths, _rest_bases, _limbs)
+		if not _native.is_bound(): _native = null
 	_ready_ids = true
 
 
@@ -134,6 +152,30 @@ func _process_modification() -> void:
 	if started > 0: CPU_PROFILE.record("anon_ik", started)
 
 func _modification_step() -> void:
+	if not NATIVE_STEP:
+		_script_modification_step()
+		return
+	# A deferred skeleton pass may outlive removal of the owning world.
+	if not is_inside_tree():
+		return
+	var skel := get_skeleton()
+	if not is_instance_valid(skel) or not skel.is_inside_tree():
+		return
+	if not _ready_ids:
+		_resolve(skel)
+		if not _ready_ids:
+			return
+	if _native == null:
+		_script_modification_step()
+		return
+	if not is_instance_valid(head_target) or not is_instance_valid(hip_target):
+		return
+	if not head_target.is_inside_tree() or not hip_target.is_inside_tree():
+		return
+	replayed = _native.step(skel, head_target, hip_target, input_serial, head_orient, max_arm_stretch,
+		leg_stretch, knee_hints, get_process_delta_time())
+
+func _script_modification_step() -> void:
 	# A deferred skeleton pass may outlive removal of the owning world.
 	if not is_inside_tree():
 		return

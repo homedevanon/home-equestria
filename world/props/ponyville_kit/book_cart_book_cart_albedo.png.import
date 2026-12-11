@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b4cnqgy7nvx6c"
-path="res://.godot/imported/book_cart_book_cart_albedo.png-6274bfb57b1bfb53c992725fbdc3150d.ctex"
+path.s3tc="res://.godot/imported/book_cart_book_cart_albedo.png-6274bfb57b1bfb53c992725fbdc3150d.s3tc.ctex"
+path.etc2="res://.godot/imported/book_cart_book_cart_albedo.png-6274bfb57b1bfb53c992725fbdc3150d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "510bafe00d4751d7c4f6a8ed99e681a3"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/book_cart_book_cart_albedo.png"
-dest_files=["res://.godot/imported/book_cart_book_cart_albedo.png-6274bfb57b1bfb53c992725fbdc3150d.ctex"]
+dest_files=["res://.godot/imported/book_cart_book_cart_albedo.png-6274bfb57b1bfb53c992725fbdc3150d.s3tc.ctex", "res://.godot/imported/book_cart_book_cart_albedo.png-6274bfb57b1bfb53c992725fbdc3150d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

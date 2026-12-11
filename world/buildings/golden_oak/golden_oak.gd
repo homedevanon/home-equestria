@@ -52,7 +52,10 @@ const OCCLUDE_ROOM := true
 const OCCLUDER_RADIUS := 5.45
 const OCCLUDER_TOP := 7.30
 const OCCLUDER_CEILING_RADIUS := 5.1
-const OCCLUDER_OPEN := Vector2(-27.0, 31.0)
+## The entrance gap in the room occluder, degrees. Was -27..31 (render budget 2026-12-08): the logged
+## door mouth spans -1.52..1.96 m at the 5.45 m occluder, -15.5..19.6 degrees; the gap keeps about
+## 0.35 m of margin on each side, so nothing seen through the doorway is culled.
+const OCCLUDER_OPEN := Vector2(-19.0, 23.0)
 
 static func _room_occluder() -> OccluderInstance3D:
 	var holes: Array[Rect2] = []   # x: angle (radians, 0..TAU), y: height

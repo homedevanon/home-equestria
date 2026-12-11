@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bwpg6p16fdpgs"
-path="res://.godot/imported/hay_cart_hay_cart_albedo.png-0abab4770b23e976e65d744effba4933.ctex"
+path.s3tc="res://.godot/imported/hay_cart_hay_cart_albedo.png-0abab4770b23e976e65d744effba4933.s3tc.ctex"
+path.etc2="res://.godot/imported/hay_cart_hay_cart_albedo.png-0abab4770b23e976e65d744effba4933.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c75d2eb6755e0d7cf494e6d3a2623266"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/hay_cart_hay_cart_albedo.png"
-dest_files=["res://.godot/imported/hay_cart_hay_cart_albedo.png-0abab4770b23e976e65d744effba4933.ctex"]
+dest_files=["res://.godot/imported/hay_cart_hay_cart_albedo.png-0abab4770b23e976e65d744effba4933.s3tc.ctex", "res://.godot/imported/hay_cart_hay_cart_albedo.png-0abab4770b23e976e65d744effba4933.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

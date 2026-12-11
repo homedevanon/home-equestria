@@ -761,6 +761,9 @@ func save_to(path:String,label:String,kind:="")->bool:
 	_save_path=path;_save_kind=kind
 	var frame:Variant=_preview_frame(false)
 	_preview_pending=frame if frame is RefCounted and not frame is Image else null
+	# The worker's roster check reads the pony catalogue: build it here, on the main thread
+	# (pony_population_config.gd catalogue; off-thread resource checks crashed the game).
+	POPULATION.catalogue()
 	_task=WorkerThreadPool.add_task(_save_task.bind(path,doc,host.context_world_id,frame,journal.path,journal.get("source",{})),false,"Game checkpoint")
 	return true
 
@@ -1076,6 +1079,11 @@ func _process(delta:float)->void:
 			_story_sync_next=false
 			_invalid=false;_result=FAILED
 		_story_retried=false
+		# The result of a finished save (0.3.3.5 fix: these two lines sat inside the retry block below,
+		# so a normal save never said "saved" or emitted `changed`; the save menu stayed on "Saving…"
+		# and its list never showed the new save, though the file was written).
+		if _invalid:push_warning("[saves] state could not be saved: invalid %s"%_invalid_reason)
+		message=("State could not be saved." if _invalid else (_saved_label+" saved." if _result==OK else ("Not saved: that file is from a newer version of the game." if _result==ERR_ALREADY_EXISTS else "Save failed; previous file preserved.")))+_story_error;changed.emit()
 	if _story_retry_in>0.0 and _task<0:
 		_story_retry_in-=delta
 		if _story_retry_in<=0.0:
@@ -1085,8 +1093,6 @@ func _process(delta:float)->void:
 				_story_retried=false
 				_invalid=false;_result=FAILED
 				message="Save failed; previous file preserved.";changed.emit()
-		if _invalid:push_warning("[saves] state could not be saved: invalid %s"%_invalid_reason)
-		message=("State could not be saved." if _invalid else (_saved_label+" saved." if _result==OK else ("Not saved: that file is from a newer version of the game." if _result==ERR_ALREADY_EXISTS else "Save failed; previous file preserved.")))+_story_error;changed.emit()
 	# Runs while the pause menu pauses the world (to finish a save); no autosaves then.
 	if get_tree().paused or not ready_to_save or not is_instance_valid(host) or not is_instance_valid(host.inventory):return
 	# Once per world: the rubbish bucket goes into the briefcase (a full case retries).

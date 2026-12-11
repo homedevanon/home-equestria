@@ -251,7 +251,8 @@ func _build_sidebar(body: HBoxContainer, width: float) -> void:
 			if str(entry[0]) == "Updates": button.pressed.connect(_on_updates_pressed)
 			if str(entry[0]) == "Who lives where": button.pressed.connect(_open_population)
 			if str(entry[0]) == "Debug":
-				_debug_button = button; button.visible = Settings.get_value("debug/unlocked") == true
+				# Developer runs always show it (world/dev_tools.gd built_in); player builds after the unlock.
+				_debug_button = button; button.visible = Settings.get_value("debug/unlocked") == true or preload("res://world/dev_tools.gd").built_in()
 
 
 func _tab_index(title: String) -> int:
@@ -658,13 +659,31 @@ func _on_updates_pressed() -> void:
 
 ## Settings > Debug: buttons and a command line for the world's console (world/debug/command_console.gd).
 func _build_debug(list: VBoxContainer) -> void:
-	_note(list, "Developer tools. Also on: the ` console, debug fly (\\), noclip (Shift+\\) and the [ ] time skips, and full logging (the log file records everything, not only errors). Commands act on the open world.")
-	var quick := [["Noclip on / off", "noclip"], ["Fly on / off", "fly"], ["Unstuck (stand on the ground here)", "unstuck"],
-		["Back to the Ponyville spawn", "home"], ["Add 1000 bits", "bits 1000"], ["Bits to 999999", "bits"],
-		["Morning (7:00)", "time 7"], ["Evening (19:00)", "time 19"], ["Night (23:00)", "time 23"]]
-	for entry: Array in quick:
-		var button := _button(list, str(entry[0]), _debug_run.bind(str(entry[1])))
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_note(list, "Developer tools. Also on: the ` console, debug fly (\\), noclip (Shift+\\), the [ ] time skips, F1 next season, F2 next weather, F3 lightning, and full logging (the log file records everything, not only errors). Commands act on the open world.")
+	# Grouped instant switches (dev 2026-12-05: "a debug mode like game developers do with a tab to
+	# change the season instantly or the weather or whatever else needs debugging").
+	var weather_buttons: Array = []
+	for kind: String in preload("res://world/weather/weather.gd").KINDS.keys():
+		weather_buttons.append([kind.capitalize(), "weather " + kind])
+	weather_buttons.append(["⚡ Lightning", "lightning"])
+	var groups := [
+		["Season", [["Spring", "season spring"], ["Summer", "season summer"], ["Autumn", "season autumn"], ["Winter", "season winter"]]],
+		["Weather", weather_buttons],
+		["Time", [["Dawn 6:00", "time 6"], ["Morning 9:00", "time 9"], ["Noon 12:00", "time 12"], ["Afternoon 16:00", "time 16"],
+			["Sunset 19:00", "time 19"], ["Dusk 20:30", "time 20.5"], ["Night 23:00", "time 23"]]],
+		["Player", [["Noclip on / off", "noclip"], ["Fly on / off", "fly"], ["Unstuck", "unstuck"], ["Ponyville spawn", "home"]]],
+		["Bits", [["Add 1000 bits", "bits 1000"], ["Bits to 999999", "bits"]]],
+		["Tools", [["Texture lab (ground textures)", "textures"]]],
+	]
+	for group: Array in groups:
+		var heading := Label.new(); heading.text = str(group[0]); heading.add_theme_font_size_override("font_size", font_size + 2)
+		list.add_child(heading)
+		var flow := HFlowContainer.new(); flow.add_theme_constant_override("h_separation", 6); flow.add_theme_constant_override("v_separation", 6)
+		list.add_child(flow)
+		for entry: Array in group[1]:
+			_button(flow, str(entry[0]), _debug_run.bind(str(entry[1])))
+	var commands := Label.new(); commands.text = "Commands"; commands.add_theme_font_size_override("font_size", font_size + 2)
+	list.add_child(commands)
 	_debug_field(list, "Pony name, e.g. rainbowdash", "Spawn pony", func(text: String) -> String: return "spawn " + text)
 	_debug_field(list, "Any command: help, show, ponese …", "Run", func(text: String) -> String: return text)
 	_row(list, "Performance capture", "debug/perf_capture")

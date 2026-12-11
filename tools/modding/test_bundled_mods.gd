@@ -111,6 +111,10 @@ func run() -> void:
 	# ---- the player's own mods folder
 	pack(user.path_join("a_sup_b.pck"), {"res://mods/sup_b/mod.json": manifest("sup_b", "1.0.0"), "res://mods/sup_b/who.txt": "user"})
 	pack(user.path_join("a_sup_u.pck"), {"res://mods/sup_u/mod.json": manifest("sup_u", "2.0.0"), "res://mods/sup_u/who.txt": "user"})
+	# Two copies of one mod in the player's folder (dev 2026-12-07: unfplap 0.7.0 beside 0.7.2): the old
+	# one sorts last, so without the rule it would mount over the new one and keep its stale file.
+	pack(user.path_join("b_dup_new.pck"), {"res://mods/dup/mod.json": manifest("dup", "0.7.2"), "res://mods/dup/who.txt": "new"})
+	pack(user.path_join("z_dup_old.pck"), {"res://mods/dup/mod.json": manifest("dup", "0.7.0"), "res://mods/dup/who.txt": "old", "res://mods/dup/old_only.txt": "stale"})
 	pack(user.path_join("dep_missing.pck"), {"res://mods/needs_x/mod.json": manifest("needs_x", "1.0.0", {"depends": {"not_here": ">=1.0.0"}})})
 	pack(user.path_join("dep_old.pck"), {"res://mods/needs_bon/mod.json": manifest("needs_bon", "1.0.0", {"depends": {"bon": ">=2.0.0"}})})
 	pack(user.path_join("dep_ok.pck"), {"res://mods/uses_bon/mod.json": manifest("uses_bon", "1.0.0", {"depends": {"bon": ">=1.0"}})})
@@ -137,6 +141,8 @@ func run() -> void:
 	# Supersede both ways.
 	var sup_b_user := row_of("a_sup_b.pck"); var sup_u := row_of("bundled/sup_u.pck")
 	check(not sup_b_user.enabled and str(sup_b_user.superseded_by) == "Sup B 1.2.0" and not sup_b_user.switchable and FileAccess.get_file_as_string("res://mods/sup_b/who.txt") == "bundled", "a player's lower copy is superseded by the bundled one (%s)" % str(sup_b_user.reason))
+	var dup_old := row_of("z_dup_old.pck")
+	check(not dup_old.enabled and str(dup_old.superseded_by).contains("0.7.2") and row_of("b_dup_new.pck").enabled and FileAccess.get_file_as_string("res://mods/dup/who.txt") == "new" and not FileAccess.file_exists("res://mods/dup/old_only.txt"), "of two copies in the mods folder only the higher version mounts (%s)" % str(dup_old.reason))
 	check(not sup_u.enabled and str(sup_u.superseded_by).contains("2.0.0") and FileAccess.get_file_as_string("res://mods/sup_u/who.txt") == "user" and row_of("a_sup_u.pck").enabled, "a player's higher copy supersedes the bundled one (%s)" % str(sup_u.reason))
 	# Patch pack after its parent, covering it.
 	var parent := row_of("bundled/parent.pck"); var patch := row_of("bundled/parent_patch.pck")

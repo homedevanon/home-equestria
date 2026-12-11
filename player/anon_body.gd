@@ -1,4 +1,4 @@
-extends Node3D
+extends AnonBodyNative
 ## Drives the Anon avatar's IK targets from the VR rig.
 ##
 ## Tracked points (mainspring's pattern, minus its placement module):
@@ -38,6 +38,18 @@ const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only wh
 ##   transform, model_scale, the hand offset, and the animation state (counted per
 ##   _apply_desktop_motion pass, the only writer of _motion and _motion_frame_local).
 const FRAME_TRIM := true
+## Native port (2026-12-07, unit player_body): the per-tick pass and the FRAME_TRIM skeleton capture
+## run in the native base AnonBodyNative (native/pony_solver/src/anon_body_native.cpp). The members
+## that pass reads and writes are native properties under their old names (listed where each was
+## declared). native_process_step() is _script_process_step() with _update_height(),
+## _check_grip_calibration(), _tracking_scale(), _step_feet(), _foot_position(), _hand_source(),
+## _hand_sweep_clear(), _update_fists() and _run_fist() in C++; it calls back here, by name, only for
+## _calibration_tick(), begin_height_calibration(), _first_chosen_height(), _apply_desktop_motion(),
+## _apply_couch_targets(), the driver's apply_torso_pose(), _hand_slide() and the motion's weights().
+## native_cache_interaction_hands() is the FRAME_TRIM path of _script_cache_interaction_hands(),
+## writing into the same _hand_capture arrays. A change to any of those script functions must be made
+## in the native file too. Rollback: NATIVE_BODY = false runs every old script body again.
+const NATIVE_BODY := true
 enum BodyMode { FULL, HANDS }
 
 ## A foot has just landed (or, while gliding, a stride's worth of travel
@@ -62,98 +74,113 @@ const STEP_MAX_SPEED := 1.5
 
 ## Camera sits between the eyebrows; camera-local offset from there to the
 ## head bone (down and back).
-@export var head_offset := Vector3(0, -0.089, 0.083)
+# (native, exported) head_offset := Vector3(0, -0.089, 0.083)
 ## Desktop only: how much further forward (camera-local, metres at scale 1) the body sits under
 ## the eye than head_offset puts it. The camera itself never moves.
-@export var desktop_body_forward := 0.05
+# (native, exported) desktop_body_forward := 0.05
 ## Head-to-hip drop when standing straight (measured spine length + neck).
-@export var hip_drop := 0.652
+# (native, exported) hip_drop := 0.652
 ## Lateral distance from the hips to each planted foot.
-@export var feet_spread := 0.11
+# (native, exported) feet_spread := 0.11
 ## Rotation from the physics hand frame to the hand bone, per hand. The rest
 ## pose is a palms-down T-pose (left fingers +X, right fingers -X, palms -Y);
 ## an identity controller means fingers forward (-Z), palm inward, thumb up.
 ## The controller pose is the palm; the hand BONE is the wrist, ~7 cm behind
 ## it along the controller's +Z (dev, round 5: hands stopped short).
-@export var left_hand_offset := Transform3D(Basis(Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0)), Vector3(0.0, 0.0, 0.07))
-@export var right_hand_offset := Transform3D(Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)), Vector3(0.0, 0.0, 0.07))
+# (native, exported) left_hand_offset := Transform3D(Basis(Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0)), Vector3(0.0, 0.0, 0.07))
+# (native, exported) right_hand_offset := Transform3D(Basis(Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)), Vector3(0.0, 0.0, 0.07))
 @export var body_mode := BodyMode.FULL:
 	set(value):
 		body_mode = value
 		_apply_mode()
-@export var seated_delay := 0.4
+# (native, exported) seated_delay := 0.4
 ## A foot steps once its planted spot drifts this far from where the hips
 ## want it, or the hips have yawed this far past it.
 ## Longer strides and a floor on the time between landings: 0.24 m read as a
 ## goblin shuffle (dev, 2026-09-07).
-@export var step_distance := 0.32
-@export var min_step_interval := 0.2
-var _step_cooldown := 0.0
-@export var step_yaw_degrees := 64.0
-@export var step_seconds := 0.28
-@export var step_height := 0.05
+# (native, exported) step_distance := 0.32
+# (native, exported) min_step_interval := 0.2
+# (native) _step_cooldown := 0.0
+# (native, exported) step_yaw_degrees := 64.0
+# (native, exported) step_seconds := 0.28
+# (native, exported) step_height := 0.05
 
 ## Calibrated standing eye height in rig space; 0 until measured.
-var standing_eye_height := 0.0
-var seated := false
+# (native) standing_eye_height := 0.0
+# (native) seated := false
 ## Set while the player sits on a seat in VR (the rig is lowered, so head height alone would
 ## read as standing): hides the legs like a detected sit.
-var force_seated := false
+# (native) force_seated := false
 ## A physical couch supplies untracked torso/foot targets. Head and hands remain observed.
-var couch_rest_frame: Node3D
+# (native) couch_rest_frame: Node3D
 var couch_rest_amount := 0.0
 var _couch_company := 0.0
-var model_scale := 1.0
+# (native) model_scale := 1.0
 
-var _camera: Node3D
-var _left_hand: Node3D
-var _right_hand: Node3D
-var _tall_seconds := 0.0
-var _tall_height := 0.0
-var _low_seconds := 0.0
-var _leg_hide: SkeletonModifier3D
-var _model: Node3D
+# (native) _camera: Node3D
+# (native) _left_hand: Node3D
+# (native) _right_hand: Node3D
+# (native) _tall_seconds := 0.0
+# (native) _tall_height := 0.0
+# (native) _low_seconds := 0.0
+# (native) _leg_hide: SkeletonModifier3D
+# (native) _model: Node3D
 var _gloves: Array[Node] = []
-var _last_hip := Vector3.INF
-var _hip_speed := 0.0
+# (native) _last_hip := Vector3.INF
+# (native) _hip_speed := 0.0
 # Per foot: planted world position, step start, step goal, step progress.
-var _feet: Array[Dictionary] = []
+# (native) _feet: Array[Dictionary] = []
 ## Clothing binds the rig's flight state once, not a scene lookup during IK.
-var wing_flight: RefCounted
+# (native) wing_flight: RefCounted
 # World transforms that replace the physics hands while something (the
 # pony grabber) parks a hand elsewhere; null follows the physics hand.
-var _hand_override: Dictionary = {"left": null, "right": null}
+# (native) _hand_override: Dictionary = {"left": null, "right": null}
 ## Grip closes the hand. Finger bones curl about their local -Z, the axis that
 ## moves the fingertips toward the palm on this rig (tools/probe_finger_axis.gd).
-@export var fist_angle := 80.0
+# (native, exported) fist_angle := 80.0
 ## Relaxed hand: a little curl and a little spread, so an open hand does not
 ## read as a stiff rig pose. Both fade out as the grip closes.
-@export var rest_curl := 14.0
-@export var rest_splay := 4.0
-var _grip: Dictionary = {"left": 0.0, "right": 0.0}
-var _trigger: Dictionary = {"left": 0.0, "right": 0.0}
-var _grip_input: Dictionary = {"left": null, "right": null}
-var _trigger_input: Dictionary = {"left": null, "right": null}
-var _skeleton: Skeleton3D
-var _finger_bones: Dictionary = {"left": [], "right": []}
+# (native, exported) rest_curl := 14.0
+# (native, exported) rest_splay := 4.0
+# (native) _grip: Dictionary = {"left": 0.0, "right": 0.0}
+# (native) _trigger: Dictionary = {"left": 0.0, "right": 0.0}
+# (native) _grip_input: Dictionary = {"left": null, "right": null}
+# (native) _trigger_input: Dictionary = {"left": null, "right": null}
+# (native) _skeleton: Skeleton3D
+# (native) _finger_bones: Dictionary = {"left": [], "right": []}
 var _interaction_bones: Dictionary = {}
 var _interaction_hands: Dictionary = {}
 var _forearm_back: Dictionary = {}
 var _forearm_clearance: Dictionary = {}
 signal interaction_hands_updated
-var _glide_travel := 0.0
-var _body_yaw := 0.0
-var _yaw_initialized := false
+# (native) _glide_travel := 0.0
+# (native) _body_yaw := 0.0
+# (native) _yaw_initialized := false
 ## Optional desktop animation provider. It adjusts inferred torso targets only;
 ## tracked VR sources never receive these authored action poses.
-var desktop_pose_driver: Node3D
+# (native) desktop_pose_driver: Node3D
 
-@onready var _head_target: Node3D = %HeadTarget
-@onready var _hip_target: Node3D = %HipsTarget
-@onready var _left_target: Node3D = %LeftHandTarget
-@onready var _right_target: Node3D = %RightHandTarget
-@onready var _left_foot: Node3D = %LeftFootTarget
-@onready var _right_foot: Node3D = %RightFootTarget
+# (native) _head_target, _hip_target, _left_target, _right_target, _left_foot, _right_foot.
+# They were @onready; this @onready keeps that timing (set before _ready(), also for a subclass
+# whose _ready() does not call super()).
+@onready var _targets_bound := _bind_targets()
+
+
+func _bind_targets() -> bool:
+	_head_target = %HeadTarget
+	_hip_target = %HipsTarget
+	_left_target = %LeftHandTarget
+	_right_target = %RightHandTarget
+	_left_foot = %LeftFootTarget
+	_right_foot = %RightFootTarget
+	return true
+
+
+func _init() -> void:
+	# Made here, after the member initializers, in the order the old initializers made them.
+	_native_sweep_guard = HAND_SWEEP_GUARD
+	_sweep_shape = SphereShape3D.new()
+	_sweep_query = PhysicsShapeQueryParameters3D.new()
 
 
 func _ready() -> void:
@@ -199,7 +226,11 @@ func _ready() -> void:
 				var rest_back:Vector3=-(rest_points[2]-rest_points[3]).cross(rest_points[4]-rest_points[1]).normalized()*(1. if side=="left" else -1.)
 				_forearm_back[side]=_skeleton.get_bone_global_rest(ids[5]).basis.inverse()*rest_back
 				_forearm_clearance[side]=_measure_forearm_shell(ids,rest_back)
-		_skeleton.skeleton_updated.connect(_cache_interaction_hands)
+		if NATIVE_BODY and FRAME_TRIM:
+			native_bind_interaction_hands(_interaction_bones, _hand_capture)
+			_skeleton.skeleton_updated.connect(native_cache_interaction_hands)
+		else:
+			_skeleton.skeleton_updated.connect(_script_cache_interaction_hands)
 	for i in 2:
 		_feet.append({"planted": Vector3.INF, "from": Vector3.ZERO, "to": Vector3.ZERO, "progress": 1.0, "yaw": 0.0})
 	_apply_mode()
@@ -273,7 +304,11 @@ func grip_amount(side: String) -> float:
 	return float(_grip[side])
 
 
+## NATIVE_BODY: runs the native copy (the one native_process_step() uses), so callers test it.
 func _update_fists(delta: float) -> void:
+	if NATIVE_BODY:
+		native_update_fists(delta)
+		return
 	if _skeleton == null:
 		return
 	# Grip closes everything but the index (a point); trigger closes the index
@@ -321,8 +356,8 @@ func _update_fists(delta: float) -> void:
 		_fist_first[side] = _skeleton.get_bone_pose_rotation(int(fingers[0][0]))
 
 ## Last curl inputs and first-finger rotation written per hand (_update_fists).
-var _fist_key: Dictionary = {"left": PackedFloat64Array(), "right": PackedFloat64Array()}
-var _fist_first: Dictionary = {"left": Quaternion(), "right": Quaternion()}
+# (native) _fist_key: Dictionary = {"left": PackedFloat64Array(), "right": PackedFloat64Array()}
+# (native) _fist_first: Dictionary = {"left": Quaternion(), "right": Quaternion()}
 
 
 ## Visible hands follow tracking, kept outside every pony's coat by a collide-and-slide of the
@@ -332,14 +367,17 @@ var _fist_first: Dictionary = {"left": Quaternion(), "right": Quaternion()}
 var _physics_hands: Dictionary = {}
 const PONY_HAND_CONTACT_LAYER := 4
 var _head_contacts:=preload("res://player/head_contact_query.gd").new(PONY_HAND_CONTACT_LAYER)
-var _head_hand_previous:Dictionary={}
+# (native) _head_hand_previous:Dictionary={}
 
 
 func set_physics_hands(left: Node3D, right: Node3D) -> void:
 	_physics_hands = {"left": left, "right": right}
 
 
+## NATIVE_BODY: runs the native copy (the one native_process_step() uses), so callers test it.
 func _hand_source(side: String, controller: Node3D) -> Variant:
+	if NATIVE_BODY:
+		return native_hand_source(side, controller)
 	if controller == null:
 		return null
 	var resolved:Transform3D=controller.global_transform
@@ -359,6 +397,16 @@ func _hand_source(side: String, controller: Node3D) -> Variant:
 	return resolved
 
 
+## NATIVE_BODY: the five collide-and-slides of _hand_source() (a pony near the hand), called by
+## native_process_step() when the sweep guard finds something on the contact layer.
+func _hand_slide(previous:Transform3D,resolved:Transform3D)->Transform3D:
+	for offset:Vector3 in [Vector3.ZERO,Vector3(0,0,-.07),Vector3(-.035,0,-.035),Vector3(.035,0,-.035),Vector3(0,0,-.12)]:
+		var point:Vector3=resolved*offset
+		var safe:Vector3=_head_contacts.slide(get_world_3d().direct_space_state,previous*offset,point,.03 if offset==Vector3.ZERO else .018)
+		resolved.origin+=safe-point
+	return resolved
+
+
 ## dev 2026-10-20 perf pass: one overlap test around the whole sweep (both hand poses, every
 ## swept point of the palm/edges/fingertips, its ball and the slide's contact inflation) before
 ## the five collide-and-slides (about ten casts and overlap tests per hand per frame). With
@@ -366,8 +414,8 @@ func _hand_source(side: String, controller: Node3D) -> Variant:
 ## as tracked, exactly as the sweeps would leave it. A pony near the hand runs the full sweep
 ## unchanged; the rate stays every frame. false: always sweep.
 const HAND_SWEEP_GUARD := true
-var _sweep_shape:=SphereShape3D.new()
-var _sweep_query:=PhysicsShapeQueryParameters3D.new()
+# (native) _sweep_shape:=SphereShape3D.new()
+# (native) _sweep_query:=PhysicsShapeQueryParameters3D.new()
 
 func _hand_sweep_clear(space:PhysicsDirectSpaceState3D,previous:Transform3D,resolved:Transform3D)->bool:
 	# Offsets above are x within .035 and z within .12 of the hand: |basis*offset| stays under this.
@@ -431,10 +479,14 @@ func refresh_forearm_clearance() -> void:
 ## FRAME_TRIM: per hand, the global poses of its _interaction_bones (same order) copied at the
 ## last skeleton update, the skeleton transform then, and whether that copy is not yet worked out.
 var _hand_capture: Dictionary = {}
-var _hand_capture_skeleton := Transform3D()
-var _hand_capture_pending := false
+# (native) _hand_capture_skeleton := Transform3D()
+# (native) _hand_capture_pending := false
 
 func _cache_interaction_hands() -> void:
+	if NATIVE_BODY and FRAME_TRIM: native_cache_interaction_hands()
+	else: _script_cache_interaction_hands()
+
+func _script_cache_interaction_hands() -> void:
 	# Read after skinning modifiers, before Godot restores the pre-IK pose.
 	# Skeleton updates already queued at scene removal can still emit this signal.
 	if not is_inside_tree() or not is_instance_valid(_skeleton) or not _skeleton.is_inside_tree():
@@ -559,20 +611,25 @@ func _process(delta: float) -> void:
 	var started := Time.get_ticks_usec() if CPU_PROFILE.enabled else 0
 	var step := _body_delta
 	_body_delta = 0.0
-	_process_step(step)
+	if NATIVE_BODY: native_process_step(step)
+	else: _script_process_step(step)
 	if started > 0: CPU_PROFILE.record("anon_body", started)
 
-var _ik_serial := 0
-var _ik_node: Node
+# (native) _ik_serial := 0
+# (native) _ik_node: Node
 ## Desktop only: this pass runs once per physics tick, so the IK may replay it on the frames
 ## between. The headset moves the targets every frame and always solves.
-var _ik_replay := false
+# (native) _ik_replay := false
 
 func _xr_active() -> bool:
 	var vp := get_viewport()
 	return vp != null and vp.use_xr
 
 func _process_step(delta: float) -> void:
+	if NATIVE_BODY: native_process_step(delta)
+	else: _script_process_step(delta)
+
+func _script_process_step(delta: float) -> void:
 	# Every pass may move the IK targets or the animated base pose: the IK solves again on the next
 	# skeleton update and replays that solve on frames without a pass (valve_body_ik.gd).
 	_ik_serial += 1
@@ -680,7 +737,7 @@ func _process_step(delta: float) -> void:
 ## stays authoritative (valve_body_ik.gd pins the head to it), so does every action, held item
 ## and couch rest. desktop_anon.gd supplies the movement state; tracked VR never comes here.
 const MOTION := preload("res://player/anon_motion.gd")
-var _motion: RefCounted
+# (native) _motion: RefCounted
 var _motion_failed := false
 var _motion_frame := Transform3D.IDENTITY
 var _motion_frame_local := Transform3D.IDENTITY
@@ -819,11 +876,11 @@ func _apply_couch_targets(head: Transform3D, body_scale: float) -> void:
 ## becomes standing, saved for next launch (dev, 2026-09-07: "calibrate
 ## physical height"). The tallest-steady heuristic stays as the fallback.
 const CALIBRATION_PATH := "user://calibration.json"
-var _calib_hold := 0.0
+# (native) _calib_hold := 0.0
 var calibration_path := CALIBRATION_PATH
-var height_calibrated := false
+# (native) height_calibrated := false
 var calibration_message := ""
-var _calibration_remaining := 0.0
+# (native) _calibration_remaining := 0.0
 var _calibration_samples: Array[float] = []
 
 
@@ -897,7 +954,7 @@ func _load_calibration() -> void:
 ## Anon's chosen height (Settings player/height_cm, dev 2026-11-03) sizes the tracked VR body and
 ## hands; the headset keeps the camera. Only the player's own tracked rig (a calibration path and an
 ## XR camera) follows it: desktop bodies take the rig's eye (player/desktop_anon.gd), previews theirs.
-var _chosen_height_checked := false
+# (native) _chosen_height_checked := false
 func _follows_chosen_height() -> bool:
 	return not is_instance_valid(desktop_pose_driver) and not calibration_path.is_empty() and _camera is XRCamera3D
 
@@ -922,7 +979,11 @@ func _on_setting_changed(key: String) -> void:
 func _tracking_scale() -> float:
 	return maxf(XRServer.world_scale, .001) if _camera is XRCamera3D else 1.0
 
+## NATIVE_BODY: runs the native copy (the one native_process_step() uses), so callers test it.
 func _update_height(delta: float, eye_height: float) -> void:
+	if NATIVE_BODY:
+		native_update_height(delta, eye_height)
+		return
 	_check_grip_calibration(delta, eye_height)
 	if _calibration_remaining > 0.0:
 		_calibration_remaining = maxf(0.0, _calibration_remaining - delta)
@@ -952,6 +1013,16 @@ func _update_height(delta: float, eye_height: float) -> void:
 		model_scale = lerpf(model_scale, wanted, 1.0 - exp(-delta / 0.3))
 		if _model != null:
 			_model.scale = Vector3.ONE * model_scale
+
+
+## NATIVE_BODY: the countdown block of _update_height(), called by native_process_step() while
+## _calibration_remaining > 0.
+func _calibration_tick(delta: float, eye_height: float) -> void:
+	_calibration_remaining = maxf(0.0, _calibration_remaining - delta)
+	if _calibration_remaining <= 2.0 and is_finite(eye_height) and eye_height >= .8 and eye_height <= 2.5:
+		_calibration_samples.append(eye_height)
+	calibration_message = "Stand straight… %d" % ceili(_calibration_remaining)
+	if _calibration_remaining == 0.0: _finish_height_calibration()
 
 
 func _step_feet(delta: float, hip_flat: Vector3, spread: Vector3, yaw_angle: float) -> void:

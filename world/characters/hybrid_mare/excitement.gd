@@ -1,4 +1,4 @@
-extends Node
+extends PonyExcitementNative
 ## Excitement, shown the way each kind of pony shows it. Pegasi (dev 2026-10-17: "pegasi will extend
 ## their wings when they're excited (kissing or prolonged head scratches or called by the ai as a
 ## facial expression)", "a wing flutter expression too where it'll just open and close"); earth
@@ -15,6 +15,13 @@ extends Node
 ##   kick()), then a forehoof raised and curled for as long as it lasts. Skipped if a hoof is
 ##   already busy (a door, a hand holding it) or she is lying or sitting.
 ## Far ponies (SimTier.FAR) show nothing but wings.
+##
+## Native calm beat (CPU port 2026-12-07, unit excitement): the native base PonyExcitementNative
+## (native/pony_solver/src/excitement_native.cpp) holds mare, _until, _petted, _shown, _hoof,
+## _raise_leg, _flutter, _spark and _affection_node under these names. Its _calm_beat() is
+## _script_calm_beat() below in C++, and its _native_beat() is the Beat timer's callback: calm beats
+## never enter script; any other beat runs _beat_after_calm() here. Rollback: NATIVE_CALM = false
+## (or `--native-excite=off`; `--native-excite=on` turns it on for one run).
 const WINGS := preload("res://world/characters/hybrid_mare/hybrid_open_wings.gd")
 const BEAT := 0.1
 const PET_SECONDS := 4.0
@@ -30,15 +37,10 @@ const KICK_SECONDS := 0.6
 const RAISE_MAX_SECONDS := 12.0
 const EXCITING := ["head", "neck", "mane"]
 enum Hoof { IDLE, KICKING, RAISED, DONE }
-var mare: Node3D
+# Native (PonyExcitementNative): mare: Node3D, _petted := 0.0, _until := 0.0 (seconds of excitement
+# left: kiss, petting afterglow, AI tag), _flutter := 0.0 (flutter clock; < 0 when none),
+# _shown := false, _spark := 0.0, _hoof := Hoof.IDLE (int), _raise_leg := -1.
 var _beat := 0.0
-var _petted := 0.0
-var _until := 0.0          # seconds of excitement left (kiss, petting afterglow, AI tag)
-var _flutter := 0.0        # flutter clock; < 0 when none
-var _shown := false
-var _spark := 0.0
-var _hoof := Hoof.IDLE
-var _raise_leg := -1
 ## Beat cost (perf overhaul 2026-11-21, lane pony_tick): what her identity says about wings and horn,
 ## read once per beat instead of six to eight times through method calls (calls outside a beat, such as
 ## spread() and flutter(), read them fresh), and her Affection node kept once found. 45 ponies x 10
@@ -48,7 +50,10 @@ var _in_beat := false
 var _id_read := false
 var _id_wings := false
 var _id_horn := false
-var _affection_node: Node
+# _affection_node: Node is native (PonyExcitementNative).
+const NATIVE_CALM := true  # rollback switch
+static var _native_on: bool = (NATIVE_CALM and not ("--native-excite=off" in OS.get_cmdline_user_args())) \
+		or "--native-excite=on" in OS.get_cmdline_user_args()
 
 func setup(owner_mare: Node3D) -> void:
 	mare = owner_mare
@@ -56,7 +61,8 @@ func setup(owner_mare: Node3D) -> void:
 	# The beat runs on a Timer; only a flutter needs every frame (2026-10-23 CPU pass: 44 ponies'
 	# per-frame callbacks for a 10 Hz beat).
 	var beat := Timer.new(); beat.name = "Beat"; beat.wait_time = BEAT; beat.autostart = true
-	beat.timeout.connect(_on_beat)
+	# NATIVE_CALM: the native callback, which runs _beat_after_calm() only when she is not calm.
+	beat.timeout.connect(_native_beat if _native_on and CALM_BEAT and BEAT_CACHE else _on_beat)
 	add_child(beat)
 	set_process(false)
 
@@ -141,7 +147,8 @@ func _process(delta: float) -> void:
 ## by it anyway). Rollback: CALM_BEAT = false. Parity: tools/profile/port_frame_excite_parity.gd.
 const CALM_BEAT := true
 
-func _calm_beat() -> bool:
+## The script form of the native _calm_beat() (NATIVE_CALM off).
+func _script_calm_beat() -> bool:
 	if _until != 0.0 or _petted != 0.0 or _shown or _hoof != Hoof.IDLE or _raise_leg != -1 or _flutter >= 0.0: return false
 	if not is_instance_valid(mare): return false
 	var affection: Node = _affection_node if BEAT_CACHE and is_instance_valid(_affection_node) and _affection_node.get_parent() == mare \
@@ -154,7 +161,11 @@ func _calm_beat() -> bool:
 	return true
 
 func _on_beat() -> void:
-	if CALM_BEAT and _calm_beat(): return
+	if CALM_BEAT and (_calm_beat() if _native_on and BEAT_CACHE else _script_calm_beat()): return
+	_beat_after_calm()
+
+## The beat once the calm test has failed (also called by the native _native_beat()).
+func _beat_after_calm() -> void:
 	if not BEAT_CACHE:
 		_beat_body()
 		return

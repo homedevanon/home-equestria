@@ -11,6 +11,7 @@
 
 #include "crowd_batch_math.h"
 #include "pony_clip_step_native.h"
+#include "pony_locomotion_core.h"
 
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/geometry_instance3d.hpp>
@@ -105,6 +106,7 @@ struct Names {
 	StringName beat_pony = "_beat_pony";
 	StringName logic_beat = "_logic_beat";
 	StringName clip_skipped = "_clip_skipped";
+	StringName sim_core_navigator_step = "_simcore_navigator_step";
 	// Strings the scripts compare against.
 	String stand = "stand";
 	String hold = "hold";
@@ -184,13 +186,26 @@ void PonyCrowdBatchNative::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_last_step_us"), &PonyCrowdBatchNative::get_last_step_us);
 	ClassDB::bind_method(D_METHOD("get_total_us"), &PonyCrowdBatchNative::get_total_us);
 	ClassDB::bind_method(D_METHOD("get_batches"), &PonyCrowdBatchNative::get_batches);
+	ClassDB::bind_method(D_METHOD("set_navigator_cadence", "navigator", "phase", "divisor", "initial_elapsed"), &PonyCrowdBatchNative::set_navigator_cadence, DEFVAL(-1.0));
 	ClassDB::bind_method(D_METHOD("reset_counters"), &PonyCrowdBatchNative::reset_counters);
 	BIND_CONSTANT(ROLE_BODIES);
 	BIND_CONSTANT(ROLE_NAVIGATORS);
 }
 
 void PonyCrowdBatchNative::configure(const Dictionary &c) {
-	role = int64_t(c.get("role", int64_t(ROLE_BODIES)));
+	const int64_t new_role = int64_t(c.get("role", int64_t(ROLE_BODIES)));
+	const bool new_sim_core = bool(c.get("sim_core", false));
+	if (sim_core && (!new_sim_core || new_role != role)) {
+		for (const ObjectID &id : members) {
+			Node *member = Object::cast_to<Node>(ObjectDB::get_instance(uint64_t(id)));
+			if (member != nullptr) {
+				release_sim_core(member);
+			}
+		}
+		navigator_cadence = NavCadenceRows();
+	}
+	role = new_role;
+	sim_core = new_sim_core;
 	tier_hero = int64_t(c.get("tier_hero", 0));
 	tier_near = int64_t(c.get("tier_near", 1));
 	tier_far = int64_t(c.get("tier_far", 2));
@@ -199,6 +214,9 @@ void PonyCrowdBatchNative::configure(const Dictionary &c) {
 	tick_skip = bool(c.get("tick_skip", true));
 	impostor_on_physics = bool(c.get("impostor_on_physics", true));
 	clip_step_native = bool(c.get("clip_step_native", true));
+	// pony_locomotion.gd NATIVE_CORE_FIELDS: read PonyLocomotionCore fields directly. A caller that
+	// does not pass it (a pony script from before the port) keeps the by-name path.
+	core_fields = bool(c.get("core_fields", false));
 	hidden_meta = StringName(c.get("hidden_meta", StringName("crowd_hidden")));
 	// Navigators run before the follow driver (-5), as their own priority (-10) did; bodies run
 	// before every priority-0 node, so each pony's children (rig modifiers, touch body) still follow
@@ -229,6 +247,7 @@ void PonyCrowdBatchNative::_notification(int p_what) {
 		}
 		members.clear();
 		waiting.clear();
+		navigator_cadence = NavCadenceRows();
 	} else if (p_what == NOTIFICATION_PHYSICS_PROCESS) {
 		step(get_physics_process_delta_time());
 	}
@@ -258,6 +277,7 @@ bool PonyCrowdBatchNative::add(Node *member) {
 // her script join again later (she left the tree; she will join on her first step back in it).
 void PonyCrowdBatchNative::release(Node *member, bool restore) {
 	const ObjectID id(member->get_instance_id());
+	release_sim_core(member);
 	members.erase(std::remove(members.begin(), members.end(), id), members.end());
 	waiting.erase(std::remove(waiting.begin(), waiting.end(), id), waiting.end());
 	const Callable exiting = callable_mp(this, &PonyCrowdBatchNative::on_member_exiting).bind(uint64_t(id));
@@ -268,6 +288,21 @@ void PonyCrowdBatchNative::release(Node *member, bool restore) {
 	if (restore) {
 		member->set(names().tried, false);
 		member->set_physics_process(true);
+	}
+}
+
+void PonyCrowdBatchNative::release_sim_core(Node *member) {
+	const uint64_t id = member->get_instance_id();
+	const double elapsed = navigator_cadence.erase(id);
+	if (elapsed >= 0.0) {
+		member->set(names().clip_skipped, elapsed);
+	}
+}
+
+void PonyCrowdBatchNative::set_navigator_cadence(uint64_t navigator, int64_t phase, int64_t divisor, double initial_elapsed) {
+	if (sim_core && role == ROLE_NAVIGATORS &&
+			std::find(members.begin(), members.end(), ObjectID(navigator)) != members.end()) {
+		navigator_cadence.set(navigator, phase, divisor, initial_elapsed);
 	}
 }
 
@@ -332,6 +367,16 @@ void PonyCrowdBatchNative::step(double delta) {
 		if (member == nullptr || !member->is_inside_tree() || member->is_physics_processing() || !member->can_process()) {
 			continue;
 		}
+		if (sim_core && role == ROLE_NAVIGATORS && navigator_cadence.contains(uint64_t(id))) {
+			const double elapsed = navigator_cadence.advance(uint64_t(id), delta, frames);
+			if (elapsed < 0.0) {
+				fast_steps += 1;
+			} else {
+				script_steps += 1;
+				member->call(n.sim_core_navigator_step, elapsed);
+			}
+			continue;
+		}
 		const bool fast = role == ROLE_NAVIGATORS ? fast_navigator(member, delta, frames) : fast_body(member, delta, frames);
 		if (fast) {
 			fast_steps += 1;
@@ -353,12 +398,13 @@ bool PonyCrowdBatchNative::fast_navigator(Node *navigator, double delta, uint64_
 	if (pony == nullptr || pony != object_of(navigator->get(n.beat_pony)) || !truth(navigator->get(n.logic_beat))) {
 		return false; // not set up yet (her first step) or another pony: the script runs
 	}
-	const int64_t tier = int64_t(pony->get(n.sim_tier));
+	const PonyFields f(pony, core_fields);
+	const int64_t tier = int64_t(CORE_GET(f, sim_tier));
 	if (tier == tier_hero) {
 		return false;
 	}
-	const int64_t divisor = crowdbatch::logic_divisor(tier == tier_far, int64_t(pony->get(n.far_logic_divisor)), logic_divisor_near);
-	if (crowdbatch::on_beat(int64_t(frames), int64_t(pony->get(n.sim_phase)), divisor)) {
+	const int64_t divisor = crowdbatch::logic_divisor(tier == tier_far, int64_t(CORE_GET(f, far_logic_divisor)), logic_divisor_near);
+	if (crowdbatch::on_beat(int64_t(frames), int64_t(CORE_GET(f, sim_phase)), divisor)) {
 		return false;
 	}
 	add_double(navigator, n.clip_skipped, delta);
@@ -366,12 +412,14 @@ bool PonyCrowdBatchNative::fast_navigator(Node *navigator, double delta, uint64_
 }
 
 // pony_locomotion.gd _clip_step(delta).
-void PonyCrowdBatchNative::clip_step(Object *pony, double delta) {
+void PonyCrowdBatchNative::clip_step(const PonyFields &f, Object *pony, double delta, uint64_t /*frames*/) {
 	const Names &n = names();
 	if (clip_step_native) {
-		PonyClipStepNative *native = Object::cast_to<PonyClipStepNative>(object_of(pony->get(n.clip_native)));
+		const Variant native_value = CORE_GET(f, clip_native);
+		PonyClipStepNative *native = Object::cast_to<PonyClipStepNative>(object_of(native_value));
 		if (native != nullptr) {
-			if (!native->step(pony, delta)) {
+			const bool stepped = native->step(pony, delta);
+			if (!stepped) {
 				pony->call(n.script_clip_step, delta);
 			}
 			return;
@@ -399,28 +447,28 @@ void PonyCrowdBatchNative::animate_impostor(Object *pony, double delta) {
 // pony_locomotion.gd _clock_after_step() with _clock_sleepable() and hybrid_mare.gd
 // _clock_extra_sleepable(), after a gated off-beat step (_clock_gate true, FAR, not held; no
 // pin, no water escape, throw, flight, Pinkie bounce, stance or carry reaction: fast_body's tests).
-void PonyCrowdBatchNative::clock_after_step(Object *pony, uint64_t frames) {
+void PonyCrowdBatchNative::clock_after_step(const PonyFields &f, Object *pony, uint64_t frames) {
 	const Names &n = names();
-	if (truth(pony->get(n.clock_woke)) || !tick_skip) {
+	if (CORE_GET(f, clock_woke) || !tick_skip) {
 		return;
 	}
 	const PostureFacts posture = posture_facts(pony);
 	const bool resting = posture.present && posture.active;
-	const bool paused = truth(pony->get(n.motion_paused));
-	if (!(paused || truth(pony->get(n.coarse_motion)) || resting || pony->has_meta(hidden_meta))) {
+	const bool paused = CORE_GET(f, motion_paused);
+	if (!(paused || CORE_GET(f, coarse_motion) || resting || pony->has_meta(hidden_meta))) {
 		return;
 	}
-	const int64_t far_tick = int64_t(pony->get(n.far_tick_divisor));
-	if (int64_t(pony->get(n.sim_tier)) != tier_far || far_tick <= 1 || truth(pony->get(n.held))) {
+	const int64_t far_tick = int64_t(CORE_GET(f, far_tick_divisor));
+	if (int64_t(CORE_GET(f, sim_tier)) != tier_far || far_tick <= 1 || truth(pony->get(n.held))) {
 		return;
 	}
-	if (resting && (!posture.resting_hold || double(pony->get(n.mixer_hold)) > 0.0 || double(pony->get(n.clip_blend)) < 1.0 ||
+	if (resting && (!posture.resting_hold || double(CORE_GET(f, mixer_hold)) > 0.0 || double(CORE_GET(f, clip_blend)) < 1.0 ||
 							(posture.sleep_blend > 0.0 && posture.sleep_blend < 1.0))) {
 		return;
 	}
 	// water_escape.active, thrown.active(), flight.active(): false (fast_body's tests; the step
 	// changes none of them).
-	pony->set(n.clock_coarse, !paused && !resting);
+	CORE_SET(f, clock_coarse, !paused && !resting);
 	// hybrid_mare.gd _clock_extra_sleepable(): pinkie_bounce, stance, held and carry reaction are
 	// excluded by fast_body; the picture test remains.
 	if (impostor_on_physics && truth(pony->get(n.impostor_shown)) &&
@@ -428,25 +476,26 @@ void PonyCrowdBatchNative::clock_after_step(Object *pony, uint64_t frames) {
 					double(pony->get(n.actual_speed)) / std::max(double(pony->get(n.body_scale)), 0.01) > 0.1)) {
 		return;
 	}
-	const int64_t phase = int64_t(pony->get(n.sim_phase));
-	const int64_t far_logic = int64_t(pony->get(n.far_logic_divisor));
-	pony->set(n.clock_asleep, true);
-	pony->set(n.clock_phase, phase);
-	pony->set(n.clock_far_tick, far_tick);
-	pony->set(n.clock_far_logic, far_logic);
-	pony->set(n.clock_next, crowdbatch::clock_next(int64_t(frames), phase, far_tick, crowdbatch::logic_divisor(true, far_logic, logic_divisor_near)));
+	const int64_t phase = int64_t(CORE_GET(f, sim_phase));
+	const int64_t far_logic = int64_t(CORE_GET(f, far_logic_divisor));
+	CORE_SET(f, clock_asleep, true);
+	CORE_SET(f, clock_phase, phase);
+	CORE_SET(f, clock_far_tick, far_tick);
+	CORE_SET(f, clock_far_logic, far_logic);
+	CORE_SET(f, clock_next, crowdbatch::clock_next(int64_t(frames), phase, far_tick, crowdbatch::logic_divisor(true, far_logic, logic_divisor_near)));
 }
 
 bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) {
 	const Names &n = names();
 	Object *pony = node;
+	const PonyFields f(pony, core_fields);
 
 	// hybrid_mare.gd: `if _clock_asleep and _clock_skip(delta): return`.
-	if (truth(pony->get(n.clock_asleep))) {
-		if (int64_t(frames) < int64_t(pony->get(n.clock_next)) && !(truth(pony->get(n.rig_rest_affection)) && affection_started(pony))) {
-			add_double(pony, n.far_tick_delta, delta);
-			if (truth(pony->get(n.clock_coarse))) {
-				add_double(pony, n.coarse_motion_delta, delta);
+	if (CORE_GET(f, clock_asleep)) {
+		if (int64_t(frames) < int64_t(CORE_GET(f, clock_next)) && !(CORE_GET(f, rig_rest_affection) && affection_started(pony))) {
+			CORE_ADD(f, far_tick_delta, delta);
+			if (CORE_GET(f, clock_coarse)) {
+				CORE_ADD(f, coarse_motion_delta, delta);
 			}
 			return true;
 		}
@@ -454,9 +503,18 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 	}
 
 	// --- Decide (reads only). ---
-	const int64_t tier = int64_t(pony->get(n.sim_tier));
+	const int64_t tier = int64_t(CORE_GET(f, sim_tier));
 	if (tier == tier_hero) {
 		return false;
+	}
+	// Her logic beat goes to the script whatever the checks below say (they all return false too), so
+	// it is decided before them: about 20 fewer property reads per member on each logic beat (2026-12-07).
+	const bool far = tier == tier_far;
+	const int64_t phase = int64_t(CORE_GET(f, sim_phase));
+	const int64_t far_logic = int64_t(CORE_GET(f, far_logic_divisor));
+	const bool logic_tick = crowdbatch::on_beat(int64_t(frames), phase, crowdbatch::logic_divisor(far, far_logic, logic_divisor_near));
+	if (logic_tick) {
+		return false; // her logic beat: the script runs it
 	}
 	// _hybrid_physics(): no carry reaction, no Pinkie bounce, no expression stance to advance.
 	if (truth(pony->get(n.held))) {
@@ -497,7 +555,7 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 	if (hoof == nullptr || int64_t(hoof->get(n.leg_index)) >= 0) {
 		return false;
 	}
-	if (!String(pony->get(n.interaction)).is_empty()) {
+	if (!String(CORE_GET(f, interaction)).is_empty()) {
 		return false;
 	}
 	Object *carry = object_of(pony->get(n.carry));
@@ -513,19 +571,12 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 		return false;
 	}
 	// A FAR rig resting past her idle AffectionPose whose PonyAffection started: the script wakes the rig.
-	if (truth(pony->get(n.rig_rest_affection)) && affection_started(pony)) {
+	if (CORE_GET(f, rig_rest_affection) && affection_started(pony)) {
 		return false;
 	}
-	const bool far = tier == tier_far;
-	const int64_t phase = int64_t(pony->get(n.sim_phase));
-	const int64_t far_logic = int64_t(pony->get(n.far_logic_divisor));
-	const bool logic_tick = crowdbatch::on_beat(int64_t(frames), phase, crowdbatch::logic_divisor(far, far_logic, logic_divisor_near));
-	if (logic_tick) {
-		return false; // her logic beat: the script runs it
-	}
-	const int64_t far_tick = int64_t(pony->get(n.far_tick_divisor));
-	const int64_t hero_div = int64_t(pony->get(n.hero_divisor));
-	const int64_t detail_div = int64_t(pony->get(n.detail_divisor));
+	const int64_t far_tick = int64_t(CORE_GET(f, far_tick_divisor));
+	const int64_t hero_div = int64_t(CORE_GET(f, hero_divisor));
+	const int64_t detail_div = int64_t(CORE_GET(f, detail_divisor));
 	// hybrid_mare.gd needs_full_rate() adds a speaking head; asked only where the script asks it.
 	if ((far && far_tick > 1) || hero_div > 1 || detail_div > 1) {
 		Object *head = object_of(pony->get(n.head));
@@ -535,7 +586,7 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 	}
 	const PostureFacts posture = posture_facts(pony);
 	const bool posture_animating = far && posture.present && posture.active &&
-			(!posture.resting_hold || double(pony->get(n.mixer_hold)) > 0.0 || double(pony->get(n.clip_blend)) < 1.0 ||
+			(!posture.resting_hold || double(CORE_GET(f, mixer_hold)) > 0.0 || double(CORE_GET(f, clip_blend)) < 1.0 ||
 					(posture.sleep_blend > 0.0 && posture.sleep_blend < 1.0));
 	const bool gate = far_tick > 1 && far && !posture_animating;
 	const bool impostor = impostor_on_physics && truth(pony->get(n.impostor_shown));
@@ -548,8 +599,8 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 		}
 	} else {
 		// The ungated path past the beat tests: a posture tick or a frozen rest goes to the script.
-		const bool paused_return = truth(pony->get(n.motion_paused)) && !truth(pony->get(n.single_step));
-		if (!paused_return && (posture.active || truth(pony->get(n.rest_frozen)))) {
+		const bool paused_return = CORE_GET(f, motion_paused) && !CORE_GET(f, single_step);
+		if (!paused_return && (posture.active || CORE_GET(f, rest_frozen))) {
 			return false;
 		}
 	}
@@ -558,48 +609,48 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 	if (impostor) {
 		animate_impostor(pony, delta);
 	}
-	pony->set(n.clock_woke, false);
+	CORE_SET(f, clock_woke, false);
 	if (gate) {
 		// pony_locomotion.gd: the FAR work-beat gate, off both beats.
-		pony->set(n.clock_gate, true);
-		add_double(pony, n.far_tick_delta, delta);
-		if (!truth(pony->get(n.motion_paused)) && !posture.active) {
-			if (truth(pony->get(n.coarse_motion)) || pony->has_meta(hidden_meta)) {
-				add_double(pony, n.coarse_motion_delta, delta);
+		CORE_SET(f, clock_gate, true);
+		CORE_ADD(f, far_tick_delta, delta);
+		if (!CORE_GET(f, motion_paused) && !posture.active) {
+			if (CORE_GET(f, coarse_motion) || pony->has_meta(hidden_meta)) {
+				CORE_ADD(f, coarse_motion_delta, delta);
 			} else if (offbeat_half && ((int64_t(frames) + phase) & 1) == 1) {
-				add_double(pony, n.offbeat_hold, delta);
+				CORE_ADD(f, offbeat_hold, delta);
 			} else {
-				const double hold = double(pony->get(n.offbeat_hold));
-				clip_step(pony, delta + hold);
-				pony->set(n.offbeat_hold, 0.0);
+				const double hold = double(CORE_GET(f, offbeat_hold));
+				clip_step(f, pony, delta + hold, frames);
+				CORE_SET(f, offbeat_hold, 0.0);
 			}
 		}
 		// hybrid_mare.gd: FAR has no face step; then _clock_after_step().
-		clock_after_step(pony, frames);
+		clock_after_step(f, pony, frames);
 		return true;
 	}
-	pony->set(n.clock_gate, false);
-	pony->set(n.far_tick_delta, 0.0);
-	const double motion_delta = delta + double(pony->get(n.offbeat_hold));
-	pony->set(n.offbeat_hold, 0.0);
-	add_double(pony, n.watch_delta, delta);
+	CORE_SET(f, clock_gate, false);
+	CORE_SET(f, far_tick_delta, 0.0);
+	const double motion_delta = delta + double(CORE_GET(f, offbeat_hold));
+	CORE_SET(f, offbeat_hold, 0.0);
+	CORE_ADD(f, watch_delta, delta);
 	if ((hero_div > 1 || detail_div > 1) && hero_div > 2 && !posture.resting_hold) {
-		pony->set(n.hero_divisor, int64_t(2));
+		CORE_SET(f, hero_divisor, int64_t(2));
 	}
-	if (truth(pony->get(n.motion_paused)) && !truth(pony->get(n.single_step))) {
+	if (CORE_GET(f, motion_paused) && !CORE_GET(f, single_step)) {
 		return true; // paused: the hybrid face step also returns on motion_paused
 	}
-	pony->set(n.single_step, false);
+	CORE_SET(f, single_step, false);
 	// hoof_hold.prepare(delta) with no hoof held.
 	hoof->set(n.hoof_delta, std::min(delta, 0.05));
-	pony->set(n.posture_delta, 0.0);
+	CORE_SET(f, posture_delta, 0.0);
 	// _far_tick(delta, motion_delta) off her logic beat.
-	pony->set(n.tick, int64_t(pony->get(n.tick)) + 1);
-	add_double(pony, n.logic_delta, delta);
-	pony->set(n.logic_steps, int64_t(pony->get(n.logic_steps)) + 1);
-	clip_step(pony, motion_delta);
+	CORE_SET(f, tick, int64_t(CORE_GET(f, tick)) + 1);
+	CORE_ADD(f, logic_delta, delta);
+	CORE_SET(f, logic_steps, int64_t(CORE_GET(f, logic_steps)) + 1);
+	clip_step(f, pony, motion_delta, frames);
 	// hybrid_mare.gd face step off the logic beat: only the time.
-	if (object_of(pony->get(n.eye_motion)) != nullptr && !truth(pony->get(n.motion_paused)) && int64_t(pony->get(n.sim_tier)) != tier_far) {
+	if (object_of(pony->get(n.eye_motion)) != nullptr && !CORE_GET(f, motion_paused) && int64_t(CORE_GET(f, sim_tier)) != tier_far) {
 		add_double(pony, n.face_delta, delta);
 	}
 	return true;

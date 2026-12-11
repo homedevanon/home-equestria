@@ -27,6 +27,8 @@
 #include <godot_cpp/variant/typed_array.hpp>
 #include <godot_cpp/variant/vector3.hpp>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
@@ -55,6 +57,26 @@ class PonyNavFollowDriverNative : public Node {
 
 	// Rows queued this frame (submit order), as the script's _rows.
 	std::vector<ObjectID> rows;
+	// Stock navigators publish their input packet with their submission. Mods retain
+	// the late-bound script reads. Both paths share the submit order.
+	static constexpr std::size_t STEERING_INPUTS = 13;
+	struct SteeringRow {
+		int64_t frame = -1;
+		ObjectID pony;
+		ObjectID service;
+		int64_t slot = -1;
+		int64_t generation = -1;
+		std::array<float, STEERING_INPUTS> inputs{};
+	};
+	std::unordered_map<uint64_t, SteeringRow> steering_rows;
+	const SteeringRow *steering_row(ObjectID p_navigator, int64_t p_frame) const;
+
+	// Keep the backing storage for the native gather from one batch to the next.
+	std::vector<int64_t> key_rows;
+	std::vector<Vector3> position_rows;
+	std::vector<Vector3> velocity_rows;
+	std::vector<float> heading_rows;
+	std::vector<float> input_rows;
 	// Observer snapshot (the script's _peer_navs/_peer_ponies/_peer_keys/_peer_slots/_peer_stamp).
 	bool peers_dirty = true;
 	std::vector<ObjectID> peer_navs;
@@ -94,6 +116,9 @@ protected:
 public:
 	void native_configure(const Ref<Script> &p_backend);
 	void native_submit(Object *p_navigator);
+	void native_submit_steering(Object *p_navigator, Node3D *p_pony, Object *p_service,
+			const PackedInt64Array &p_handle, const PackedFloat32Array &p_inputs, int64_t p_frame);
+	void native_forget_steering(Object *p_navigator);
 	void native_invalidate_peers();
 	// native_follow_driver.gd _physics_process body (OBSERVER_CACHE path). Returns 0 when nothing
 	// was queued or the backend is missing, 1 when a batch ran.

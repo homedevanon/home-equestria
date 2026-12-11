@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dkuagyye5sa1g"
-path="res://.godot/imported/house_e_lining_T_floor_planks.png-dc643bf1ee205333d78724075709038c.ctex"
+path.s3tc="res://.godot/imported/house_e_lining_T_floor_planks.png-dc643bf1ee205333d78724075709038c.s3tc.ctex"
+path.etc2="res://.godot/imported/house_e_lining_T_floor_planks.png-dc643bf1ee205333d78724075709038c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1117586d9824fbed1bbd08a54805b37d"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/interiors/linings/house_e_lining_T_floor_planks.png"
-dest_files=["res://.godot/imported/house_e_lining_T_floor_planks.png-dc643bf1ee205333d78724075709038c.ctex"]
+dest_files=["res://.godot/imported/house_e_lining_T_floor_planks.png-dc643bf1ee205333d78724075709038c.s3tc.ctex", "res://.godot/imported/house_e_lining_T_floor_planks.png-dc643bf1ee205333d78724075709038c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

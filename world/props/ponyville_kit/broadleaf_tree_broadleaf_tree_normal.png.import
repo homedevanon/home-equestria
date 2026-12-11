@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cfbn1ts3rl0im"
-path="res://.godot/imported/broadleaf_tree_broadleaf_tree_normal.png-06f68e81cdcced671b46e0d155ddee32.ctex"
+path.s3tc="res://.godot/imported/broadleaf_tree_broadleaf_tree_normal.png-06f68e81cdcced671b46e0d155ddee32.s3tc.ctex"
+path.etc2="res://.godot/imported/broadleaf_tree_broadleaf_tree_normal.png-06f68e81cdcced671b46e0d155ddee32.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "499c340ae6d9441a8f36ba2c13de4bc2"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/broadleaf_tree_broadleaf_tree_normal.png"
-dest_files=["res://.godot/imported/broadleaf_tree_broadleaf_tree_normal.png-06f68e81cdcced671b46e0d155ddee32.ctex"]
+dest_files=["res://.godot/imported/broadleaf_tree_broadleaf_tree_normal.png-06f68e81cdcced671b46e0d155ddee32.s3tc.ctex", "res://.godot/imported/broadleaf_tree_broadleaf_tree_normal.png-06f68e81cdcced671b46e0d155ddee32.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

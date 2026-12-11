@@ -19,6 +19,11 @@ const APPOINTMENT_STEPS := preload("res://world/life/appointments/appointment_st
 const ACTION := preload("res://world/life/day/day_action.gd")
 const ESSENCE := preload("res://world/life/essence.gd")
 const ACTION_DIR := "res://world/life/day/actions/"
+const SIM_CORE := preload("res://world/characters/crowd/sim_core_policy.gd")
+const RIVER := preload("res://world/navigation/river_crossings.gd")
+const RUNNER_PATH := "res://world/life/day/day_runner.gd"
+const NAVIGATOR_PATH := "res://world/characters/navigation/pony_navigator.gd"
+const BRIDGE_HANDLERS := ["visit", "cook_at_home", "shop", "go_to", "seasonal/pick_flowers"]
 const NIGHT_REST := preload("res://world/life/night_rest.gd")
 const KIT_STATE := preload("res://world/props/ponyville_kit/kit_state.gd")
 ## Job targets ("job:cider_stand") resolve through the work_job handler (mechanics P7).
@@ -40,11 +45,19 @@ var held: Dictionary = {}
 var _timer := 0.0
 static var _handlers := {}
 static var _traits_cache := {}
+const START_SCAN_LIMIT := 8
+const HANDLER_LOAD_LIMIT := 4
+var _starts: Dictionary = {}
+var _start_frame := -1
+static var _loading_handlers: Dictionary = {}
+var _bounded_starts := false
 
 func setup(people: Node, rest: Node) -> void:
 	population = people
 	night_rest = rest
 	clock = get_node_or_null("/root/TimeOfDay")
+	_bounded_starts = get_script().resource_path == RUNNER_PATH and SIM_CORE.owns_script(get_script())
+	if _bounded_starts and SIM_CORE.enabled: RIVER.warm()
 	add_to_group("day_runner")
 
 func life() -> Node:
@@ -60,6 +73,10 @@ func _day_key() -> int:
 
 func _physics_process(delta: float) -> void:
 	var started := Time.get_ticks_usec() if CPU_PROFILE.enabled else 0
+	if _bounded_starts and SIM_CORE.enabled:
+		_poll_handler_loads()
+		RIVER.reap_discarded_routes()
+		_commit_pending_start()
 	_physics_step(delta)
 	if started > 0: CPU_PROFILE.record("day_runner", started)
 
@@ -153,7 +170,7 @@ func _resident(id: String, day: int, hours: float, live: Dictionary, busy: Dicti
 		picker.tick(actor, id, CHECK, not _idle_ok(id, card))
 		if prof: lap = _lap("day_fidgets", lap)
 		live[id] = actor
-		if card.action != null: busy[id] = true
+		if card.action != null or _starts.has(id): busy[id] = true
 	else:
 		if card.action != null: _body_to_essence(id, card)
 		_step_essence(id, card, hours)
@@ -200,7 +217,7 @@ func _whole_pass(delta: float) -> void:
 			picker.tick(actor, id, CHECK, not _idle_ok(id, card))
 			if prof: lap = _lap("day_fidgets", lap)
 			live[id] = actor
-			if card.action != null: busy[id] = true
+			if card.action != null or _starts.has(id): busy[id] = true
 		else:
 			if card.action != null: _body_to_essence(id, card)
 			_step_essence(id, card, hours)
@@ -256,6 +273,7 @@ func _resumed_index(id: String, day: int) -> int:
 func refresh_appointments(id: String) -> void:
 	var card: Dictionary = cards.get(id, {})
 	if card.is_empty() or clock == null or int(card.get("day", -1)) != _day_key(): return
+	_starts.erase(id)
 	var keep := mini(int(card.index) + (1 if card.get("action") != null or not (card.get("essence", {}) as Dictionary).is_empty() else 0), card.steps.size())
 	var steps: Array = card.steps
 	card.steps = steps.slice(0, keep) + APPOINTMENT_STEPS.merge(id, int(card.day), steps.slice(keep), _appointments())
@@ -272,6 +290,7 @@ func changed_residence(id: String) -> void:
 	_fidgets.erase(id)
 
 func _end_card(id: String, card: Dictionary) -> void:
+	_starts.erase(id)
 	if card.is_empty(): return
 	if card.get("action") != null: card.action.stop(card.ctx)
 	_cancel_step_state(card.get("ctx", {}))
@@ -406,6 +425,9 @@ func _step(id: String, actor: Node3D, card: Dictionary, hours: float) -> void:
 		return
 	if card.index >= card.steps.size(): return
 	var step: Dictionary = card.steps[card.index]
+	var handler := str(step.handler)
+	if _bounded_starts and SIM_CORE.enabled and hours + 0.25 >= float(step.start) and hours <= float(step.until):
+		_request_handler_load(handler)
 	if hours > float(step.until):
 		card.index += 1   # the moment passed (sidetracked, asleep, busy): let it go
 		_publish(id, actor, card)
@@ -414,6 +436,46 @@ func _step(id: String, actor: Node3D, card: Dictionary, hours: float) -> void:
 	# Out with friends when the next thing comes up: sometimes she stays with them.
 	var group: Dictionary = actor.get_meta("social_group", {})
 	if group.get("members", []).size() > 1 and _sidetracked(id, card, step): return
+	if not _bounded_starts or not SIM_CORE.enabled:
+		_start_action(id, actor, nav, card, step)
+		return
+	if not _starts.has(id):
+		_starts[id] = {"card": card, "step": step, "index": int(card.index), "actor": actor.get_instance_id()}
+
+## Keep the command and lease mutations on physics. Re-read live state at commit, since a
+## pending resident can stream out, get an appointment, or come under a different owner.
+func _commit_pending_start() -> void:
+	if _starts.is_empty() or not is_instance_valid(population) or not is_instance_valid(clock): return
+	var frame := Engine.get_process_frames()
+	if frame == _start_frame: return
+	_start_frame = frame
+	var day := _day_key()
+	var hours := _card_hours()
+	var scanned := 0
+	for id: String in _starts.keys():
+		if scanned >= START_SCAN_LIMIT: return
+		scanned += 1
+		var pending: Dictionary = _starts[id]
+		_starts.erase(id)
+		var card: Dictionary = cards.get(id, {})
+		if not is_same(card, pending.card) or int(card.day) != day or int(card.index) != int(pending.index) \
+				or card.action != null or held.has(id) or not population.config.assignments.has(id): continue
+		if int(card.index) >= card.steps.size(): continue
+		var step: Dictionary = card.steps[card.index]
+		if not is_same(step, pending.step) or hours < float(step.start) or hours > float(step.until): continue
+		var actor: Node3D = population.live.get(id, {}).get("actor")
+		if not is_instance_valid(actor) or not actor.is_inside_tree() or actor.is_queued_for_deletion() \
+				or actor.get_instance_id() != int(pending.actor): continue
+		var nav := actor.get_node_or_null("Navigator")
+		if nav == null or not _free(actor, nav) or (_talking(id) and not bool(step.get("ai", false))): continue
+		var handler := str(step.handler)
+		if not _request_handler_load(handler):
+			_starts[id] = pending
+			continue
+		_start_action(id, actor, nav, card, step)
+		return
+
+func _start_action(id: String, actor: Node3D, nav: Node, card: Dictionary, step: Dictionary) -> void:
 	if str(step.handler) != "joyride" and not bool(step.get("fixed", false)) and not _in_home_town(id, _step_point(id, step)):
 		card.index += 1
 		_publish(id, actor, card)
@@ -425,7 +487,13 @@ func _step(id: String, actor: Node3D, card: Dictionary, hours: float) -> void:
 	var ctx := {"id": id, "actor": actor, "nav": nav, "step": step, "runner": self, "population": population,
 		"night_rest": night_rest, "tree": get_tree(), "kit_state": KIT_STATE.for_node(self),
 		"day": int(card.day), "step_key": "%s:%d:%d" % [id, int(card.day), int(card.index)]}
-	if action.start(ctx):
+	var prepare_bridge: bool = _bounded_starts and SIM_CORE.enabled and str(step.handler) in BRIDGE_HANDLERS \
+		and action.get_script().resource_path == ACTION_DIR + str(step.handler) + ".gd" and SIM_CORE.owns_script(action.get_script()) \
+		and nav.get_script() != null and nav.get_script().resource_path == NAVIGATOR_PATH and SIM_CORE.owns_script(nav.get_script())
+	if prepare_bridge: nav._simcore_prepare_day_route = true
+	var began: bool = action.start(ctx)
+	if prepare_bridge and is_instance_valid(nav): nav._simcore_prepare_day_route = false
+	if began:
 		card.action = action
 		card.ctx = ctx
 		_set_busy(id, true)
@@ -448,7 +516,7 @@ func _idle_ok(id: String, card: Dictionary) -> bool:
 	var visiting: Variant = population.get("visiting")
 	if visiting is Dictionary and (visiting as Dictionary).has(id): return false
 	var running: RefCounted = card.get("action")
-	if running == null: return true
+	if running == null: return not _starts.has(id)
 	if card.index >= card.steps.size() or str(card.steps[card.index].get("handler", "")) not in IDLE_STAYS: return false
 	return str(running.get("_phase")) == "stay"
 
@@ -490,6 +558,7 @@ func _body_free(actor: Node3D) -> bool:
 # --- Unloaded residents -------------------------------------------------------------------------
 
 func _step_essence(id: String, card: Dictionary, hours: float) -> void:
+	_starts.erase(id)
 	var resident := ESSENCE.record(population, id)
 	if resident.is_empty(): return
 	if not card.essence.is_empty():
@@ -520,6 +589,7 @@ func _step_essence(id: String, card: Dictionary, hours: float) -> void:
 		card.index += 1   # nowhere known to go (its zone was never loaded), or out of her town
 		return
 	ESSENCE.leave_outing(population, id, "Off to " + _text(step))
+	if _bounded_starts and SIM_CORE.enabled: _request_handler_load(str(step.handler))
 	card.essence = run
 	_set_busy(id, true)
 	resident.last_reason = "Today's plan: " + _text(step)
@@ -676,6 +746,7 @@ func can_inject(id: String, strict := false) -> bool:
 ## not a resident here, or her loaded body is not free (can_inject).
 func inject_now(id: String, step: Dictionary) -> bool:
 	if not can_inject(id, true): return false
+	_starts.erase(id)
 	var card: Dictionary = cards.get(id, {})
 	var now := _card_hours()
 	var entry := step.duplicate(true)
@@ -710,6 +781,36 @@ func _handler(name: String) -> RefCounted:
 		_handlers[name] = load(path) if ResourceLoader.exists(path) else null
 	var script: Script = _handlers[name]
 	return script.new() if script != null else null
+
+func _request_handler_load(name: String) -> bool:
+	if _handlers.has(name): return true
+	if _loading_handlers.has(name): return false
+	var path := ACTION_DIR + name + ".gd"
+	if ResourceLoader.has_cached(path): return true
+	if not ResourceLoader.exists(path):
+		_handlers[name] = null
+		return true
+	if _loading_handlers.size() >= HANDLER_LOAD_LIMIT: return false
+	if ResourceLoader.load_threaded_request(path, "Script") == OK:
+		_loading_handlers[name] = path
+		return false
+	# A cold load rejected by ResourceLoader must not block a physics callback.
+	var status := ResourceLoader.load_threaded_get_status(path)
+	if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS: return false
+	if status != ResourceLoader.THREAD_LOAD_LOADED: _handlers[name] = null
+	return true
+
+func _poll_handler_loads() -> void:
+	for name: String in _loading_handlers.keys():
+		var path: String = _loading_handlers[name]
+		var status := ResourceLoader.load_threaded_get_status(path)
+		if status == ResourceLoader.THREAD_LOAD_IN_PROGRESS: continue
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			_handlers[name] = ResourceLoader.load_threaded_get(path) as Script
+		elif status == ResourceLoader.THREAD_LOAD_FAILED:
+			ResourceLoader.load_threaded_get(path)
+			_handlers[name] = null
+		_loading_handlers.erase(name)
 
 func _text(step: Dictionary) -> String:
 	return PLANNER.describe(step, func(t): return ACTION.label(get_tree(), str(t)))
@@ -754,4 +855,6 @@ func debug_resident(id: String) -> Dictionary:
 	return {"day": card.day, "index": card.index, "running": card.action != null, "essence": essence, "steps": steps}
 
 func _exit_tree() -> void:
+	_starts.clear()
+	RIVER.shutdown()
 	chats.clear()

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://seky7enghqoi"
-path="res://.godot/imported/crop_row_crop_row_normal.png-7a1dc94ad0de15d13337ca97b1d35cdb.ctex"
+path.s3tc="res://.godot/imported/crop_row_crop_row_normal.png-7a1dc94ad0de15d13337ca97b1d35cdb.s3tc.ctex"
+path.etc2="res://.godot/imported/crop_row_crop_row_normal.png-7a1dc94ad0de15d13337ca97b1d35cdb.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "bc4855dcecfcda491ab7496c33a7712a"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/crop_row_crop_row_normal.png"
-dest_files=["res://.godot/imported/crop_row_crop_row_normal.png-7a1dc94ad0de15d13337ca97b1d35cdb.ctex"]
+dest_files=["res://.godot/imported/crop_row_crop_row_normal.png-7a1dc94ad0de15d13337ca97b1d35cdb.s3tc.ctex", "res://.godot/imported/crop_row_crop_row_normal.png-7a1dc94ad0de15d13337ca97b1d35cdb.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

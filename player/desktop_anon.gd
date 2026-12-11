@@ -1,4 +1,4 @@
-extends Node3D
+extends DesktopAnonNative
 ## Desktop presentation for the accepted Anon rig. Context adapters own actions;
 ## these untracked poses are visual animation, never controller/gesture samples.
 const BODY := preload("res://player/anon_body.tscn")
@@ -11,6 +11,17 @@ const FORM := preload("res://world/life/player_form.gd")
 ## avatar's couch frame and "has motion_hand_marker" are read once a frame / once per avatar
 ## instead of once per hand.
 const FRAME_TRIM := true
+## CPU port (2026-12-07, unit desktop_player): with FRAME_TRIM the frame pass runs in the native base
+## DesktopAnonNative (native/pony_solver/src/desktop_anon_native.cpp), _advance_trimmed() statement for
+## statement. The members it uses live there as properties under the names they had here (lines
+## marked "native property" below). A subclass that overrides _advance_trimmed, is_busy or
+## cancel_action gets the script pass, so its override still runs.
+## Rollback: NATIVE_FRAME = false (or `--native-anon=off` for one run).
+const NATIVE_FRAME := true
+static var _native_on: bool = NATIVE_FRAME and not ("--native-anon=off" in OS.get_cmdline_user_args())
+const NATIVE_FRAME_HELPERS := ["_advance_trimmed", "is_busy", "cancel_action"]
+## -1 not decided yet (first frame), 0 script pass, 1 native pass.
+var _native_frame := -1
 const CONTACT_TIME := .28
 ## A boop is unhurried (dev 2026-10-29: "slower than an instant boop teleport"): the finger takes
 ## BOOP_REACH to arrive, rests a moment and takes BOOP_RETURN to go back to his side.
@@ -22,28 +33,31 @@ const BOOP_TILT := .45
 const MAX_REACH := 1.05
 signal action_contact(kind: String, target: Vector3, side: String)
 signal action_finished(kind: String)
-var avatar: Node3D
-var camera: Camera3D
-var player_body: Node3D
-var active_side := "right"
-var _hands: Dictionary = {}
-var _holds: Dictionary = {}
-var _rest_hands: Dictionary = {}
-var _kind := ""
-var _target := Vector3.ZERO
-var _normal := Vector3.UP
-var _elapsed := 0.0
-var _duration := .7
-var _contact_done := false
-var _start_eye := Vector3.ZERO
-var _start_forward := Vector3.FORWARD
-var _sequence := 0
-var _torso_yaw := 0.0
-var _torso_forward := 0.0
-var _enabled := true
-var _avatar_processing := true
-var _point_forward: Dictionary = {}
-var _point_tip_local: Dictionary = {}
+# var avatar: Node3D  -- native property (DesktopAnonNative)
+# var camera: Camera3D  -- native property (DesktopAnonNative)
+# var player_body: Node3D  -- native property (DesktopAnonNative)
+# var active_side := "right"  -- native property (DesktopAnonNative)
+# var _hands: Dictionary = {}  -- native property (DesktopAnonNative)
+# var _holds: Dictionary = {}  -- native property (DesktopAnonNative)
+# var _rest_hands: Dictionary = {}  -- native property (DesktopAnonNative)
+# var _kind := ""  -- native property (DesktopAnonNative)
+# var _target := Vector3.ZERO  -- native property (DesktopAnonNative)
+# var _normal := Vector3.UP  -- native property (DesktopAnonNative)
+# var _elapsed := 0.0  -- native property (DesktopAnonNative)
+# var _duration := .7  -- native property (DesktopAnonNative)
+# var _contact_done := false  -- native property (DesktopAnonNative)
+# var _start_eye := Vector3.ZERO  -- native property (DesktopAnonNative)
+# var _start_forward := Vector3.FORWARD  -- native property (DesktopAnonNative)
+# var _sequence := 0  -- native property (DesktopAnonNative)
+# var _torso_yaw := 0.0  -- native property (DesktopAnonNative)
+# var _torso_forward := 0.0  -- native property (DesktopAnonNative)
+# var _enabled := true  -- native property (DesktopAnonNative)
+# var _avatar_processing := true  -- native property (DesktopAnonNative)
+# var _point_forward: Dictionary = {}  -- native property (DesktopAnonNative)
+# var _point_tip_local: Dictionary = {}  -- native property (DesktopAnonNative)
+## Where the active hand starts and returns, when it leaves a hold for the action (a boop of the
+## pony he carries, desktop_interactions.gd _begin_held_boop); null = his rest pose.
+# var _from_frame: Variant = null  -- native property (DesktopAnonNative)
 
 func setup(view: Camera3D, body: Node3D) -> void:
 	camera = view
@@ -122,7 +136,7 @@ func is_busy() -> bool:
 
 ## Turn of the boop hand about its pointing finger that lays it flat, palm down, back of the hand
 ## up (measured on the accepted rig: tools/anon/review_boop_hand.gd with EQ_BOOP_ROLL).
-var BOOP_ROLL := -PI * .5
+# var BOOP_ROLL := -PI * .5  -- native property (DesktopAnonNative)
 
 func request_action(kind: String, target: Vector3, normal: Vector3 = Vector3.UP, side: String = "right") -> bool:
 	if not _enabled or is_busy() or not is_instance_valid(camera) or not target.is_finite() or not normal.is_finite(): return false
@@ -133,6 +147,7 @@ func request_action(kind: String, target: Vector3, normal: Vector3 = Vector3.UP,
 	if camera.global_position.distance_to(target) > MAX_REACH * avatar.model_scale: return false
 	_kind = kind
 	active_side = side
+	_from_frame = null
 	_target = target
 	_normal = normal.normalized() if normal.length_squared() > .0001 else Vector3.UP
 	# The nose offer can retain the surrounding coat's normal. A pointed
@@ -177,9 +192,15 @@ func set_rest_hand_targets(left: Node3D, right: Node3D) -> void:
 func clear_rest_hand_targets(left: Node3D, right: Node3D) -> void:
 	if _rest_hands.get("left") == left and _rest_hands.get("right") == right: _rest_hands.clear()
 
+## The active hand's start/return frame for the running action (see _from_frame). Ignored when idle,
+## so a late call after the action ended cannot carry into the next one.
+func set_action_origin(world: Transform3D) -> void:
+	if is_busy() and world.is_finite(): _from_frame = world
+
 func cancel_action() -> void:
 	var previous := _kind
 	_kind = ""
+	_from_frame = null
 	_elapsed = 0.0
 	_torso_yaw = 0.0
 	_torso_forward = 0.0
@@ -189,12 +210,14 @@ func _process(delta: float) -> void:
 	advance(delta)
 
 ## FRAME_TRIM: the avatar has_method("motion_hand_marker") was last asked of.
-var _marker_avatar: Node3D
-var _avatar_has_marker := false
+# var _marker_avatar: Node3D  -- native property (DesktopAnonNative)
+# var _avatar_has_marker := false  -- native property (DesktopAnonNative)
 
 func advance(delta: float) -> void:
 	if FRAME_TRIM:
-		_advance_trimmed(delta)
+		if _native_frame < 0: _native_frame = 1 if _native_frame_allowed() else 0
+		if _native_frame == 1: native_advance_trimmed(delta)
+		else: _advance_trimmed(delta)
 		return
 	if not is_instance_valid(camera) or not is_instance_valid(avatar) or not camera.global_transform.is_finite(): return
 	var human := not FORM.is_pony(FORM.active(get_tree()))
@@ -212,7 +235,7 @@ func advance(delta: float) -> void:
 	var forward := Vector3.UP.cross(flat_right).normalized()
 	var frame := Basis(flat_right, Vector3.UP, -forward)
 	var scale: float = avatar.model_scale
-	var eye := camera.global_position
+	var eye: Vector3 = camera.global_position
 	var busy := is_busy()
 	if busy:
 		if eye.distance_to(_start_eye) > .2 * scale or (-camera.global_basis.z).dot(_start_forward) < .70 or (is_instance_valid(player_body) and player_body.get("controls_locked") == true):
@@ -252,7 +275,7 @@ func advance(delta: float) -> void:
 		# and the arm reaches about 0.66 m to the palm (tools/anon/probe_rest_arms.gd), so the old
 		# 0.80 m target bent the elbows and the IK pole swung the forearms out in front.
 		var rest := Vector3(sign_side * .22, -.88, .01)
-		var palm := eye + frame * rest * scale
+		var palm: Vector3 = eye + frame * rest * scale
 		var hand_basis := frame
 		# Hanging hands point their fingers at the ground, not ahead (dev 2026-10-14): turn the
 		# rest frame so the measured finger direction (marker space) points straight down.
@@ -350,6 +373,20 @@ func advance(delta: float) -> void:
 		action_contact.emit(_kind, _target, active_side)
 	if busy and _elapsed >= _duration: cancel_action()
 
+## The native pass is used only when no script in this node's chain overrides a function it copies
+## (get_script_method_list() lists an overridden method once per script that defines it).
+func _native_frame_allowed() -> bool:
+	if not _native_on: return false
+	var own := get_script() as Script
+	if own == null: return false
+	var counts := {}
+	for method: Dictionary in own.get_script_method_list():
+		var method_name: String = method.get("name", "")
+		if method_name in NATIVE_FRAME_HELPERS: counts[method_name] = int(counts.get(method_name, 0)) + 1
+	for method_name: String in counts:
+		if int(counts[method_name]) > 1: return false
+	return true
+
 ## FRAME_TRIM path of advance(), line for line the same pose. Differences, all exact:
 ## - FORM.active() returns FORM.human() when no node is in its group, and is_pony(human()) is
 ##   false, so an empty group means human without building that dictionary; otherwise the old call.
@@ -374,12 +411,12 @@ func _advance_trimmed(delta: float) -> void:
 		cancel_action()
 		return
 	if is_instance_valid(player_body): global_position = player_body.global_position
-	var view := camera.global_transform
+	var view: Transform3D = camera.global_transform
 	var flat_right := Vector3(view.basis.x.x, 0, view.basis.x.z).normalized()
 	var forward := Vector3.UP.cross(flat_right).normalized()
 	var frame := Basis(flat_right, Vector3.UP, -forward)
 	var scale: float = avatar.model_scale
-	var eye := view.origin
+	var eye: Vector3 = view.origin
 	var busy := is_busy()
 	if busy:
 		if eye.distance_to(_start_eye) > .2 * scale or (-view.basis.z).dot(_start_forward) < .70 or (is_instance_valid(player_body) and player_body.get("controls_locked") == true):
@@ -420,7 +457,7 @@ func _advance_trimmed(delta: float) -> void:
 					_point_forward[side] = (previous_marker.global_basis.inverse() * actual_forward).normalized()
 					_point_tip_local[side] = previous_marker.to_local(Vector3(visible_hand.tip)) / maxf(scale, .001)
 		var rest := Vector3(sign_side * .22, -.88, .01)
-		var palm := eye + frame * rest * scale
+		var palm: Vector3 = eye + frame * rest * scale
 		var hand_basis := frame
 		var finger: Vector3 = _point_forward.get(side, Vector3.FORWARD)
 		var finger_world := (frame * finger).normalized()
@@ -439,6 +476,9 @@ func _advance_trimmed(delta: float) -> void:
 			hand_basis = supported.global_basis.orthonormalized()
 		if busy:
 			if side == active_side:
+				if _from_frame is Transform3D:
+					palm = (_from_frame as Transform3D).origin
+					hand_basis = (_from_frame as Transform3D).basis.orthonormalized()
 				var clearance := .125 if _kind == "boop" else (.055 if _kind == "punch" else .035)
 				var surface := _target + _normal * clearance * scale
 				var boop_direction := Vector3.ZERO

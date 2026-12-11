@@ -1,4 +1,4 @@
-extends RefCounted
+extends AnonMotionNative
 ## Desktop body animation for the human player (dev 2026-11-03: "proper walking, sitting,
 ## crouching, et cetera animations to Anon"). Plays the retargeted clips in
 ## player/animations/anon_motion.res (built by tools/anon/build_anon_motion.gd) as the base
@@ -11,6 +11,16 @@ extends RefCounted
 ## world foot locking, so a planted foot never slides.
 ##
 ## Headset bodies never use this: tracked head and hands own the VR body.
+##
+## Native port (2026-12-07, unit player_motion): the per-tick state lives in the native base
+## AnonMotionNative (native/pony_solver/src/anon_motion_native.cpp) under the names it had here:
+## amount, feet_amount, leg_yaw, seated, globals, _phase, _air, _land, _was_airborne, _crouch.
+## `globals` hands out a copy; global_at(i) reads one transform. _init hands the bone and clip
+## tables over with native_bind(); native_update() is update() + _sample() in C++, and
+## native_contact() / native_weights() are contact() / weights() on the native clip weights and
+## times (the script's _weights / _times then stay at zero). Rollback: NATIVE_MOTION = false (or
+## `--native-anon-motion=off`; `--native-anon-motion=on` turns it on for one run); the script
+## bodies _script_update, _script_sample and _script_contact then run on the script tables.
 const LIBRARY := preload("res://player/animations/anon_motion.res")
 ## Model bones the clips animate (fingers stay with the grip code).
 const BONES := ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head",
@@ -47,17 +57,17 @@ const MAX_LEG_TURN := 0.8727
 ## farther than this (body units) from the animated spot.
 const LOCK_SLACK := .3
 const LOCK_RELEASE_TIME := .12
+const NATIVE_MOTION := true  # rollback switch; true only after parity passes
+static var _native_on: bool = (NATIVE_MOTION and not ("--native-anon-motion=off" in OS.get_cmdline_user_args())) \
+		or "--native-anon-motion=on" in OS.get_cmdline_user_args()
 
 var skeleton: Skeleton3D
-## 0..1: how much of the body the animation owns (fades in and out with availability).
-var amount := 0.0
-## Share of the feet that follow the clips rather than anon_body's stepped standing feet.
-var feet_amount := 0.0
-## Leg turn toward the travel direction (radians, about up).
-var leg_yaw := 0.0
-var seated := 0.0
-## Model-space globals of BONES after the latest update (rig rest faces +Z, feet at y 0).
-var globals: Array[Transform3D] = []
+## Native base properties (anon_motion_native.h), same names as the old variables:
+## amount: 0..1, how much of the body the animation owns (fades in and out with availability).
+## feet_amount: share of the feet that follow the clips rather than anon_body's stepped standing feet.
+## leg_yaw: leg turn toward the travel direction (radians, about up). seated.
+## globals: model-space globals of BONES after the latest update (rig rest faces +Z, feet at y 0).
+## _phase, _air, _land (-1 idle), _was_airborne, _crouch.
 var _ids := PackedInt32Array()
 var _parent := PackedInt32Array()
 var _rest_origin := PackedVector3Array()
@@ -66,16 +76,14 @@ var _rest_global_inverse: Array[Basis] = []
 var _clips: Dictionary = {}
 var _weights: Dictionary = {}
 var _times: Dictionary = {}
-var _phase := 0.0
-var _air := 0.0
-var _land := -1.0
-var _was_airborne := false
-var _crouch := 0.0
 var _locks: Array[Dictionary] = [{}, {}]
 var _index: Dictionary = {}
+## True when native_bind() took this body's tables (the native update runs).
+var _native := false
 
 func _init(target: Skeleton3D) -> void:
 	skeleton = target
+	var rest_globals: Array[Transform3D] = []
 	for bone_name: String in BONES:
 		var id := skeleton.find_bone(bone_name)
 		_index[bone_name] = _ids.size()
@@ -88,7 +96,8 @@ func _init(target: Skeleton3D) -> void:
 		_rest_origin.append(rest.origin)
 		_rest_rotation.append(rest.basis.get_rotation_quaternion())
 		_rest_global_inverse.append((skeleton.get_bone_global_rest(id).basis if id >= 0 else Basis.IDENTITY).inverse())
-		globals.append(skeleton.get_bone_global_rest(id) if id >= 0 else Transform3D.IDENTITY)
+		rest_globals.append(skeleton.get_bone_global_rest(id) if id >= 0 else Transform3D.IDENTITY)
+	globals = rest_globals
 	for clip_name: StringName in LIBRARY.get_animation_list():
 		var animation: Animation = LIBRARY.get_animation(clip_name)
 		var tracks := PackedInt32Array()
@@ -102,6 +111,7 @@ func _init(target: Skeleton3D) -> void:
 			"strike": float(animation.get_meta("left_strike", 0.0)) if animation.has_meta("left_strike") else 0.0}
 		_weights[String(clip_name)] = 0.0
 		_times[String(clip_name)] = 0.0
+	_native = _native_on and native_bind(skeleton, _ids, _parent, _rest_origin, _rest_rotation, _clips)
 
 func valid() -> bool:
 	return _ids.find(-1) == -1 and _clips.has("idle")
@@ -110,6 +120,13 @@ func valid() -> bool:
 ## positive to the left), on_floor, crouch (0..1), seated (bool), scale (model scale).
 ## An empty state fades the animation out to the rest pose (couch rests, swimming, knockdown).
 func update(delta: float, state: Dictionary) -> void:
+	if _native:
+		native_update(delta, state)
+		return
+	_script_update(delta, state)
+
+## update() in GDScript: the rollback path (NATIVE_MOTION false).
+func _script_update(delta: float, state: Dictionary) -> void:
 	delta = clampf(delta, 0.0, .1)
 	var on := not state.is_empty()
 	amount = move_toward(amount, 1.0 if on else 0.0, delta / .2)
@@ -176,7 +193,7 @@ func update(delta: float, state: Dictionary) -> void:
 	# Planted standing idle keeps anon_body's stepped feet (turning on the spot steps).
 	var idle_feet := float(_weights.get("idle", 0.0)) + float(_weights.get("jump_land", 0.0))
 	feet_amount = amount * clampf(1.0 - idle_feet, 0.0, 1.0)
-	_sample(scale)
+	_script_sample(scale)
 
 func _stand_weights(speed: float) -> Dictionary:
 	if speed < WALK_FULL: return {"idle": 1.0 - speed / WALK_FULL, "walk": speed / WALK_FULL}
@@ -196,6 +213,9 @@ func _clip_time(clip: String) -> float:
 
 ## Blended contact of one foot (0 left, 1 right) under the current weights.
 func contact(foot: int) -> float:
+	return native_contact(foot) if _native else _script_contact(foot)
+
+func _script_contact(foot: int) -> float:
 	var value := 0.0
 	for clip: String in _weights:
 		var w := float(_weights[clip])
@@ -209,8 +229,9 @@ func contact(foot: int) -> float:
 		if flags[frame] & (1 << foot): value += w
 	return value
 
-func _sample(scale: float) -> void:
+func _script_sample(scale: float) -> void:
 	var count := _ids.size()
+	var out: Array[Transform3D] = globals
 	var rotations: Array[Quaternion] = []
 	rotations.assign(_rest_rotation)
 	var hips := _rest_origin[0]
@@ -237,7 +258,8 @@ func _sample(scale: float) -> void:
 		skeleton.set_bone_pose_rotation(_ids[i], q)
 		if i == 0: skeleton.set_bone_pose_position(_ids[0], origin)
 		var local := Transform3D(Basis(q), origin)
-		globals[i] = globals[_parent[i]] * local if _parent[i] >= 0 else local
+		out[i] = out[_parent[i]] * local if _parent[i] >= 0 else local
+	globals = out
 
 ## Return every animated bone to its rest pose (the body leaves animation entirely).
 func reset_pose() -> void:
@@ -253,12 +275,12 @@ func reset_pose() -> void:
 func target(bone_name: String, frame: Transform3D, scale: float) -> Transform3D:
 	var i := int(_index.get(bone_name, -1))
 	if i < 0: return Transform3D.IDENTITY
-	var g := globals[i]
+	var g := global_at(i)
 	return Transform3D(frame.basis * g.basis * _rest_global_inverse[i], frame.origin + frame.basis * (g.origin * scale))
 
 func point(bone_name: String, frame: Transform3D, scale: float) -> Vector3:
 	var i := int(_index.get(bone_name, -1))
-	return frame.origin + frame.basis * (globals[i].origin * scale) if i >= 0 else frame.origin
+	return frame.origin + frame.basis * (global_at(i).origin * scale) if i >= 0 else frame.origin
 
 ## Model-space pelvis position of the seated clip (for anchoring the hips on a seat).
 func seated_hips() -> Vector3:
@@ -307,4 +329,4 @@ func foot_locked(foot: int) -> bool:
 	return _locks[foot].has("ankle")
 
 func weights() -> Dictionary:
-	return _weights.duplicate()
+	return native_weights() if _native else _weights.duplicate()

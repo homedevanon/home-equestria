@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bdny77tuvarh1"
-path="res://.godot/imported/wall_lantern_wall_lantern_albedo.png-dbbb52e8caf43aa9f9883b22921f5aa3.ctex"
+path.s3tc="res://.godot/imported/wall_lantern_wall_lantern_albedo.png-dbbb52e8caf43aa9f9883b22921f5aa3.s3tc.ctex"
+path.etc2="res://.godot/imported/wall_lantern_wall_lantern_albedo.png-dbbb52e8caf43aa9f9883b22921f5aa3.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "922aa0cf8f7aa44a386aabd8e2b14ba6"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/wall_lantern_wall_lantern_albedo.png"
-dest_files=["res://.godot/imported/wall_lantern_wall_lantern_albedo.png-dbbb52e8caf43aa9f9883b22921f5aa3.ctex"]
+dest_files=["res://.godot/imported/wall_lantern_wall_lantern_albedo.png-dbbb52e8caf43aa9f9883b22921f5aa3.s3tc.ctex", "res://.godot/imported/wall_lantern_wall_lantern_albedo.png-dbbb52e8caf43aa9f9883b22921f5aa3.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

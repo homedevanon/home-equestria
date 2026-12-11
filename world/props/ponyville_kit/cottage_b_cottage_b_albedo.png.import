@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bnx5yxk4cqi1f"
-path="res://.godot/imported/cottage_b_cottage_b_albedo.png-e2fa8c97801c271c96f5132cd15e5183.ctex"
+path.s3tc="res://.godot/imported/cottage_b_cottage_b_albedo.png-e2fa8c97801c271c96f5132cd15e5183.s3tc.ctex"
+path.etc2="res://.godot/imported/cottage_b_cottage_b_albedo.png-e2fa8c97801c271c96f5132cd15e5183.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e3b35e93b9ad79d62bd42910410588f5"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/cottage_b_cottage_b_albedo.png"
-dest_files=["res://.godot/imported/cottage_b_cottage_b_albedo.png-e2fa8c97801c271c96f5132cd15e5183.ctex"]
+dest_files=["res://.godot/imported/cottage_b_cottage_b_albedo.png-e2fa8c97801c271c96f5132cd15e5183.s3tc.ctex", "res://.godot/imported/cottage_b_cottage_b_albedo.png-e2fa8c97801c271c96f5132cd15e5183.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

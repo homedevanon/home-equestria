@@ -63,6 +63,12 @@ const HOOKED_DIR := "user://mods/.hooked"
 ## its copy of a game script does not compile, or (scenario_held) another scenario mod is on; reason: why it is off or held, for the Mods screen.
 ## Read it through pack_rows() (the Mods autoload's Mods.pack_rows()), which is the stable shape.
 static var packs: Array = []
+## Mounted whole-file script replacements, in mount order. A restore pack can give
+## a script back to the game. Used at actor registration, never in the tick loop.
+static var replaced_scripts: Dictionary = {}
+const SCENE_MIGRATOR := preload("res://world/modding/scene_migrator.gd")
+static var _pack_scenes: Array = []
+static var _pack_scripts: Array = []
 ## Every mod found: {id, name, version, author, description, game_version, entry, extends, depends,
 ## patches, update_url, api (mod.json "api", 0 when missing), scenario ({} or the parsed mod.json "scenario", world/modding/scenario.gd parse()),
 ## file, bundled, enabled, errors: Array[String]}. Only mods with no errors run.
@@ -141,6 +147,14 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 			print("[mods] %s replaces %d game file(s): %s" % [row.file, row.overrides.size(), ", ".join(row.overrides.slice(0, 8))])
 		packs.append(row)
 		if row.enabled: _mount(row)
+		if row.mounted:
+			for path: String in row.overrides:
+				if path.get_extension() == "gd": replaced_scripts[path] = true
+			# Scenes and scripts this pack brought, for the native-type scene migration below.
+			for path: String in (row.get("index", {}) as Dictionary):
+				var logical := path.trim_suffix(".remap")
+				if logical.get_extension() in ["tscn", "scn"]: _pack_scenes.append(logical)
+				elif logical.get_extension() in ["gd", "gdc"]: _pack_scripts.append(logical.get_basename() + ".gd")
 		clock.mark("mount " + str(row.file), 20.0)
 		if row.mounted and row.has("checked"): _refresh_checked(row)
 		row.erase("index"); row.erase("checked")
@@ -150,6 +164,7 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 		var next_patches := i + 1 < ordered.size() and not head.is_empty() and str(ordered[i + 1].patch_of) == str(head.file)
 		if not next_patches and not head.is_empty() and head.mounted and not (head.hooked as PackedStringArray).is_empty() and not head.get("hooked_done", false):
 			_restore_hooked(head)
+			for path: String in head.hooked: replaced_scripts.erase(path)
 	# "hooked" lists only the files really taken back (a pack that did not mount took none).
 	for row: Dictionary in ordered:
 		if not row.get("hooked_done", false): row.hooked = PackedStringArray()
@@ -174,6 +189,11 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 	clock.mark("merges")
 	apply_extensions(active())
 	clock.mark("extensions")
+	# Mod scenes saved before the native port (2026-12-07): nodes whose script now needs a native type
+	# get it (world/modding/scene_migrator.gd).
+	SCENE_MIGRATOR.migrate(_pack_scenes, _pack_scripts)
+	_pack_scenes.clear(); _pack_scripts.clear()
+	clock.mark("scene migration")
 
 ## Boot timings, printed when the environment has EQ_MODS_PROFILE=1.
 class _Clock:
@@ -629,6 +649,24 @@ static func _supersede(rows: Array) -> void:
 				loser.reason = "Superseded by %s %s%s." % [winner.title, _version_of(winner, id), " (bundled with the game)" if winner.bundled else " (in your mods folder)"]
 				break
 			if not str(user.superseded_by).is_empty(): break
+	# Two packs in the mods folder with the same mod id (dev 2026-12-07: unfplap 0.7.0 and 0.7.2 were
+	# both mounted, so 0.7.0's files that 0.7.2 dropped stayed in the game): the higher version loads,
+	# the other is off and says so. Equal versions keep the file that sorts last (usually the newer name).
+	for a: Dictionary in rows:
+		if a.bundled or not str(a.superseded_by).is_empty(): continue
+		for b: Dictionary in rows:
+			if b == a or b.bundled or not str(b.superseded_by).is_empty(): continue
+			for id: String in _ids_of(a):
+				if id not in _ids_of(b): continue
+				var va := _version_of(a, id); var vb := _version_of(b, id)
+				var a_wins := BUNDLED.newer(va, vb) or (not BUNDLED.newer(vb, va) and str(a.file) > str(b.file))
+				var winner: Dictionary = a if a_wins else b
+				var loser: Dictionary = b if a_wins else a
+				loser.superseded_by = "%s %s" % [winner.title, _version_of(winner, id)]
+				loser.enabled = false
+				loser.reason = "Superseded by %s %s (%s in your mods folder). You can remove this copy." % [winner.title, _version_of(winner, id), winner.file]
+				break
+			if not str(a.superseded_by).is_empty(): break
 
 ## A pack carrying a mod the game now has built in (BUILT_IN) stays off, with the reason on the
 ## Mods screen. It has no switch: like a superseded copy, it follows the thing that replaced it.

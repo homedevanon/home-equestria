@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://nww1np8rkbrl"
-path="res://.godot/imported/log_half_a_log_half_a_albedo.png-3482eea3ac42679f6f1a59498a5ae5c9.ctex"
+path.s3tc="res://.godot/imported/log_half_a_log_half_a_albedo.png-3482eea3ac42679f6f1a59498a5ae5c9.s3tc.ctex"
+path.etc2="res://.godot/imported/log_half_a_log_half_a_albedo.png-3482eea3ac42679f6f1a59498a5ae5c9.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c5ee348d7e6ce8d84356f464a712a9fe"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/activity/log_half_a_log_half_a_albedo.png"
-dest_files=["res://.godot/imported/log_half_a_log_half_a_albedo.png-3482eea3ac42679f6f1a59498a5ae5c9.ctex"]
+dest_files=["res://.godot/imported/log_half_a_log_half_a_albedo.png-3482eea3ac42679f6f1a59498a5ae5c9.s3tc.ctex", "res://.godot/imported/log_half_a_log_half_a_albedo.png-3482eea3ac42679f6f1a59498a5ae5c9.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

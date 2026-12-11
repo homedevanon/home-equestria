@@ -641,6 +641,11 @@ func _hybrid_physics(delta: float) -> void:
 			expressions.touch("sleep", 0.0, 1.0)
 			expressions.advance(delta, true)
 		return
+	if HIDDEN_FACE_SKIP and _hidden_face_idle(conversing) and _hidden_face_clocks(delta):
+		# Only the eyes' head-turn lead stays current (the line near the end of this function).
+		var lead: Vector3 = secondary.gaze_velocity * 0.05
+		eye_motion.gaze = Vector2(lead.y, lead.x)
+		return
 	var resting: bool = velocity.length() < 0.12 and not head.is_speaking()
 	# Held: the carry pose owns her head and eyes; otherwise she watches the player when
 	# they are near and fills quiet moments with small head looks.
@@ -695,6 +700,54 @@ func _hybrid_physics(delta: float) -> void:
 		else: _boop_eye = attention.eye_target
 		eye_motion.target_world = _boop_eye
 		eye_motion.target_weight = 0.0 if sleeping and not conversing else attention.interest
+
+## Hidden NEAR face skip (CPU port 2026-12-07, unit pony_face). While PonyCrowd hides her, nothing
+## of her draws and her rigs are parked (pony_locomotion.gd HIDDEN_RIG_PARK), yet her 20 Hz face beat
+## still ran attention, expressions and idle twitches. When nothing in her face is under way, the
+## beat now only counts down the helpers' clocks (next idle look, next smile, next ear flick and
+## tail swish) exactly as the full beat would, and keeps "movement does not bank a smile". Anything
+## in flight or due runs the full beat as before: the player inside notice_distance, a look at him
+## or an idle look, a clock that runs out this beat, a smile, a touch, a boop, fluster, a line face,
+## a hold, a carry, sleep or a conversation. Each output the skipped part writes is already at the
+## value it would write again (zero blush, zero target weight), except the eyes' head-turn lead,
+## which the skip keeps writing. Rollback: HIDDEN_FACE_SKIP = false.
+const HIDDEN_FACE_SKIP := true
+
+func _hidden_face_idle(conversing: bool) -> bool:
+	return sim_tier == SimTier.NEAR and has_meta(PonyCrowd.HIDDEN) and not conversing and not _held \
+		and not sleeping and not carry.active and _boop_asleep <= 0.0 and _fluster_seconds == 0.0 \
+		and not boop_node.finger_near and not hoof_hold.active() \
+		and not (pinkie_bounce != null and pinkie_bounce.active()) and expressions.blush_weight == 0.0 \
+		and attention.native_quiet() and expressions.native_quiet() and idle_twitches.settled()
+
+
+## The part of a skipped beat that still changes state: the countdowns attention, expressions and
+## idle_twitches would run, in the same arithmetic. False, with nothing changed, when the full beat
+## must run: the player inside notice_distance (she may turn to him even off screen, and her _yaw
+## tracks him for the behind-her clamp), or a clock that runs out this beat.
+func _hidden_face_clocks(delta: float) -> bool:
+	var target := _attention_target()
+	if target != null and is_instance_valid(target) \
+			and (target.global_position - listen_point()).length() < attention.notice_distance:
+		return false
+	# As the full beat computes them; head.is_speaking() is false (it makes `conversing`), and
+	# sleeping, _held and carry.active are false (_hidden_face_idle).
+	var resting: bool = velocity.length() < 0.12
+	var quiet: bool = resting and not has_meta("affection_active") and is_in_group("sim_ponies")
+	var face: bool = expressions.preview < 0   # a preview face stops advance() at its first line
+	if resting and (attention._idle_wait - delta <= 0.0 or (face and expressions._wait - delta <= 0.0)):
+		return false
+	if quiet and idle_twitches.due(delta):
+		return false
+	if resting: attention._idle_wait -= delta
+	if face:
+		expressions._eye_accent_age += delta
+		# Movement does not bank a smile (hybrid_expressions.gd _episode).
+		if resting: expressions._wait -= delta
+		else: expressions._wait = maxf(expressions._wait, 3.0)
+	if quiet: idle_twitches.count_down(delta)
+	return true
+
 
 ## A settled clip-tier sleep freezes the head and hair rigs with the body.
 func _rest_skeletons() -> Array[Skeleton3D]:
@@ -884,11 +937,17 @@ func _show_far_mesh(mesh: ArrayMesh, show: bool) -> void:
 
 
 ## Impostor past the hand-over distance, only over a shown far mesh and nothing holding her.
+## CPU port 2026-12-07 (unit pony_face): the settings read and the atlas lookup (an identity key
+## string per call) only run where they can change the answer: the distance setting only for a FAR
+## pony over a shown far mesh, and the atlas only while no picture shows (a shown picture's atlas
+## stays in the bank, so _set_impostor(true, ...) would return at once).
 func _update_impostor(distance: float) -> void:
-	var from := IMPOSTORS.distance()
 	var entry := {}
-	var want := sim_tier == SimTier.FAR and _far_mesh_shown and from > 0.0 and distance > from and not _held
+	var want := sim_tier == SimTier.FAR and _far_mesh_shown and not _held
 	if want:
+		var from := IMPOSTORS.distance()
+		want = from > 0.0 and distance > from
+	if want and not _impostor_shown:
 		entry = IMPOSTORS.bank(get_tree()).atlas_for(self)
 		want = not entry.is_empty()
 	_set_impostor(want, entry)
@@ -1539,8 +1598,10 @@ func _dress_body_for_race() -> void:
 			preload("res://world/characters/hybrid_mare/hybrid_mark_fit.gd").apply(mi,identity.cutie_mark,identity.id)
 			# No mark: hide the patch, whose own texture is Rainbow Dash's mark (a modded blank flank
 			# showed it, 2026-12-03). The base game's blank ponies use an empty sheet instead.
+			# Dash herself has no cutie_mark because that native texture IS hers: keep it showing
+			# (dev 2026-12-06: "rainbow dash doesn't have a cutie mark anymore").
 			if identity.cutie_mark == null:
-				mi.visible = false
+				mi.visible = identity.id == "rainbow_dash"
 				continue
 			for si in mi.mesh.get_surface_count():
 				var source := mi.get_active_material(si) as StandardMaterial3D

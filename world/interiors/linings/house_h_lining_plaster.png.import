@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://csfy2p23mvyib"
-path="res://.godot/imported/house_h_lining_plaster.png-a982748e965eaf65ac941b50f8c66168.ctex"
+path.s3tc="res://.godot/imported/house_h_lining_plaster.png-a982748e965eaf65ac941b50f8c66168.s3tc.ctex"
+path.etc2="res://.godot/imported/house_h_lining_plaster.png-a982748e965eaf65ac941b50f8c66168.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8bde8f4f634c03b85332a847c5500aa4"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/interiors/linings/house_h_lining_plaster.png"
-dest_files=["res://.godot/imported/house_h_lining_plaster.png-a982748e965eaf65ac941b50f8c66168.ctex"]
+dest_files=["res://.godot/imported/house_h_lining_plaster.png-a982748e965eaf65ac941b50f8c66168.s3tc.ctex", "res://.godot/imported/house_h_lining_plaster.png-a982748e965eaf65ac941b50f8c66168.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

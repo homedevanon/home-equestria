@@ -1,4 +1,4 @@
-extends Node3D
+extends BirdFlocksNative
 ## Small flocks of birds over the valley (dev 2026-11-10: "small details and liveliness"). The sky
 ## had birdsong (world/ambience.gd) and nothing to sing it. A few loose flocks circle and drift
 ## over the land around the player by day, high enough and far enough to stay small: each bird is
@@ -9,8 +9,18 @@ extends Node3D
 ## Cost: one MultiMesh draw; BIRDS transforms written per frame from a few sines. No physics,
 ## no navigation, nothing saved.
 ## Rollback: ENABLED = false.
+##
+## Native placing (CPU port 2026-12-07, unit birds): the per-bird loop at the end of _process runs in
+## the native base BirdFlocksNative (native/pony_solver/src/bird_flocks_native.cpp, place_flocks()),
+## same maths and the same order of RNG draws and _ground() calls. The flock state stays here in
+## `_flocks` (tools/look/baseline_shots.gd reads it by name). AWAY, LEASH and FADE are repeated in
+## the native file: change both together. The script loop is kept as _script_place_flocks().
+## Rollback: NATIVE_PLACE = false (script loop); NATIVE_BUFFER = false (native loop, but one
+## set_instance_transform / set_instance_custom_data per bird instead of one MultiMesh.set_buffer).
 
 const ENABLED := true
+const NATIVE_PLACE := true  # rollback switch for the native per-bird loop
+const NATIVE_BUFFER := true  # native loop uploads all birds in one MultiMesh.set_buffer call
 const PLAYER_VIEW := preload("res://world/player_view.gd")
 const SHADER := preload("res://world/vfx/bird_flock.gdshader")
 const SHEET := preload("res://world/vfx/textures/bird_fly_sheet.png")
@@ -121,6 +131,14 @@ func _process(delta: float) -> void:
 	if not on: return
 	var flocks_out := 1 if winter else FLOCKS
 	var seconds := Time.get_ticks_msec() * 0.001
+	if NATIVE_PLACE:
+		place_flocks(_flocks, _birds, _rng, delta, eye, seconds, flocks_out, _shown, NATIVE_BUFFER)
+	else:
+		_script_place_flocks(delta, eye, seconds, flocks_out)
+
+
+## The per-bird loop as it was before the native port (NATIVE_PLACE = false runs it).
+func _script_place_flocks(delta: float, eye: Vector3, seconds: float, flocks_out: int) -> void:
 	var index := 0
 	for number: int in _flocks.size():
 		var flock: Dictionary = _flocks[number]

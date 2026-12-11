@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cuos872ph8lvp"
-path="res://.godot/imported/reading_board_reading_board_albedo.png-597111f56d943611f70ec65fe04242cc.ctex"
+path.s3tc="res://.godot/imported/reading_board_reading_board_albedo.png-597111f56d943611f70ec65fe04242cc.s3tc.ctex"
+path.etc2="res://.godot/imported/reading_board_reading_board_albedo.png-597111f56d943611f70ec65fe04242cc.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5343cd58b2a1d6cdbf7dd29232a1ae89"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/reading_board_reading_board_albedo.png"
-dest_files=["res://.godot/imported/reading_board_reading_board_albedo.png-597111f56d943611f70ec65fe04242cc.ctex"]
+dest_files=["res://.godot/imported/reading_board_reading_board_albedo.png-597111f56d943611f70ec65fe04242cc.s3tc.ctex", "res://.godot/imported/reading_board_reading_board_albedo.png-597111f56d943611f70ec65fe04242cc.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

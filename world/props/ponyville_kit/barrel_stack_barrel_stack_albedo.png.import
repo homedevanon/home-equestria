@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cp6er7n875l1u"
-path="res://.godot/imported/barrel_stack_barrel_stack_albedo.png-14af4a0ecd3404b7a66b913ea6c436cc.ctex"
+path.s3tc="res://.godot/imported/barrel_stack_barrel_stack_albedo.png-14af4a0ecd3404b7a66b913ea6c436cc.s3tc.ctex"
+path.etc2="res://.godot/imported/barrel_stack_barrel_stack_albedo.png-14af4a0ecd3404b7a66b913ea6c436cc.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0a3e40fce0fc253a074c4c0d688b917f"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/barrel_stack_barrel_stack_albedo.png"
-dest_files=["res://.godot/imported/barrel_stack_barrel_stack_albedo.png-14af4a0ecd3404b7a66b913ea6c436cc.ctex"]
+dest_files=["res://.godot/imported/barrel_stack_barrel_stack_albedo.png-14af4a0ecd3404b7a66b913ea6c436cc.s3tc.ctex", "res://.godot/imported/barrel_stack_barrel_stack_albedo.png-14af4a0ecd3404b7a66b913ea6c436cc.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

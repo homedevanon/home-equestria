@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dpv541311p0eq"
-path="res://.godot/imported/rose_bed_rose_bed_albedo.png-59f25b6e96624f679c03e2c89e920f7d.ctex"
+path.s3tc="res://.godot/imported/rose_bed_rose_bed_albedo.png-59f25b6e96624f679c03e2c89e920f7d.s3tc.ctex"
+path.etc2="res://.godot/imported/rose_bed_rose_bed_albedo.png-59f25b6e96624f679c03e2c89e920f7d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d851ce0e3a968f0458ac0f7cd21a8efe"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/rose_bed_rose_bed_albedo.png"
-dest_files=["res://.godot/imported/rose_bed_rose_bed_albedo.png-59f25b6e96624f679c03e2c89e920f7d.ctex"]
+dest_files=["res://.godot/imported/rose_bed_rose_bed_albedo.png-59f25b6e96624f679c03e2c89e920f7d.s3tc.ctex", "res://.godot/imported/rose_bed_rose_bed_albedo.png-59f25b6e96624f679c03e2c89e920f7d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -19,6 +19,7 @@ extends Node
 ## One crowd per SceneTree, created lazily by the first pony (`for_pony`).
 
 const CROWD_PROFILE := preload("res://tools/crowd_cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
+const SIM_CORE := preload("res://world/characters/crowd/sim_core_policy.gd")
 ## Rollback (2026-11-18): false restores the old per-frame view test. Measured before: 24 µs a frame
 ## for ~47 ponies (script profiler, town street, ~470 FPS). Same test, same order, same result; the
 ## pony position is read through a typed Node3D reference (refreshed with the members in rank()),
@@ -39,6 +40,17 @@ var near_members: Array[Node] = []
 const IDLE_FAR_BEAT := true
 const IDLE_FAR_FACTOR := 3
 var _idle_far_beat := IDLE_FAR_BEAT
+## Distant FAR beat (CPU pass 2026-12-07, dev: "we need to get this shit down"): a fresh world puts
+## about 126 residents in town and nearly all of them are FAR, each running the same GDScript logic
+## and whole-body beats however far away she is. Past DEEP_FAR_FACTOR_FROM times the NEAR ring (60 m on
+## High), or out of view, a FAR mare gets twice the logic and work divisors; past the pony-picture
+## distance (pony_impostors.gd, 120-150 m) three times. Her root and clip still move every physics
+## step in the native batch, so walking stays smooth; only her decisions come less often (High: logic
+## 10 -> 5 or 3.3 Hz). Multiplies with the idle FAR beat. Rollback: false, or `--deep-far-beat off`.
+const DEEP_FAR_BEAT := true
+const IMPOSTORS := preload("res://world/characters/hybrid_mare/pony_impostors.gd")
+const DEEP_FAR_FACTOR_FROM := 2.0
+var _deep_far_beat := DEEP_FAR_BEAT
 const GROUP := &"pony_crowd"
 const MEMBERS := &"sim_ponies"
 enum Tier { HERO, NEAR, FAR }
@@ -96,6 +108,18 @@ const UNSEEN_SINCE := &"crowd_unseen_since"
 var enabled := true
 var statistics := {"hero": 0, "near": 0, "far": 0, "pinned": 0, "hidden": 0, "unseen_rest": 0, "resting": 0, "camera": false}
 var _timer := 0.0
+## Review 2026-12-07: stable FAR phases and a rate-limited re-rank on screen_entered. Rollback: false.
+const STABLE_FAR_PHASE := true
+const SEEN_RANK_GAP := 0.05
+const PHASE_META := &"crowd_phase"
+var _next_phase := 0
+
+## A FAR beat phase given once per pony, in the order ponies first go FAR (even spread, never changes).
+func _stable_phase(pony: Node) -> int:
+	if not pony.has_meta(PHASE_META):
+		pony.set_meta(PHASE_META, _next_phase)
+		_next_phase += 1
+	return int(pony.get_meta(PHASE_META))
 var _service: Node
 var _visual_members: Array[Node] = []
 ## Each member's model pivot (null without one), refreshed with _visual_members in rank().
@@ -113,6 +137,7 @@ const HIDDEN := &"crowd_hidden"
 ## Rollback: NATIVE_VIEW = false. Parity: tools/profile/port_frame_crowd_parity.gd.
 const NATIVE_VIEW := true
 static var _frame_native: Object = ClassDB.instantiate(&"FrameOwnersNative") if ClassDB.class_exists(&"FrameOwnersNative") else null
+static var _native_scene_output := _frame_native != null and _frame_native.has_method(&"apply_crowd_visibility") and _frame_native.has_method(&"crowd_view_radii")
 
 ## The view test through FrameOwnersNative; false (nothing changed) when it declines.
 func _native_view(camera: Camera3D, xr: bool) -> bool:
@@ -146,6 +171,8 @@ func _unprofiled_process(_delta: float) -> void:
 				if pony.has_method(&"set_crowd_hidden"): pony.set_crowd_hidden(false)
 		return
 	var xr := preload("res://world/player_view.gd").viewport(self).use_xr
+	if NATIVE_VIEW and SIM_CORE.enabled and _native_scene_output and _frame_native != null:
+		if _frame_native.apply_crowd_visibility(camera, xr, _visual_members, _visual_pivots, _visual_radii): return
 	if NATIVE_VIEW and _frame_native != null and _native_view(camera, xr): return
 	# Typed on both paths: "[] if xr else ..." is an untyped Array, and assigning it errored every
 	# frame in VR (69k errors per session, stalling the game; 2026-10-15).
@@ -281,6 +308,8 @@ func _ready() -> void:
 	process_physics_priority = 900
 	at = args.find("--idle-far-beat")
 	if at >= 0 and at + 1 < args.size() and args[at + 1] == "off": _idle_far_beat = false
+	var deep_at := args.find("--deep-far-beat")
+	if deep_at >= 0 and deep_at + 1 < args.size() and args[deep_at + 1] == "off": _deep_far_beat = false
 	# FAR off-beat skip A/B (pony_locomotion.gd TICK_SKIP).
 	at = args.find("--tick-skip")
 	if at >= 0 and at + 1 < args.size() and args[at + 1] == "off":
@@ -325,16 +354,28 @@ func _record_crowd_batches() -> void:
 ## Assign tiers now (tests call this directly).
 func rank() -> void:
 	var members := get_tree().get_nodes_in_group(MEMBERS)
-	_visual_members.assign(members)
+	_settle_occluded()
+	# Ponies hidden because the renderer culls them (OCCLUSION_HIDE) stay out of the per-frame screen
+	# test, which only knows the screen edges and would show them again behind a wall.
+	_visual_members.assign(members.filter(func(p: Node) -> bool: return not _occluded.has(p.get_instance_id())) if not _occluded.is_empty() else members)
+	# Pivots, bodies and radii are built from _visual_members, index for index (0.3.3.4 bug, thread
+	# 2026-12-08: they were built from `members`, so once one pony was occluded every later index
+	# pointed at the next pony's pivot; the view test hid ponies in plain view and never showed them).
 	_visual_pivots.clear()
 	_visual_bodies.clear()
-	_visual_radii.resize(members.size())
-	for i in members.size():
-		var pony: Node = members[i]
+	# _frame_native can be set to null at run time (Optimare 1.5.5 does, as a workaround for 0.3.3.4).
+	var native_radii := SIM_CORE.enabled and _native_scene_output and _frame_native != null
+	if native_radii:
+		_visual_radii = _frame_native.crowd_view_radii(_visual_members)
+	else:
+		_visual_radii.resize(_visual_members.size())
+	for i in _visual_members.size():
+		var pony: Node = _visual_members[i]
 		_visual_pivots.append(pony.pivot if "pivot" in pony else null)
 		_visual_bodies.append(pony as Node3D)
 		# The per-frame view test's bounding radius, from her scale at this ranking (0.25 s).
-		_visual_radii[i] = 2.5 * maxf(1.0, pony.global_basis.get_scale().length() / sqrt(3.0)) if pony is Node3D else 2.5
+		if not native_radii:
+			_visual_radii[i] = 2.5 * maxf(1.0, pony.global_basis.get_scale().length() / sqrt(3.0)) if pony is Node3D else 2.5
 	var camera: Camera3D = preload("res://world/player_view.gd").camera(self)
 	var counts := {"hero": 0, "near": 0, "far": 0, "pinned": 0, "hidden": 0, "unseen_rest": 0, "resting": 0, "camera": camera != null}
 	near_members.clear()
@@ -415,16 +456,34 @@ func rank() -> void:
 		else:
 			if pony.posture != null and pony.posture.active(): counts.resting += 1
 			pony.set_detail_divisor(1)
+			var deep := _deep_factor(entry[1], entry[3])
 			if pony.has_method(&"set_far_beat"):
-				pony.set_far_beat(far_divisor, far_tick_divisor, IDLE_FAR_FACTOR if _idle_far_beat else 1)
+				pony.set_far_beat(far_divisor * deep, far_tick_divisor * deep, IDLE_FAR_FACTOR if _idle_far_beat else 1)
 			else:
 				if "far_logic_divisor" in pony: pony.far_logic_divisor = far_divisor
 				if "far_tick_divisor" in pony: pony.far_tick_divisor = far_tick_divisor
 			# Spread both whole-body and logic beats: reducing this offset modulo just
 			# the logic divisor biases the body phases when the two divisors differ.
-			pony.set_sim_tier(Tier.FAR, counts.far)
+			# Stable per pony (review 2026-12-07): the old phase was her place in the distance order,
+			# so every re-sort (the camera turning, ponies passing) changed the phases of many FAR
+			# ponies, and set_sim_tier() wakes a sleeping FAR clock whose phase changed.
+			pony.set_sim_tier(Tier.FAR, _stable_phase(pony) if STABLE_FAR_PHASE else counts.far)
 			counts.far += 1
 	statistics = counts
+
+
+## The distant FAR beat's factor (DEEP_FAR_BEAT): 1 near the NEAR ring, 2 past twice it or out of
+## view, 3 past the pony-picture distance.
+func _deep_factor(distance: float, seen: bool) -> int:
+	if not _deep_far_beat: return 1
+	if distance >= _picture_distance(): return 3
+	return 2 if distance >= near_distance * DEEP_FAR_FACTOR_FROM or not seen else 1
+
+
+## Pony pictures start here (Settings "Pony pictures from"); none when they are off (0 = Unlimited).
+func _picture_distance() -> float:
+	var from: float = IMPOSTORS.distance()
+	return from if from > 0.0 else INF
 
 
 ## Seen now, or unseen for less than UNSEEN_HOLD seconds, or within hidden_hero_distance.
@@ -450,16 +509,75 @@ func _seen(pony: Node) -> bool:
 	notifier.name = "CrowdVisibility"
 	var s: Variant = pony.get("body_scale")
 	var k: float = float(s) if s != null else 1.0
-	notifier.aabb = AABB(Vector3(-0.6, 0.0, -0.9) * k, Vector3(1.2, 1.7, 1.8) * k)
+	notifier.aabb = AABB(Vector3(-0.6, 0.0, -0.9) * k, Vector3(1.2, 1.7, 1.8) * k).grow(OCCLUSION_MARGIN if _occlusion_hide else 0.0)
 	pony.add_child(notifier)
 	notifier.screen_entered.connect(_on_pony_seen)
+	if _occlusion_hide:
+		notifier.screen_exited.connect(_on_pony_culled.bind(pony))
+		notifier.screen_entered.connect(_on_pony_uncovered.bind(pony))
 	return true
+
+
+## Occlusion hide (dev 2026-12-08: "if a pony isn't visible on screen, show their impostor lod"). The
+## renderer culls a pony's CrowdVisibility notifier by the screen edges AND by occluders (Godot 4.5
+## renderer_scene_cull.cpp: OCCLUSION_CULLED applies to notifiers too), so screen_exited means it drew
+## nothing of her. A NEAR or FAR pony then takes the crowd's hidden state at once: pivot hidden, rigs
+## parked, clip pose deferred (pony_locomotion.gd HIDDEN_RIG_PARK), as an off-screen pony always did; the
+## per-frame screen test only knew the screen edges, so a pony behind a house kept her full animation
+## work although nothing of her drew. screen_entered brings her back the same frame it is reported:
+## pose refreshed, then shown. The notifier box is grown by OCCLUSION_MARGIN so she returns just before
+## her body clears a wall's edge. HERO and pinned ponies are never hidden this way; VR and headless runs
+## keep the old path. Rollback: OCCLUSION_HIDE = false, or `--occlusion-hide=off`.
+## 0.3.3.5: off in stable releases until it has been tested in a nightly (thread #14, 2026-12-08).
+const OCCLUSION_HIDE := false
+const OCCLUSION_MARGIN := 0.5
+var _occlusion_hide := OCCLUSION_HIDE and "--occlusion-hide=off" not in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless"
+var _occluded: Dictionary = {}   # instance id -> pony, hidden because the renderer culls her
+
+func _on_pony_culled(pony: Node) -> void:
+	if not is_instance_valid(pony) or not pony.is_inside_tree(): return
+	if preload("res://world/player_view.gd").viewport(self).use_xr: return
+	if int(pony.get("sim_tier")) == Tier.HERO or (pony.has_method(&"is_pinned") and pony.is_pinned()): return
+	var pivot: Node3D = pony.get("pivot")
+	if pivot == null: return
+	# Also when the screen test already hid her: she is now kept out of it, so turning the camera
+	# toward her while a wall still covers her does not show her again.
+	_occluded[pony.get_instance_id()] = pony
+	if pony.has_meta(HIDDEN): return
+	pony.set_meta(HIDDEN, true)
+	pivot.hide()
+	if pony.has_method(&"set_crowd_hidden"): pony.set_crowd_hidden(true)
+
+func _on_pony_uncovered(pony: Node) -> void:
+	if not _occluded.has(pony.get_instance_id()): return
+	_occluded.erase(pony.get_instance_id())
+	_unhide(pony)
+
+func _unhide(pony: Node) -> void:
+	if not is_instance_valid(pony) or not pony.has_meta(HIDDEN): return
+	pony.refresh_hidden_clip()
+	pony.remove_meta(HIDDEN)
+	if pony.has_method(&"set_crowd_hidden"): pony.set_crowd_hidden(false)
+	var pivot: Node3D = pony.get("pivot")
+	if pivot != null: pivot.show()
+
+## Ranking: drop freed ponies; one that became HERO or pinned while hidden comes back at once.
+func _settle_occluded() -> void:
+	for id: int in _occluded.keys():
+		var pony: Node = _occluded[id]
+		if not is_instance_valid(pony) or not pony.is_inside_tree():
+			_occluded.erase(id)
+		elif int(pony.get("sim_tier")) == Tier.HERO or (pony.has_method(&"is_pinned") and pony.is_pinned()):
+			_occluded.erase(id)
+			_unhide(pony)
 
 
 ## A pony stepped out from behind a wall: re-rank on the next physics tick so she is
 ## back on the full solve before the clip pose can be noticed.
 func _on_pony_seen() -> void:
-	_timer = 0.0
+	# A pony coming into view is ranked soon, but at most every SEEN_RANK_GAP (review 2026-12-07:
+	# resetting to 0 re-ranked the whole crowd on every physics tick while the camera turned).
+	_timer = minf(_timer, SEEN_RANK_GAP) if STABLE_FAR_PHASE else 0.0
 
 
 ## Floor height under `position` from the walk grid (no physics ray): the span nearest

@@ -107,6 +107,35 @@ void PonyNavFollowDriverNative::native_submit(Object *p_navigator) {
 	rows.push_back(p_navigator != nullptr ? ObjectID(p_navigator->get_instance_id()) : ObjectID());
 }
 
+void PonyNavFollowDriverNative::native_submit_steering(Object *p_navigator, Node3D *p_pony, Object *p_service,
+		const PackedInt64Array &p_handle, const PackedFloat32Array &p_inputs, int64_t p_frame) {
+	native_submit(p_navigator);
+	if (p_navigator == nullptr || p_pony == nullptr || p_handle.size() != 2 ||
+			p_inputs.size() != int64_t(STEERING_INPUTS)) {
+		native_forget_steering(p_navigator);
+		return;
+	}
+	SteeringRow &row = steering_rows[uint64_t(p_navigator->get_instance_id())];
+	row.frame = p_frame;
+	row.pony = ObjectID(p_pony->get_instance_id());
+	row.service = p_service == nullptr ? ObjectID() : ObjectID(p_service->get_instance_id());
+	row.slot = p_handle[0];
+	row.generation = p_handle[1];
+	std::copy_n(p_inputs.ptr(), STEERING_INPUTS, row.inputs.begin());
+}
+
+void PonyNavFollowDriverNative::native_forget_steering(Object *p_navigator) {
+	if (p_navigator != nullptr) {
+		steering_rows.erase(uint64_t(p_navigator->get_instance_id()));
+	}
+}
+
+const PonyNavFollowDriverNative::SteeringRow *PonyNavFollowDriverNative::steering_row(
+		ObjectID p_navigator, int64_t p_frame) const {
+	auto found = steering_rows.find(uint64_t(p_navigator));
+	return found != steering_rows.end() && found->second.frame == p_frame ? &found->second : nullptr;
+}
+
 void PonyNavFollowDriverNative::native_invalidate_peers() {
 	peers_dirty = true;
 }
@@ -275,7 +304,8 @@ int64_t PonyNavFollowDriverNative::native_batch(double p_delta) {
 		if (navigator == nullptr) {
 			continue;
 		}
-		if (int64_t(navigator->get(n.native_row_frame)) == frame && handle_of(navigator).size() == 2) {
+		if (steering_row(id, frame) != nullptr ||
+				(int64_t(navigator->get(n.native_row_frame)) == frame && handle_of(navigator).size() == 2)) {
 			followers.push_back(navigator);
 			follower_ids.push_back(id);
 		}
@@ -294,8 +324,9 @@ int64_t PonyNavFollowDriverNative::native_batch(double p_delta) {
 		return 0;
 	}
 	std::vector<Object *> services;
-	for (Object *navigator : followers) {
-		Object *service = navigator->get(n.native_service);
+	for (size_t i = 0; i < followers.size(); i++) {
+		const SteeringRow *row = steering_row(follower_ids[i], frame);
+		Object *service = row == nullptr ? static_cast<Object *>(followers[i]->get(n.native_service)) : alive(row->service);
 		if (service != nullptr && alive(ObjectID(service->get_instance_id())) != nullptr &&
 				std::find(services.begin(), services.end(), service) == services.end()) {
 			services.push_back(service);
@@ -307,30 +338,41 @@ int64_t PonyNavFollowDriverNative::native_batch(double p_delta) {
 	const int64_t count = int64_t(followers.size());
 	// Built in plain vectors (a packed array's set/push_back is one engine call per value), then copied
 	// into the packed buffers step_batch takes.
-	std::vector<int64_t> key_rows(count * 2);
-	std::vector<Vector3> position_rows(count);
-	std::vector<Vector3> velocity_rows(count);
-	std::vector<float> heading_rows(count);
-	std::vector<float> input_rows;
+	key_rows.resize(count * 2);
+	position_rows.resize(count);
+	velocity_rows.resize(count);
+	heading_rows.resize(count);
+	input_rows.clear();
 	input_rows.reserve(size_t(count + peer_navs.size()) * INPUT_STRIDE);
 	for (int64_t i = 0; i < count; i++) {
 		Object *navigator = followers[i];
-		Node3D *pony = Object::cast_to<Node3D>(navigator->get(n.pony));
+		const SteeringRow *staged = steering_row(follower_ids[i], frame);
+		Node3D *pony = staged == nullptr ? Object::cast_to<Node3D>(navigator->get(n.pony))
+										 : Object::cast_to<Node3D>(alive(staged->pony));
 		if (pony == nullptr) {
 			// The script stops here with an error (pony.global_position on null).
 			UtilityFunctions::push_error("Native follow driver: a queued navigator has no pony");
 			return 1;
 		}
-		PackedInt64Array handle = handle_of(navigator);
-		const int64_t *held = handle.ptr();
-		key_rows[i * 2] = held[0];
-		key_rows[i * 2 + 1] = held[1];
+		if (staged != nullptr) {
+			key_rows[i * 2] = staged->slot;
+			key_rows[i * 2 + 1] = staged->generation;
+			input_rows.insert(input_rows.end(), staged->inputs.begin(), staged->inputs.end());
+		} else {
+			PackedInt64Array handle = handle_of(navigator);
+			if (handle.size() != 2) {
+				UtilityFunctions::push_error("Native follow driver: a queued navigator has no actor handle");
+				return 1;
+			}
+			key_rows[i * 2] = handle[0];
+			key_rows[i * 2 + 1] = handle[1];
+			PackedFloat32Array row = navigator->get(n.native_inputs);
+			const float *values = row.ptr();
+			input_rows.insert(input_rows.end(), values, values + row.size());
+		}
 		position_rows[i] = pony->get_global_position();
 		velocity_rows[i] = ground_velocity_of(pony);
 		heading_rows[i] = pony->get_rotation().y;
-		PackedFloat32Array row = navigator->get(n.native_inputs);
-		const float *values = row.ptr();
-		input_rows.insert(input_rows.end(), values, values + row.size());
 	}
 	// Observers: every other navigating pony is a neighbour (OBSERVER_CACHE path).
 	refresh_peers();
@@ -471,6 +513,9 @@ Array PonyNavFollowDriverNative::native_last_buffers() const {
 void PonyNavFollowDriverNative::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("native_configure", "backend"), &PonyNavFollowDriverNative::native_configure);
 	ClassDB::bind_method(D_METHOD("native_submit", "navigator"), &PonyNavFollowDriverNative::native_submit);
+	ClassDB::bind_method(D_METHOD("native_submit_steering", "navigator", "pony", "service", "handle", "inputs", "frame"),
+			&PonyNavFollowDriverNative::native_submit_steering);
+	ClassDB::bind_method(D_METHOD("native_forget_steering", "navigator"), &PonyNavFollowDriverNative::native_forget_steering);
 	ClassDB::bind_method(D_METHOD("native_invalidate_peers"), &PonyNavFollowDriverNative::native_invalidate_peers);
 	ClassDB::bind_method(D_METHOD("native_batch", "delta"), &PonyNavFollowDriverNative::native_batch);
 	ClassDB::bind_method(D_METHOD("native_nearby_navigators", "at", "radius"), &PonyNavFollowDriverNative::native_nearby_navigators);

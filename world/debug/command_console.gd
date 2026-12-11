@@ -5,7 +5,7 @@ const PLACEMENT := preload("res://world/navigation/roster_placement.gd")
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const OWNER := preload("res://player/desktop_action_owner.gd")
 const DEV := preload("res://world/dev_tools.gd")
-const HELP := "spawn <pony id or name> — bring that pony nearby (spawn alone lists every id)\nbits [amount] — add that many bits (no amount: set balance to 999999)\nnoclip — fly through walls and ground (again: walk)\nfly — fly with collisions (again: walk)\nunstuck — stand on the ground where you are\nhome — back to the Ponyville spawn\ntime <hour> — set the clock (0–24, e.g. time 7.5)\nshow [tomorrow] — Trixie puts on a stage show at the schoolhouse now (or tomorrow at 17:00)\nhelp — show commands\nclear — clear output\nclose — close console"
+const HELP := "spawn <pony id or name> — bring that pony nearby (spawn alone lists every id)\nbits [amount] — add that many bits (no amount: set balance to 999999)\nnoclip — fly through walls and ground (again: walk)\nfly — fly with collisions (again: walk)\nunstuck — stand on the ground where you are\nhome — back to the Ponyville spawn\ntime <hour> — set the clock (0–24, e.g. time 7.5)\nshow [tomorrow] — Trixie puts on a stage show at the schoolhouse now (or tomorrow at 17:00)\nseason <spring|summer|autumn|winter|next> — change the season now\nweather <kind|next> — change the weather now (weather alone: next kind)\nlightning — a lightning strike\nhelp — show commands\nclear — clear output\nclose — close console"
 var game: Node
 var player_body: Node
 var field: LineEdit
@@ -100,6 +100,12 @@ func _write(text: String) -> void:
 	output.append_text(text + "\n")
 	if spatial != null: spatial.refresh()
 
+## An open settings menu closes first (the texture lab takes the mouse and the controls itself).
+func _close_settings() -> void:
+	var menu_script: Script = load("res://world/ui/settings_menu.gd")
+	for node in get_tree().root.find_children("*", "Node3D", true, false):
+		if node.get_script() == menu_script and node.has_method("close"): node.call("close")
+
 ## "Dr. Whooves", "dr whooves" and drwhooves are the same key.
 static func name_key(value: String) -> String:
 	return value.to_lower().replace(" ", "").replace("_", "").replace("-", "").replace(".", "").replace("'", "").strip_edges()
@@ -172,6 +178,29 @@ func execute(text: String) -> String:
 			return _place(Vector3(at.x, ground + 0.5, at.z), "On the ground.")
 		"home":
 			return _place(game.spawn.global_position, "Back at the Ponyville spawn.")
+		"season":
+			var weather: Node = game.get_node_or_null("Weather")
+			var state: Node = get_tree().get_first_node_in_group("season_state")
+			if weather == null or state == null: return "Seasons are not running."
+			var names: Array = ["spring", "summer", "autumn", "winter"]
+			var want := argument.to_lower()
+			if want == "fall": want = "autumn"
+			var steps := 1 if want in ["", "next"] else posmod(names.find(want) - int(state.call("season_index")), 4)
+			if want not in ["", "next"] and want not in names: return "Usage: season spring|summer|autumn|winter|next"
+			return "Season: " + str(weather.call("step_season", steps))
+		"weather":
+			var weather: Node = game.get_node_or_null("Weather")
+			if weather == null: return "Weather is not running."
+			var kinds: Array = preload("res://world/weather/weather.gd").KINDS.keys()
+			var want := argument.to_lower()
+			if want in ["", "next"]: want = kinds[posmod(kinds.find(str(weather.get("kind"))) + 1, kinds.size())]
+			if want not in kinds: return "Usage: weather <kind>. Kinds: " + ", ".join(kinds)
+			weather.call("force", want, true)
+			return "Weather: " + want
+		"lightning":
+			var weather: Node = game.get_node_or_null("Weather")
+			if weather == null: return "Weather is not running."
+			weather.call("strike"); return "Lightning."
 		"time":
 			if not argument.is_valid_float(): return "Usage: time <hour>, e.g. time 7.5"
 			var hour := float(argument)

@@ -3,6 +3,7 @@
 // Each test answers a behaviour question; costs are compared against an independent Dijkstra
 // written here from the walk_planner.gd edge and cost rules.
 #include "navigation_jobs.h"
+#include "nav_cadence.h"
 
 #include <cstdio>
 #include <functional>
@@ -2066,6 +2067,26 @@ void test_search_blocked_and_goal() {
 	CHECK(!wall_goal.goal_appended && wall_goal.alternative, "a goal inside wall clearance is a reported alternative");
 }
 
+void test_scene_cadence() {
+	section("scene cadence");
+	godot::NavCadenceRows rows;
+	constexpr uint64_t first = 101;
+	constexpr uint64_t second = 205;
+	rows.set(first, 1, 3, 0.125);
+	rows.set(second, 0, 2);
+	CHECK(rows.advance(first, 0.25, 0) == -1.0, "phase skips the first row on frame zero");
+	CHECK(rows.advance(second, 0.5, 0) == 0.5, "the second row runs on frame zero");
+	CHECK(rows.advance(first, 0.125, 1) == -1.0, "the first row accrues again");
+	CHECK(rows.advance(second, 0.25, 1) == -1.0, "the second row accrues separately");
+	CHECK(rows.erase(first) == 0.5 && !rows.contains(first), "removal returns unspent time");
+	CHECK(rows.contains(second), "swap removal retains the surviving row");
+	rows.set(second, 1, 3);
+	CHECK(rows.advance(second, 0.125, 2) == 0.375, "phase change preserves the surviving row's time");
+	rows.set(first, 0, 1, 0.5);
+	CHECK(rows.advance(first, 0.25, 3) == 0.75, "restoring a removed row spends its remaining time");
+	CHECK(rows.advance(first, 0.125, 4) == 0.125, "spent time is cleared");
+}
+
 } // namespace
 
 int main() {
@@ -2102,6 +2123,7 @@ int main() {
 	test_lost_floor_replans();
 	test_hill_speed_scale();
 	test_search_blocked_and_goal();
+	test_scene_cadence();
 	std::printf("NAVIGATION_NATIVE_TESTS %s (%d checks, %d failures)\n", failures == 0 ? "PASS" : "FAIL", checks, failures);
 	return failures == 0 ? 0 : 1;
 }

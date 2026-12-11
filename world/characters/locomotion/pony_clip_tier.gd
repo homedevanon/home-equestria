@@ -9,6 +9,9 @@ const BAKED_GAITS := preload("res://world/characters/locomotion/baked_gaits.gd")
 
 ## Into NEAR/FAR from the solver: no collision body, the terrain modifier off, the solved pose
 ## baked into a hand-off clip, and the mixer advanced by hand from _far_tick.
+static var CROWD_BODIES_OUT := "--crowd-physics=on" not in OS.get_cmdline_user_args()
+const OUT_OF_SPACE := &"clip_body_out_of_space"
+
 static func enter(pony: Node) -> void:
 	pony._logic_delta = 0.0
 	pony._logic_steps = 0
@@ -41,6 +44,12 @@ static func enter(pony: Node) -> void:
 	var collision: CollisionShape3D = pony._collision
 	if collision != null:
 		collision.disabled = true
+	# 2026-12-07 step budget: on the clip tiers the native step places her by script and her capsule
+	# is off, so her body leaves the physics space; moving her then costs Jolt nothing. Back in
+	# exit(), before the capsule turns on. `--crowd-physics=on` keeps the body in the space.
+	if CROWD_BODIES_OUT and pony.is_inside_tree():
+		PhysicsServer3D.body_set_space(pony.get_rid(), RID())
+		pony.set_meta(OUT_OF_SPACE, true)
 	reseat_on_entry(pony)
 	# A hand-off back to the solver still under way ends here.
 	pony._hero_blend = 1.0
@@ -192,6 +201,9 @@ static func leave(pony: Node) -> void:
 	animation.speed_scale = 1.0
 	skeleton.reset_bone_poses()
 	pony.modifier.active = true
+	if pony.has_meta(OUT_OF_SPACE):
+		pony.remove_meta(OUT_OF_SPACE)
+		if pony.is_inside_tree(): PhysicsServer3D.body_set_space(pony.get_rid(), pony.get_world_3d().space)
 	var collision: CollisionShape3D = pony._collision
 	if collision != null:
 		collision.disabled = false

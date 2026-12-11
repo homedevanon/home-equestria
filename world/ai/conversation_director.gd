@@ -25,6 +25,7 @@ const FACE_TAGS := preload("res://world/ai/pony_dialogue_tags.gd")
 const ACTION_SCHEMA := preload("res://world/ai/pony_action_schema.gd")
 const ACTION_COORDINATOR := preload("res://world/ai/pony_action_coordinator.gd")
 const VARIETY := preload("res://world/ai/dialogue_variety.gd")
+const SLOP := preload("res://world/ai/slop_check.gd")
 const CLOCK := preload("res://autoload/time_of_day.gd")
 const INTENT := preload("res://world/ai/pony_intent_consistency.gd")
 const SENTENCES := preload("res://world/ai/speech_sentences.gd")
@@ -571,7 +572,11 @@ static func heard_transcript(events: Array) -> String:
 
 
 func system_prompt(id: String) -> String:
-	return _prompts.system_prompt(id)
+	var prompt: String = _prompts.system_prompt(id)
+	# Plain speech (slop_check.gd): its line goes just before the length line, which stays last.
+	if SLOP.enabled():
+		prompt = (prompt.trim_suffix(PROMPTS.SOLO_LENGTH) + SLOP.PROMPT_LINE + "\n\n" + PROMPTS.SOLO_LENGTH) if prompt.ends_with(PROMPTS.SOLO_LENGTH) else prompt + "\n\n" + SLOP.PROMPT_LINE
+	return prompt
 
 
 func _remember_touch(kind:String,id:String)->void:
@@ -998,6 +1003,10 @@ func _on_reply(text: String, error: String, turn_id := -1) -> void:
 		if fixed.is_empty() or _strip_tag(fixed).strip_edges().is_empty(): break
 		cleaned = fixed
 		repetition = VARIETY.reason(_strip_tag(cleaned), entry.spoken, _player_text)
+	# Plain speech (Settings > World): dashes fixed here, essay phrasing takes the same one rewrite.
+	if SLOP.enabled():
+		cleaned = SLOP.local_fix(cleaned)
+		if repetition == "": repetition = SLOP.reason(_strip_tag(cleaned))
 	if repetition != "" and not _rewrite_used:
 		_rewrite_used = true
 		_next_purpose = "variety_revision"

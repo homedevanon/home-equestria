@@ -63,7 +63,7 @@ const KEYBOARD_CALLOUTS := [
 	["Push to talk", ["voice_talk"], "left"],
 	["Companion pace", [KEY_CAPSLOCK], "left"],
 	["Sprint", ["move_sprint"], "left"],
-	["Type to a pony", [KEY_Y], "right"],
+	["Type to a pony", ["chat_open"], "right"],
 	["Clothes", [KEY_U], "right"],
 	["Briefcase", [KEY_I], "right"],
 	["Fly (wings, sandals)", [KEY_F], "right"],

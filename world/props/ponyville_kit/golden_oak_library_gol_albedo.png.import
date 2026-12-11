@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cjnwlgdkw0fce"
-path="res://.godot/imported/golden_oak_library_gol_albedo.png-70623eb9b691333162c7125a128f964c.ctex"
+path.s3tc="res://.godot/imported/golden_oak_library_gol_albedo.png-70623eb9b691333162c7125a128f964c.s3tc.ctex"
+path.etc2="res://.godot/imported/golden_oak_library_gol_albedo.png-70623eb9b691333162c7125a128f964c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b40bcd687cc4336ba8b399e11af55f75"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/golden_oak_library_gol_albedo.png"
-dest_files=["res://.godot/imported/golden_oak_library_gol_albedo.png-70623eb9b691333162c7125a128f964c.ctex"]
+dest_files=["res://.godot/imported/golden_oak_library_gol_albedo.png-70623eb9b691333162c7125a128f964c.s3tc.ctex", "res://.godot/imported/golden_oak_library_gol_albedo.png-70623eb9b691333162c7125a128f964c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

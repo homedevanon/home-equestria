@@ -29,6 +29,9 @@ const OPEN_ROUTES_DESKTOP := {"corridor_off_m": 200.0, "open_limit": 400000, "ex
 const OPEN_ROUTES_QUEST := {"corridor_off_m": 80.0, "open_limit": 150000, "expand_step": 24, "route_chunks": ROUTE_CHUNKS}
 const BUDGET_REASON := "Search budget reached"
 const SAMPLE_BUDGET_US := 1000
+const SIM_CORE := preload("res://world/characters/crowd/sim_core_policy.gd")
+## Cold route admission shares the sampling slice. Keep most of it for keys, rays and paint.
+const ROUTE_ADMISSION_SHARE := 0.25
 ## Share of the slice for speculative sampling while no route or spawn waits (2026-10-23 CPU pass:
 ## a cold cache burnt the full 1 ms on every physics step for minutes after load).
 const IDLE_BUDGET_SHARE := 0.3
@@ -59,6 +62,8 @@ var _blockers := {}
 var _dynamic_chunks: Dictionary = {}
 var _cache_dir := ""
 var _jobs: Array[Dictionary] = []
+## Number of waiting jobs that reference each coordinate, including unloaded chunks.
+var _waiting_chunks: Dictionary = {}
 var _active: Dictionary = {}
 var _worker := -1
 var preset_geometry: Dictionary = {}
@@ -313,6 +318,8 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_quality_node): _quality_node = get_node_or_null("/root/Quality")
 	var quality_node := _quality_node
 	var base_budget: int = int(quality_node.get_value("nav_sample_budget_us", SAMPLE_BUDGET_US)) if quality_node != null else SAMPLE_BUDGET_US
+	# Off: no deadline, the oldest waiter admits all its missing chunks at once, as before.
+	_admit_waiting_route(start + (int(base_budget * ROUTE_ADMISSION_SHARE) if SIM_CORE.enabled else 1 << 40))
 	# A route waiting on unsampled chunks gets those chunks first and a larger slice of
 	# the tick: a follower must not stand for seconds while fresh ground is measured.
 	var budget := base_budget
@@ -462,24 +469,13 @@ func _physics_process(delta: float) -> void:
 	elif _worker < 0 and not _native_busy and _running.is_empty():
 		for i in _jobs.size():
 			var job := _jobs[i]
-			var ready := true
-			# Only the oldest waiter admits missing chunks. Admitting every job
-			# here made later requests evict one another's unfinished terrain.
-			for c in job.chunks:
-				if not grid.chunks.has(c) and i == 0: ensure_chunk(c)
-				# Admit the whole oldest route before running a ready background search.
-				if not grid.chunks.has(c) or grid.chunks[c].state != WalkChunk.State.READY:
-					ready = false
-					# Later jobs admit nothing, so their first gap decides.
-					if i > 0: break
-			if not ready: continue
-			_jobs.remove_at(i)
+			if not _route_chunks_ready(job): continue
+			_take_waiting_job(i)
 			_active = job
 			_active.revision = revision
 			_active.cancel_signal = Semaphore.new()
 			var snapshot := grid.snapshot()
-			var quality := get_node_or_null("/root/Quality")
-			_search_limit = int(quality.get_value("nav_search_limit", WalkPlanner.LIMIT)) if quality != null else WalkPlanner.LIMIT
+			_search_limit = int(_quality_node.get_value("nav_search_limit", WalkPlanner.LIMIT)) if is_instance_valid(_quality_node) else WalkPlanner.LIMIT
 			search_counts[job.kind] += 1; _search_started = Time.get_ticks_usec()
 			if job.kind == "path" and NATIVE_BACKEND.search_enabled() and _start_native(job, snapshot):
 				break
@@ -782,17 +778,14 @@ func _dispatch_parallel() -> void:
 	var i := 0
 	while i < _jobs.size() and _parallel_in_flight < limit:
 		var job := _jobs[i]
-		var ready := true
-		for c in job.chunks:
-			if not grid.chunks.has(c) and i == 0: ensure_chunk(c)
-			if not grid.chunks.has(c) or grid.chunks[c].state != WalkChunk.State.READY:
-				ready = false
-				if i > 0: break
-		var key := _requester_key(job)
-		if not ready or busy.has(key):
+		if not _route_chunks_ready(job):
 			i += 1
 			continue
-		_jobs.remove_at(i)
+		var key := _requester_key(job)
+		if busy.has(key):
+			i += 1
+			continue
+		_take_waiting_job(i)
 		if not _start_parallel(job, key):
 			# The native backend refused it: the GDScript worker takes this job, as before.
 			_active = job
@@ -806,8 +799,7 @@ func _dispatch_parallel() -> void:
 
 func _start_parallel(job: Dictionary, key: int) -> bool:
 	var snapshot := grid.snapshot()
-	var quality := get_node_or_null("/root/Quality")
-	_search_limit = int(quality.get_value("nav_search_limit", WalkPlanner.LIMIT)) if quality != null else WalkPlanner.LIMIT
+	_search_limit = int(_quality_node.get_value("nav_search_limit", WalkPlanner.LIMIT)) if is_instance_valid(_quality_node) else WalkPlanner.LIMIT
 	var entry := {"job": job, "key": key, "kind": str(job.kind), "started": Time.get_ticks_usec(), "done": false, "result": {}}
 	if job.kind == "path":
 		var submitted := _submit_native(job, snapshot)
@@ -1104,6 +1096,27 @@ func ensure_chunk(c: Vector2i) -> void:
 	# _evict above resets it itself).
 	chunk.last_used_frame = Engine.get_physics_frames()
 
+## Admit the oldest route before processing terrain queues. Later routes can still start if their
+## chunks are already ready. Make one attempt even if the admission slice is already spent.
+func _admit_waiting_route(deadline: int) -> void:
+	if _jobs.is_empty(): return
+	var admitted := 0
+	for c: Vector2i in _jobs[0].chunks:
+		if grid.chunks.has(c): continue
+		if admitted > 0 and Time.get_ticks_usec() >= deadline: break
+		ensure_chunk(c)
+		# A full cache of protected chunks cannot admit any other coordinate either.
+		if not grid.chunks.has(c): break
+		admitted += 1
+	if admitted > 0:
+		_counts["route_admitted"] = int(_counts.get("route_admitted", 0)) + admitted
+
+func _route_chunks_ready(job: Dictionary) -> bool:
+	for c: Vector2i in job.chunks:
+		var chunk: WalkChunk = grid.chunks.get(c)
+		if chunk == null or chunk.state != WalkChunk.State.READY: return false
+	return true
+
 ## Disk first: a derived copy skips DERIVING, a sampled copy skips physics; else sample.
 func _admit(c: Vector2i, chunk: WalkChunk, derived: bool) -> void:
 	if chunk_keys:
@@ -1320,20 +1333,32 @@ func request_path(from: Vector3, to: Vector3, profile: Resource, callback: Calla
 		callback.call_deferred({"path":PackedVector3Array(),"reason":"Destination is outside collision terrain"},_next_request,revision)
 		return _next_request
 	var coords: Array[Vector2i] = []
+	var seen := {}
 	var steps := maxi(1,ceili(from.distance_to(to)/8.0))
+	var margin: float = profile.radius + 1.0 # nearest-cell search plus body clearance
+	var extent := Vector3(margin, 0, margin)
 	for i in steps+1:
 		var sample:=from.lerp(to,float(i)/steps)
-		var margin:float=profile.radius+1.0 # nearest-cell search plus body clearance
-		var a:=WalkGrid.chunk_of(WalkGrid.column(sample-Vector3(margin,0,margin)))
-		var b:=WalkGrid.chunk_of(WalkGrid.column(sample+Vector3(margin,0,margin)))
+		var a:=WalkGrid.chunk_of(WalkGrid.column(sample-extent))
+		var b:=WalkGrid.chunk_of(WalkGrid.column(sample+extent))
 		for z in range(a.y,b.y+1):
 			for x in range(a.x,b.x+1):
 				var q := Vector2i(x,z)
-				if q not in coords: coords.append(q)
-	if coords.size() > ROUTE_CHUNKS:
-		callback.call_deferred({"path":PackedVector3Array(),"reason":"Route exceeds resident chunk budget"},_next_request,revision)
-		return _next_request
-	for c in coords: ensure_chunk(c)
+				if seen.has(q): continue
+				seen[q] = true
+				coords.append(q)
+				if coords.size() > ROUTE_CHUNKS:
+					callback.call_deferred({"path":PackedVector3Array(),"reason":"Route exceeds resident chunk budget"},_next_request,revision)
+					return _next_request
+	# Sim core: the oldest waiting route admits its chunks in budgeted slices (_admit_waiting_route);
+	# admitting a whole route here was one main-thread burst per request. Off: as before.
+	if not SIM_CORE.enabled:
+		for c in coords: ensure_chunk(c)
+	else:
+		var frame := Engine.get_physics_frames()
+		for c in coords:
+			var chunk: WalkChunk = grid.chunks.get(c)
+			if chunk != null: chunk.last_used_frame = frame
 	# Requested travel precedes speculative wander selection in a busy town, and travel
 	# the player waits on (follow, commands, a mare walking up to greet) precedes
 	# autonomous trips and route certification (relaxed).
@@ -1381,7 +1406,9 @@ func request_wander(from: Vector3, radius: float, profile: Resource, callback: C
 	# with a clear local route. The worker only traverses published safe cells;
 	# missing neighbours remain impassable and continue loading at the normal budget.
 	var start_chunk := WalkGrid.chunk_of(WalkGrid.column(from))
-	_jobs.append({"id":_next_request,"kind":"wander","from":from,"radius":radius,"interest":interest,"intent":intent,"context":context.duplicate(true),"home":home,"leash":leash,"profile":WalkGrid.profile(profile),"chunks":[start_chunk],"callback":callback,"revision":revision})
+	var job := {"id":_next_request,"kind":"wander","from":from,"radius":radius,"interest":interest,"intent":intent,"context":context.duplicate(true),"home":home,"leash":leash,"profile":WalkGrid.profile(profile),"chunks":[start_chunk],"callback":callback,"revision":revision}
+	_jobs.append(job)
+	_pin_waiting_chunks(job)
 	return _next_request
 
 func closest(pos: Vector3, profile: Resource, radius := 1.0) -> Vector3:
@@ -1654,16 +1681,13 @@ func spawn_world(id: String, index: int) -> Vector3:
 func route_waits_on_sampling(request_id: int) -> bool:
 	for job: Dictionary in _jobs:
 		if int(job.id) != request_id: continue
-		if str(job.kind) != "path": return false
-		for c: Vector2i in job.chunks:
-			if not grid.chunks.has(c) or grid.chunks[c].state != WalkChunk.State.READY: return true
-		return false
+		return job.kind == "path" and not _route_chunks_ready(job)
 	return false
 
 func cancel_request(id: int) -> void:
 	if id < 0: return
 	for i in range(_jobs.size()-1,-1,-1):
-		if _jobs[i].id == id: _jobs.remove_at(i)
+		if _jobs[i].id == id: _take_waiting_job(i)
 	if not _running.is_empty(): _cancel_parallel(id)
 	if not _active.is_empty() and _active.id == id:
 		# With parallel searches running, _active can only be the GDScript fallback worker.
@@ -1698,11 +1722,9 @@ func notify_geometry_changed(box: AABB) -> void:
 			_session_keys.erase(coord)
 			if chunk_keys and _chunk_keys.has(coord): _rekey[coord] = true
 			if affected: continue
-			affected = grid.chunks.has(coord) or coord in _active.get("chunks", [])
+			affected = grid.chunks.has(coord) or _waiting_chunks.has(coord) or coord in _active.get("chunks", [])
 			for entry: Dictionary in _running:
 				if coord in entry.job.chunks: affected = true
-			for job: Dictionary in _jobs:
-				if coord in job.chunks: affected = true; break
 	_io_queue = _io_queue.filter(func(job): return job.kind != "save" or not _dynamic_blocks(job.coord))
 	# The bodies there may have moved in place: read them again (their keys follow).
 	if chunk_keys: _keys.notify(box, true)
@@ -1791,7 +1813,9 @@ func _paint_signature() -> String:
 	for dir in [MapLayers.working_dir(zone_id),MapLayers.published_dir(zone_id)]:
 		for file in ["layers.json","paint_trail.png","paint_avoid.png","paint_block.png","paint_ford.png","paint_lake.png","paint_bridge.png"]:
 			var path: String = dir.path_join(file)
-			stamp.append(FileAccess.get_file_as_string(path).sha256_text() if file == "layers.json" and FileAccess.file_exists(path) else FileAccess.get_modified_time(path))
+			# Review 2026-12-07: modified times only. Hashing layers.json every 2 s per zone read the whole
+			# file inside the physics step; a repaint always writes the file and so changes its time.
+			stamp.append(FileAccess.get_modified_time(path))
 	return str(stamp)
 
 func _evict() -> bool:
@@ -1809,10 +1833,6 @@ func _evict() -> bool:
 	# chunks in 600 steps). When everything left is routed, today's rule: the oldest waiter still
 	# admits its chunks. Order: least recently used (ensure_chunk refreshes it on every route
 	# admission). Rollback: PROTECT_ROUTES = false.
-	var routed := {}
-	if PROTECT_ROUTES:
-		for job: Dictionary in _jobs:
-			for c in job.chunks: routed[c] = true
 	var oldest := Vector2i.ZERO
 	var frame := 9223372036854775807
 	var free_oldest := Vector2i.ZERO
@@ -1821,7 +1841,7 @@ func _evict() -> bool:
 		if protected.has(c): continue
 		var used: int = grid.chunks[c].last_used_frame
 		if used < frame: frame = used; oldest = c
-		if used < free_frame and not routed.has(c): free_frame = used; free_oldest = c
+		if used < free_frame and (not PROTECT_ROUTES or not _waiting_chunks.has(c)): free_frame = used; free_oldest = c
 	if frame == 9223372036854775807: return false
 	if free_frame != 9223372036854775807: oldest = free_oldest
 	# READY-only eviction kept a full cache of unfinished samples and discarded
@@ -1830,11 +1850,12 @@ func _evict() -> bool:
 	_paint_queue.erase(oldest)
 	_io_queue = _io_queue.filter(func(job): return job.kind != "load" or job.coord != oldest)
 	_door_tainted.erase(oldest)
-	if _chunk_keys.has(oldest) and grid.chunks[oldest].state == WalkChunk.State.READY: _session_keys[oldest] = _chunk_keys[oldest]
+	var was_ready: bool = grid.chunks[oldest].state == WalkChunk.State.READY
+	if _chunk_keys.has(oldest) and was_ready: _session_keys[oldest] = _chunk_keys[oldest]
 	_admitted_at.erase(oldest)
 	_key_queue.erase(oldest); _chunk_keys.erase(oldest); _key_retried.erase(oldest)
 	grid.chunks.erase(oldest)
-	grid._snapshot_frame = -1
+	if was_ready: grid._snapshot_frame = -1
 	_counts["evicted"] = int(_counts.get("evicted", 0)) + 1
 	return true
 
@@ -1874,7 +1895,7 @@ func release() -> bool:
 	_join_draw_task()
 	_release_native()
 	if not _active.is_empty() and _active.has("cancel_signal"): _active.cancel_signal.post()
-	_jobs.clear(); _queue.clear(); _key_queue.clear(); _paint_queue.clear(); _io_queue.clear()
+	_jobs.clear(); _waiting_chunks.clear(); _queue.clear(); _key_queue.clear(); _paint_queue.clear(); _io_queue.clear()
 	if _worker >= 0 and WorkerThreadPool.is_task_completed(_worker):
 		WorkerThreadPool.wait_for_task_completion(_worker); _worker = -1
 	if _io_worker >= 0 and WorkerThreadPool.is_task_completed(_io_worker):
@@ -2029,6 +2050,18 @@ func _enqueue_path(job: Dictionary) -> void:
 	while insertion<_jobs.size() and _jobs[insertion].kind=="path" and (not priority or _jobs[insertion].get("priority",false)):
 		insertion+=1
 	_jobs.insert(insertion,job)
+	_pin_waiting_chunks(job)
+
+func _pin_waiting_chunks(job: Dictionary) -> void:
+	for c: Vector2i in job.chunks:
+		_waiting_chunks[c] = int(_waiting_chunks.get(c, 0)) + 1
+
+func _take_waiting_job(index: int) -> void:
+	for c: Vector2i in _jobs[index].chunks:
+		var count: int = _waiting_chunks[c]
+		if count == 1: _waiting_chunks.erase(c)
+		else: _waiting_chunks[c] = count - 1
+	_jobs.remove_at(index)
 
 func _expand_route(job: Dictionary, result: Dictionary) -> bool:
 	if job.kind != "path" or not result.get("path",PackedVector3Array()).is_empty(): return false
