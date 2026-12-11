@@ -55,6 +55,11 @@ uniform sampler2D block_mask : filter_linear, repeat_disable;
 uniform vec4 block_rect;
 uniform bool block_enabled = false;
 uniform float id_density[32];     // grass coverage per terrain texture id
+// Land cover (world/terrain/gaea_surface.gdshaderinc land_cover_albedo, Anon 2026-12-06): the desert
+// and the badlands are bare but for a few dry tufts, the cold north a little sparser.
+global uniform sampler2D land_cover : filter_linear_mipmap, repeat_disable;
+global uniform vec4 land_cover_rect;
+global uniform float land_cover_amount;
 uniform float spacing = 0.5;      // grid step of this LOD
 uniform float clump_scale = 1.0;  // (unused, kept for older materials)
 uniform float blade_width = 0.035;
@@ -181,6 +186,10 @@ void vertex() {
 			vec2 buv = (xz - block_rect.xy) / block_rect.zw;
 			if (all(greaterThanEqual(buv, vec2(0.0))) && all(lessThanEqual(buv, vec2(1.0))))
 				density *= 1.0 - textureLod(block_mask, buv, 0.0).r;
+		}
+		if (land_cover_amount > 0.0) {
+			vec4 lc = textureLod(land_cover, (xz - land_cover_rect.xy) / max(land_cover_rect.zw, vec2(1.0)), 0.0) * land_cover_amount;
+			density *= (1.0 - .92 * smoothstep(.15, .7, lc.r)) * (1.0 - .92 * smoothstep(.15, .7, lc.g)) * (1.0 - .3 * lc.a);
 		}
 		// meadow patches: broad variation of cover
 		density *= mix(0.6, 1.0, value_noise(xz * 0.07));

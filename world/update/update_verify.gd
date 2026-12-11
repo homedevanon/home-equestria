@@ -12,6 +12,12 @@ extends RefCounted
 ##    "files":[{"name":"<release asset>","platform":"linux"|"windows"|"android","sha256":"<hex>","size":<int>}],
 ##    "mods":{"<mod id>":{"version","url","sha256","size","min_game"}}}   (optional, mod_updates.gd)
 ##
+## Optional beside these: "base" (the full release a whole patch builds on), "latest" and "deltas"
+## (the small steps after it, tools/build/make_delta.py) and "full": {"version", "files"}, a complete
+## game at a release on that step chain that the setup (launcher/launcher.gd) installs for a new
+## player, then the steps after it (dev 2026-12-10: no second download of the game and no big merge).
+## Games before "full" ignore keys they do not know, so "format" stays 1.
+##
 ## Several files for one platform are parts of one archive, joined in manifest order (a GitHub
 ## release file must stay under 2 GiB). The archive kind comes from its first bytes: a zip
 ## (Windows) or a gzip'd tar (Linux), both made by tools/build/release.py with one top folder
@@ -102,6 +108,14 @@ static func verified_manifest(manifest_bytes: PackedByteArray, sig_text: String,
 				return {"error": "bad delta entry"}
 			why = _bad_files((entry as Dictionary).files)
 			if why != "": return {"error": why}
+	# The full build for new installs (launcher/launcher.gd): a release no newer than the newest.
+	if manifest.has("full"):
+		var full: Variant = manifest.full
+		if not (full is Dictionary) or version_parts(str((full as Dictionary).get("version", ""))).is_empty() \
+				or newer(str((full as Dictionary).get("version", "")), newest) or not ((full as Dictionary).get("files") is Array):
+			return {"error": "bad full build entry"}
+		why = _bad_files((full as Dictionary).files)
+		if why != "": return {"error": why}
 	return manifest
 
 
@@ -189,6 +203,17 @@ static func step_from(manifest: Dictionary, platform: String, from: String) -> D
 			var parts := files_for({"files": (entry as Dictionary).get("files", [])}, platform)
 			return {"version": str((entry as Dictionary).to), "parts": parts} if not parts.is_empty() else {}
 	return {}
+
+
+## The full build a new install starts from (the manifest's "full"): {"version": its release,
+## "parts": this platform's files}, or {} when the manifest has none for this platform. Whether the
+## steps after it reach the newest release is the caller's check (launcher.gd _full).
+static func full_for(manifest: Dictionary, platform: String) -> Dictionary:
+	var full: Variant = manifest.get("full")
+	if not (full is Dictionary): return {}
+	var parts := files_for({"files": (full as Dictionary).get("files", [])}, platform)
+	if parts.is_empty(): return {}
+	return {"version": str((full as Dictionary).get("version", "")), "parts": parts}
 
 
 static func files_for(manifest: Dictionary, platform: String) -> Array[Dictionary]:

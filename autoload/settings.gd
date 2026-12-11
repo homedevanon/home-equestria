@@ -185,7 +185,7 @@ const SPECS := {
 	"video/glow": {"type": "choice", "options": [["preset", "Follow preset"], ["off", "Off (faster)"], ["on", "On"]], "note": "desktop"},
 	"video/upscaler": {"type": "choice", "options": [["preset", "Follow preset"], ["bilinear", "Bilinear"], ["fsr1", "FSR 1"], ["fsr2", "FSR 2.2"]], "note": "below 100%"},
 	"video/vsync": {"type": "bool", "labels": ["Off", "On"], "note": "desktop"},
-	"video/frames_ahead": {"type": "choice", "options": [["preset", "Follow preset (restart)"], ["off", "Off (restart)"], ["on", "On (restart)"]], "note": "more FPS, +1 frame input lag"},
+	"video/frames_ahead": {"type": "choice", "options": [["preset", "Follow preset (restart)"], ["off", "Off: less input lag (restart)"], ["on", "On: more FPS (restart)"]], "note": "on: more FPS, one frame more input lag"},
 	"video/fps_cap": {"type": "choice", "options": [[0, "Unlimited"], [30, "30"], [60, "60"], [72, "72"], [90, "90"], [120, "120"], [144, "144"], [165, "165"], [240, "240"]], "note": "desktop"},
 	"video/window": {"type": "choice", "options": [["windowed", "Windowed"], ["fullscreen", "Fullscreen"], ["exclusive", "Exclusive fullscreen (can be slower)"]]},
 	# The settings page lists only the sizes that fit the screen (window_sizes()).
@@ -265,7 +265,7 @@ const TABS := [
 	["Graphics", [["Quality preset", "video/quality"], ["Shadows", "video/shadows"], ["Ambient occlusion", "video/ambient_occlusion"], ["Glow", "video/glow"], ["Draw distance", "video/draw_distance"], ["Land view distance", "video/land_distance"],
 		["Grass density", "video/grass_density"], ["Trees & plants", "video/foliage_density"], ["Max nearby ponies", "ponies/max_nearby"], ["Pony pictures from", "video/pony_impostors"],
 ["Clouds", "video/clouds"], ["Rain & snow particles", "video/weather_particles"], ["Seasonal effects", "video/seasonal_effects"], ["Tree crowns", "video/tree_crowns"], ["Ocean", "video/ocean"], ["Glow in VR", "video/vr_desktop_effects"], ["Colour grade", "video/color_grade"],
-		["Render scale", "video/render_scale"], ["Upscaler", "video/upscaler"], ["Anti-aliasing", "video/antialiasing"], ["V-Sync", "video/vsync"], ["FPS cap", "video/fps_cap"], ["Extra frame ahead", "video/frames_ahead"], ["Window", "video/window"], ["Window size", "video/window_size"]]],
+		["Render scale", "video/render_scale"], ["Upscaler", "video/upscaler"], ["Anti-aliasing", "video/antialiasing"], ["V-Sync", "video/vsync"], ["FPS cap", "video/fps_cap"], ["Triple buffering", "video/frames_ahead"], ["Window", "video/window"], ["Window size", "video/window_size"]]],
 	["Controls", [["Mouse sensitivity", "controls/mouse_sensitivity"], ["Invert mouse Y", "controls/invert_y"], ["Field of view", "controls/fov"],
 		["Move forward", "bind:move_forward"], ["Move back", "bind:move_back"], ["Move left", "bind:move_left"], ["Move right", "bind:move_right"],
 		["Sprint", "bind:move_sprint"], ["Sprint key", "controls/sprint_toggle"], ["Jump / fly up", "bind:move_jump"], ["Push to talk", "bind:voice_talk"],
@@ -792,7 +792,7 @@ func _xr_running() -> bool:
 ## V-Sync, FPS cap and window mode are desktop concerns: the headset paces XR frames. `sizing`
 ## also sets the windowed size (at launch and when the Window row changes, not on every apply,
 ## so a window the player resized by hand stays as it is).
-## "Extra frame ahead" into user://launch.cfg (frame_queue_size, read once at boot; Godot's default is
+## "Triple buffering" (was "Extra frame ahead" until 0.3.3.5; Anon 2026-12-08: not intuitive) into user://launch.cfg (frame_queue_size, read once at boot; Godot's default is
 ## 2). Desktop only: Quest keeps 2. Never from headless tests or the editor (the player's file).
 ## Medium and below queue the extra frame unless the player chose otherwise (a Custom setup
 ## follows the tier it started from).

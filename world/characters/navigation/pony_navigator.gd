@@ -282,7 +282,13 @@ func _ready() -> void:
 	# Its parent is still adding children then; defer sibling insertion so the
 	# avoidance agent actually enters the tree instead of leaking unattached.
 	pony.add_child.call_deferred(agent)
-	agent.velocity_computed.connect(_on_safe_velocity if NATIVE_AVOIDANCE else _script_on_safe_velocity)
+	# A body with no gait profile (a mod pony whose script did not attach, e.g. one built in code
+	# before 0.3.3.4's native ponies) made the native handler log an error every tick (thread
+	# 2026-12-09). Such a navigator uses the script handler, which skips the speed limit, and says so once.
+	var has_profile: bool = pony.get("profile") != null
+	if not has_profile:
+		push_warning("[navigator] %s has no gait profile (script %s): avoidance runs without a speed limit; a mod pony may need an update" % [pony.get_path() if pony.is_inside_tree() else pony.name, pony.get_script().resource_path if pony.get_script() != null else "none"])
+	agent.velocity_computed.connect(_on_safe_velocity if NATIVE_AVOIDANCE and has_profile else _script_on_safe_velocity)
 	native_follow = NATIVE_BACKEND.follow_enabled() and pony.has_method("accept_navigation_motion")
 	if native_follow:
 		_native_inputs.resize(NATIVE_INPUT_STRIDE)
@@ -1134,7 +1140,9 @@ func _pick_pace(restart: bool = true) -> void:
 const NATIVE_AVOIDANCE := true
 
 func _script_on_safe_velocity(value: Vector3) -> void:
-	_safe_velocity = Vector3(value.x, 0.0, value.z).limit_length(pony.profile.max_travel_speed)
+	var profile: Variant = pony.get("profile") if pony != null else null
+	_safe_velocity = Vector3(value.x, 0.0, value.z)
+	if profile != null: _safe_velocity = _safe_velocity.limit_length(profile.max_travel_speed)
 	# Tagged: the frame it arrived in and the intent whose preferred velocity it answers.
 	_avoid_frame = Engine.get_physics_frames()
 	_avoid_answer_intent = _avoid_submit_intent

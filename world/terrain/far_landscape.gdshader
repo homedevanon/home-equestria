@@ -36,6 +36,123 @@ uniform float inner_radius = 0.0;
 
 varying vec3 world_pos;
 
+// Land cover: the near ground's map and looks (gaea_surface.gdshaderinc land_cover_albedo) in flat
+// colours, so the far land shows the same desert, badlands, forest and cold north. The noise is the
+// near ground's broad_variation, so meadow patches and dunes meet the near ground where it ends.
+global uniform sampler2D land_cover : filter_linear_mipmap, repeat_disable;
+global uniform vec4 land_cover_rect;
+global uniform float land_cover_amount;
+uint lc_mix_bits(uint v) {
+	v = (v ^ (v >> 16u)) * 2246822519u;
+	v = (v ^ (v >> 13u)) * 3266489917u;
+	return v ^ (v >> 16u);
+}
+float lc_random(vec2 cell) {
+	ivec2 i = ivec2(cell);
+	uint hsh = lc_mix_bits(uint(i.x) * 1597334677u ^ uint(i.y) * 3812015801u);
+	return float(hsh & 65535u) / 65535.0;
+}
+float lc_broad(vec2 p) {
+	vec2 c = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(lc_random(c), lc_random(c + vec2(1, 0)), f.x), mix(lc_random(c + vec2(0, 1)), lc_random(c + vec2(1, 1)), f.x), f.y);
+}
+vec3 far_land_cover(vec3 albedo, vec4 lc, vec3 p, float rockw) {
+	const vec3 luma = vec3(.2126, .7152, .0722);
+	float lum = dot(albedo, luma);
+	float green = smoothstep(.02, .10, albedo.g - max(albedo.r, albedo.b)) * (1.0 - rockw);
+	float keep = smoothstep(1000.0, 1400.0, length(p.xz - vec2(330.0, -100.0)));
+	float nb = lc_broad(p.xz / 140.0);
+	float nf = lc_broad(p.xz / 37.0 + 5.3);
+	vec3 col = albedo;
+	float field = smoothstep(.30, .75, lc_broad(p.xz / 420.0 + 17.0) * .7 + nb * .3);
+	col *= mix(vec3(1.0), mix(vec3(.86, .97, .84), vec3(1.14, 1.08, .74), field), green * .8 * keep);
+	col *= mix(vec3(1.0), vec3(.46, .60, .48), lc.b * green);
+	vec3 cool = mix(vec3(dot(col, luma)), col, .55) * vec3(.90, 1.0, 1.08) * 1.12;
+	col = mix(col, cool, lc.a * green);
+	col *= mix(vec3(1.0), vec3(1.0, .98, 1.02), rockw * smoothstep(150.0, 650.0, p.y) * keep * (1.0 - max(lc.r, lc.g)));
+	float rock_detail = clamp(lum / .30, .35, 1.8);
+	if (lc.r > .004) {
+		float dune = smoothstep(.40, .70, nb * .7 + nf * .3);
+		vec3 dg = mix(vec3(.62, .43, .19), vec3(.74, .50, .21), dune);
+		col = mix(col, mix(dg, vec3(.58, .43, .27) * rock_detail, rockw), lc.r);
+	}
+	if (lc.g > .004) {
+		vec3 earth = mix(vec3(.40, .16, .08), vec3(.52, .27, .13), nf);
+		float strata = sin(p.y * .21 + sin(p.y * .053) * 2.0 + nb * 2.5) * .5 + .5;
+		vec3 band = mix(vec3(.50, .24, .12), vec3(.58, .34, .19), smoothstep(.3, .9, strata) * (.6 + .4 * nf));
+		col = mix(col, mix(earth, mix(earth, band * rock_detail, smoothstep(.55, .85, rockw)), rockw), lc.g);
+	}
+	return col;
+}
+
+// Auto material (gaea_surface.gdshaderinc auto_albedo, set by world/debug/texture_lab.gd): the same
+// five textures (4 = dirt, 2026-12-06) and slope/height rules as the near ground, so far mountains match. Far away only
+// the large scales matter: two of them blended against repeats, rock projected from the side.
+uniform bool auto_enabled = false;
+uniform sampler2DArray auto_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec4 auto_tile_m = vec4(6.0, 5.0, 14.0, 8.0);
+uniform float auto_far_mult = 7.0;
+uniform vec2 auto_rock_slope = vec2(.30, .48);
+uniform vec2 auto_scree_slope = vec2(.12, .30);
+uniform float auto_snow_line = 650.0;
+uniform float auto_snow_blend = 120.0;
+uniform float auto_macro = .35;
+uniform float auto_dirt_tile_m = 6.0;
+uniform float auto_dirt_amount = .5;
+
+float auto_hash(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453); }
+float auto_noise(vec2 p) {
+	vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(auto_hash(p), auto_hash(p + vec2(1, 0)), f.x), mix(auto_hash(p + vec2(0, 1)), auto_hash(p + vec2(1, 1)), f.x), f.y);
+}
+vec3 auto_far_sample(int layer, vec3 p, vec3 n, bool tri) {
+	vec3 col = vec3(0.0);
+	for (int k = 0; k < 2; k++) {
+		float m = (layer < 4 ? auto_tile_m[layer] : auto_dirt_tile_m) * auto_far_mult * (k == 0 ? 1.0 : 4.3);
+		vec3 c;
+		if (tri) {
+			vec3 tw = pow(abs(n), vec3(4.0)); tw /= max(dot(tw, vec3(1.0)), .0001);
+			c = texture(auto_tex, vec3(p.zy / m, float(layer))).rgb * tw.x
+				+ texture(auto_tex, vec3(p.xz / m, float(layer))).rgb * tw.y
+				+ texture(auto_tex, vec3(p.xy / m, float(layer))).rgb * tw.z;
+		} else {
+			c = texture(auto_tex, vec3(p.xz / m, float(layer))).rgb;
+		}
+		col += c * .5;
+	}
+	return col;
+}
+// gaea_surface.gdshaderinc auto_dirt; the fine 9 m noise is 24 m here, as finer would shimmer far away.
+float auto_far_dirt(vec3 p, float slope, float rock) {
+	if (auto_dirt_amount <= 0.0) return 0.0;
+	float d1 = auto_noise(p.xz / 31.0 + 4.3); float d2 = auto_noise(p.xz / 24.0 + 11.9);
+	float edge = smoothstep(auto_scree_slope.x - .10, auto_scree_slope.x + .02, slope + (d2 - .5) * .10)
+		* (1.0 - smoothstep(auto_rock_slope.x, auto_rock_slope.y + .06, slope));
+	float below_snow = smoothstep(auto_snow_line - auto_snow_blend - 220.0, auto_snow_line - auto_snow_blend, p.y + (d1 - .5) * 120.0);
+	float patches = smoothstep(1.0 - auto_dirt_amount * .55, 1.08 - auto_dirt_amount * .55, d1 + (d2 - .5) * .35);
+	float dirt = max(max(edge * .75, below_snow * .6), patches) * smoothstep(.15, .55, d2 + auto_dirt_amount * .3);
+	return clamp(dirt * (.4 + auto_dirt_amount * 1.2), 0.0, 1.0) * (1.0 - rock * .85);
+}
+vec3 auto_far_albedo(vec3 p, vec3 n) {
+	float slope = 1.0 - n.y;
+	float n1 = auto_noise(p.xz / 55.0); float n2 = auto_noise(p.xz / 23.0 + 7.7); float n3 = auto_noise(p.xz / 140.0 + 3.1);
+	float rock = smoothstep(auto_rock_slope.x, auto_rock_slope.y, slope + (n1 - .5) * .16);
+	float scree = smoothstep(auto_scree_slope.x, auto_scree_slope.y, slope + (n2 - .5) * .14) * (1.0 - rock);
+	float snow = smoothstep(auto_snow_line - auto_snow_blend, auto_snow_line + auto_snow_blend, p.y + (n3 - .5) * 160.0)
+		* (1.0 - smoothstep(.55, .80, slope));
+	float grass = (1.0 - rock) * (1.0 - scree);
+	vec3 col = vec3(0.0);
+	if (grass > .001) col += auto_far_sample(0, p, n, false) * grass;
+	if (scree > .001) col += auto_far_sample(1, p, n, false) * scree;
+	if (rock > .001) col += auto_far_sample(2, p, n, true) * rock;
+	float dirt = auto_far_dirt(p, slope, rock);
+	if (dirt > .001) col = mix(col, auto_far_sample(4, p, n, false), dirt);
+	if (snow > .001) col = mix(col, auto_far_sample(3, p, n, slope > .25), snow);
+	float m1 = auto_noise(p.xz / 380.0); float m2 = auto_noise(p.xz / 900.0 + 19.0);
+	vec3 macro_tint = mix(vec3(.90, .93, .88), vec3(1.08, 1.04, .94), m2);
+	return col * mix(vec3(1.0), macro_tint * (.86 + .28 * m1), auto_macro);
+}
+
 vec2 far_uv(vec2 xz) {
 	return ((xz - far_origin) / far_cell + vec2(.5)) / far_samples;
 }
@@ -83,6 +200,9 @@ void fragment() {
 	}
 	ground = mix(ground, mean_bank * vec3(.94, .89, .81), clamp(paint.b, 0.0, 1.0));
 	vec3 col = mix(ground, mean_rock * rock_tint, rock);
+	if (auto_enabled) col = mix(col, auto_far_albedo(vec3(xz.x, h, xz.y), n), 1.0 - clamp(paint.b, 0.0, 1.0));
+	vec4 lc = texture(land_cover, (xz - land_cover_rect.xy) / max(land_cover_rect.zw, vec2(1.0))) * land_cover_amount;
+	if (land_cover_amount > 0.0) col = far_land_cover(col, lc, vec3(xz.x, h, xz.y), rock);
 	// Year-round snow on gentle high ground, as the near terrain's controls paint it.
 	float snow = has_snow_map ? texture(far_snow, far_uv(xz)).r : smoothstep(snow_line - 150.0, snow_line + 150.0, h) * smoothstep(.55, .8, n.y);
 	// The near ground's snow caps (gaea_fragment): above ~700 m on ground flat enough to hold it.

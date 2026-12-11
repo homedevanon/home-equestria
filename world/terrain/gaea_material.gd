@@ -86,6 +86,9 @@ static func favorite_weight(point: Vector3) -> float:
 	return 1.0-smoothstep(_grass_region.z,_grass_region.w,Vector2(point.x-_grass_region.x,point.z-_grass_region.y).length())
 
 static func apply(terrain: Node) -> void:
+	# Land cover (gaea_surface land_cover_albedo) is a global shader value; --land-cover-off for A/B.
+	if "--land-cover-off" in preload("res://world/dev_tools.gd").user_args():
+		RenderingServer.global_shader_parameter_set("land_cover_amount", 0.0)
 	if not FileAccess.file_exists(DATA+"installed.json") or "--gaea-materials-off" in preload("res://world/dev_tools.gd").user_args():return
 	var config: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(DATA+"manifest.json"))
 	var material: Object=terrain.material

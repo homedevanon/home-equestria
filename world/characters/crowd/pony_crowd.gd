@@ -528,8 +528,7 @@ func _seen(pony: Node) -> bool:
 ## pose refreshed, then shown. The notifier box is grown by OCCLUSION_MARGIN so she returns just before
 ## her body clears a wall's edge. HERO and pinned ponies are never hidden this way; VR and headless runs
 ## keep the old path. Rollback: OCCLUSION_HIDE = false, or `--occlusion-hide=off`.
-## 0.3.3.5: off in stable releases until it has been tested in a nightly (thread #14, 2026-12-08).
-const OCCLUSION_HIDE := false
+const OCCLUSION_HIDE := true
 const OCCLUSION_MARGIN := 0.5
 var _occlusion_hide := OCCLUSION_HIDE and "--occlusion-hide=off" not in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless"
 var _occluded: Dictionary = {}   # instance id -> pony, hidden because the renderer culls her

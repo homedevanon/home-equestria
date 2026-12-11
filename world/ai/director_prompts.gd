@@ -575,7 +575,7 @@ func _player_group_prompt(scale := 1.0) -> String:
 		parts.append(MEMORY.FEEL_INSTRUCTION)
 	else:
 		parts.append("Only this completed conversation history was heard by EVERY participant: " + heard_transcript(host.group.shared_heard(host.characters)))
-	parts.append("""Group exchange protocol overrides all earlier output-format instructions. You voice several ordinary ponies, not a staged performance. Each speaker knows only her own observations, public knowledge, the commonly heard history and the lines before hers; public background reveals no private thoughts or conversations. Never invent a player response, completed action, object, shared secret or offscreen event. Nobody has to speak; no recurring pet names or theatrical name-addressing.
+	parts.append("""Group exchange protocol overrides all earlier output-format instructions. You voice several ordinary ponies, not a staged performance. Each speaker knows only her own observations, public knowledge, the commonly heard history and the lines before hers; public background reveals no private thoughts or conversations. Each speaker keeps her own voice and dialect: one pony's accent or dropped endings stay in her own lines. Never invent a player response, completed action, object, shared secret or offscreen event. Nobody has to speak; no recurring pet names or theatrical name-addressing.
 REPLY FORMAT (plain text, never JSON): one line per spoken beat, written as
 speaker_id: spoken words [tags]
 for example

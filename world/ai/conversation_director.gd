@@ -45,7 +45,8 @@ const TAG_ASKS := [
 	["sit down", "\\b(sit (down|with me|here|next to me|beside me|by me)|take a seat|have a seat)\\b", ["sit", "sit_on_seat"]],
 	["lie down", "\\b(lie|lay) (down|with me|next to me|beside me)\\b", ["lie_down", "go_to_bed", "cuddle"]],
 	["stand up", "\\b(stand up|get up)\\b", ["stand", "wake_up"]],
-	["wait here", "\\b(wait (here|for me|there)|stay (here|put|there))\\b", ["stay"]],
+	# Any action that ends her walk answers "wait here", not only [stay] (local-dialogue 0.3.0 by ponywizard).
+	["wait here", "\\b(wait (here|for me|there)|stay (here|put|there))\\b", ["stay", "cancel", "resume_routine", "go_home", "go_to_bed", "sit", "lie_down"]],
 	["come over", "\\b(come (here|closer|over here)|get over here)\\b", ["approach", "follow"]],
 	["go home", "\\bgo (back )?home\\b", ["go_home", "go_to"]],
 	["go to bed", "\\b(go to bed|get (in|into) (the |your |my )?bed)\\b", ["go_to_bed", "lie_down"]],
@@ -1231,7 +1232,9 @@ static func _unplaced_travel(dropped: Array) -> String:
 static func tag_request(request: String) -> Array:
 	var said := request.to_lower().replace("’", "'")
 	for row: Array in TAG_ASKS:
-		if RegEx.create_from_string(str(row[1])).search(said) != null: return row
+		var hit := RegEx.create_from_string(str(row[1])).search(said)
+		# "Don't wait for me", "never stand up": he asked for the opposite.
+		if hit != null and RegEx.create_from_string("\\b(don't|do not|never|no need to)\\s*$").search(said.left(hit.get_start())) == null: return row
 	return []
 
 ## Her line clearly agrees: it opens with a yes and holds no hedge or refusal.

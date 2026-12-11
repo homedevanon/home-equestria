@@ -49,6 +49,27 @@
 		}
 	}
 
+	// Auto material (gaea_surface auto_albedo): over the natural ground only, when the texture lab
+	// turns it on. Roads, towns and painted paths keep their own textures.
+	if (auto_enabled && gaea_auto_mask > .001) {
+		ALBEDO = mix(ALBEDO, auto_albedo(v_vertex, w_normal, v_vertex_xz_dist) * color_map.rgb, gaea_auto_mask);
+	}
+
+	// Land cover (gaea_surface land_cover_albedo): desert, badlands, forest and cold north from the
+	// global map, meadow patches and lavender high rock. Natural ground only, as the auto material.
+	// The map and the derivatives are read outside the branch (mipmaps need them).
+	{
+		vec4 lc = land_cover_at(v_vertex.xz);
+		vec2 lc_dx = dFdx(v_vertex.xz); vec2 lc_dy = dFdy(v_vertex.xz);
+		// Desert and badlands also take the painted sand and desert dirt (the south's tan ground);
+		// the green looks stay on natural ground. Roads, town dirt and gravel are never touched.
+		float lc_mask = mix(gaea_auto_mask, max(gaea_auto_mask, gaea_dry_share), clamp(lc.r + lc.g, 0.0, 1.0));
+		if (land_cover_amount > 0.0 && lc_mask > .001) {
+			vec3 lc_col = land_cover_albedo(ALBEDO, lc, v_vertex, clamp(gaea_style.r, 0.0, 1.0), color_map.rgb * macrov, lc_dx, lc_dy);
+			ALBEDO = mix(ALBEDO, lc_col, lc_mask);
+		}
+	}
+
 	// Seasons: green ground turns toward the season's colour (value kept). The uniforms and the
 	// shared functions come from res://world/seasons/season.gdshaderinc (via gaea_surface).
 	{

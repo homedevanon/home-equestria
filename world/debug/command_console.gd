@@ -5,7 +5,7 @@ const PLACEMENT := preload("res://world/navigation/roster_placement.gd")
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const OWNER := preload("res://player/desktop_action_owner.gd")
 const DEV := preload("res://world/dev_tools.gd")
-const HELP := "spawn <pony id or name> — bring that pony nearby (spawn alone lists every id)\nbits [amount] — add that many bits (no amount: set balance to 999999)\nnoclip — fly through walls and ground (again: walk)\nfly — fly with collisions (again: walk)\nunstuck — stand on the ground where you are\nhome — back to the Ponyville spawn\ntime <hour> — set the clock (0–24, e.g. time 7.5)\nshow [tomorrow] — Trixie puts on a stage show at the schoolhouse now (or tomorrow at 17:00)\nseason <spring|summer|autumn|winter|next> — change the season now\nweather <kind|next> — change the weather now (weather alone: next kind)\nlightning — a lightning strike\nhelp — show commands\nclear — clear output\nclose — close console"
+const HELP := "spawn <pony id or name> — bring that pony nearby (spawn alone lists every id)\nbits [amount] — add that many bits (no amount: set balance to 999999)\nnoclip — fly through walls and ground (again: walk)\nfly — fly with collisions (again: walk)\nunstuck — stand on the ground where you are\nhome — back to the Ponyville spawn\ntime <hour> — set the clock (0–24, e.g. time 7.5)\nshow [tomorrow] — Trixie puts on a stage show at the schoolhouse now (or tomorrow at 17:00)\nseason <spring|summer|autumn|winter|next> — change the season now\nweather <kind|next> — change the weather now (weather alone: next kind)\nlightning — a lightning strike\ntextures — texture lab: try pack textures on the grass, mountains and snow live\nhelp — show commands\nclear — clear output\nclose — close console"
 var game: Node
 var player_body: Node
 var field: LineEdit
@@ -178,6 +178,11 @@ func execute(text: String) -> String:
 			return _place(Vector3(at.x, ground + 0.5, at.z), "On the ground.")
 		"home":
 			return _place(game.spawn.global_position, "Back at the Ponyville spawn.")
+		"textures":
+			if game.xr_active: return "The texture lab is desktop only."
+			close(); _close_settings()
+			preload("res://world/debug/texture_lab.gd").open_for(game)
+			return "Texture lab open (Esc closes it)."
 		"season":
 			var weather: Node = game.get_node_or_null("Weather")
 			var state: Node = get_tree().get_first_node_in_group("season_state")

@@ -271,7 +271,7 @@ static func invalid_reason(doc:Variant,world_id:String)->String:
 	if not doc is Dictionary or format_of(doc)!=FORMAT or doc.get("world_id")!=world_id:return "header"
 	if not CLOCK.valid_state(doc.get("clock")):return "clock"
 	if not doc.get("life") is Dictionary or not doc.get("population") is Dictionary:return "life/population shape"
-	if not doc.life.is_empty() and not LIFE.valid(doc.life,world_id):return "life"
+	if not doc.life.is_empty() and not LIFE.valid(doc.life,world_id):return "life (%s)"%LIFE_CHECKPOINT.last_reason
 	if not doc.population.is_empty() and not POPULATION.new().apply_data(doc.population):return "population roster"
 	if not valid_vector(doc.get("position")):return "player position"
 	if not CONTEXT._valid_state(doc.get("context"),world_id):return "world context"
@@ -809,6 +809,14 @@ func _save_task(path:String,doc:Dictionary,world_id:String,frame:Variant=null,jo
 
 func _write_checkpoint(path:String,doc:Dictionary,world_id:String,frame:Variant,journal_path:String)->void:
 	_invalid_reason=invalid_reason(doc,world_id)
+	# A broken daily-life plan refused the whole save ("state could not be saved: invalid life", thread
+	# 2026-12-09). Save without it: an empty plan is valid, and the load lets the ponies plan their day
+	# again, as it does for a plan it cannot restore ("Pony plans were reset"). A shallow copy: the
+	# snapshot may still be read on the main thread.
+	if _invalid_reason.begins_with("life ("):
+		push_warning("[saves] pony plans left out of the save: invalid %s"%_invalid_reason)
+		doc=doc.duplicate();doc.life={}
+		_invalid_reason=invalid_reason(doc,world_id)
 	_invalid=_invalid_reason!=""
 	if _invalid:return
 	# Never replace a file a newer build wrote; the player may go back to that build.
