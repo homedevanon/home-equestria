@@ -49,6 +49,29 @@
 		}
 	}
 
+	// Auto material (gaea_surface auto_albedo): over the natural ground only, when the texture lab
+	// turns it on. Roads, towns and painted paths keep their own textures.
+	if (auto_enabled && gaea_auto_mask > .001 && (!highland_active || v_vertex.y < 571.0)) {
+		ALBEDO = mix(ALBEDO, auto_albedo(v_vertex, w_normal, v_vertex_xz_dist) * color_map.rgb, gaea_auto_mask);
+	}
+
+	// Land cover (gaea_surface land_cover_albedo): desert, badlands, forest and cold north from the
+	// global map, meadow patches and lavender high rock. Natural ground only, as the auto material.
+	// The map and the derivatives are read outside the branch (mipmaps need them).
+	{
+		vec4 lc = land_cover_at(v_vertex.xz);
+		gaea_woodland = max(gaea_woodland, lc.b * gaea_auto_mask * land_cover_keep(v_vertex.xz));
+		vec2 lc_dx = dFdx(v_vertex.xz); vec2 lc_dy = dFdy(v_vertex.xz);
+		// Desert and badlands also take the painted sand and desert dirt (the south's tan ground);
+		// the green looks stay on natural ground. Roads, town dirt and gravel are never touched.
+		float lc_mask = mix(gaea_auto_mask, max(gaea_auto_mask, gaea_dry_share), clamp(lc.r + lc.g, 0.0, 1.0));
+		if (land_cover_amount > 0.0 && lc_mask > .001) {
+			vec3 lc_col = land_cover_albedo(ALBEDO, lc, v_vertex, clamp(gaea_style.r, 0.0, 1.0), color_map.rgb * macrov, lc_dx, lc_dy);
+			ALBEDO = mix(ALBEDO, lc_col, lc_mask);
+		}
+		if (highland_active) highland_belt(v_vertex,normalize(w_normal),lc.b,v_vertex_xz_dist,gaea_auto_mask,ALBEDO);
+	}
+
 	// Seasons: green ground turns toward the season's colour (value kept). The uniforms and the
 	// shared functions come from res://world/seasons/season.gdshaderinc (via gaea_surface).
 	{
@@ -57,6 +80,22 @@
 		float s_green = smoothstep(.02, .18, s_chroma.g - s_chroma.r) * smoothstep(.02, .2, s_chroma.g - s_chroma.b);
 		vec3 s_turned = season_ground.rgb * (dot(ALBEDO, s_luma) / max(dot(season_ground.rgb, s_luma), .00001));
 		ALBEDO = mix(ALBEDO, s_turned, clamp(season_ground.a * s_green * (season_ground.a > .001 ? season_live(v_vertex.xz) : 1.0), 0.0, 1.0));
+	}
+
+	// Moss, duff and broken slivers of bark. Broad irregular pools of reflected
+	// skylight separate layers under the crowns even in fully shaded forest.
+	if (highland_active && highland_fine && gaea_woodland > .01 && v_vertex_xz_dist < 90.) {
+		float cover = min(gaea_woodland*1.42,1.)*(1.-smoothstep(52.,90.,v_vertex_xz_dist));
+		vec2 loc = v_vertex.xz;
+		vec4 floor_s = texture(highland_layers, vec3(loc*.37,2.));
+		vec4 soil = texture(highland_layers, vec3(mat2(vec2(.047,.084),vec2(-.084,.047))*loc,2.));
+		float moss = smoothstep(.22,.75,soil.g*.92+floor_s.g*.28-.09);
+		vec3 duff = mix(vec3(.118,.074,.049),vec3(.127,.193,.075),moss);
+		duff *= clamp(.16 + 1.38*floor_s.r + .33*soil.g,.19,1.75);
+		ALBEDO = mix(ALBEDO,duff,cover*.84);
+		mat.normal_rough.xz = mix(mat.normal_rough.xz, (floor_s.ba-.5)*1.34,cover);
+		mat.normal_map_depth = mix(mat.normal_map_depth,.82,cover);
+		if (CAMERA_VISIBLE_LAYERS != SEASON_PROBE_LAYERS) EMISSION += duff * cover * (.05 + .13*sky_daylight) * (1.-season_snow_cover*.78);
 	}
 
 	// Spring flower drifts beyond the grass (125 m): the meadow keeps the drifts' colour bands to
@@ -69,10 +108,30 @@
 		if (f_on > .001) ALBEDO = mix(ALBEDO, season_flower_palette(int(season_flower_pick(v_vertex.xz) * 8.0)), f_on);
 	}
 
+	// The cliff surface belongs beneath seasonal cover, mud and footprints.
+	// The high-resolution spring patch has exactly the same world transform.
+	if (ct_fine_bank(v_vertex.xz)) discard;
+	vec3 ct_skin;
+	vec3 ct_facing;
+	float ct_mix;
+	ct_limestone(v_vertex,normalize(w_normal),ct_skin,ct_facing,ct_mix);
+	if (ct_mix>.0) {
+		ALBEDO = mix(ALBEDO,ct_skin*vec3(.937,.94,1.016),ct_mix);
+		NORMAL = normalize(mix(NORMAL, mat3(VIEW_MATRIX)*ct_facing, ct_mix));
+		mat.normal_map_depth *= 1.-ct_mix;
+		roughness = mix(roughness,.854,ct_mix);
+		mat.normal_rough.a = mix(mat.normal_rough.a,.82,ct_mix);
+	}
+
 	// Ground seasons (W2-SEAS-B 2026-11-08): snow that settles where it can lie (season_snow_on:
 	// up-facing x climate x drifts x cover, minus trodden trails), but not on trodden roads (2 m
 	// past their edge too), the forest floor or under tree crowns; leaf litter under trees; rain-
 	// wet ground and puddles. A dry, snowless, leafless pixel pays these three uniform tests only.
+	vec4 h_print = vec4(0.);
+	float h_dust = 0.0;
+	if (highland_active && v_vertex_xz_dist < 7.5 && (season_snow_cover > .001 || v_vertex.y > 500.0)) {
+		h_print = highland_imprint(v_vertex.xz);
+	}
 	if (season_snow_cover > .001 || season_leaf_litter > .001 || season_wetness > .001) {
 		vec3 s_n = normalize(w_normal);
 		float s_road = 0.0; float s_forest = 0.0; float s_rock = 0.0;
@@ -90,6 +149,11 @@
 		float s_cover = 0.0;
 		if (season_snow_cover > .001) {
 			s_cover = season_snow_on(s_n, v_vertex);
+			if (h_print.a > .001) {
+				// Undo the broad depression before applying a close sole.
+				float h_wide = season_snow_trail(v_vertex.xz);
+				s_cover = mix(s_cover, s_cover / (1. - h_wide*.85), h_print.a);
+			}
 			if (s_cover > .001) {
 				// The 2 m road verge needs four more control reads: only where snow would lie,
 				// and only within 250 m (farther, a 2 m strip is a pixel or two).
@@ -122,7 +186,8 @@
 				vec3 s_snow = season_snow_albedo(ALBEDO, s_cover);
 				float s_deep = smoothstep(.6, 1.0, s_cover);
 				s_snow *= mix(vec3(1.0), vec3(.93, .96, 1.02), s_deep * clamp((1.0 - s_n.y) * 8.0, 0.0, 1.0));
-				ALBEDO = s_snow * (1.0 - .12 * season_snow_trail(v_vertex.xz));
+				h_dust = s_cover;
+				ALBEDO = s_snow * (1.0 - .12 * season_snow_trail(v_vertex.xz) * (1.-h_print.a));
 				roughness = mix(roughness, .82, s_cover);
 				// Look 2026-11-10: scattered crystals that catch the sun or the moon, near the eye only
 				// (farther they would shimmer). Remove this block to go back to matte snow.
@@ -187,9 +252,14 @@
 		}
 	}
 
-	// Snow caps (dev 2026-09-24): above ~700 m on ground flat enough to hold it; the line
-	// wanders +-30 m so it does not read as a contour. Canterlot's city sits below 510 m.
-	{
+	// The distant clipmap uses the same rock planes and lee snow.
+	if (highland_active && v_vertex.y > 125.0) {
+		vec2 h_uv = ((v_vertex.xz - gaea_origin) / gaea_cell + vec2(.5)) / gaea_samples;
+		vec3 h_normal = mat.normal_rough.xyz;
+		highland_ground(v_vertex, normalize(w_normal), h_uv, v_vertex_xz_dist, gaea_amount, true, h_print.a, ct_mix,
+						ALBEDO, h_normal, mat.normal_map_depth, roughness);
+		mat.normal_rough.xyz = h_normal;
+	} else if (!highland_active && v_vertex.y > 480.0) {
 		vec3 c_world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		float c_line = 700.0 + 30.0 * (sin(c_world.x * .004 + sin(c_world.z * .003) * 2.0) + sin(c_world.z * .005 + c_world.x * .001));
 		// Look 2026-12-04 (Anon on Everhoof: "fix the textures of the snow; it's very blocky"): the cap
@@ -208,6 +278,16 @@
 		mat.normal_map_depth *= 1.0 - .55 * c_cover;
 	}
 
+	if (h_print.a > .001) {
+		h_dust = max(h_dust,highland_cap(v_vertex,normalize(w_normal)));
+		vec2 h_rg = mat.normal_rough.xz;
+		highland_press(h_print,h_dust,ALBEDO,h_rg,mat.normal_map_depth,roughness);
+		mat.normal_rough.xz = h_rg;
+	}
+	// The grass probe reads the ground from 1.5 km overhead. Baking its
+	// line-of-sight mist into local blade colour turns the meadow blue.
+	if (highland_active && CAMERA_VISIBLE_LAYERS != SEASON_PROBE_LAYERS)
+		highland_air(v_vertex,CAMERA_POSITION_WORLD,ALBEDO,EMISSION);
 	// Cloud shadows (look 2026-11-10): soft patches of shade that drift with the clouds, so the
 	// far land is never one flat sheet of light. Ground only for now.
 	if (look_cloud_shadow > .005) {

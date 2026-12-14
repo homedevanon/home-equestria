@@ -5,10 +5,13 @@ extends RefCounted
 ## off on its 4 s dressing beat (never per frame). The puffs live in world space and fade as they
 ## rise. Shared mesh and materials; no texture file (a radial gradient made once).
 const NAME := "ColdBreath"
+const ACTIVE := &"morning_breath"
+const AIR := preload("res://world/weather/indoor_air.gd")
+const PROBE := &"room_probe"
 const AMOUNT := 16
 const LIFETIME := 3.2
 ## In front of and just below Anon's eyes.
-const CAMERA_OFFSET := Vector3(0.0, -0.16, -0.3)
+const CAMERA_OFFSET := Vector3(0.0, -0.21, -0.36)
 static var _mesh: QuadMesh
 static var _process: ParticleProcessMaterial
 
@@ -71,25 +74,52 @@ static func _anchor(pony: Node3D) -> Node3D:
 		if snoot is Node3D and is_instance_valid(snoot): return snoot
 	return null
 
-static func set_on(pony: Node3D, on: bool) -> void:
-	var anchor := _anchor(pony)
-	if anchor == null: return
-	var puffs := anchor.get_node_or_null(NAME) as GPUParticles3D
-	if on and puffs == null:
-		anchor.add_child(make())
-	elif not on and puffs != null:
-		anchor.remove_child(puffs)
-		puffs.queue_free()
+static func _detach(puffs: GPUParticles3D) -> void:
+	puffs.emitting = false
+	puffs.hide()
+	puffs.get_parent().remove_child(puffs)
+	puffs.queue_free()
 
-## Anon's breath on the active camera.
+## Only while a cloud exists. Never wait for the next four-second clothing
+## update to clear a cloud that entered a warm room between updates.
+static func check_doors(tree: SceneTree) -> void:
+	if not tree.has_group(ACTIVE): return
+	for puffs: GPUParticles3D in tree.get_nodes_in_group(ACTIVE):
+		var anchor := puffs.get_parent() as Node3D
+		var air: AIR = puffs.get_meta(PROBE)
+		if air.contains(tree,anchor.global_position) or (anchor is Camera3D and not _can_exhale(anchor)):
+			_detach(puffs)
+
+static func _set_source(anchor: Node3D, on: bool, offset: Vector3) -> void:
+	if anchor == null or not anchor.is_inside_tree(): return
+	var puffs := anchor.get_node_or_null(NAME) as GPUParticles3D
+	if not on:
+		if puffs != null: _detach(puffs)
+		return
+	var air: AIR = puffs.get_meta(PROBE) if puffs!=null else AIR.new()
+	if air.contains(anchor.get_tree(),anchor.global_position):
+		if puffs != null: _detach(puffs)
+		return
+	if puffs != null: return
+	puffs = make()
+	# At arm's length a full cloud covers the sight line. Keep a few wisps
+	# low in the camera frame and reserve the full breath for other ponies.
+	if anchor is Camera3D:
+		puffs.amount = 4
+		puffs.lifetime = 2.5
+	puffs.position = offset
+	puffs.set_meta(PROBE,air)
+	puffs.add_to_group(ACTIVE)
+	anchor.add_child(puffs)
+
+static func set_on(pony: Node3D, on: bool) -> void:
+	_set_source(_anchor(pony),on,Vector3.ZERO)
+
+# During the first pickup and bite the fruit sits exactly where the cloud
+# would rise. A nearby pony's breath is independent of this camera.
+static func _can_exhale(camera: Camera3D) -> bool:
+	return camera.is_current() and not camera.has_meta(&"waking") and not camera.get_tree().has_group(&"apple_lesson")
+
 static func set_camera(from: Node, on: bool) -> void:
-	var camera: Camera3D = preload("res://world/player_view.gd").camera(from)
-	if camera == null: return
-	var puffs := camera.get_node_or_null(NAME) as GPUParticles3D
-	if on and puffs == null:
-		puffs = make()
-		puffs.position = CAMERA_OFFSET
-		camera.add_child(puffs)
-	elif not on and puffs != null:
-		camera.remove_child(puffs)
-		puffs.queue_free()
+	var camera := preload("res://world/player_view.gd").camera(from)
+	if camera != null: _set_source(camera, on and _can_exhale(camera), CAMERA_OFFSET)

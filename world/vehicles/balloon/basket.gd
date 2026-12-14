@@ -17,6 +17,7 @@ static func label(parent:Node3D,at:Vector3,text:String,angle:=0.0)->void:
  var plate:=Label3D.new();plate.text=text;plate.font_size=40;plate.pixel_size=.0013;plate.modulate=Color("fff0bc");plate.outline_size=3;parent.add_child(plate);plate.position=at;plate.rotation.y=angle
 static func build(ship:CharacterBody3D)->void:
  var wood:=Color("955d31");var brass:=Color("c99545");var rope:=Color("d7be80")
+ var first_fixed:=ship.get_child_count()
  # Narrow planks, collision only on a single deck shape.
  for i:int in 12:box(ship,Vector3(-1.375+i*.25,.18,0),Vector3(.243,.16,2.6),wood.lightened(.04*(i%3)))
  var floor_shape:=CollisionShape3D.new();var floor_box:=BoxShape3D.new();floor_box.size=Vector3(3,.18,2.7);floor_shape.shape=floor_box;floor_shape.position.y=.17;ship.add_child(floor_shape)
@@ -51,6 +52,14 @@ static func build(ship:CharacterBody3D)->void:
  for y:float in [.4,.8]:box(ship,Vector3(1.12,y,.58),Vector3(.34,.06,.33),brass)
  # Burner cage and four rope runs over pulley wheels.
  box(ship,Vector3(0,2.75,0),Vector3(.6,.12,.5),Color("4e4149"))
+ # Only direct visual children built above ride rigidly with the basket. The
+ # gate, ramp, controls, collision shapes and animated fittings keep their nodes.
+ if not preload("res://world/perf/try_switch.gd").off("town_fittings"):
+  var fixed:=Node3D.new();fixed.name="BasketFittings";ship.add_child(fixed)
+  for part:Node in ship.get_children().slice(first_fixed):
+   if part is MeshInstance3D:part.reparent(fixed,false)
+  var batch:=preload("res://world/buildings/static_mesh_merge.gd")
+  batch.merge(fixed,[],[],"BasketSurface",batch.town_shadow_floor(ship))
  var flame:=MeshInstance3D.new();flame.name="Flame";var cone:=CylinderMesh.new();cone.bottom_radius=.13;cone.top_radius=.025;cone.height=.55;flame.mesh=cone
  var fire:=material(Color("ffc15c"));fire.emission_enabled=true;fire.emission=Color("ff852b");fire.emission_energy_multiplier=2;flame.material_override=fire;ship.add_child(flame);flame.position.y=3.04;flame.hide()
  for index:int in 2:

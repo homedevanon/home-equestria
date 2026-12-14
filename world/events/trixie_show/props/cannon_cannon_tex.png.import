@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bsy3ewfr1j42d"
-path="res://.godot/imported/cannon_cannon_tex.png-f59591785bda1a3c9219067cb3cd18df.ctex"
+path.s3tc="res://.godot/imported/cannon_cannon_tex.png-f59591785bda1a3c9219067cb3cd18df.s3tc.ctex"
+path.etc2="res://.godot/imported/cannon_cannon_tex.png-f59591785bda1a3c9219067cb3cd18df.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7de209d637aaa46f2c944743206888c9"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/events/trixie_show/props/cannon_cannon_tex.png"
-dest_files=["res://.godot/imported/cannon_cannon_tex.png-f59591785bda1a3c9219067cb3cd18df.ctex"]
+dest_files=["res://.godot/imported/cannon_cannon_tex.png-f59591785bda1a3c9219067cb3cd18df.s3tc.ctex", "res://.godot/imported/cannon_cannon_tex.png-f59591785bda1a3c9219067cb3cd18df.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

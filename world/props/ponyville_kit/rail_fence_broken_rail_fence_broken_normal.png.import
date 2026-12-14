@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dql4eujo6ieom"
-path="res://.godot/imported/rail_fence_broken_rail_fence_broken_normal.png-1dd80ac047a5473a951bb72158fe78be.ctex"
+path.s3tc="res://.godot/imported/rail_fence_broken_rail_fence_broken_normal.png-1dd80ac047a5473a951bb72158fe78be.s3tc.ctex"
+path.etc2="res://.godot/imported/rail_fence_broken_rail_fence_broken_normal.png-1dd80ac047a5473a951bb72158fe78be.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "60269a53ffcb0f50e7f4ff42cc5559c0"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/rail_fence_broken_rail_fence_broken_normal.png"
-dest_files=["res://.godot/imported/rail_fence_broken_rail_fence_broken_normal.png-1dd80ac047a5473a951bb72158fe78be.ctex"]
+dest_files=["res://.godot/imported/rail_fence_broken_rail_fence_broken_normal.png-1dd80ac047a5473a951bb72158fe78be.s3tc.ctex", "res://.godot/imported/rail_fence_broken_rail_fence_broken_normal.png-1dd80ac047a5473a951bb72158fe78be.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

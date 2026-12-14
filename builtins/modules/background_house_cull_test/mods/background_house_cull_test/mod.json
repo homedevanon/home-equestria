@@ -1,0 +1,8 @@
+{
+	"id": "background_house_cull_test",
+	"name": "Background House Culling Test",
+	"version": "0.7.0",
+	"author": "Local experiment",
+	"description": "Experimental visual-only culling on verified Ponyville background house models.",
+	"entry": "res://mods/background_house_cull_test/main.gd"
+}

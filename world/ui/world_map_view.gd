@@ -18,7 +18,14 @@ const CYAN := Color("73ecff")
 # by default it shows you the whole world"). Whole map still frames everything.
 const OPEN_RADIUS_M := 250.0
 const MAX_ZOOM := 6.0 # Close enough to display the 0.25 m aerial pixels in full.
+# Place updates replace the list. Panning, zooming and tile completion
+# leave the relative label order alone while the player is stationary.
 var markers: Array = []
+var _order_source: Array = []
+var _order_position := Vector2.INF
+var _order_selected := ""
+var _order_hovered := ""
+var _order: Array = []
 var pony_markers: Array = []
 var pony_data := PONY_DATA.new()
 var center := Vector2.ZERO
@@ -60,7 +67,10 @@ func _ready() -> void:
 	_aerial.changed.connect(_aerial_changed)
 	add_child(_aerial)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	# The Overhaul's farm has moved. Its farmhouse supplies the real label.
+	var relocated_farm := FileAccess.file_exists("res://world/towns/ponyville/density/houses.json")
 	for region in WorldLayout.regions():
+		if relocated_farm and region.id == "sweet_apple_acres": continue
 		if region.get("phase"): continue
 		markers.append({"id": str(region.id), "name": str(region.name), "kind": str(region.kind),
 			"position": Vector2(float(region.center[0]), float(region.center[2]))})
@@ -209,12 +219,36 @@ func _gui_input(event: InputEvent) -> void:
 			_drag_distance += event.relative.length()
 			center -= event.relative / zoom; following = false
 		var marker := marker_at(event.position)
-		hovered_id = str(marker.get("id", "")); tooltip_text = str(marker.get("name", "")) + (" · " + str(marker.tracking) if marker.has("tracking") else "")
+		var previous := hovered_id
+		hovered_id = str(marker.get("id", ""))
+		tooltip_text = str(marker.get("name", "")) + (" · " + str(marker.tracking) if marker.has("tracking") else "")
 		if marker.has("position"): tooltip_text += " · X %.1f  Z %.1f" % [marker.position.x, marker.position.y]
-		queue_redraw(); accept_event()
+		if _dragging or previous != hovered_id: queue_redraw()
+		accept_event()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT: _dragging = false
+
+func _label_order() -> Array:
+	if is_same(markers, _order_source) and markers.size() == _order.size() and _order_position == live_position \
+			and _order_selected == selected_id and _order_hovered == hovered_id:
+		return _order
+	_order_source = markers
+	_order_position = live_position
+	_order_selected = selected_id
+	_order_hovered = hovered_id
+	var ordered := markers.duplicate()
+	ordered.sort_custom(func(a, b):
+		var ap: bool = a.id == selected_id or a.id == hovered_id
+		var bp: bool = b.id == selected_id or b.id == hovered_id
+		if ap != bp: return ap
+		if bool(a.get("local_place", false)) != bool(b.get("local_place", false)): return bool(a.get("local_place", false))
+		var ac: bool = bool(a.get("local_place", false)) and a.kind == "landmark"
+		var bc: bool = bool(b.get("local_place", false)) and b.kind == "landmark"
+		if ac != bc: return ac
+		return a.position.distance_squared_to(live_position) < b.position.distance_squared_to(live_position))
+	_order = ordered
+	return _order
 
 func _draw() -> void:
 	_drawn_ponies = pony_markers; _drawn_live = live_position if has_position else Vector2.INF; _drawn_heading = live_heading
@@ -227,16 +261,7 @@ func _draw() -> void:
 		var top_left := WorldLayout.canon_to_world(Vector2.ZERO)
 		var metres: float = WorldLayout.data().canon.m_per_px
 		draw_texture_rect(ATLAS, Rect2(world_to_map(top_left), ATLAS.get_size() * metres * zoom), false, Color(0.78, 0.81, 0.81))
-	var ordered := markers.duplicate()
-	ordered.sort_custom(func(a, b):
-		var ap: bool = a.id == selected_id or a.id == hovered_id
-		var bp: bool = b.id == selected_id or b.id == hovered_id
-		if ap != bp: return ap
-		if bool(a.get("local_place", false)) != bool(b.get("local_place", false)): return bool(a.get("local_place", false))
-		var ac: bool = bool(a.get("local_place", false)) and a.kind == "landmark"
-		var bc: bool = bool(b.get("local_place", false)) and b.kind == "landmark"
-		if ac != bc: return ac
-		return a.position.distance_squared_to(live_position) < b.position.distance_squared_to(live_position))
+	var ordered := _label_order()
 	var labels: Array[Rect2] = []
 	if has_position: labels.append(Rect2(world_to_map(live_position) - Vector2(16, 17), Vector2(69, 34)))
 	var area := Rect2(Vector2(5, 5), size - Vector2(10, 10))

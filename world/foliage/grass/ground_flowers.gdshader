@@ -39,11 +39,13 @@ uniform float outer_radius = 32.0;
 uniform float fade_out = 8.0;
 uniform float sea_level = -80.0;
 uniform float road_chance = 0.2;    // inside a flowering stretch of road verge    // cells beside a road that hold a flower
+uniform float candidate_share = 1.0;
 uniform float patch_chance = 0.28;  // inside a patch: patches are clusters, rare across the grass  // cells inside a meadow patch
 uniform float stray_chance = 0.0;
 // season_flowers: spring many, summer some, autumn few, winter none. It and the snow cover come from
 // res://world/seasons/season.gdshaderinc (season_state.gd writes them).
 #include "res://world/seasons/season.gdshaderinc"
+#include "res://world/terrain/highlands/ground_cover.gdshaderinc"
 
 // Spring (dev 2026-11-10: "we need a FUCKTon of blooming flowers"). Outside spring the meadow has
 // its few patches and road verges. In spring whole drifts flower: a few big swathes, each some
@@ -82,22 +84,8 @@ float value_noise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash12(i), hash12(i + vec2(1, 0)), f.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), f.x), f.y);
 }
-ivec3 texel(ivec2 t) {
-	ivec2 loc = ivec2(floor(vec2(t) / region_size));
-	ivec2 p = loc + 16;
-	if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, ivec2(32)))) return ivec3(0, 0, -1);
-	return ivec3(t - loc * int(region_size), region_map[p.y * 32 + p.x] - 1);
-}
-float height_at(ivec2 t) {
-	ivec3 c = texel(t);
-	return c.z < 0 ? -1e6 : texelFetch(height_maps, c, 0).r;
-}
-float ground_height(vec2 xz) {
-	vec2 uv = xz / vertex_spacing;
-	vec2 f = fract(uv); ivec2 t = ivec2(floor(uv));
-	float a = height_at(t), b = height_at(t + ivec2(1, 0)), c = height_at(t + ivec2(0, 1)), d = height_at(t + ivec2(1, 1));
-	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
+#include "res://world/foliage/grass/grass_ground.gdshaderinc"
+
 // Terrain texture id under a point (the dominant of base/overlay), -1 off the map or in a hole.
 int ground_id(vec2 xz) {
 	ivec3 ct = texel(ivec2(floor(xz / vertex_spacing + 0.5)));
@@ -114,6 +102,9 @@ bool is_road(int id) { return id == 1 || id == 4 || id == 5; }
 // final chance test (every later factor is monotonic and at most 1, the glade term does not
 // depend on it), so the same cells flower.
 const bool FLOWER_ROAD_LATE = true;
+const vec2 VERGE_DIRECTIONS[8] = vec2[8](
+	vec2(1.,0.), vec2(.707107,.707107), vec2(0.,1.), vec2(-.707107,.707107),
+	vec2(-1.,0.), vec2(-.707107,-.707107), vec2(0.,-1.), vec2(.707107,-.707107));
 
 const vec3 PALETTE[8] = vec3[8](
 	vec3(1.0, 0.3, 0.62), vec3(1.0, 0.8, 0.08), vec3(0.98, 0.95, 0.9), vec3(0.62, 0.36, 1.0),
@@ -125,39 +116,54 @@ varying vec2 deployed_world_xz;
 
 void vertex() {
 	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	vec2 cell = origin.xz;
+	// Reconstruct the fractional lattice from its integer address. World
+	// coordinates must not acquire a new hash each time the ring moves.
+	vec2 cell = (floor(origin.xz / spacing) + vec2(0.5)) * spacing;
 	vec2 xz = cell + (hash22(cell * 1.7 + 4.1) - 0.5) * spacing * 0.9;
 	float dist = distance(xz, CAMERA_POSITION_WORLD.xz);
-	bool keep = dist > inner_radius && dist < outer_radius;
+	// A flower extends at most 0.057 m in lean plus 0.21 m in petals.
+	bool keep = dist > inner_radius && dist < outer_radius
+		&& field_cell_visible(xz, 0.28, INV_VIEW_MATRIX, PROJECTION_MATRIX, EYE_OFFSET);
 	// Most cells hold no flower: decide that first, before any terrain read (2026-10-23 grass
 	// cost pass). The roll is the one tested below and `most` bounds every chance it can face,
 	// so the result is unchanged. Outside the ring the flower would be grown to zero anyway.
+	// Stable disjoint subranges let the renderer skip the spring-only
+	// instances the rest of the year. Keep isolated preview material support.
 	float roll = hash12(cell * 0.93 + 2.7);
+	roll = INSTANCE_CUSTOM.g > 0.0 ? INSTANCE_CUSTOM.r + roll * INSTANCE_CUSTOM.g : roll * candidate_share;
 	// The Everfree keeps its summer wildflowers all year and gets no spring drifts (season_live).
-	float live = season_live(xz);
+	float live = keep ? season_live(xz) : 0.0;
 	float most = max(max(stray_chance, patch_chance), max(road_chance, 0.30)) * mix(1.0, season_flowers, live);
 	float bloom = spring_bloom();
 	most = max(most, SPRING_DRIFT * bloom * live);
 	float spring_chance = 0.0;
 	bool maybe = roll < most && keep;
-	float y = maybe ? ground_height(xz) : 0.0;
+	vec3 n = vec3(0.0, 1.0, 0.0);
 	int id = maybe ? ground_id(xz) : -1;
+	// Only the grassy ids need the height field. Preserve the glade rule
+	// below, which can replace a failed meadow roll on the forest floor.
+	bool grassy = id >= 0 && id_density[id] > 0.5;
+	float y = (grassy || id == 10 || id == 11) ? ground_height_n(xz, n) : 0.0;
 	float chance = 0.0;
-	if (keep && id >= 0 && id_density[id] > 0.5 && y > sea_level + 0.4) {
+	if (grassy && y > sea_level + 0.4) {
 		// Patches: small clusters (a few metres) where a fine and a broad noise both peak, so
 		// they appear sparsely, tens of metres apart, not as a continuous meadow.
-		float meadow = smoothstep(0.78, 0.84, value_noise(xz * 0.22 + 17.0)) * smoothstep(0.55, 0.7, value_noise(xz * 0.018 + 3.0));
+		float meadow = smoothstep(0.78, 0.84, value_noise(xz * 0.22 + 17.0));
+		if (meadow > 0.0) meadow *= smoothstep(0.55, 0.7, value_noise(xz * 0.018 + 3.0));
 		chance = max(stray_chance, meadow * patch_chance);
 		// Only some stretches of verge flower (about one in five), in clumps along them.
-		float verge = smoothstep(0.68, 0.74, value_noise(xz * 0.05 + 41.0)) * smoothstep(0.5, 0.65, value_noise(xz * 0.4 + 5.0));
+		float verge = 0.0;
+		if (!FLOWER_ROAD_LATE || (road_chance > chance && roll < road_chance * season_flowers)) {
+			verge = smoothstep(0.68, 0.74, value_noise(xz * 0.05 + 41.0));
+			if (verge > 0.0) verge *= smoothstep(0.5, 0.65, value_noise(xz * 0.4 + 5.0));
+		}
 		// Beside a road: any road texel within about 2.5 m. The 16-read search can only matter
 		// when the verge chance beats the cell's other chance and its roll (FLOWER_ROAD_LATE).
 		float verge_chance = road_chance * verge;
 		if (!FLOWER_ROAD_LATE || (verge_chance > chance && roll < verge_chance * season_flowers)) {
 			bool road_near = false;
 			for (int k = 0; k < 8 && !road_near; k++) {
-				float a = float(k) * 0.785398;
-				vec2 d = vec2(cos(a), sin(a));
+				vec2 d = VERGE_DIRECTIONS[k];
 				road_near = is_road(ground_id(xz + d * 1.3)) || is_road(ground_id(xz + d * 2.6));
 			}
 			if (road_near) chance = max(chance, verge_chance);
@@ -166,11 +172,9 @@ void vertex() {
 			float drift = season_flower_drift(xz);
 			spring_chance = bloom * mix(SPRING_SCATTER, SPRING_DRIFT, drift);
 		}
-		float hx = ground_height(xz + vec2(1.0, 0.0)) - y;
-		float hz = ground_height(xz + vec2(0.0, 1.0)) - y;
-		vec3 n = normalize(vec3(-hx, 1.0, -hz));
-		chance *= smoothstep(0.82, 0.9, n.y);
-		spring_chance *= smoothstep(0.82, 0.9, n.y);
+		float soil = smoothstep(0.82, 0.9, n.y) * highland_turf(vec3(xz.x, y, xz.y), n.y);
+		chance *= soil;
+		spring_chance *= soil;
 		if (block_enabled) {
 			vec2 buv = (xz - block_rect.xy) / block_rect.zw;
 			if (all(greaterThanEqual(buv, vec2(0.0))) && all(lessThanEqual(buv, vec2(1.0))))
@@ -189,7 +193,8 @@ void vertex() {
 	if (!maybe || roll >= chance) {
 		VERTEX = origin;   // collapse: no flower in this cell
 	} else {
-		float grow = fade_out > 0.0 ? smoothstep(outer_radius, outer_radius - fade_out, dist) : 1.0;
+		float grow = fade_out > 0.0 ? 1.0 - smoothstep(outer_radius - fade_out, outer_radius, dist) : 1.0;
+		grow *= 1.0 - smoothstep(40.0, 78.0, CAMERA_POSITION_WORLD.y - y);
 		// Spring: a flower that has only just come up (its roll just under today's chance) is a
 		// bud and opens as the chance rises over the next days.
 		if (bloom > 0.0 && bloom < 0.999) grow *= clamp((chance - roll) / 0.1, 0.4, 1.0);

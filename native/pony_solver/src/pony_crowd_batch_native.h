@@ -12,29 +12,36 @@
 //   ROLE_BODIES      (physics priority -1): every member body, in tree order. An off-beat step that
 //                    the script would spend only on its gates, counters, the impostor flip-book, the
 //                    sleep decision and the clip step runs here, statement for statement with the
-//                    script (same reads, writes, float types and order). Any other step (her logic or
-//                    work beat, a posture tick, a pin, a held, thrown, flying or speaking pony, a
-//                    resting rig, Pinkie's bounce, a frozen rest, a non-clip tier) calls the script's
+//                    script. This includes a FAR work beat without a logic beat, which consumes
+//                    the elapsed time and runs the clip once. Settled posture holds and frozen
+//                    sleepers advance only their counters. Any other step (her logic beat, a pose
+//                    transition, a pin, a held, thrown, flying or speaking pony, Pinkie's bounce,
+//                    a non-clip tier) calls the script's
 //                    full step (_crowd_full_step), which is the old _physics_process body. Each test
 //                    reads first and changes nothing, so a declined step runs the script exactly.
 //   ROLE_NAVIGATORS  (physics priority -10): every member navigator, in tree order. Off her pony's
 //                    logic beat a navigator only adds the step's time to _clip_skipped; that runs
 //                    here, any other step calls the navigator's _crowd_full_step (its old _physics_process body).
-// The members keep all their state in their script members: this object holds only the member list
-// (so a member read elsewhere, by a save or a test, is always current). A member's own
+// With SimCore enabled, the batch also owns native navigator cadence and rolling clip motion
+// inputs. The ordered commit remains the only writer of scene state. A member's own
 // _physics_process is switched off while she is a member; she leaves (and it is switched back on)
 // when she exits the tree, or when something switches it on again (the script then leaves).
 // Main thread only.
 #pragma once
+
+#include "nav_cadence.h"
 
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/core/object_id.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 
+#include <unordered_map>
 #include <vector>
 
 namespace godot {
+
+struct PonyFields;
 
 class PonyCrowdBatchNative : public Node {
 	GDCLASS(PonyCrowdBatchNative, Node)
@@ -55,11 +62,14 @@ private:
 	bool offbeat_half = true; // OFFBEAT_HALF
 	bool tick_skip = true; // tick_skip_enabled
 	bool impostor_on_physics = true; // hybrid_mare.gd IMPOSTOR_ON_PHYSICS
+	bool sim_core = false;
 	bool clip_step_native = true; // pony_locomotion.gd clip_step_native
+	bool core_fields = false; // pony_locomotion.gd NATIVE_CORE_FIELDS (PonyLocomotionCore fields, not by name)
 	StringName hidden_meta = "crowd_hidden"; // PonyCrowd.HIDDEN
 	bool configured = false;
 
 	std::vector<ObjectID> members;
+	NavCadenceRows navigator_cadence;
 	bool order_dirty = false;
 	// Members added while this node was outside the tree: their processing is switched off on READY.
 	std::vector<ObjectID> waiting;
@@ -75,8 +85,9 @@ private:
 	void on_member_exiting(uint64_t id);
 	bool fast_body(Node *node, double delta, uint64_t frames);
 	bool fast_navigator(Node *node, double delta, uint64_t frames);
-	void clip_step(Object *pony, double delta);
-	void clock_after_step(Object *pony, uint64_t frames);
+	void clip_step(const PonyFields &f, Object *pony, double delta, uint64_t frames);
+	void release_sim_core(Node *member);
+	void clock_after_step(const PonyFields &f, Object *pony, uint64_t frames);
 	void animate_impostor(Object *pony, double delta);
 
 protected:
@@ -89,6 +100,7 @@ public:
 	bool add(Node *member);
 	bool remove(Node *member);
 	bool has(Node *member) const;
+	void set_navigator_cadence(uint64_t navigator, int64_t phase, int64_t divisor, double initial_elapsed = -1.0);
 	int64_t size() const { return int64_t(members.size()); }
 	// One pass over every member (the node's own physics step calls it; tests may call it).
 	void step(double delta);

@@ -140,7 +140,9 @@ static func houses(tree:SceneTree) -> Array:
 	return _houses
 ## house_interior.gd at() over the shared list (keep the two in step).
 static func house_at(tree:SceneTree,point:Vector3) -> Node3D:
-	for house:Node3D in houses(tree):
+	return _first_containing(houses(tree),point)
+static func _first_containing(candidates:Array,point:Vector3) -> Node3D:
+	for house:Node3D in candidates:
 		if (house.global_position-point).length_squared()>house._reach_squared():continue
 		if house.contains(point):return house
 	return null
@@ -153,8 +155,15 @@ var _here_clear:=0.0
 var _here_generation:=-1
 var _here_near:Array=[]
 func here(pony:Node3D) -> Node3D:
-	var list:Array=houses(pony.get_tree())
-	var at:=pony.global_position
+	return _nearby(houses(pony.get_tree()),pony.global_position)
+## A close follow target can use the same reach test as the pony. If the
+## target has crossed the safe radius, rebuild around that point immediately.
+## The next query checks its own distance to that new centre.
+func same_house(pony:Node3D,leader:Node3D) -> bool:
+	var list:=houses(pony.get_tree())
+	var from:=_nearby(list,pony.global_position)
+	return from==_nearby(list,leader.global_position)
+func _nearby(list:Array,at:Vector3) -> Node3D:
 	if _here_generation!=_houses_generation or not (at.distance_squared_to(_here_at)<_here_clear*_here_clear):
 		_here_near.clear()
 		var clear:=INF
@@ -164,20 +173,21 @@ func here(pony:Node3D) -> Node3D:
 			else:clear=minf(clear,gap)
 		# A centimetre short of the true margin covers rounding in the square roots.
 		_here_at=at;_here_clear=clear-.01;_here_generation=_houses_generation
-	for house:Node3D in _here_near:
-		if (house.global_position-at).length_squared()>house._reach_squared():continue
-		if house.contains(at):return house
-	return null
+	return _first_containing(_here_near,at)
 ## Goal points (live goal, journey goal) keep their house until the point or the houses change.
 var _goal_houses:={}
 var _goal_generation:=-1
 func house_of(tree:SceneTree,point:Vector3) -> Node3D:
-	houses(tree)
+	return _goal_in(houses(tree),point)
+func _goal_in(list:Array,point:Vector3) -> Node3D:
 	if _goal_generation!=_houses_generation or _goal_houses.size()>8:
 		_goal_houses.clear();_goal_generation=_houses_generation
 	var known:Variant=_goal_houses.get(point,false)
 	if typeof(known)!=TYPE_BOOL:return known as Node3D
-	var found:=house_at(tree,point)
+	# A new point inside the same radius still gets a fresh contains()
+	# test. Far destinations leave the pony's nearby list intact.
+	var near:=_here_generation==_houses_generation and point.distance_squared_to(_here_at)<_here_clear*_here_clear
+	var found:=_first_containing(_here_near if near else list,point)
 	_goal_houses[point]=found
 	return found
 ## A failed route releases its passage/visit claim immediately. Actual indoor support still
@@ -188,14 +198,19 @@ func abandon(pony:Node) -> void:
 func update(nav:Node) -> bool:
 	_memo_frame=-1
 	var pony:Node3D=nav.pony
-	var from:Node3D=here(pony)
-	var to:Node3D=house_of(pony.get_tree(),nav._live_goal)
+	# Resolve both points against the same ordered roster before any
+	# door request, visit callback or travel action can change the scene.
+	var list:=houses(pony.get_tree())
+	var from:=_nearby(list,pony.global_position)
+	var to:=_goal_in(list,nav._live_goal)
 	if from==null and (not active() or (entering and phase==Phase.APPROACH)):
 		var journey:bool=nav._journey_goal.is_finite()
 		if sky_trip(nav,to):pony.set_meta(&"house_navigation",false);return true
 		if journey and not nav._journey_goal.is_finite():to=house_of(pony.get_tree(),nav._live_goal)
 	# The outdoor approach is an ordinary grid route; only the doorway and the inside pin her HERO.
 	pony.set_meta(&"house_navigation",from!=null or (active() and phase!=Phase.APPROACH))
+	var on_loft_route := from!=null and from.has_meta(&"cottage_stairs")
+	if on_loft_route!=pony.get_meta(&"loft_route",false): pony.set_meta(&"loft_route",on_loft_route)
 	if active() and entering and to!=home and phase!=Phase.CROSS:clear(pony)
 	if not active():
 		# Distinct indoor addresses can share an authored internal connection (the
@@ -322,6 +337,29 @@ func walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.INF,line
 	else:blocked_seconds+=tick_time(nav)
 	if blocked_seconds>15:
 		clear(pony);nav._fail("House passage obstructed; waiting for a clear route");return
+	if house!=null and final.is_finite() and house.get_meta("flight_loft",false) and house.has_meta("cottage_paths"):
+		var paths: RefCounted = house.get_meta("cottage_paths")
+		var takeoff: Vector3 = paths.launch(pony.global_position,final)
+		if takeoff.is_finite():
+			if pony.has_method("_ensure_flight"): pony._ensure_flight()
+			var flight: RefCounted = pony.get("flight")
+			if flight==null or pony.identity==null or not pony.identity.has_wings() or not pony.identity.can_fly:
+				clear(pony)
+				nav._fail("This loft is reached by flight")
+				return
+			if pony.global_position.distance_to(takeoff)<.31:
+				nav._halt()
+				if flight.request_loft(paths.flight(takeoff)):
+					nav.path.clear()
+					nav._needs_path = true
+					nav.state = nav.State.MOVING
+					nav.reason = "Flying between floors"
+				else:
+					nav.state = nav.State.WAITING
+					nav.reason = "Waiting for a clear landing"
+				return
+			final = takeoff
+			destination = _room_waypoint(house,pony,pony.global_position,final)
 	# Guarded: test Navigator stubs (tools/boutique/test_door_travel.gd) have no native_follow.
 	if nav.get("native_follow") == true:
 		native_walk(nav,destination,house,final,line_from);return

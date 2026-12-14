@@ -498,6 +498,13 @@ func _remember_errand(id: String, to: String) -> void:
 
 ## The reverse swoop: no home mailbox, so Derpy brings a due reply to his free hand.
 func _hand_over(id: String) -> bool:
+	# Keep a due letter in drops until the player's hands are free after
+	# waking. Outgoing flights, existing mailboxes and deadlines still work.
+	var context := _context()
+	if context != null:
+		var arrival: Variant = context.state.get("arrival")
+		if arrival is Dictionary and arrival.get("stage") in ["wake", "tutorial", "found", "teleport"]:
+			return false
 	var camera := _camera()
 	var inventory := briefcase()
 	if camera == null or inventory == null: return false

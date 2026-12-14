@@ -26,6 +26,8 @@ static func _place_bed(context: Node3D) -> void:
 	context._furnish_when_ready.call_deferred()
 
 static func _create_bed(context: Node3D, index: int) -> Node3D:
+	if context.has_meta("cottage_plan"):
+		return preload("res://world/interiors/ponyville/bed_fitting.gd").create(context,index,BED)
 	var candidates:=(context._bed_candidates() as Array)
 	var rng:=RandomNumberGenerator.new();rng.seed=hash((context.place_id() as String) if index == 0 else (context.place_id() as String) + ":" + str(index))
 	# Only this house's own id picks the spot. A penalty for spots other houses of the same
@@ -304,7 +306,10 @@ static func _pick_bed_side(context: Node3D, xf:Transform3D, reserved: Array[Tran
 	return null
 
 static func _bed_index(context: Node3D, id: String) -> int:
-	return maxi(0, (context._sleepers as Array).find(id)) / 2
+	var position := maxi(0,(context._sleepers as Array).find(id))
+	if context.has_meta("cottage_layout"):
+		return maxi(0,position-int(context.get_meta("cottage_layout").shared))
+	return position / 2
 
 static func ensure_bed(context: Node3D, id: String = "") -> Node3D:
 	if not is_instance_valid((context.bed as Node3D)):context._place_bed()
@@ -327,6 +332,9 @@ static func ensure_bed(context: Node3D, id: String = "") -> Node3D:
 	return (context.bed as Node3D) if index == 0 else (context._extra_beds as Array[Node3D])[index - 1]
 
 static func bed_shared(context: Node3D, id: String) -> bool:
+	if context.has_meta("cottage_layout"):
+		var index := (context._sleepers as Array).find(id)
+		return (index==0 or index==1) and context.get_meta("cottage_layout").shared==true
 	return not id.is_empty() and (context._sleepers as Array).size() > (context._bed_index(id) as int) * 2 + 1
 
 static func bed_side(context: Node3D, id: String = "") -> Vector3:

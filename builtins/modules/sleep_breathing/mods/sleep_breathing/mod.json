@@ -1,0 +1,9 @@
+{
+	"id": "sleep_breathing",
+	"name": "Sleep Breathing",
+	"version": "0.1.0",
+	"author": "Trixie's Bitch",
+	"description": "Sleeping ponies breathe: a slow rise and fall of the chest and belly. Only ponies asleep near you and in view are animated, so it costs nothing elsewhere.",
+	"game_version": "0.3.3",
+	"entry": "res://mods/sleep_breathing/main.gd"
+}

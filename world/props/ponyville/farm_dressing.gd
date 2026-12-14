@@ -21,6 +21,8 @@ var _apple_batch: MultiMesh
 ## pass: 221k apple triangles seen from town at 384 m). Same instances, so growth, picked apples
 ## and shakes carry over; only the batch's mesh is swapped.
 const FAR_APPLES_FROM := 150.0
+## Orchard tree batches are split into squares this wide (metres) so each square picks its own LOD.
+const ORCHARD_CHUNK := 24.0
 var _apple_near: Mesh
 var _apple_far: Mesh
 var _apple_bounds := AABB()
@@ -40,6 +42,8 @@ func _ready() -> void:
 	set_process(false)
 	name = "SweetAppleAcresDressing"
 	add_to_group("apple_orchards")
+	var quality := get_node_or_null("/root/Quality")
+	if quality != null: quality.preset_changed.connect(_update_ranges)
 	get_tree().create_timer(2.0).timeout.connect(_build)
 
 func _build() -> void:
@@ -121,6 +125,36 @@ func _fences(layout: Dictionary) -> void:
 	_multimesh("FarmFencePosts", BoxMesh.new(), wood, posts)
 	_multimesh("FarmFenceRails", BoxMesh.new(), wood, bars)
 
+## Orchard chunks stop drawing past ORCHARD_FAR metres (0 = always drawn, the old behaviour).
+const ORCHARD_FAR := 350.0
+const ORCHARD_FADE_FROM := 310.0
+
+# Very Low sees the orchard across the valley from town. Keep the fenced
+# perimeter visible longer than fruit, which is already subpixel at this range.
+# This changes only rendering. Orchard rows, their physics and harvest slots
+# stay registered even when the player flies away and returns in one frame.
+func _update_ranges(tier: int) -> void:
+	for child in get_children():
+		if child is MultiMeshInstance3D: _set_range(child, tier)
+
+static func _set_range(batch: MultiMeshInstance3D, tier: int) -> void:
+	var distance := 0.0
+	var margin := 0.0
+	if String(batch.name).begins_with("FarmOrchard_"):
+		distance = 175.0 if tier == 0 else ORCHARD_FAR
+		margin = 32.0 if tier == 0 else ORCHARD_FAR - ORCHARD_FADE_FROM
+	elif batch.name == &"FarmApples":
+		distance = 136.0 if tier == 0 else 0.0
+		margin = 16.0 if tier == 0 else 0.0
+	elif batch.name in [&"FarmFencePosts", &"FarmFenceRails"]:
+		distance = 214.0 if tier == 0 else 0.0
+		margin = 18.0 if tier == 0 else 0.0
+	else:
+		return
+	batch.visibility_range_end = distance
+	batch.visibility_range_end_margin = margin
+	batch.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if distance > 0.0 else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+
 func _multimesh(node_name: String, mesh: Mesh, material: Material, xforms: Array[Transform3D]) -> void:
 	if xforms.is_empty(): return
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh
@@ -129,6 +163,8 @@ func _multimesh(node_name: String, mesh: Mesh, material: Material, xforms: Array
 	for i in xforms.size(): mm.set_instance_transform(i, xforms[i])
 	var mi := MultiMeshInstance3D.new(); mi.name = node_name; mi.multimesh = mm
 	if material != null: mi.material_override = material
+	var quality := get_node_or_null("/root/Quality")
+	_set_range(mi, int(quality.get("preset")) if quality != null else 2)
 	add_child(mi)
 	if node_name == "FarmApples":
 		_apple_batch = mm
@@ -148,7 +184,7 @@ func _orchard(layout: Dictionary) -> void:
 	for mi: MeshInstance3D in apple_scene.find_children("*", "MeshInstance3D", true, false): apple_mesh = mi.mesh; break
 	apple_scene.free()
 	var apples: Array[Transform3D] = []
-	var planted := {}   # entry id -> [entry, [Transform3D]]
+	var planted := {}   # "<entry id>_<chunk x>_<chunk z>" -> [entry, [Transform3D]]
 	var trunks := StaticBody3D.new(); trunks.name = "FarmOrchardTrunks"; trunks.collision_mask = 0; add_child(trunks)
 	var xr: Array = spec.x; var zr: Array = spec.z; var step: Array = spec.spacing
 	var z := float(zr[0]); var row := 0
@@ -163,9 +199,12 @@ func _orchard(layout: Dictionary) -> void:
 				if _species(entry).has("mesh"):
 					var s := rng.randf_range(float(spec.scale[0]), float(spec.scale[1]))
 					var xform := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), g + Basis.from_scale(Vector3.ONE * s) * CATALOGUE.contact_offset(entry))
-					if not planted.has(entry.id): planted[entry.id] = [entry, []]
-					var tree_instance: int = planted[entry.id][1].size()
-					planted[entry.id][1].append(xform)
+					# One batch per kind per ORCHARD_CHUNK square: LOD is picked per batch, and one
+					# batch the size of the orchard stayed at full detail from anywhere near it.
+					var chunk := "%s_%d_%d" % [str(entry.id), floori(g.x / ORCHARD_CHUNK), floori(g.z / ORCHARD_CHUNK)]
+					if not planted.has(chunk): planted[chunk] = [entry, []]
+					var tree_instance: int = planted[chunk][1].size()
+					planted[chunk][1].append(xform)
 					var shape := CollisionShape3D.new(); var cyl := CylinderShape3D.new(); cyl.radius = 0.35; cyl.height = 2.2
 					shape.shape = cyl; shape.position = g + Vector3.UP * 1.1; trunks.add_child(shape)
 					# IDs name planted grid slots, never scene instance IDs or the compacted
@@ -175,7 +214,7 @@ func _orchard(layout: Dictionary) -> void:
 					var first_apple: int = apples.size()
 					if apple_mesh != null: _hang_apples(xform, _species(entry).box, apples, rng, int(spec.apples_per_tree), float(spec.apple_scale))
 					var tree: Dictionary = {"id":tree_id, "position":g, "radius":.35, "height":2.2,
-						"batch":"FarmOrchard_" + str(entry.id), "instance":tree_instance, "render_transform":xform * _species(entry).local,
+						"batch":"FarmOrchard_" + chunk, "instance":tree_instance, "render_transform":xform * _species(entry).local,
 						"first":first_apple, "apples":apples.slice(first_apple), "shape":shape}
 					orchard_trees.append(tree); _orchard_by_id[tree_id] = tree
 			x += float(step[0])

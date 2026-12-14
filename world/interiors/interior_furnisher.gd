@@ -1,10 +1,15 @@
 extends RefCounted
+const COOKING := preload("res://world/cooking/cooking_fit.gd")
 const FURNITURE_ASSETS := preload("res://world/interiors/furniture_assets.gd")
 const FURNISH_STYLE := preload("res://world/interiors/furnish_style.gd")
 const OCCUPANCY_GRID := preload("res://world/interiors/occupancy_grid.gd")
 const FURNISH_CANDIDATES := preload("res://world/interiors/furnish_candidates.gd")
 const FURNISH_SURFACES := preload("res://world/interiors/furnish_surfaces.gd")
 const FURNISH_LAMPS := preload("res://world/interiors/furnish_lamps.gd")
+const COTTAGE := preload("res://world/interiors/ponyville/room_layout.gd")
+const FITTINGS := preload("res://world/interiors/ponyville/fittings.gd")
+## Generic Ponyville rooms route to _furnish_cottage. Other homes and their
+## furniture helpers retain the existing kit and loading contract.
 ## Seeded house interiors (dev 2026-09-26: "a skyrim dungeon system type deal that makes
 ## believable and proper nice house layouts that are slightly different for each house").
 ##
@@ -89,12 +94,14 @@ static func _model(id: String) -> String:
 ## SLICE_US per frame, so a town full of houses furnishes over a few seconds without hitches.
 ## Returns the placements (empty if the house left the tree meanwhile).
 func furnish(target: Node3D) -> Array:
-	load_kit()
 	home = target
 	_gen = home.furnish_gen
 	_slice_start = Time.get_ticks_usec()
 	s = maxf(home.global_basis.get_scale().x, 0.001)
 	space = home.get_world_3d().direct_space_state
+	if home.has_meta("cottage_plan"):
+		return await _furnish_cottage()
+	load_kit()
 	rng.seed = hash("interior:" + str(home.place_id()))
 	_pick_style()
 	var t0 := Time.get_ticks_usec()
@@ -133,6 +140,47 @@ func furnish(target: Node3D) -> Array:
 	var roles := []
 	for area: Dictionary in areas: roles.append(area.role)
 	report.insert(0, "[interior] %s %s %s (%s wood, %s) roles %s, %d props, %.1f ms of work over %d frames" % [home.label(), str(home.get_parent().scene_file_path).get_file(), style_name, finish_name, palette_name, roles, placed.size(), _work_us / 1000.0 + (Time.get_ticks_usec() - _slice_start) / 1000.0, _frames + 1])
+	return placed
+
+func _furnish_cottage() -> Array:
+	if not home.has_meta("cottage_layout"): return []
+	var plan: COTTAGE = home.get_meta("cottage_layout")
+	var welcome := bool(home.get_meta("welcome_table_required",false))
+	if not plan.essentials(welcome):
+		push_error("Interior has no safe kitchen or table in "+str(home.place_id()))
+		return []
+	var limit := plan.limit()
+	var order := plan.priorities()
+
+	await _slice()
+	if not _alive(): return []
+	for choice: String in order:
+		if plan.pieces.size()>=limit: break
+		plan.finish_piece(choice)
+		await _slice()
+		if not _alive(): return []
+	plan.lights()
+	plan.details()
+	await _slice()
+	if not _alive(): return []
+	for node in home.get_children():
+		if node.is_in_group("house_furniture") or node.is_in_group("house_activity_spots"):
+			home.remove_child(node)
+			node.queue_free()
+	placed.assign(plan.pieces)
+	style_name = plan.interest
+	rooms = plan.rooms
+	door_pt = plan.door
+	door_in = plan.entry
+	var fitter := FITTINGS.new(home,plan,_add_seating,COOKING.attach)
+	palette_name = home.get_meta("colourway")
+	var started := Time.get_ticks_usec()
+	for p: Dictionary in placed:
+		fitter.place(p)
+	fitter.merge()
+	spawn_ms = (Time.get_ticks_usec()-started)*.001
+	home._around_cache.clear()
+	report.append("[interior] %s %s %s, %d beds, %d kit pieces"%[plan.key,plan.design,style_name,plan.beds.size(),placed.size()])
 	return placed
 
 const SLICE_US := 4000
@@ -733,7 +781,7 @@ func _spawn(p: Dictionary) -> void:
 	home.add_child(model)
 	FURNISH_LAMPS.light_up(model, spec)
 	if model_id in ["kitchen-island", "compact-kitchen"]:
-		preload("res://world/cooking/cooking_fit.gd").attach(model, home, model_id)
+		COOKING.attach(model, home, model_id)
 	if _kit.get("shelves", {}).has(model_id) and _kit.shelves[model_id] is Dictionary and _kit.shelves[model_id].has("levels"):
 		# Books on the shelves, in the bookcase's own metres (origin: bottom centre).
 		var shelf := Node3D.new()

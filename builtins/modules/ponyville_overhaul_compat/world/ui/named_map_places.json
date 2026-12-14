@@ -1,0 +1,363 @@
+{
+	"assignment_source": "Default fresh-world assignments; saved worlds may differ",
+	"places": [
+		{
+			"id": "civic:town_hall",
+			"kind": "house",
+			"name": "Ponyville Town Hall",
+			"x": 132.201995849609,
+			"z": -177.061828613281
+		},
+		{
+			"id": "house:-14:-105:515",
+			"kind": "house",
+			"name": "Apple Bloom & Applejack & Big McIntosh's home",
+			"x": -1.41605651378632,
+			"z": 52.2458801269531
+		},
+		{
+			"id": "house:-289:-120:-2214",
+			"kind": "house",
+			"name": "Colgate's home",
+			"x": -29.019214630127,
+			"z": -222.039199829102
+		},
+		{
+			"id": "house:-406:-120:-1544",
+			"kind": "house",
+			"name": "Archer & Comet Tail's home",
+			"x": -40.7615203857422,
+			"z": -154.289535522461
+		},
+		{
+			"id": "house:-426:-120:-1933",
+			"kind": "house",
+			"name": "Noteworthy's home",
+			"x": -42.710880279541,
+			"z": -193.327011108398
+		},
+		{
+			"id": "house:-515:-120:-2661",
+			"kind": "house",
+			"name": "Cherry Berry's home",
+			"x": -51.6812057495117,
+			"z": -266.110900878906
+		},
+		{
+			"id": "house:-7:-120:-1654",
+			"kind": "house",
+			"name": "Pokey Pierce's home",
+			"x": -0.724556565284729,
+			"z": -165.219390869141
+		},
+		{
+			"id": "house:1033:-120:-2433",
+			"kind": "house",
+			"name": "Caramel's home",
+			"x": 103.284080505371,
+			"z": -243.122970581055
+		},
+		{
+			"id": "house:1044:-120:-2214",
+			"kind": "house",
+			"name": "Aloe's home",
+			"x": 104.245681762695,
+			"z": -221.327835083008
+		},
+		{
+			"id": "house:1147:-120:-2259",
+			"kind": "house",
+			"name": "Lotus Blossom's home",
+			"x": 114.528991699219,
+			"z": -225.8583984375
+		},
+		{
+			"id": "house:116:-120:-1232",
+			"kind": "house",
+			"name": "Pinkie Pie's home",
+			"x": 12.244948387146,
+			"z": -123.125793457031
+		},
+		{
+			"id": "house:1378:-120:-2471",
+			"kind": "house",
+			"name": "Lily Valley's home",
+			"x": 138.395202636719,
+			"z": -247.136047363281
+		},
+		{
+			"id": "house:1414:-120:-3175",
+			"kind": "house",
+			"name": "Berry Punch & Ruby Pinch's home",
+			"x": 141.443405151367,
+			"z": -316.814636230469
+		},
+		{
+			"id": "house:146:-120:-2035",
+			"kind": "house",
+			"name": "Strawberry Sunrise's home",
+			"x": 14.6907987594604,
+			"z": -203.446228027344
+		},
+		{
+			"id": "house:1493:-120:-2471",
+			"kind": "house",
+			"name": "Roseluck's home",
+			"x": 149.985198974609,
+			"z": -247.126052856445
+		},
+		{
+			"id": "house:1608:-120:-2484",
+			"kind": "house",
+			"name": "Daisy's home",
+			"x": 160.789993286133,
+			"z": -248.238479614258
+		},
+		{
+			"id": "house:1698:-120:-3205",
+			"kind": "house",
+			"name": "Starlight Glimmer's home",
+			"x": 169.813415527344,
+			"z": -319.904632568359
+		},
+		{
+			"id": "house:2001:-120:-3335",
+			"kind": "house",
+			"name": "Silver Spoon's home",
+			"x": 199.94889831543,
+			"z": -333.540496826172
+		},
+		{
+			"id": "house:2002:-120:-3498",
+			"kind": "house",
+			"name": "Dr. Hooves's home",
+			"x": 200.239624023438,
+			"z": -349.940032958984
+		},
+		{
+			"id": "house:2134:-120:-2801",
+			"kind": "house",
+			"name": "White Lightning's home",
+			"x": 213.501480102539,
+			"z": -280.066955566406
+		},
+		{
+			"id": "house:2216:-120:-3487",
+			"kind": "house",
+			"name": "Diamond Tiara's home",
+			"x": 222.628158569336,
+			"z": -350.654052734375
+		},
+		{
+			"id": "house:221:-120:-1240",
+			"kind": "house",
+			"name": "Bon Bon's home",
+			"x": 22.0965423583984,
+			"z": -123.838523864746
+		},
+		{
+			"id": "house:2524:-117:-661",
+			"kind": "house",
+			"name": "Dr. Caballeron's home",
+			"x": 252.410385131836,
+			"z": -65.9545822143555
+		},
+		{
+			"id": "house:2680:-120:-2946",
+			"kind": "house",
+			"name": "Golden Harvest & Noi's home",
+			"x": 268.023956298828,
+			"z": -295.265197753906
+		},
+		{
+			"id": "house:3160:38:-2300",
+			"kind": "house",
+			"name": "Trixie Lulamoon's home",
+			"x": 198.656753540039,
+			"z": -158.228500366211
+		},
+		{
+			"id": "house:320:-120:-1390",
+			"kind": "house",
+			"name": "Lyra Heartstrings's home",
+			"x": 32.0368423461914,
+			"z": -138.856307983398
+		},
+		{
+			"id": "house:347:-120:-1710",
+			"kind": "house",
+			"name": "Sunshower Raindrops's home",
+			"x": 34.7084503173828,
+			"z": -171.220977783203
+		},
+		{
+			"id": "house:412:-120:-1988",
+			"kind": "house",
+			"name": "Lemon Hearts's home",
+			"x": 41.1608924865723,
+			"z": -198.174606323242
+		},
+		{
+			"id": "house:456:-120:-2389",
+			"kind": "house",
+			"name": "Amethyst Star's home",
+			"x": 44.9842948913574,
+			"z": -239.161727905273
+		},
+		{
+			"id": "house:516:-120:-2909",
+			"kind": "house",
+			"name": "Cloudchaser's home",
+			"x": 50.5569648742676,
+			"z": -291.724700927734
+		},
+		{
+			"id": "house:553:-120:-2643",
+			"kind": "house",
+			"name": "Nurse Redheart's home",
+			"x": 55.7158851623535,
+			"z": -263.843383789062
+		},
+		{
+			"id": "house:633:-120:-2399",
+			"kind": "house",
+			"name": "Derpy Hooves & Dinky Doo's home",
+			"x": 62.2634239196777,
+			"z": -239.104431152344
+		},
+		{
+			"id": "house:662:-120:-2888",
+			"kind": "house",
+			"name": "Flitter's home",
+			"x": 66.1711578369141,
+			"z": -288.962097167969
+		},
+		{
+			"id": "house:752:-120:-2178",
+			"kind": "house",
+			"name": "Linky's home",
+			"x": 75.3040542602539,
+			"z": -217.894866943359
+		},
+		{
+			"id": "house:756:-120:-1234",
+			"kind": "house",
+			"name": "Cheerilee's home",
+			"x": 77.6376800537109,
+			"z": -123.774856567383
+		},
+		{
+			"id": "house:757:-120:-1388",
+			"kind": "house",
+			"name": "Scootaloo's home",
+			"x": 75.6392135620117,
+			"z": -139.163833618164
+		},
+		{
+			"id": "house:900:-120:-1492",
+			"kind": "house",
+			"name": "Mayor Mare's home",
+			"x": 90.3307189941406,
+			"z": -148.645767211914
+		},
+		{
+			"id": "house:929:-120:-1770",
+			"kind": "house",
+			"name": "Octavia Melody & Vinyl Scratch's home",
+			"x": 93.0837097167969,
+			"z": -177.018081665039
+		},
+		{
+			"id": "house:961:-120:-2573",
+			"kind": "house",
+			"name": "Thunderlane's home",
+			"x": 94.8112564086914,
+			"z": -256.965454101562
+		},
+		{
+			"id": "house:carousel_boutique",
+			"kind": "house",
+			"name": "Rarity's Boutique · Rarity & Sweetie Belle's home",
+			"x": 105.113960266113,
+			"z": -96.7976379394531
+		},
+		{
+			"id": "house:cloudominium",
+			"kind": "house",
+			"name": "Rainbow Dash's home",
+			"x": 429.849395751953,
+			"z": -217.80403137207
+		},
+		{
+			"id": "house:fluttershy_cottage",
+			"kind": "house",
+			"name": "Fluttershy's home",
+			"x": 406.365997314453,
+			"z": 2.74238586425781
+		},
+		{
+			"id": "house:golden_oak_library",
+			"kind": "house",
+			"name": "Spike & Twilight Sparkle's home",
+			"x": -9.69075775146484,
+			"z": -262.164428710938
+		},
+		{
+			"id": "house:sweet_apple_acres_barn",
+			"kind": "house",
+			"name": "Sweet Apple Acres barn",
+			"x": -28.7131042480469,
+			"z": 50.2069091796875
+		},
+		{
+			"id": "house:zecora_hut",
+			"kind": "house",
+			"name": "Zecora's home",
+			"x": -34.1549987792969,
+			"z": 990.528015136719
+		},
+		{
+			"id": "landmark:sugarcube_corner",
+			"kind": "landmark",
+			"name": "Sugarcube Corner",
+			"x": 15.789999961853,
+			"z": -142.740005493164
+		},
+		{
+			"id": "landmark:town_hall",
+			"kind": "landmark",
+			"name": "Town Hall",
+			"x": 135.5,
+			"z": -175.889999389648
+		},
+		{
+			"id": "ponyville:market:goods",
+			"kind": "shop",
+			"name": "General goods",
+			"x": 128.0,
+			"z": -287.799987792969
+		},
+		{
+			"id": "ponyville:market:produce",
+			"kind": "shop",
+			"name": "Produce market",
+			"x": 126.400001525879,
+			"z": -281.5
+		},
+		{
+			"id": "shop:hayburger",
+			"kind": "shop",
+			"name": "Hayburger",
+			"x": -10.052713394165,
+			"z": -189.412155151367
+		},
+		{
+			"id": "shop:spa",
+			"kind": "shop",
+			"name": "Day Spa",
+			"x": 135.5,
+			"z": -211.119995117188
+		}
+	],
+	"version": 1
+}

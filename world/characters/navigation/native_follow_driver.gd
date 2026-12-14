@@ -35,6 +35,7 @@ const NATIVE_FOLLOW_STATE := true
 
 ## Navigators queued this physics frame (each submits at most once per frame).
 var _rows: Array[Node] = []
+var _has_native_steering := has_method(&"native_submit_steering")
 var _peer_snapshot: Array[WeakRef] = []
 var _peer_snapshot_dirty := true
 var _followers: Array[Node] = []
@@ -119,17 +120,28 @@ func submit(navigator: Node) -> void:
 	else: _rows.append(navigator)
 
 
+func submit_steering(navigator: Node, body: Node3D, service: Node, handle: PackedInt64Array,
+		inputs: PackedFloat32Array, frame: int) -> void:
+	if NATIVE_FOLLOW_STATE and OBSERVER_CACHE and _has_native_steering:
+		call(&"native_submit_steering", navigator, body, service, handle, inputs, frame)
+	else:
+		submit(navigator)
+
+
 func _physics_process(delta: float) -> void:
 	if NATIVE_FOLLOW_STATE and OBSERVER_CACHE:
 		var started := Time.get_ticks_usec() if CPU_PROFILE.enabled else 0
 		if native_batch(delta) > 0 and started > 0:
 			var now := Time.get_ticks_usec()
+			CPU_PROFILE.record("nav_follow_driver", started)
 			CPU_PROFILE.record("nav_driver_gather", now - last_gather_us)
 			CPU_PROFILE.record("nav_driver_step_batch", now - last_step_us)
 			CPU_PROFILE.record("nav_driver_apply", now - last_apply_us)
 			CPU_PROFILE.record("navigators", started)
 		return
+	var fallback_start := Time.get_ticks_usec() if CPU_PROFILE.enabled else 0
 	_script_physics_process(delta)
+	if fallback_start: CPU_PROFILE.record("nav_follow_driver", fallback_start)
 
 
 ## The batch as the GDScript loops run it (rollback path of NATIVE_FOLLOW_STATE).

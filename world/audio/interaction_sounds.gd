@@ -94,6 +94,10 @@ static func _get_mixer(source: Node) -> Node3D:
 
 ## Optional composition-root scope clears voices/context on Game exit.
 static func setup(scene: Node) -> void:
+	# Direct scene boot can still be walking the root's children here.
+	if is_instance_valid(scene) and scene.is_inside_tree() and not scene.get_tree().root.is_node_ready():
+		setup.call_deferred(scene)
+		return
 	var mixer: Node3D = _get_mixer(scene)
 	if mixer == null: return
 	mixer._assign_scope(scene)
@@ -111,6 +115,10 @@ func _release_scope(scope_id: int) -> void:
 	reset_world(); _scope = null
 
 static func register_catalogue(source: Node, events: Dictionary) -> void:
+	# Direct scene boot can still be walking the root's children here.
+	if is_instance_valid(source) and source.is_inside_tree() and not source.get_tree().root.is_node_ready():
+		register_catalogue.call_deferred(source, events)
+		return
 	var mixer: Node3D = _get_mixer(source)
 	if mixer != null: mixer.add_catalogue(events)
 

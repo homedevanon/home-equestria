@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://mods/birdseed/models/textures/T_Bark_Branch.png" id="1_pugqy"]
+[ext_resource type="Texture2D" path="res://mods/birdseed/models/textures/T_Bark_Normal.png" id="2_mcbqx"]
+
+[resource]
+resource_name = "Bark_Branch"
+cull_mode = 2
+albedo_texture = ExtResource("1_pugqy")
+roughness = 0.95
+normal_enabled = true
+normal_scale = 0.8
+normal_texture = ExtResource("2_mcbqx")

@@ -62,9 +62,22 @@ func _ready() -> void:
 
 ## Reach of the real terrain around the camera: the tier's region window, or (whole world
 ## resident) a safe part of the Terrain3D clipmap.
+func bind_pines(material: ShaderMaterial) -> void:
+	# The height field already contains the survey stamp. Reuse its texture,
+	# including on windowed tiers. No second continent-sized GPU upload.
+	if not _material: return
+	material.set_shader_parameter("ground_height",_material.get_shader_parameter("far_height"))
+	material.set_shader_parameter("height_origin",_material.get_shader_parameter("far_origin"))
+	material.set_shader_parameter("height_cell",_material.get_shader_parameter("far_cell"))
+	material.set_shader_parameter("height_ready",true)
+
 func _inner_radius() -> float:
 	var quality := get_node_or_null("/root/Quality")
 	var window := float(quality.get_value("terrain_window_m", 0.0)) if quality != null else 0.0
+	# Development and streaming tests can request a smaller resident window.
+	# Use the loaded window, otherwise a tier configured for the whole world
+	# cuts away distant ground even where the real terrain is absent.
+	if "window_m" in get_parent(): window = float(get_parent().get("window_m"))
 	if window > 0.0: return window * 0.85
 	# Whole world resident: the clipmap's reach, mesh_size * 2^lods (1 m spacing), about 3.5 km at
 	# 7 LODs, 28 km at 10 (High, Ultra: the real ground covers the island, Anon 2026-11-30).
@@ -92,18 +105,21 @@ func _build_material() -> bool:
 	var w := int(config.w); var h := int(config.h)
 	var heights := FileAccess.get_file_as_bytes(DATA + "preview_height.f32")
 	if heights.size() != w * h * 4: return false
-	var height_tex := ImageTexture.create_from_image(Image.create_from_data(w, h, false, Image.FORMAT_RF, heights))
-	var paint := FileAccess.get_file_as_bytes(DATA + "materials.f32")
-	if paint.size() != w * h * 16: return false
-	var paint_image := Image.create_from_data(w, h, false, Image.FORMAT_RGBAF, paint)
-	paint_image.convert(Image.FORMAT_RGBA8)
+	var altitude := Image.create_from_data(w, h, false, Image.FORMAT_RF, heights)
+	preload("res://world/terrain/stream_ground.gd").horizon(altitude, "height")
+	preload("res://world/canterlot/ground.gd").horizon(altitude,config)
+	var height_tex := ImageTexture.create_from_image(altitude)
+	var paint := preload("res://world/terrain/gaea_material.gd").paint_texture(config)
+	if paint == null: return false
 	var bank: Resource = load(DATA + "surfaces.res")
 	# The snow the near ground wears (baked with the terrain), so far peaks match close ones.
 	var snow := FileAccess.get_file_as_bytes(DATA + "far_snow.u8") if FileAccess.file_exists(DATA + "far_snow.u8") else PackedByteArray()
 	_material = ShaderMaterial.new()
 	_material.shader = SHADER
+	preload("res://world/terrain/highlands/surfaces.gd").bind(_material)
+	preload("res://world/canterlot/stone.gd").bind(_material)
 	_material.set_shader_parameter("far_height", height_tex)
-	_material.set_shader_parameter("far_paint", ImageTexture.create_from_image(paint_image))
+	_material.set_shader_parameter("far_paint", paint)
 	_material.set_shader_parameter("far_origin", Vector2(config.bounds[0], config.bounds[1]))
 	_material.set_shader_parameter("far_samples", Vector2(w, h))
 	_material.set_shader_parameter("far_cell", float(config.cell))

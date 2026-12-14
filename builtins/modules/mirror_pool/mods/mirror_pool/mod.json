@@ -1,0 +1,9 @@
+{
+	"id": "mirror_pool",
+	"name": "Mirror Pool",
+	"version": "0.3.4",
+	"author": "Anon",
+	"description": "The mirror pool from Too Many Pinkie Pies, in your briefcase. Throw a pony in and two come out. Copies stay until a spell sends them back.",
+	"game_version": "0.1.1",
+	"entry": "res://mods/mirror_pool/main.gd"
+}

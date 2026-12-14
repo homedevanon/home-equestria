@@ -1,0 +1,189 @@
+{
+	"fish-trout": {
+		"name": "Trout",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A speckled river trout, pink along its side. Likes cold, fast water. (Fishing mod)",
+		"mass": 0.614,
+		"size_m": [
+			0.08,
+			0.12,
+			0.48
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/trout"
+	},
+	"fish-perch": {
+		"name": "Perch",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A striped perch with orange fins. Found round weeds in lakes and slow water. (Fishing mod)",
+		"mass": 0.259,
+		"size_m": [
+			0.06,
+			0.096,
+			0.36
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/perch"
+	},
+	"fish-carp": {
+		"name": "Carp",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A heavy golden carp. Loves warm, still water and muddy bottoms. (Fishing mod)",
+		"mass": 1.597,
+		"size_m": [
+			0.11,
+			0.198,
+			0.66
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/carp"
+	},
+	"fish-catfish": {
+		"name": "Catfish",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A whiskered catfish. Bites best after dark. (Fishing mod)",
+		"mass": 2.074,
+		"size_m": [
+			0.12,
+			0.132,
+			0.72
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/catfish"
+	},
+	"fish-sunfish": {
+		"name": "Sunfish",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A little round sunfish, orange-bellied. Lives in calm, weedy shallows. (Fishing mod)",
+		"mass": 0.077,
+		"size_m": [
+			0.04,
+			0.108,
+			0.24
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/sunfish"
+	},
+	"fish-golden_carp": {
+		"name": "Golden carp",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A rare golden carp that shimmers in the light. (Fishing mod)",
+		"mass": 1.6,
+		"size_m": [
+			0.11,
+			0.2,
+			0.66
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/golden_carp"
+	},
+	"fish-moonlit_catfish": {
+		"name": "Moonlit catfish",
+		"category": "fish",
+		"stack": 16,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A rare catfish with a faint silvery glow, only seen on bright moonlit nights. (Fishing mod)",
+		"mass": 2.0,
+		"size_m": [
+			0.12,
+			0.13,
+			0.72
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/moonlit_catfish"
+	},
+	"junk-hat": {
+		"name": "Old sun hat",
+		"category": "junk",
+		"stack": 8,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A soggy straw sun hat fished out of the water. It has ear holes. (Fishing mod)",
+		"mass": 0.15,
+		"size_m": [
+			0.38,
+			0.1,
+			0.38
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/hat"
+	},
+	"junk-can": {
+		"name": "Tin can",
+		"category": "junk",
+		"stack": 8,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A rusty old tin can, fished out of the water. (Fishing mod)",
+		"mass": 0.05,
+		"size_m": [
+			0.08,
+			0.14,
+			0.08
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/can"
+	},
+	"junk-horseshoe": {
+		"name": "Lost horseshoe",
+		"category": "junk",
+		"stack": 8,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "An iron horseshoe somepony lost in the water. (Fishing mod)",
+		"mass": 0.3,
+		"size_m": [
+			0.13,
+			0.015,
+			0.13
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/horseshoe"
+	},
+	"fishing-log": {
+		"name": "Angler's Log",
+		"category": "tools",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "Every fish you've caught, your best sizes and where you found them. Hold it and click to read. (Fishing mod)",
+		"mass": 0.4,
+		"size_m": [
+			0.17,
+			0.035,
+			0.23
+		],
+		"price_bits": 0,
+		"model": "../../../mods/fishing/models/log"
+	}
+}

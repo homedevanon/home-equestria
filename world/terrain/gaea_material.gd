@@ -55,6 +55,39 @@ const FETCH_ORIGINAL := """		vec4 alb = textureGrad(_texture_array_albedo, vec3(
 const MAT_INIT := "\tmaterial mat = material(vec4(0.0), vec4(0.0), 0., 0., 0.);"
 const MAT_INIT_FETCH := "\tmaterial mat = material(vec4(0.0), vec4(0.0), 0., 0., 0., vec3(-1.0), vec4(0.0), vec4(0.0), vec4(0.0), vec3(-1.0), vec4(0.0), vec4(0.0), vec4(0.0));"
 
+# The painted grass blend below replaces the full albedo on solid turf. Avoid
+# shading eight material slots just to discard them. Keep a normal and the painted
+# roughness, and let the usual seasonal, footprint and mountain passes run next.
+const TURF := """
+	bool turf_only = !highland_fine && gaea_grass_id >= 0 && gaea_grass_share > .99999;
+	if (turf_only) {
+		float g_scale = _texture_uv_scale_array[0];
+		vec2 g_coord = v_vertex.xz * g_scale - .5;
+		vec4 g_n = textureGrad(_texture_array_normal, vec3(g_coord,0.), base_ddx.xz*g_scale, base_ddy.xz*g_scale);
+		mat.normal_rough = vec4(g_n.xzy * 2. - 1., clamp(g_n.a + _texture_roughness_mod_array[0], 0., 1.));
+		mat.normal_map_depth = _texture_normal_depth_array[0];
+		mat.albedo_height = vec4(1.,1.,1.,.5);
+		mat.ao_strength = _texture_ao_strength_array[0];
+	} else {
+"""
+
+static func _turf_edits(source: String) -> String:
+	# Older paint packs still shade grass with Terrain3D. There is no solid
+	# painted layer to take the place of the original albedo in those packs.
+	if not source.contains("float gaea_grass_share") or not source.contains("int gaea_grass_id") \
+			or not source.contains("t3d_untiled(0,guv"):
+		return source
+	const START := "\t// 2 - 4 lookups, 2 - 6 if dual scale texture"
+	const END := "\tmat.ao_strength *= weight_inv;"
+	const IDS := "\t// Texture weights"
+	if source.count(START) != 1 or source.count(END) != 1 or source.count(IDS) != 1:
+		push_warning("Terrain3D shader changed, keeping standard material blends")
+		return source
+	# Normals and tint have already been interpolated. A single painted surface
+	# needs one control record. Retain all four when they differ, e.g. path edges.
+	source = source.replace(IDS, "\tif (!highland_fine && all(equal(control,control.wwww))) bilerp = false;\n" + IDS)
+	return source.replace(START, TURF + START).replace(END, END + "\n\t}")
+
 ## Optional perf rewrites of the generated native shader (rollback switch above).
 static func _perf_edits(source: String) -> String:
 	var desktop := RenderingServer.get_current_rendering_method() == "forward_plus"
@@ -85,7 +118,44 @@ static func favorite_weight(point: Vector3) -> float:
 	if _grass_region.w<=_grass_region.z:return 0.0
 	return 1.0-smoothstep(_grass_region.z,_grass_region.w,Vector2(point.x-_grass_region.x,point.z-_grass_region.y).length())
 
-static func apply(terrain: Node) -> void:
+static func shader_prelude() -> String:
+	return FileAccess.get_file_as_string(HELPERS)+'\n#include "res://world/terrain/highlands/highlands.gdshaderinc"\n#include "res://world/canterlot/limestone.gdshaderinc"\nvoid fragment() {'
+
+## The horizon and nearby terrain read the same 8 m field. Keep one texture
+## and the original CPU sampler, including when the horizon loads first.
+static func paint_texture(config: Dictionary) -> ImageTexture:
+	var w := int(config.w)
+	var h := int(config.h)
+	if _field != null and _field.get_width() == w and _field.get_height() == h:
+		return _field
+	var bytes := FileAccess.get_file_as_bytes(DATA + "materials.f32")
+	if w <= 0 or h <= 0 or bytes.size() != w * h * 16: return null
+	var image := Image.create_from_data(w, h, false, Image.FORMAT_RGBAF, bytes)
+	image.convert(Image.FORMAT_RGBA8)
+	preload("res://world/terrain/stream_ground.gd").horizon(image, "paint")
+	_config = config
+	_field_image = image
+	_field = ImageTexture.create_from_image(image)
+	return _field
+
+## The installed layers all use the terrain loader's single flat normal.
+## Read its actual compressed texel to keep the same tiny bias and roughness.
+## Paint packs with any other normal must keep the original filtered samples.
+static func _flat_layer_edits(source: String, assets: Object, flat: Texture2D) -> String:
+	if flat == null or assets == null or assets.get_texture_count() == 0: return source
+	for i in assets.get_texture_count():
+		var layer: Object = assets.get_texture(i)
+		if layer == null or layer.normal_texture != flat: return source
+	const FETCH := "texelFetch(_texture_array_normal, ivec3(0), 0)"
+	const UV := "textureGrad(_texture_array_normal, vec3(uv, float(id)), dd.xy, dd.zw)"
+	const ID := "textureGrad(_texture_array_normal, vec3(id_uv, float(id)), id_dd.xy, id_dd.zw)"
+	const TURF_NORMAL := "textureGrad(_texture_array_normal, vec3(g_coord,0.), base_ddx.xz*g_scale, base_ddy.xz*g_scale)"
+	return source.replace(UV, FETCH).replace(ID, FETCH).replace(TURF_NORMAL, FETCH)
+
+static func apply(terrain: Node, flat_normal: Texture2D = null) -> void:
+	# Land cover (gaea_surface land_cover_albedo) is a global shader value; --land-cover-off for A/B.
+	if "--land-cover-off" in preload("res://world/dev_tools.gd").user_args():
+		RenderingServer.global_shader_parameter_set("land_cover_amount", 0.0)
 	if not FileAccess.file_exists(DATA+"installed.json") or "--gaea-materials-off" in preload("res://world/dev_tools.gd").user_args():return
 	var config: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(DATA+"manifest.json"))
 	var material: Object=terrain.material
@@ -97,7 +167,7 @@ static func apply(terrain: Node) -> void:
 	var source: String=native.code
 	var marker: String="\tALBEDO = mat.albedo_height.rgb * color_map.rgb * macrov;"
 	assert(source.count(marker)==1 and source.contains("vec3 w_normal") and source.contains("uvec4 control"),"Terrain3D shader adapter requires review for this version")
-	source=source.replace("void fragment() {",FileAccess.get_file_as_string(HELPERS)+"\nvoid fragment() {")
+	source=source.replace("void fragment() {",shader_prelude())
 	source=source.replace("\t// Struct to accumulate all texture data.",FileAccess.get_file_as_string("res://world/terrain/gaea_prepare.gdshaderinc")+"\n\t// Struct to accumulate all texture data.")
 	source=source.replace(marker,marker+FileAccess.get_file_as_string("res://world/terrain/gaea_fragment.gdshaderinc"))
 	# Sand (8) painted up the mountains reads as rusty brown (dev 2026-09-24): above ~160 m
@@ -105,7 +175,8 @@ static func apply(terrain: Node) -> void:
 	var ids_marker:="\tivec2 texture_ids[4] = ivec2[4]("
 	assert(source.count(ids_marker)==1,"Terrain3D shader adapter requires review for this version")
 	source=source.replace(ids_marker,SAND_TO_STONE+ids_marker)
-	source=_perf_edits(source)
+	source=_perf_edits(_turf_edits(source))
+	source=_flat_layer_edits(source,terrain.assets,flat_normal)
 	var shader:=Shader.new();shader.code=source;material.shader_override=shader
 	if _bank==null:
 		_bank=load(DATA+"surfaces.res")
@@ -115,12 +186,9 @@ static func apply(terrain: Node) -> void:
 		if array_error != OK:
 			push_error("Cannot build terrain texture array")
 			return
-		var bytes:=FileAccess.get_file_as_bytes(DATA+"materials.f32")
-		assert(bytes.size()==int(config.w)*int(config.h)*16)
-		var image:=Image.create_from_data(int(config.w),int(config.h),false,Image.FORMAT_RGBAF,bytes)
-		image.convert(Image.FORMAT_RGBA8)
-		_field_image=image;_config=config
-		_field=ImageTexture.create_from_image(image)
+	if paint_texture(config) == null:
+		push_error("Invalid terrain paint field")
+		return
 	material.set_shader_param("surface_tex",_array)
 	material.set_shader_param("surface_mean",_bank.means)
 	material.set_shader_param("gaea_field",_field)
@@ -128,6 +196,12 @@ static func apply(terrain: Node) -> void:
 	material.set_shader_param("gaea_samples",Vector2(config.w,config.h))
 	material.set_shader_param("gaea_cell",float(config.cell))
 	material.set_shader_param("gaea_enabled",true)
+	preload("res://world/terrain/highlands/surfaces.gd").bind(material)
+	preload("res://world/canterlot/stone.gd").bind(material)
+	var quality := terrain.get_node_or_null("/root/Quality")
+	if quality != null:
+		material.set_shader_param("highland_fine", int(quality.get("preset")) >= 2)
+		terrain.set_meta(&"gaea_paint", true)
 	load_grass_palette()
 	material.set_shader_param("gaea_grass_region",_grass_region)
 	material.set_shader_param("gaea_grass_slot",_grass_slot)

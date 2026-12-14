@@ -1,0 +1,9 @@
+{
+	"id": "raritys_cave",
+	"name": "Rarity's Cave",
+	"version": "0.1.2",
+	"author": "mitty",
+	"description": "Rarity needs fifteen gems for a new design. Visit her at the Carousel Boutique, take her pick and basket, and crack open the rocks in her gem cave north-east of Ponyville.",
+	"game_version": "0.3.1-maredev",
+	"entry": "res://mods/raritys_cave/main.gd"
+}

@@ -1,7 +1,7 @@
 extends CanvasLayer
 const OWNER := preload("res://player/desktop_action_owner.gd")
-## Desktop: press Y to type what Anon says, Enter to say it, Escape to cancel (Y, not Enter, opens it:
-## Anon 2026-11-30 "i really hate enter"; OPEN_KEYS).
+## Desktop: press the "Type to a pony" key (Settings > Controls, Enter by default: dev 2026-12-04 put
+## it back from Y and made it rebindable) to type what Anon says, Enter to say it, Escape to cancel.
 ## The line goes to the conversation director exactly like recognised speech.
 var director: Node
 var player: Node
@@ -31,7 +31,17 @@ func setup(conversation: Node, body: Node, items: Node = null) -> void:
 	panel.add_child(field)
 	visible = false
 
-const OPEN_KEYS: Array[Key] = [KEY_Y]
+const ACTION := "chat_open"
+
+## True for the key that opens the chat box (its binding; Enter also counts the keypad's Enter).
+static func opens(key: int) -> bool:
+	var bound := 0
+	if InputMap.has_action(ACTION):
+		for event in InputMap.action_get_events(ACTION):
+			if event is InputEventKey:
+				bound = (event as InputEventKey).physical_keycode if (event as InputEventKey).physical_keycode != 0 else (event as InputEventKey).keycode
+	if bound == 0: bound = KEY_ENTER
+	return key == bound or (bound == KEY_ENTER and key == KEY_KP_ENTER)
 
 func _input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo: return
@@ -39,7 +49,7 @@ func _input(event: InputEvent) -> void:
 	if visible:
 		if key == KEY_ESCAPE: _close(); get_viewport().set_input_as_handled()
 		return
-	if not key in OPEN_KEYS: return
+	if not opens(key): return
 	if event.ctrl_pressed or event.alt_pressed or event.meta_pressed: return
 	# Only from ordinary play: no menu, map, briefcase or other text field open.
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: return

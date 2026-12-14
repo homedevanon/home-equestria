@@ -1,0 +1,10 @@
+{
+	"id": "idle_life_patch",
+	"name": "Idle Life fixes",
+	"version": "1.0.4",
+	"author": "devanon",
+	"description": "Fixes for Idle Life 1.5.1: the deep stretch keeps every leg inside the game's joint limits (the idles new in 1.5.0 move as their author made them), and a princess' pose reader is kept only while she needs it (finding her fringe, brushing it), not every frame she is loaded.",
+	"game_version": "0.3.0-maredev",
+	"patches": {"idle_life": "1.5.1"},
+	"extends": ["res://mods/idle_life_patch/ext/idle_pose.gd", "res://mods/idle_life_patch/ext/main.gd"]
+}

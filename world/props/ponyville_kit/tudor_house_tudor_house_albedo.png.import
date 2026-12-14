@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://01fvn6xjpvdy"
-path="res://.godot/imported/tudor_house_tudor_house_albedo.png-0c9914e7c6eb0bdbba468cad09417e09.ctex"
+path.s3tc="res://.godot/imported/tudor_house_tudor_house_albedo.png-0c9914e7c6eb0bdbba468cad09417e09.s3tc.ctex"
+path.etc2="res://.godot/imported/tudor_house_tudor_house_albedo.png-0c9914e7c6eb0bdbba468cad09417e09.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "33e22762b7997dd3b1cabe28c2e4ef08"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/tudor_house_tudor_house_albedo.png"
-dest_files=["res://.godot/imported/tudor_house_tudor_house_albedo.png-0c9914e7c6eb0bdbba468cad09417e09.ctex"]
+dest_files=["res://.godot/imported/tudor_house_tudor_house_albedo.png-0c9914e7c6eb0bdbba468cad09417e09.s3tc.ctex", "res://.godot/imported/tudor_house_tudor_house_albedo.png-0c9914e7c6eb0bdbba468cad09417e09.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -1,0 +1,9 @@
+{
+	"id": "pinkie_cupcakes",
+	"name": "Pinkie's Cupcakes",
+	"version": "0.1.1",
+	"author": "mitty",
+	"description": "Every so often, Pinkie Pie writes to Anon: she needs an extra pair of hooves at Sugarcube Corner! Help her bake a big batch of cupcakes in the kitchen: add the flour, sugar, eggs and butter, mix the batter, fill the tray, bake it in the oven and frost them. You get to keep two, and she'll offer you a little something for your help.",
+	"game_version": "0.3.1.2-maredev",
+	"entry": "res://mods/pinkie_cupcakes/main.gd"
+}

@@ -271,7 +271,7 @@ static func invalid_reason(doc:Variant,world_id:String)->String:
 	if not doc is Dictionary or format_of(doc)!=FORMAT or doc.get("world_id")!=world_id:return "header"
 	if not CLOCK.valid_state(doc.get("clock")):return "clock"
 	if not doc.get("life") is Dictionary or not doc.get("population") is Dictionary:return "life/population shape"
-	if not doc.life.is_empty() and not LIFE.valid(doc.life,world_id):return "life"
+	if not doc.life.is_empty() and not LIFE.valid(doc.life,world_id):return "life (%s)"%LIFE_CHECKPOINT.last_reason
 	if not doc.population.is_empty() and not POPULATION.new().apply_data(doc.population):return "population roster"
 	if not valid_vector(doc.get("position")):return "player position"
 	if not CONTEXT._valid_state(doc.get("context"),world_id):return "world context"
@@ -761,6 +761,9 @@ func save_to(path:String,label:String,kind:="")->bool:
 	_save_path=path;_save_kind=kind
 	var frame:Variant=_preview_frame(false)
 	_preview_pending=frame if frame is RefCounted and not frame is Image else null
+	# The worker's roster check reads the pony catalogue: build it here, on the main thread
+	# (pony_population_config.gd catalogue; off-thread resource checks crashed the game).
+	POPULATION.catalogue()
 	_task=WorkerThreadPool.add_task(_save_task.bind(path,doc,host.context_world_id,frame,journal.path,journal.get("source",{})),false,"Game checkpoint")
 	return true
 
@@ -806,6 +809,14 @@ func _save_task(path:String,doc:Dictionary,world_id:String,frame:Variant=null,jo
 
 func _write_checkpoint(path:String,doc:Dictionary,world_id:String,frame:Variant,journal_path:String)->void:
 	_invalid_reason=invalid_reason(doc,world_id)
+	# A broken daily-life plan refused the whole save ("state could not be saved: invalid life", thread
+	# 2026-12-09). Save without it: an empty plan is valid, and the load lets the ponies plan their day
+	# again, as it does for a plan it cannot restore ("Pony plans were reset"). A shallow copy: the
+	# snapshot may still be read on the main thread.
+	if _invalid_reason.begins_with("life ("):
+		push_warning("[saves] pony plans left out of the save: invalid %s"%_invalid_reason)
+		doc=doc.duplicate();doc.life={}
+		_invalid_reason=invalid_reason(doc,world_id)
 	_invalid=_invalid_reason!=""
 	if _invalid:return
 	# Never replace a file a newer build wrote; the player may go back to that build.
@@ -1076,6 +1087,11 @@ func _process(delta:float)->void:
 			_story_sync_next=false
 			_invalid=false;_result=FAILED
 		_story_retried=false
+		# The result of a finished save (0.3.3.5 fix: these two lines sat inside the retry block below,
+		# so a normal save never said "saved" or emitted `changed`; the save menu stayed on "Saving…"
+		# and its list never showed the new save, though the file was written).
+		if _invalid:push_warning("[saves] state could not be saved: invalid %s"%_invalid_reason)
+		message=("State could not be saved." if _invalid else (_saved_label+" saved." if _result==OK else ("Not saved: that file is from a newer version of the game." if _result==ERR_ALREADY_EXISTS else "Save failed; previous file preserved.")))+_story_error;changed.emit()
 	if _story_retry_in>0.0 and _task<0:
 		_story_retry_in-=delta
 		if _story_retry_in<=0.0:
@@ -1085,8 +1101,6 @@ func _process(delta:float)->void:
 				_story_retried=false
 				_invalid=false;_result=FAILED
 				message="Save failed; previous file preserved.";changed.emit()
-		if _invalid:push_warning("[saves] state could not be saved: invalid %s"%_invalid_reason)
-		message=("State could not be saved." if _invalid else (_saved_label+" saved." if _result==OK else ("Not saved: that file is from a newer version of the game." if _result==ERR_ALREADY_EXISTS else "Save failed; previous file preserved.")))+_story_error;changed.emit()
 	# Runs while the pause menu pauses the world (to finish a save); no autosaves then.
 	if get_tree().paused or not ready_to_save or not is_instance_valid(host) or not is_instance_valid(host.inventory):return
 	# Once per world: the rubbish bucket goes into the briefcase (a full case retries).

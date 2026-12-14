@@ -810,6 +810,7 @@ func _apply_household(id: String) -> void:
 		if str(old_house.get_meta("player_partner",""))==id:
 			old_house.remove_meta("shared_player_home")
 			old_house.remove_meta("player_partner")
+			old_house.remove_meta("player_flies_home")
 			old_house.set_sleepers(game.population.residents_of(previous.id))
 			var old_bed:=old_house.get_node_or_null("PlayerRest")
 			if old_bed!=null:
@@ -832,6 +833,10 @@ func _apply_household(id: String) -> void:
 		if "player" not in residents:residents.append("player")
 		house.set_meta("shared_player_home",true)
 		house.set_meta("player_partner",id)
+		# The household supplies the current ability, including when a saved
+		# pony world is played as a human in room-scale VR.
+		var form := PLAYER_FORM.active(get_tree())
+		house.set_meta("player_flies_home",PLAYER_FORM.is_pony(form) and form.get("race")=="pegasus")
 		house.set_sleepers(residents)
 		# A shared bed left by an earlier holder (she moved out or is gone) goes first: two under one
 		# house left the old one running, and the new one, renamed by the engine, was never found

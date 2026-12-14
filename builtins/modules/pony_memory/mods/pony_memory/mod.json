@@ -1,0 +1,12 @@
+{
+	"id": "pony_memory",
+	"name": "Pony Memory",
+	"author": "ponywizard",
+	"version": "0.1.1",
+	"game_version": "0.3.2-maredev",
+	"description": "Solo dialogue can recall earlier speech the pony heard. Selected quotes go to your configured local OpenAI-compatible server or OpenRouter. Restart after toggling.",
+	"extends": [
+		"res://mods/pony_memory/director.gd"
+	],
+	"entry": "res://mods/pony_memory/main.gd"
+}

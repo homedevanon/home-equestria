@@ -1,0 +1,10 @@
+{
+	"id": "grooming_patch",
+	"name": "Grooming fixes",
+	"version": "1.0.4",
+	"author": "devanon",
+	"description": "For Grooming 1.0.5: with no brush stroke, preening or grooming going on and no pony within reach, it no longer looks over every pony twenty times a second.",
+	"game_version": "0.3.0-maredev",
+	"patches": {"grooming": "1.0.5"},
+	"extends": ["res://mods/grooming_patch/ext/main.gd"]
+}

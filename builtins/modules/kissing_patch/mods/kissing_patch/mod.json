@@ -1,0 +1,10 @@
+{
+	"id": "kissing_patch",
+	"name": "Kissing: idle cost",
+	"version": "1.1.0",
+	"author": "devanon",
+	"description": "For Kissing 1.2.18: once every pony is hooked, the list of ponies is no longer walked again on every physics tick; it is walked only when the list changes. Kisses, the build-up and how each pony shows it are unchanged.",
+	"game_version": "0.3.2-maredev",
+	"patches": {"kissing": "1.2.18"},
+	"extends": ["res://mods/kissing_patch/ext/main.gd"]
+}

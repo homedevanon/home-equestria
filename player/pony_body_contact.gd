@@ -2,6 +2,10 @@ extends RefCounted
 ## Transfer a blocked approach to a mare without bypassing move_and_slide.
 ## Players stay collision-limited; the mare decides how much balanced give is safe.
 static func transfer(player: CharacterBody3D, attempted: Vector3, delta: float) -> void:
+	# Contact is horizontal. A stationary player or a straight jump can never
+	# have a positive approach, even when a moving collider reaches the body.
+	# move_and_slide has already updated the actual collision and floor state.
+	if attempted.x == 0.0 and attempted.z == 0.0: return
 	var seen: Array[Object] = []
 	for i in player.get_slide_collision_count():
 		var contact := player.get_slide_collision(i)

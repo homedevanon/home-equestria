@@ -1,0 +1,223 @@
+{
+    "daisies":  {
+                    "name":  "Daisies",
+                    "category":  "flowers",
+                    "stack":  8,
+                    "consume":  false,
+                    "drink":  false,
+                    "container":  "",
+                    "description":  "A little bunch of daisies. Hold them up to a pony to give them to her.",
+                    "mass":  0.05,
+                    "size_m":  [
+                                   0.175,
+                                   0.328,
+                                   0.184
+                               ],
+                    "price_bits":  5,
+                    "model":  "../../../mods/flower_gifts/models/daisies"
+                },
+    "tulips":  {
+                   "name":  "Tulips",
+                   "category":  "flowers",
+                   "stack":  8,
+                   "consume":  false,
+                   "drink":  false,
+                   "container":  "",
+                   "description":  "A bunch of tulips tied with a ribbon. Hold them up to a pony to give them to her.",
+                   "mass":  0.06,
+                   "size_m":  [
+                                  0.126,
+                                  0.323,
+                                  0.159
+                              ],
+                   "price_bits":  5,
+                   "model":  "../../../mods/flower_gifts/models/tulip"
+               },
+    "lavender":  {
+                     "name":  "Bunch of lavender",
+                     "category":  "flowers",
+                     "stack":  8,
+                     "consume":  false,
+                     "drink":  false,
+                     "container":  "",
+                     "description":  "Sweet-smelling lavender tied with a ribbon. Hold it up to a pony to give it to her.",
+                     "mass":  0.05,
+                     "size_m":  [
+                                    0.109,
+                                    0.312,
+                                    0.113
+                                ],
+                     "price_bits":  5,
+                     "model":  "../../../mods/flower_gifts/models/lavender"
+                 },
+    "roses":  {
+                  "name":  "Roses",
+                  "category":  "flowers",
+                  "stack":  8,
+                  "consume":  false,
+                  "drink":  false,
+                  "container":  "",
+                  "description":  "A bouquet of roses tied with a ribbon. Hold them up to a pony to give them to her.",
+                  "mass":  0.07,
+                  "size_m":  [
+                                 0.161,
+                                 0.339,
+                                 0.155
+                             ],
+                  "price_bits":  5,
+                  "model":  "../../../mods/flower_gifts/models/roses"
+              },
+    "sunflowers":  {
+                       "name":  "Sunflowers",
+                       "category":  "flowers",
+                       "stack":  8,
+                       "consume":  false,
+                       "drink":  false,
+                       "container":  "",
+                       "description":  "A bright bunch of sunflowers tied with a ribbon. Hold them up to a pony to give them to her.",
+                       "mass":  0.08,
+                       "size_m":  [
+                                      0.178,
+                                      0.345,
+                                      0.185
+                                  ],
+                       "price_bits":  5,
+                       "model":  "../../../mods/flower_gifts/models/sunflower"
+                   },
+    "calla-lilies":  {
+                         "name":  "Calla lilies",
+                         "category":  "flowers",
+                         "stack":  8,
+                         "consume":  false,
+                         "drink":  false,
+                         "container":  "",
+                         "description":  "Elegant calla lilies tied with a ribbon. Hold them up to a pony to give them to her.",
+                         "mass":  0.06,
+                         "size_m":  [
+                                        0.15,
+                                        0.354,
+                                        0.169
+                                    ],
+                         "price_bits":  10,
+                         "model":  "../../../mods/flower_gifts/models/calla_lily"
+                     },
+    "marigolds":  {
+                      "name":  "Marigolds",
+                      "category":  "flowers",
+                      "stack":  8,
+                      "consume":  false,
+                      "drink":  false,
+                      "container":  "",
+                      "description":  "A cheerful bunch of marigolds tied with a ribbon. Hold them up to a pony to give them to her.",
+                      "mass":  0.05,
+                      "size_m":  [
+                                     0.155,
+                                     0.321,
+                                     0.166
+                                 ],
+                      "price_bits":  5,
+                      "model":  "../../../mods/flower_gifts/models/marigolds"
+                  },
+    "snapdragons":  {
+                        "name":  "Snapdragons",
+                        "category":  "flowers",
+                        "stack":  8,
+                        "consume":  false,
+                        "drink":  false,
+                        "container":  "",
+                        "description":  "A bunch of snapdragons tied with a ribbon. Hold them up to a pony to give them to her.",
+                        "mass":  0.05,
+                        "size_m":  [
+                                       0.156,
+                                       0.355,
+                                       0.167
+                                   ],
+                        "price_bits":  5,
+                        "model":  "../../../mods/flower_gifts/models/snapdragons"
+                    },
+    "starflowers":  {
+                        "name":  "Starflowers",
+                        "category":  "flowers",
+                        "stack":  8,
+                        "consume":  false,
+                        "drink":  false,
+                        "container":  "",
+                        "description":  "Little star-shaped flowers tied with a ribbon. Hold them up to a pony to give them to her.",
+                        "mass":  0.04,
+                        "size_m":  [
+                                       0.144,
+                                       0.312,
+                                       0.163
+                                   ],
+                        "price_bits":  10,
+                        "model":  "../../../mods/flower_gifts/models/starflower"
+                    },
+    "philotheca":  {
+                       "name":  "Philotheca",
+                       "category":  "flowers",
+                       "stack":  8,
+                       "consume":  false,
+                       "drink":  false,
+                       "container":  "",
+                       "description":  "A spray of waxy philotheca blossoms tied with a ribbon. Hold it up to a pony to give it to her.",
+                       "mass":  0.05,
+                       "size_m":  [
+                                      0.166,
+                                      0.333,
+                                      0.178
+                                  ],
+                       "price_bits":  10,
+                       "model":  "../../../mods/flower_gifts/models/philotheca"
+                   },
+    "moonflowers":  {
+                        "name":  "Moonflowers",
+                        "category":  "flowers",
+                        "stack":  8,
+                        "consume":  false,
+                        "drink":  false,
+                        "container":  "",
+                        "description":  "Pale moonflowers from the riverbank, picked by night. Hold them up to a pony to give them to her.",
+                        "mass":  0.05,
+                        "size_m":  [
+                                       0.167,
+                                       0.328,
+                                       0.179
+                                   ],
+                        "price_bits":  15,
+                        "model":  "../../../mods/flower_gifts/models/moonflowers"
+                    },
+    "night-blooming-cereus":  {
+                                  "name":  "Night-blooming cereus",
+                                  "category":  "flowers",
+                                  "stack":  8,
+                                  "consume":  false,
+                                  "drink":  false,
+                                  "container":  "",
+                                  "description":  "Rare night-blooming cereus flowers from the desert cacti. Hold them up to a pony to give them to her.",
+                                  "mass":  0.06,
+                                  "size_m":  [
+                                                 0.182,
+                                                 0.337,
+                                                 0.196
+                                             ],
+                                  "price_bits":  20,
+                                  "model":  "../../../mods/flower_gifts/models/night_blooming_cereus"
+                              },
+    "apple-blossom":  {
+                          "name":  "Apple blossom",
+                          "category":  "flowers",
+                          "stack":  8,
+                          "consume":  false,
+                          "drink":  false,
+                          "container":  "",
+                          "description":  "A sprig of apple blossom from Sweet Apple Acres, tied with a ribbon. Hold it up to a pony to give it to her.",
+                          "mass":  0.05,
+                          "size_m":  [
+                                         0.178,
+                                         0.344,
+                                         0.17
+                                     ],
+                          "price_bits":  10,
+                          "model":  "../../../mods/flower_gifts/models/apple_blossom"
+                      }
+}

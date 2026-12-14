@@ -1,0 +1,15 @@
+{
+	"birdseed-scoop": {
+		"name": "Cup of Birdseed",
+		"category": "tools",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "Birdseed Cup",
+		"description": "A cup full of birdseed from Fluttershy's bag. Hold it up to a birdhouse porch to pour it out, then refill it at the bag.",
+		"mass": 0.3,
+		"size_m": [0.092, 0.095, 0.092],
+		"price_bits": 0,
+		"model": "../../../mods/birdseed/models/birdseed_cup"
+	}
+}

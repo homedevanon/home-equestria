@@ -1,0 +1,12 @@
+{
+	"id": "board_games_compat",
+	"name": "Board games: compatibility patch",
+	"version": "1.2.0-he.1",
+	"author": "devanon",
+	"description": "Keeps the game's own fixes in the game scripts that Board games 1.2.0 replaces, and fixes small bugs in its table code. Loads with Board games and switches with it.",
+	"game_version": "0.3.2-maredev",
+	"patches": {
+		"board_games": "1.2.0"
+	},
+	"entry": "res://mods/board_games_compat/hooks.gd"
+}

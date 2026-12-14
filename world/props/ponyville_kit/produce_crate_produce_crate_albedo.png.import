@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://braaohj34w567"
-path="res://.godot/imported/produce_crate_produce_crate_albedo.png-b724af9e870aea50d24e2cdd85cc25e1.ctex"
+path.s3tc="res://.godot/imported/produce_crate_produce_crate_albedo.png-b724af9e870aea50d24e2cdd85cc25e1.s3tc.ctex"
+path.etc2="res://.godot/imported/produce_crate_produce_crate_albedo.png-b724af9e870aea50d24e2cdd85cc25e1.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c8de10a4dd153d37b814c6e83ee27d35"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/produce_crate_produce_crate_albedo.png"
-dest_files=["res://.godot/imported/produce_crate_produce_crate_albedo.png-b724af9e870aea50d24e2cdd85cc25e1.ctex"]
+dest_files=["res://.godot/imported/produce_crate_produce_crate_albedo.png-b724af9e870aea50d24e2cdd85cc25e1.s3tc.ctex", "res://.godot/imported/produce_crate_produce_crate_albedo.png-b724af9e870aea50d24e2cdd85cc25e1.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -14,18 +14,23 @@ const CATALOG := preload("res://world/food/food_catalog.gd")
 const PLAYER_FORM := preload("res://world/life/player_form.gd")
 const ITEM_CATALOG := preload("res://world/inventory/item_catalog.gd")
 const MECHANICS := preload("res://world/mechanics/mechanics.gd")
+const MEMORY := preload("res://world/mechanics/gifts/gift_memory.gd")
 const REACH := 0.2
 const HOLD_SECONDS := 0.8
 var game: Node
-var _held_at: Dictionary = {}   # side -> [pony, seconds]
+var _held_at: Dictionary = {}   # side -> recipient, object, item ID, elapsed time
+var _notice_script: Script
+var _notice: Control
+var _active_hand := ""
 var _refused: Dictionary = {}   # pony id -> time of last refusal
 ## VR: side -> the pony who did not take what that hand holds; it is offered to her again only after
 ## the hand has left her muzzle (a refusal is not repeated every HOLD_SECONDS).
 var _turned_down: Dictionary = {}
 var _tick := 0.0
 
-func setup(host: Node) -> void:
+func setup(host: Node, notice_script: Script = null) -> void:
 	game = host
+	_notice_script = notice_script
 	add_to_group("hand_feeding")
 	add_to_group("interaction_hint_sources")
 
@@ -33,26 +38,25 @@ func setup(host: Node) -> void:
 ## so eating across a table from her (click) still eats instead of feeding her.
 func desktop_target() -> Node3D:
 	var inventory: Node = game.inventory
-	if not inventory._desktop or not inventory.held.has("desktop"): return null
-	var item: Node = inventory.held.desktop
+	if not inventory._desktop or not inventory.held.has("desktop") or _busy(inventory): return null
+	var item: Variant = inventory.held.desktop
 	if not is_instance_valid(item) or not _offerable(str(item.get_meta("item_id", ""))) or _reading(item): return null
 	var camera: Camera3D = inventory.camera
-	var best: Node3D = null; var best_gap := 0.3
+	if not is_instance_valid(camera) or not camera.current: return null
+	var best: Node3D = null
+	var best_gap := .36
 	for pony: Variant in game.mares:
 		if not is_instance_valid(pony) or not pony.is_inside_tree() or not pony.is_visible_in_tree() or bool(pony.get("sleeping")): continue
 		var affection: Node = (pony as Node).get_node_or_null("Affection")
 		if affection == null: continue
 		var mouth: Vector3 = affection.mouth_point()
 		var to := mouth - camera.global_position
-		if to.length() > 1.6 or to.length() < 0.1: continue
+		if to.length_squared()>1.85*1.85 or to.length_squared()<.01: continue
 		var off := (to - (-camera.global_basis.z) * to.dot(-camera.global_basis.z)).length()
-		if off >= best_gap or to.dot(-camera.global_basis.z) <= 0.0: continue
-		var excluded:Array[RID]=[]
-		if item is CollisionObject3D:excluded.append(item.get_rid())
-		if "player_body" in inventory and inventory.player_body is CollisionObject3D:excluded.append(inventory.player_body.get_rid())
-		var query:=PhysicsRayQueryParameters3D.create(camera.global_position,mouth,1,excluded)
-		if not camera.get_world_3d().direct_space_state.intersect_ray(query).is_empty():continue
-		best = pony; best_gap = off
+		var score := off + .044*to.length()
+		if score >= best_gap or to.dot(-camera.global_basis.z) <= 0.0: continue
+		if not _clear(pony,camera.global_position,mouth):continue
+		best = pony; best_gap = score
 	return best
 
 ## Anything giftable (world/inventory/item_tags.gd): food, wear, home goods, books, paintings.
@@ -77,61 +81,186 @@ func desktop_offer() -> bool:
 	_offer("desktop", item, pony, str(item.get_meta("item_id", "")))
 	return true
 
+func _busy(inventory: Node) -> bool:
+	var body: Variant=inventory.get("player_body")
+	return inventory.get("_quick_open")==true or inventory.get("hud_hidden")==true \
+		or (is_instance_valid(body) and body.get("controls_locked")==true)
+
+func _recipient(pony: Node) -> String:
+	var id:=str(pony.get_meta("relationship_id",""))
+	var identity:Variant=pony.get("identity")
+	return str(identity.get("id")) if id=="" and is_instance_valid(identity) else id
+
+func _name_of(pony: Node) -> String:
+	var identity:Variant=pony.get("identity")
+	if is_instance_valid(identity) and not str(identity.get("display_name")).strip_edges().is_empty():
+		return str(identity.get("display_name"))
+	var who:=_recipient(pony)
+	return who.replace("_"," ").capitalize() if who!="" else "This pony"
+
+func _message(title:String, detail:String, kind:String, side:="", progress:=-1.) -> bool:
+	if _notice_script==null or not is_instance_valid(game) or not is_instance_valid(game.get("inventory")):return false
+	var camera:=game.inventory.get("camera") as Camera3D
+	if not is_instance_valid(camera) or not camera.is_inside_tree() or not camera.current:return false
+	if _notice==null:
+		_notice=_notice_script.new()
+		_notice.attach(self,camera,not game.inventory._desktop)
+	_notice.present(title,detail,kind,side,progress)
+	_notice.tick(0.,game.inventory.held)
+	return true
+
+func incoming(pony:Node3D, id:String, where:String) -> bool:
+	if not is_instance_valid(pony):return false
+	return _message("From "+_name_of(pony),MEMORY.label(id)+(" · In hand" if where=="hand" else " · In your briefcase"),"gift")
+
+func _verb(pony:Node, who:String, id:String) -> String:
+	# Previews must never consume a deal or cancel a purchase offer.
+	var hub:=_mechanics()
+	if hub!=null:
+		var gifts:Variant=hub.get("gifts")
+		if is_instance_valid(gifts) and gifts.has_method("is_sale") and gifts.is_sale(pony,who,id):return "Serve"
+		var market:Variant=hub.get("market")
+		if is_instance_valid(market) and market.has_method("buy_offer_for") and not market.buy_offer_for(who,id).is_empty():return "Sell to"
+	return "Feed" if _food(id) else "Give to"
+
+func _familiar(who:String, id:String) -> String:
+	var context:Node=game.get("world_context")
+	var state:Variant=context.get("state") if is_instance_valid(context) else null
+	if not state is Dictionary:return ""
+	return MEMORY.known(MEMORY.recent(state.get("gift_log"),who),id)
+
 func interaction_hint() -> Dictionary:
-	var pony := desktop_target()
-	if pony == null: return {}
-	var id := str(game.inventory.held.desktop.get_meta("item_id", ""))
-	return {"target": pony, "text": "Click · " + ("Feed" if _food(id) else "Give"), "point": pony.get_node("Affection").mouth_point(), "outline": null}
+	var pony:=desktop_target()
+	if pony==null:return {}
+	var id:=str(game.inventory.held.desktop.get_meta("item_id",""))
+	var who:=_recipient(pony)
+	var action:=_verb(pony,who,id)
+	var text:=action+" "+_name_of(pony)
+	if action in ["Feed","Give to"]:
+		var detail:=_familiar(who,id)
+		if detail!="" and (detail.length()+text.length())<43:text+="  ·  "+detail
+	return {"target":pony,"text":"Click · "+text,"point":pony.get_node("Affection").mouth_point(),"outline":null}
+
+func _cancel(side:String) -> void:
+	var row:Dictionary=_held_at.get(side,{})
+	_held_at.erase(side)
+	if _active_hand==side:
+		_active_hand=""
+		if _notice!=null:_notice.stop(true)
+	if is_instance_valid(row.get("pony")) and row.pony.has_method("set_action_gaze"):
+		row.pony.set_action_gaze(null)
 
 func _physics_process(delta: float) -> void:
-	if game == null or not is_instance_valid(game.get("inventory")): return
-	_tick += delta
-	if _tick < 0.1: return
-	var dt := _tick; _tick = 0.0
-	var inventory: Node = game.inventory
-	for side: String in inventory.held.keys():
-		# Desktop hands follow the view; proximity alone is not an intentional offer.
-		# The click adapter owns desktop feeding/gifts. VR keeps the physical hold gesture.
-		if side == "desktop": _held_at.erase(side); continue
-		var item: Variant = inventory.held[side]
-		if not is_instance_valid(item): _held_at.erase(side); continue
-		var id := str((item as Node).get_meta("item_id", ""))
-		if not _offerable(id) or _reading(item as Node): _held_at.erase(side); _turned_down.erase(side); continue
-		var pony := _pony_at((item as Node3D).global_position)
-		if pony == null: _held_at.erase(side); _turned_down.erase(side); continue
-		# The same thing at the same muzzle; another thing taken into that hand is offered as usual.
-		if _turned_down.get(side, []) == [pony, item]: continue
+	if game==null or not is_instance_valid(game.get("inventory")):return
+	var inventory: Node=game.inventory
+	if _notice!=null and _notice.visible:_notice.tick(delta,inventory.held)
+	# A desktop offer is always an explicit click. Never accrue time on a gaze.
+	if inventory._desktop or (inventory.held.is_empty() and _held_at.is_empty() and _turned_down.is_empty()):return
+	_tick+=delta
+	if _tick<.075:return
+	var dt:=minf(.12,_tick)
+	_tick=0.
+	var busy:=_busy(inventory)
+	var completed:=false
+	for side:String in ["left","right"]:
+		var held:Variant=inventory.held.get(side)
+		var item:RigidBody3D=held as RigidBody3D if is_instance_valid(held) else null
+		var id:=str(item.get_meta("item_id","")) if is_instance_valid(item) else ""
+		if busy or not is_instance_valid(item) or not _offerable(id) or _reading(item):
+			_cancel(side)
+			_turned_down.erase(side)
+			continue
+		var pony:=_pony_at(item.global_position)
+		if pony==null:
+			_cancel(side)
+			_turned_down.erase(side)
+			continue
+		var turn:=[pony.get_instance_id(),item.get_instance_id(),id]
+		if _turned_down.get(side,[])==turn:continue
 		_turned_down.erase(side)
-		var row: Array = _held_at.get(side, [null, 0.0])
-		row = [pony, float(row[1]) + dt if row[0] == pony else 0.0]
-		_held_at[side] = row
-		if pony.has_method("set_action_gaze"): pony.set_action_gaze(item)
-		if float(row[1]) >= HOLD_SECONDS:
-			_held_at.erase(side)
-			_offer(side, item, pony, id)
-			# Still in the hand as the same thing: she did not take it (turned away or cannot wear it).
-			if inventory.held.get(side) == item and is_instance_valid(item) and str((item as Node).get_meta("item_id", "")) == id: _turned_down[side] = [pony, item]
+		# One deliberate offer at a time. A second item cannot finish with the first.
+		if completed or (_active_hand!="" and _active_hand!=side):
+			_turned_down[side]=turn
+			continue
+		var row:Dictionary=_held_at.get(side,{})
+		if row.get("key",[])!=turn:
+			_cancel(side)
+			_active_hand=side
+			var who:=_recipient(pony)
+			var verb:=_verb(pony,who,id)
+			var description:=MEMORY.label(id)
+			if verb in ["Give to","Feed"]:
+				var familiar:=_familiar(who,id)
+				if not familiar.is_empty() and description.length()+familiar.length()<25:
+					description+=" · "+familiar
+			row={"pony":pony,"key":turn,"seconds":0.,"title":verb+" "+_name_of(pony),"item":description}
+			_held_at[side]=row
+			if pony.has_method("set_action_gaze"):pony.set_action_gaze(item)
+		else:
+			row.seconds+=dt
+		if row.seconds<HOLD_SECONDS-.0001:
+			_message(row.title,row.item+" · Pull back to cancel","gift",side,float(row.seconds)/HOLD_SECONDS)
+			continue
+		_held_at.erase(side)
+		_active_hand=""
+		if _notice!=null:_notice.stop(true)
+		completed=true
+		_offer(side,item,pony,id)
+		if is_instance_valid(item) and inventory.held.get(side)==item and str(item.get_meta("item_id",""))==id:
+			_turned_down[side]=turn
 
-## The awake pony whose mouth is within REACH of the food.
 func _pony_at(point: Vector3) -> Node3D:
-	for pony: Variant in game.mares:
-		if not is_instance_valid(pony) or not (pony as Node3D).is_inside_tree() or bool(pony.get("sleeping")): continue
-		if (pony as Node3D).global_position.distance_to(point) > 2.5: continue
-		var affection: Node = (pony as Node).get_node_or_null("Affection")
-		if affection == null or not affection.has_method("mouth_point"): continue
-		if affection.mouth_point().distance_to(point) < REACH * 1.5: return pony
-	return null
+	if not point.is_finite():return null
+	var best:Node3D
+	var radius2:=pow(REACH*1.5,2)
+	for pony:Variant in game.mares:
+		if not is_instance_valid(pony) or not pony.is_inside_tree() or not pony.is_visible_in_tree() or bool(pony.get("sleeping")):continue
+		if pony.global_position.distance_squared_to(point)>6.25:continue
+		var affection:Node=pony.get_node_or_null("Affection")
+		if affection==null or not affection.has_method("mouth_point"):continue
+		var mouth:Vector3=affection.mouth_point()
+		var gap:=mouth.distance_squared_to(point)
+		if not mouth.is_finite() or gap>=radius2:continue
+		if not _clear(pony,point,mouth):continue
+		# An XR controller can pass through the wall even when the player cannot.
+		var eye:=game.inventory.get("camera") as Camera3D
+		if is_instance_valid(eye) and eye.current and not _clear(pony,eye.global_position,mouth):continue
+		best=pony
+		radius2=gap
+	return best
+
+func _clear(pony:Node3D, start:Vector3, mouth:Vector3) -> bool:
+	if start.distance_squared_to(mouth)<.00001:return true
+	var excluded:Array[RID]=[]
+	for hand:Variant in game.inventory.held.values():
+		if is_instance_valid(hand) and hand is CollisionObject3D:excluded.append(hand.get_rid())
+	var player:Variant=game.inventory.get("player_body")
+	if player is CollisionObject3D:excluded.append(player.get_rid())
+	if pony is CollisionObject3D:excluded.append(pony.get_rid())
+	var ray:=PhysicsRayQueryParameters3D.create(start,mouth,1,excluded)
+	return pony.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 func _offer(side: String, item: RigidBody3D, pony: Node3D, id: String) -> void:
+	# Re-check the physical loan before any irreversible sale, wear or food action.
+	var bag:Node=game.inventory
+	if not is_instance_valid(item) or bag.held.get(side)!=item or not _offerable(id):return
+	var loan:Dictionary=bag.inventory.loans.get(str(item.get_meta("token","")),{})
+	if loan.is_empty() or ITEM_CATALOG.canonical(loan.id)!=ITEM_CATALOG.canonical(id):return
+	if is_instance_valid(game.get("world_context")) and game.world_context.get("_read_only")==true:
+		_message("Gift stayed with you","This world is read only.","info")
+		return
+	if bag.get("_eat_time") is Dictionary:bag._eat_time.erase(side)
 	if id.begins_with("wear:"):
 		_give_wear(side, item, pony, id); return
 	if not _food(id):
 		_give_item(side, item, pony, id); return
-	var pony_id := str(pony.get_meta("relationship_id", ""))
+	var pony_id := _recipient(pony)
 	var bonds: Node = game.world_context.get("player_bonds") if game.world_context != null else null
 	if not _willing(pony, pony_id): return
 	var sale := _sale(pony_id, id, pony)
-	if sale < 0: return
+	if sale < 0:
+		_message("Offer ended","You still have "+MEMORY.label(id)+".","info")
+		return
 	var inventory: Node = game.inventory
 	var token := str(item.get_meta("token", ""))
 	var store: RefCounted = inventory.inventory
@@ -142,9 +271,14 @@ func _offer(side: String, item: RigidBody3D, pony: Node3D, id: String) -> void:
 		inventory.held.erase(side); inventory.loose.erase(token); inventory._track.erase(side); inventory._claim(side, false)
 		item.queue_free(); inventory._refresh_holding()
 	else:
+		# A modded prop without a replaceable vessel cannot safely be emptied.
+		var visual:Node3D=item.get_meta("food_visual") as Node3D if item.has_meta("food_visual") else null
+		if not is_instance_valid(visual) or not visual.has_method("show_empty") or not visual.has_method("configure_body") \
+				or item.get_child_count()==0 or not item.get_child(0) is CollisionShape3D:
+			_message("Kept in hand","This container can’t be emptied.","info")
+			return
 		if not store.replace_held(token, empty): return
 		item.set_meta("item_id", empty)
-		var visual: Node3D = item.get_meta("food_visual")
 		visual.food_id = empty; visual.show_empty()
 		FOOD.configure(item, visual, item.get_child(0) as CollisionShape3D)
 		inventory._refresh_holding()
@@ -161,7 +295,7 @@ func _offer(side: String, item: RigidBody3D, pony: Node3D, id: String) -> void:
 		# AnonPony has no hand to feed from (world/life/player_form.gd).
 		var memory := "Anon offered you %s." if PLAYER_FORM.is_pony(PLAYER_FORM.active(get_tree())) else "Anon fed you %s from his hand."
 		game.world_context.record("gift", memory % name.to_lower(), [pony_id, "player"], [pony_id, "player"])
-	_after_gift(pony, pony_id, id, "feed")
+	_after_gift(pony, pony_id, id, "feed", sale)
 	print("[feeding] %s ate %s from Anon's hand" % [pony_id, id])
 
 ## A pony who is cross with Anon (her own AI mood) or asked for space turns away, fillies too.
@@ -174,6 +308,7 @@ func _willing(pony: Node3D, pony_id: String) -> bool:
 	var boundary: float = float((cooldowns as Dictionary).get("boundary", 0.0)) if cooldowns is Dictionary else 0.0
 	if bonds.anger(pony_id) < 35.0 and bonds.now() >= boundary: return true
 	_refused[pony_id] = Time.get_ticks_msec()
+	_message(_name_of(pony)+" needs space","You kept your item. Try again later.","info")
 	if pony.has_method("set_action_gaze"): pony.set_action_gaze(null)
 	print("[feeding] %s turns away" % pony_id)
 	return false
@@ -181,13 +316,12 @@ func _willing(pony: Node3D, pony_id: String) -> bool:
 ## Any other giftable thing (a tea set, a book, a painting): she takes it from his hand, it is
 ## hers from then on (her belongings, shown in her home) and she remembers who gave it.
 func _give_item(side: String, item: RigidBody3D, pony: Node3D, id: String) -> void:
-	var pony_id := str(pony.get_meta("relationship_id", ""))
-	if pony_id.is_empty():
-		var identity: Resource = pony.get("identity")
-		if identity != null: pony_id = str(identity.get("id"))
+	var pony_id := _recipient(pony)
 	if not _willing(pony, pony_id): return
 	var sale := _sale(pony_id, id, pony)
-	if sale < 0: return
+	if sale < 0:
+		_message("Offer ended","You still have "+MEMORY.label(id)+".","info")
+		return
 	var inventory: Node = game.inventory
 	var token := str(item.get_meta("token", ""))
 	var store: RefCounted = inventory.inventory
@@ -198,8 +332,13 @@ func _give_item(side: String, item: RigidBody3D, pony: Node3D, id: String) -> vo
 	item.freeze = true; item.collision_layer = 0; item.collision_mask = 0
 	var affection: Node = pony.get_node_or_null("Affection")
 	if affection != null and affection.has_method("mouth_point") and item.is_inside_tree():
-		var tween := item.create_tween()
-		tween.tween_property(item, "global_position", affection.mouth_point(), 0.25)
+		var tween := item.create_tween().set_parallel(true)
+		tween.tween_property(item, "global_position", affection.mouth_point(), .3).set_trans(Tween.TRANS_SINE)
+		# Keep a large present out of the recipient's face as the item changes hands.
+		for child:Node in item.get_children():
+			if child is Node3D and not child is CollisionShape3D:
+				tween.tween_property(child,"scale",child.scale*.14,.21).set_delay(.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tween.chain()
 		tween.tween_callback(item.queue_free)
 	else:
 		item.queue_free()
@@ -213,7 +352,7 @@ func _give_item(side: String, item: RigidBody3D, pony: Node3D, id: String) -> vo
 	var like: int = int(mech.gifts.liking(pony_id, id)) if mech != null and mech.get("gifts") != null else 0
 	if bonds != null and like >= 0 and sale == 0: bonds.experience(pony_id, "gift", "gift_%d" % Time.get_ticks_usec())
 	if sale == 0: game.world_context.record("gift", "Anon gave you %s." % (mech.gifts.phrase(id) if mech != null and mech.get("gifts") != null else name.to_lower()), [pony_id, "player"], [pony_id, "player"])
-	_after_gift(pony, pony_id, id, "gift")
+	_after_gift(pony, pony_id, id, "gift", sale)
 	print("[gift] %s took %s from Anon" % [pony_id, id])
 
 func _mechanics() -> Node:
@@ -232,21 +371,34 @@ func _sale(pony_id: String, id: String, pony: Node = null) -> int:
 
 ## After every successful gift (food, wear, anything else): the gifts module scores it by her
 ## taste, adds the "gave" fact, tells her model and lets her gaze go. Nothing without the hub.
-func _after_gift(pony: Node3D, pony_id: String, id: String, ref: String) -> void:
-	var mech := _mechanics()
-	if mech == null or mech.get("gifts") == null: return
-	mech.gifts.received(pony, pony_id, id, ref)
+func _after_gift(pony:Node3D, pony_id:String, id:String, ref:String, sale:int) -> void:
+	var hub:=_mechanics()
+	var feedback:=""
+	if hub!=null and hub.get("gifts")!=null:
+		hub.gifts.received(pony,pony_id,id,ref)
+		if sale!=0:return # The till or job already owns the receipt.
+		feedback=_familiar(pony_id,id)
+	if sale!=0:return
+	var recipient:=_name_of(pony)
+	var heading:="Gift for "+recipient
+	if ref=="feed":heading="Shared with "+recipient
+	elif ref=="wear":heading=recipient+" put it on"
+	var words:=MEMORY.label(id)
+	if feedback!="":words+="  ·  "+feedback
+	_message(heading,words,"check")
 
-## A scarf, hat or socks held up to her: she takes it and wears it from then on
-## (world/characters/accessories/pony_wardrobe.gd gifts), and remembers who gave it.
 func _give_wear(side: String, item: RigidBody3D, pony: Node3D, id: String) -> void:
 	var wardrobe: Node = get_tree().get_first_node_in_group("pony_wardrobe")
 	var identity: Resource = pony.get("identity")
-	if wardrobe == null or identity == null: return
+	if wardrobe == null or identity == null:
+		_message("Can’t wear this","You kept "+MEMORY.label(id)+".","info")
+		return
 	var pony_id := str(identity.id)
 	if not _willing(pony, pony_id): return
 	var sale := _sale(pony_id, id, pony)
-	if sale < 0: return
+	if sale < 0:
+		_message("Offer ended","You still have "+MEMORY.label(id)+".","info")
+		return
 	var inventory: Node = game.inventory
 	var token := str(item.get_meta("token", ""))
 	if not inventory.inventory.loans.has(token): return
@@ -265,7 +417,7 @@ func _give_wear(side: String, item: RigidBody3D, pony: Node3D, id: String) -> vo
 	var bonds: Node = game.world_context.get("player_bonds")
 	if bonds != null and sale == 0: bonds.experience(pony_id, "gift", "wear_%d" % Time.get_ticks_usec())
 	if sale == 0: game.world_context.record("gift", "Anon gave you %s, and you are wearing it." % what, [pony_id, "player"], [pony_id, "player"])
-	_after_gift(pony, pony_id, id, "wear")
+	_after_gift(pony, pony_id, id, "wear", sale)
 	print("[gift] %s now wears %s" % [pony_id, id])
 
 ## She cannot take this piece (pony_wardrobe.gd refusal(): the cup scarf is Anon's own, no fit for her
@@ -281,6 +433,7 @@ func _decline_wear(pony: Node3D, pony_id: String, id: String, wardrobe: Node) ->
 	var identity: Resource = pony.get("identity")
 	var name := str(identity.get("display_name")) if identity != null and not str(identity.get("display_name")).is_empty() else pony_id.replace("_", " ").capitalize()
 	var label := str(preload("res://world/shop/shop_items.gd").definition(id).get("name", "that")).to_lower()
+	_message(name+" can’t wear this",why.left(1).to_upper()+why.substr(1)+". You kept it.","info")
 	var bar: Variant = game.inventory.get("hotbar") if is_instance_valid(game.get("inventory")) else null
 	if bar is Node and (bar as Node).has_method("set_message"): (bar as Node).call("set_message", "%s can't wear the %s: %s." % [name, label, why])
 	if pony.has_method("set_action_gaze"): pony.set_action_gaze(game._find_camera(game.player) if game.has_method("_find_camera") else null)

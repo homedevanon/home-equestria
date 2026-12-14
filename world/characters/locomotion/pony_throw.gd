@@ -44,7 +44,6 @@ func launch(momentum: Vector3) -> bool:
 	pony.carry.reset()
 	if pony.flight != null: pony.flight.cancel()
 	pony.posture.reset()
-	pony.set_sim_tier(pony.SimTier.HERO,0)
 	pony.stop()
 	pony._interaction = "THROWN"
 	pony.floor_snap_length = 0.0
@@ -71,6 +70,14 @@ func cancel() -> void:
 ## Apex heights above the higher end: a low hop off a bed first, higher ones to clear a roof edge.
 const HOP_LIFTS := [.45, 1.0, 1.6]
 func hop(target: Vector3) -> bool:
+	if not target.is_finite() or not pony.is_inside_tree(): return false
+	# Clip tiers park the capsule outside the physics space. Pin the full
+	# body for the sweep, as for a throw. A blocked hop releases the pin
+	# immediately and the crowd can rank her again on its next pass.
+	launching = true
+	pony.set_sim_tier(pony.SimTier.HERO, 0)
+	launching = false
+	if pony.sim_tier != pony.SimTier.HERO: return false
 	var lift := hop_lift(target)
 	if not is_finite(lift): return false
 	if pony.posture == null:
@@ -80,7 +87,6 @@ func hop(target: Vector3) -> bool:
 	_initial = pony.corrected_pose.duplicate(); _initial_pivot = pony.pivot.transform
 	if pony.flight != null: pony.flight.cancel()
 	pony.posture.reset()
-	pony.set_sim_tier(pony.SimTier.HERO,0)
 	pony.stop()
 	pony.floor_snap_length = 0.0
 	_hop_from = pony.global_position + Vector3.UP * HOP_START

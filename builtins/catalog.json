@@ -1,0 +1,893 @@
+{
+  "format": 1,
+  "mods": [
+    {
+      "id": "board_games",
+      "title": "Board games: chess & checkers",
+      "author": "MLPChag",
+      "version": "1.2.0",
+      "file": "board_games.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/zrxpzyzc.zip",
+      "order": 10,
+      "upstream_sha256": "6e8f2de57f04b287e1947103fcb242b34296cef23f4766cc5d008381c2c15075"
+    },
+    {
+      "id": "board_games_compat",
+      "title": "Board games: compatibility patch",
+      "author": "devanon",
+      "version": "1.2.0-he.1",
+      "file": "board_games_compat.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "board_games": "1.2.0"
+      },
+      "order": 11,
+      "from_game": [
+        "world/performance/town_render_budget.gd"
+      ],
+      "upstream_sha256": "87a31d9104e7621516b1cfa41d780329135749579c0c39f3aec52d8d2bb218a1"
+    },
+    {
+      "id": "grooming",
+      "title": "Grooming",
+      "author": "Anon, modChad",
+      "version": "1.0.5",
+      "file": "grooming.pck",
+      "default_on": true,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/grooming.update.json",
+      "order": 20,
+      "upstream_sha256": "96cddb618a34d217c82eae343c624bf498abe78a7b0b5c369cd36cfb41e31484"
+    },
+    {
+      "id": "grooming_patch",
+      "title": "Grooming fixes",
+      "author": "devanon",
+      "version": "1.0.4",
+      "file": "grooming_patch.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "grooming": "1.0.5"
+      },
+      "order": 21,
+      "upstream_sha256": "e1e87543fc5d81e6bd3ce52930bb91f1b98c23eb3435dc3af7fddacfb610c377"
+    },
+    {
+      "id": "flowing_manes",
+      "title": "Flowing Manes",
+      "author": "Anon, modChad",
+      "version": "1.0.1",
+      "file": "flowing_manes.pck",
+      "default_on": true,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/flowing_manes.update.json",
+      "order": 30,
+      "upstream_sha256": "6f0e27ca1bd1ea8f9a169c0695806028178c10366287fad8ffd15c29ff2a40e1"
+    },
+    {
+      "id": "flowing_manes_patch",
+      "title": "Flowing Manes: far princesses",
+      "author": "devanon",
+      "version": "1.1.0",
+      "file": "flowing_manes_patch.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "flowing_manes": "1.0.1"
+      },
+      "order": 31,
+      "upstream_sha256": "fc5f6c307a20add53a329015efcf30f23b554f05abc02663897deb0108c93bed"
+    },
+    {
+      "id": "idle_life",
+      "title": "Idle Life",
+      "author": "Anon, modChad",
+      "version": "1.5.1",
+      "file": "idle_life.pck",
+      "default_on": true,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/idle_life.update.json",
+      "order": 40,
+      "upstream_sha256": "32fbcb2e5ec76b6acfb9170e76261856ece2ab97301331da1ba30bd6d34e8229"
+    },
+    {
+      "id": "idle_life_patch",
+      "title": "Idle Life fixes",
+      "author": "devanon",
+      "version": "1.0.4",
+      "file": "idle_life_patch.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "idle_life": "1.5.1"
+      },
+      "order": 41,
+      "upstream_sha256": "4f4b04e3c0b4862a557637cb1b212273e9ef2041fe059c8bcaecd38b9fc625d1"
+    },
+    {
+      "id": "balloon_boarding",
+      "title": "Balloon Boarding",
+      "author": "modChad",
+      "version": "1.0.0",
+      "file": "balloon_boarding.pck",
+      "default_on": true,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/balloon_boarding.update.json",
+      "order": 50,
+      "upstream_sha256": "95c30019fb47eaf14a358b30fb5f0390ffbb3b33f15f48bea4000989d05efc82"
+    },
+    {
+      "id": "balloon_boarding_patch",
+      "title": "Balloon Boarding fixes",
+      "author": "devanon",
+      "version": "1.0.1",
+      "file": "balloon_boarding_patch.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "balloon_boarding": "1.0.0"
+      },
+      "order": 51,
+      "upstream_sha256": "ae8092db592472d503d71d63b9a2578cfb3c3708426ebf2167e9549479aa7bd7"
+    },
+    {
+      "id": "teleport",
+      "title": "Teleport",
+      "author": "modChad",
+      "version": "1.0.0",
+      "file": "teleport.pck",
+      "default_on": true,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/teleport.update.json",
+      "debug_only": true,
+      "order": 60,
+      "upstream_sha256": "7d325a20d282ba10d16ed07a14347605ca1c1d3c9100b20e724ca00c0039e01d"
+    },
+    {
+      "id": "princess_teleport",
+      "title": "Princess Teleport",
+      "author": "modChad",
+      "version": "1.2.0",
+      "file": "princess_teleport.pck",
+      "default_on": true,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/princess_teleport.update.json",
+      "debug_only": true,
+      "order": 70,
+      "upstream_sha256": "4a74eec475b24f66f44760c1f74e0d8c259b947baf8bea7db2bc51b847bf5927"
+    },
+    {
+      "id": "princess_teleport_patch",
+      "title": "Princess Teleport fixes",
+      "author": "devanon",
+      "version": "1.0.2",
+      "file": "princess_teleport_patch.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "princess_teleport": "1.2.0"
+      },
+      "debug_only": true,
+      "order": 71,
+      "upstream_sha256": "9a2f8e16b5568c99c125813e7df6cefd523e944a176d3222d9b2730b52a3f5ed"
+    },
+    {
+      "id": "pegasus_ride_v2",
+      "title": "Pegasus Ride",
+      "author": "Anon, modChad",
+      "version": "2.2.1",
+      "file": "pegasus_ride_v2.pck",
+      "default_on": true,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/pegasus_ride_v2.update.json",
+      "order": 80,
+      "upstream_sha256": "1cea39615246233c75e6c90fba0cbc05bc9fad2684cb1dfcc5c4f29d264e4a9f"
+    },
+    {
+      "id": "pegasus_ride_v2_patch",
+      "title": "Pegasus Ride fixes",
+      "author": "devanon",
+      "version": "1.0.1",
+      "file": "pegasus_ride_v2_patch.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "pegasus_ride_v2": "2.2.1"
+      },
+      "order": 81,
+      "upstream_sha256": "f472bfc4b8b05e2cbaa5c4fd8d94a785c3ac2cbc5d27753afcdeceb63d56ed48"
+    },
+    {
+      "id": "kissing",
+      "title": "Kissing",
+      "author": "modChad",
+      "version": "1.2.18",
+      "file": "kissing.pck",
+      "default_on": true,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/kissing.update.json",
+      "order": 90,
+      "upstream_sha256": "4ce55352de8ad8f3a59c9784e44c64689adf621a923149f1e20056bac4a025a6"
+    },
+    {
+      "id": "kissing_patch",
+      "title": "Kissing: idle cost",
+      "author": "devanon",
+      "version": "1.1.0",
+      "file": "kissing_patch.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "kissing": "1.2.18"
+      },
+      "order": 91,
+      "upstream_sha256": "70abcf5538204014a379a802bfee01e7c7ba969be88eefe02a086858c88251ae"
+    },
+    {
+      "id": "horn_glow",
+      "title": "Horn Glow",
+      "author": "modChad",
+      "version": "1.1.1",
+      "file": "horn_glow.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/lzvvjkuu.pck",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/horn_glow.update.json",
+      "order": 100,
+      "upstream_sha256": "a75acb463c8ef760aa5cb03ba2b7ed1268ac2fdbcac1b42219f1d95332670dbc"
+    },
+    {
+      "id": "horn_glow_patch",
+      "title": "Horn Glow: idle fix",
+      "author": "devanon",
+      "version": "1.0.1",
+      "file": "horn_glow_patch.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "horn_glow": "1.1.1"
+      },
+      "order": 101,
+      "upstream_sha256": "2264beab3f4c129c39f7b152b380fd4e6f5e8178e32562c23fb6ffc42ab8bb32"
+    },
+    {
+      "id": "dance_mod",
+      "title": "Dance Mod",
+      "author": "Anon",
+      "version": "2.1.1",
+      "file": "dance_mod.pck",
+      "default_on": false,
+      "source_url": "https://u.pone.rs/urygioca.pck",
+      "order": 110,
+      "upstream_sha256": "d92ac9c44fb3375f68ccf366006f89d40a3c86b0c4d91a5d0ca46f8a2b19a7d5"
+    },
+    {
+      "id": "dance_mod_patch",
+      "title": "Dance Mod: idle, typing and controls fixes",
+      "author": "devanon",
+      "version": "1.0.2",
+      "file": "dance_mod_patch.pck",
+      "default_on": false,
+      "source_url": "",
+      "patches": {
+        "dance_mod": "2.1.1"
+      },
+      "order": 111,
+      "upstream_sha256": "edb0e60cddb5bb771599adda8899623f09d07a8c1962d26be15530329a951a5e"
+    },
+    {
+      "id": "tease_shove",
+      "title": "Tease & Discomfort Shove",
+      "author": "Anon",
+      "version": "2.2.1",
+      "file": "tease_shove.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/hnfaegsi.pck",
+      "order": 120,
+      "upstream_sha256": "52e3a631cfde94cfdb5f74dcffb2c76b1ae90f4f6d2c0a36d5970f9776776f0e"
+    },
+    {
+      "id": "shove_improvements",
+      "title": "Shove improvements from devanon",
+      "author": "devanon",
+      "version": "1.0.2",
+      "file": "shove_improvements.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "tease_shove": "2.2.1"
+      },
+      "order": 121,
+      "upstream_sha256": "d614e86b99a0055470b8a20fcb32177abddb88e8076908517140c5d3c44d58f2"
+    },
+    {
+      "id": "pin_the_tail",
+      "title": "Pin the Tail on the Pony",
+      "author": "Anon, modChad",
+      "version": "0.4.2",
+      "file": "pin_the_tail.pck",
+      "default_on": true,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/pin_the_tail.update.json",
+      "order": 130,
+      "upstream_sha256": "7b01795760cc24ea7c8f6827b6d3bfb876dee0690ebfb0a7d9e05bc0ceffb3b1"
+    },
+    {
+      "id": "pin_the_tail_patch",
+      "title": "Pin the Tail fixes",
+      "author": "devanon",
+      "version": "1.0.3",
+      "file": "pin_the_tail_patch.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "pin_the_tail": "0.4.2"
+      },
+      "order": 131,
+      "upstream_sha256": "ef0da7270c56b8bd8c70a65b12c92498acb1c5548a3049e89f11aca44a9a5cf9"
+    },
+    {
+      "id": "mirror_pool",
+      "title": "Mirror Pool",
+      "author": "Anon",
+      "version": "0.3.4",
+      "file": "mirror_pool.pck",
+      "default_on": false,
+      "source_url": "https://u.pone.rs/ggqggtkj.pck",
+      "order": 140,
+      "upstream_sha256": "dcc2ae0c0a531798f0255e2a50b5d83de02bb0abdc15a2b09babec1556af6914"
+    },
+    {
+      "id": "mirror_pool_patch",
+      "title": "Mirror Pool: leaving a world",
+      "author": "devanon",
+      "version": "1.0.0",
+      "file": "mirror_pool_patch.pck",
+      "default_on": false,
+      "source_url": "",
+      "patches": {
+        "mirror_pool": "0.3.4"
+      },
+      "order": 141,
+      "upstream_sha256": "aec4c7278707b6a5c6842d2c3d72af40c2be83633862ccbfd017dad1eea987cd"
+    },
+    {
+      "id": "pinkie_copter",
+      "title": "Pinkie's Pedal Copter",
+      "author": "Anon",
+      "version": "0.4.3",
+      "file": "pinkie_copter.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/tknfcuir.pck",
+      "order": 150,
+      "upstream_sha256": "0be7dd0544b1e8909694e77d42da958d7513275ac9bdb28d203d87792d25033e"
+    },
+    {
+      "id": "sit_anywhere",
+      "title": "Sit Anywhere",
+      "author": "rumpcrusader",
+      "version": "1.1.0",
+      "file": "sit_anywhere.pck",
+      "default_on": true,
+      "source_url": "https://github.com/rumpcrusader/sit_anywhere/releases/tag/v1.1.0",
+      "order": 160,
+      "upstream_sha256": "ddcf1b547b8b8e91751c91e8f41730c0cc6ac494a8ce6dbdb077c6714566ef32"
+    },
+    {
+      "id": "output_console",
+      "title": "Output Console",
+      "author": "FillyFag",
+      "version": "1.1.0",
+      "file": "output_console.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/ovdnhfwl.pck",
+      "order": 170,
+      "upstream_sha256": "961ab3471d6b4565ca24e1c506196c64e3a4f0ea9be8e7867902967029ab630b"
+    },
+    {
+      "id": "watch_party",
+      "title": "Watch Party",
+      "author": "HorseBucker",
+      "version": "1.2.0",
+      "file": "watch_party.pck",
+      "default_on": false,
+      "source_url": "https://github.com/HorseBucker/home-equestria/releases/tag/watch-party-v1.2.0",
+      "order": 180,
+      "upstream_sha256": "7e4c8bc308830d4f2443288f7390d3bdfbcc3ba9d5016628501eeeeaa8b1ce64"
+    },
+    {
+      "id": "anonfilly",
+      "title": "Anonfilly (NPC)",
+      "author": "Anon",
+      "version": "1.0.0",
+      "file": "anonfilly.pck",
+      "default_on": false,
+      "source_url": "https://u.pone.rs/yswuclms.zip",
+      "caution": "Strong language: her persona swears a lot.",
+      "order": 190,
+      "upstream_sha256": "d3828e14490aebb1415fb260c3d9cea8364a822e4c3ad64e9b5ca58a20635277"
+    },
+    {
+      "id": "kiss_intensity",
+      "title": "Kiss intensity",
+      "author": "devanon",
+      "version": "0.7.3",
+      "file": "kiss_intensity.pck",
+      "default_on": true,
+      "source_url": "",
+      "order": 200,
+      "upstream_sha256": "9dcfa9ce3b530ea5978993c1886b7eacc81c08a745b16761e1ef29d1038df34b"
+    },
+    {
+      "id": "fishing",
+      "title": "Fishing",
+      "author": "modChad",
+      "version": "0.7.1",
+      "file": "fishing.pck",
+      "default_on": true,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/fishing.update.json",
+      "order": 210,
+      "upstream_sha256": "4f28c9a06c2128d42c15aeddedf4b1f64a7b6362f9f3f0f12f998c9a3ec73907"
+    },
+    {
+      "id": "fishing_patch",
+      "title": "Fishing fixes",
+      "author": "devanon",
+      "version": "1.0.0",
+      "file": "fishing_patch.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "fishing": "0.7.1"
+      },
+      "order": 211,
+      "upstream_sha256": "c2bbac3cd4615d497e9657afac73fe3214f442dd20d90ec97272017a8bc28320"
+    },
+    {
+      "id": "princess_wings",
+      "title": "Princess Wings",
+      "author": "modChad",
+      "version": "1.0.0",
+      "file": "princess_wings.pck",
+      "default_on": true,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/princess_wings.update.json",
+      "order": 220,
+      "upstream_sha256": "f6ad615c90ba2431f651a0b83b095791c25ca9b54696efb5dc99598829845532"
+    },
+    {
+      "id": "briefcase_rescue",
+      "title": "Briefcase Rescue",
+      "author": "modChad",
+      "version": "1.0.0",
+      "file": "briefcase_rescue.pck",
+      "default_on": false,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/briefcase_rescue.update.json",
+      "order": 230,
+      "upstream_sha256": "abc0936258eaac1fa37fd9290c66fd0134975d7e9eadbc8004ba5213e84f40e5",
+      "caution": "On startup, this recovery tool backs up saves and removes unrecognised items. Enable it only for repairs."
+    },
+    {
+      "id": "fluttershy_cottage",
+      "title": "Fluttershy's Cottage",
+      "author": "modChad",
+      "version": "1.4.1",
+      "file": "fluttershy_cottage.pck",
+      "default_on": false,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/fluttershy_cottage.update.json",
+      "order": 240,
+      "upstream_sha256": "5e9d22ca1bebb4fae522b963d38280e0ae1974c43a53558c809e25dc02290ebb"
+    },
+    {
+      "id": "hair_lite",
+      "title": "Lighter Hair",
+      "author": "modChad",
+      "version": "1.0.1",
+      "file": "hair_lite.pck",
+      "default_on": false,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/hair_lite.update.json",
+      "checked_game": "0.3.2-maredev",
+      "order": 250,
+      "upstream_sha256": "22edbb234202d463c6af37135373be69e31969bc55860110c6be0cd3adc129cd"
+    },
+    {
+      "id": "ponyville_overhaul",
+      "title": "Ponyville Overhaul",
+      "author": "HorseBucker",
+      "version": "1.0.3",
+      "file": "ponyville_overhaul.pck",
+      "default_on": true,
+      "source_url": "https://github.com/HorseBucker/home-equestria/releases",
+      "checked_game": "0.3.2-maredev",
+      "order": 260,
+      "upstream_sha256": "2fcd61f4180dfe6809a89da77520f7d08618131054e31a7676dd10f4fae7302f"
+    },
+    {
+      "id": "ponyville_overhaul_compat",
+      "title": "Ponyville Overhaul: compatibility patch",
+      "author": "devanon",
+      "version": "1.0.3-he.1",
+      "file": "ponyville_overhaul_compat.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "ponyville_overhaul": "1.0.3"
+      },
+      "order": 261,
+      "from_game": [
+        "world/saves/save_catalogue.gd",
+        "world/ui/aerial_map_layer.gd",
+        "world/ui/world_map_view.gd",
+        "world/water/world_water.gd"
+      ],
+      "upstream_sha256": "278f4b26a3025ee0e25b268a4b3e64e7d1e75fd5de465b835e6a8ed8897d7488"
+    },
+    {
+      "id": "raritys_cave",
+      "title": "Rarity's Cave",
+      "author": "mitty",
+      "version": "0.1.2",
+      "file": "raritys_cave.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/pleacooa.pck",
+      "order": 270,
+      "upstream_sha256": "0278677e4c78de48b5a7c1d7b2e6583262ddd5bf9cc095361e2a39f89476f60f"
+    },
+    {
+      "id": "rainbow_clouds",
+      "title": "Rainbow Dash's Rain Clouds",
+      "author": "mitty",
+      "version": "0.1.2",
+      "file": "rainbow_clouds.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/ogqinevj.pck",
+      "order": 280,
+      "upstream_sha256": "444ccb2e14604316858672aff25ce1bea71d220ea351008e34d7e028d0d6cd18"
+    },
+    {
+      "id": "birdseed",
+      "title": "Fluttershy's Birdseed",
+      "author": "mitty",
+      "version": "0.1.2",
+      "file": "birdseed.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/ywwbihva.pck",
+      "order": 290,
+      "upstream_sha256": "9fda63a95bd987df1f4ed9d7366015b77722f0567dbb79d7257f49ba535f6b4a"
+    },
+    {
+      "id": "pinkie_cupcakes",
+      "title": "Pinkie's Cupcakes",
+      "author": "mitty",
+      "version": "0.1.1",
+      "file": "pinkie_cupcakes.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/gmigocku.pck",
+      "order": 300,
+      "upstream_sha256": "dbf0a9b414b5b6d66a01cdd7d42a8ea765d7fe0077f25bb850cb95f440250083"
+    },
+    {
+      "id": "twilight_library",
+      "title": "Twilight's Library",
+      "author": "mitty",
+      "version": "0.1.1",
+      "file": "twilight_library.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/ghitmldq.pck",
+      "order": 310,
+      "upstream_sha256": "b8bf9f592e064e92f17df66fab732529fdebe69cb23a0c6ca8ca209a780620a0"
+    },
+    {
+      "id": "chickens",
+      "title": "Chickens",
+      "author": "mitty",
+      "version": "0.1.0",
+      "file": "chickens.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/lfrnqyaa.pck",
+      "order": 320,
+      "upstream_sha256": "69388dcb2d7089c026ca338d0a4e1a1faf50c39729a50074b095bd8276b24e13"
+    },
+    {
+      "id": "scootaloo_scooter",
+      "title": "Scootaloo's Scooter",
+      "author": "mitty",
+      "version": "0.1.2",
+      "file": "scootaloo_scooter.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/ddrtmlbc.pck",
+      "order": 330,
+      "upstream_sha256": "3e19efad851b543669e49523e01bbdc33019b93384755b83627a6cd429fa0926"
+    },
+    {
+      "id": "apple_crates",
+      "title": "Apple Crates",
+      "author": "mitty",
+      "version": "0.1.0",
+      "file": "apple_crates.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/mdceqnzz.pck",
+      "order": 340,
+      "upstream_sha256": "575b0fb0e3a5692a832ec6f042ca5b1025a170bf4af9bfebac052ee8e82485c9"
+    },
+    {
+      "id": "tea_time",
+      "title": "Tea Time",
+      "author": "mitty",
+      "version": "0.1.0",
+      "file": "tea_time.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/zzabndse.pck",
+      "order": 350,
+      "upstream_sha256": "df118b2bb0eb38cb503ab39e84b954921f7b777f8dee2e86ff91a8d5e3dfbd0f"
+    },
+    {
+      "id": "horn_touch",
+      "title": "Horn Touch",
+      "author": "modChad",
+      "version": "1.0.0",
+      "file": "horn_touch.pck",
+      "default_on": false,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "update_url": "https://github.com/modChad/home-equestria-mods/releases/latest/download/horn_touch.update.json",
+      "order": 360,
+      "upstream_sha256": "440db213806dd0998854ff42f6c4c529413edf2cb617ecffdb0a60fac893bc17"
+    },
+    {
+      "id": "move_in_with_player",
+      "title": "Move In With Anon",
+      "author": "Anon",
+      "version": "0.1.4",
+      "file": "move_in_with_player.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/mtmljjyl.zip",
+      "order": 370,
+      "upstream_sha256": "ea8e2d3fa1d2f313fe908cefde73872af17090fce2dcc995b0e6003ab15d07b8"
+    },
+    {
+      "id": "flower_gifts",
+      "title": "Flower Gifts",
+      "author": "Anon",
+      "version": "0.3.2",
+      "file": "flower_gifts.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/hfsikbgt.pck",
+      "order": 380,
+      "upstream_sha256": "806434ddc604ccc96ec23d5798f9a9e67c887f48b116a7c9de34c3740525dde6"
+    },
+    {
+      "id": "snowpity",
+      "title": "Snowpity",
+      "author": "Anon",
+      "version": "1.0.0",
+      "file": "snowpity.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/aoffnzlb.pck",
+      "order": 390,
+      "upstream_sha256": "3ee5f2574ac6bd4d9e869015aa2bc254fa61f8eb734fcff38ba26a8fbd2c75e0"
+    },
+    {
+      "id": "modchads_modmanager",
+      "title": "modChads modManager",
+      "author": "modChad",
+      "version": "1.1.2",
+      "file": "modchads_modmanager.pck",
+      "default_on": true,
+      "source_url": "https://github.com/modChad/home-equestria-mods/releases",
+      "order": 400,
+      "upstream_sha256": "d6b33a2afc5447edbc6f7c2a070d2afea9bc98dfcc7f3b3b210913194a4082d7"
+    },
+    {
+      "id": "background_house_cull_test",
+      "title": "Background House Culling Test",
+      "author": "Anon",
+      "version": "0.7.0",
+      "file": "background_house_cull_test.pck",
+      "default_on": true,
+      "source_url": "https://u.pone.rs/zkofwfoa.pck",
+      "order": 410,
+      "upstream_sha256": "88fc4e8ee7e1fa447a64c20fe903218b6b9f7fd3a59e9b258546e2b910ef7830"
+    },
+    {
+      "id": "vr_interaction_fixes",
+      "title": "VR Interaction Fixes",
+      "author": "ponywizard",
+      "version": "0.1.2",
+      "file": "vr_interaction_fixes.pck",
+      "default_on": true,
+      "source_url": "https://github.com/ponywizard/vr-interaction-fixes/releases/tag/v0.1.2",
+      "order": 420,
+      "upstream_sha256": "a18e4434cca23cc79390b862ba9355c00b65d0b9829f308c54e13adde5bd1947"
+    },
+    {
+      "id": "vr_interaction_fixes_patch",
+      "title": "Two-hand carry support",
+      "author": "devanon",
+      "version": "0.1.2",
+      "file": "vr_interaction_fixes_patch.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "vr_interaction_fixes": "0.1.2"
+      },
+      "order": 421,
+      "upstream_sha256": "0cfda354cbf2727012dcf46923ec9890d1da4b44dcbee139f6dcdb7af90d1459"
+    },
+    {
+      "id": "vr_action_wheel",
+      "title": "VR Action Wheel",
+      "author": "ponywizard",
+      "version": "0.5.1",
+      "file": "vr_action_wheel.pck",
+      "default_on": true,
+      "source_url": "https://github.com/ponywizard/vr-action-wheel/releases/tag/v0.5.1",
+      "order": 430,
+      "upstream_sha256": "a1a93591a4b1de05620482badb9afc8df601ba6bde0911cd7d8dd61a40a5c362"
+    },
+    {
+      "id": "vr_action_wheel_patch",
+      "title": "Equestria wheel",
+      "author": "devanon",
+      "version": "0.5.1",
+      "file": "vr_action_wheel_patch.pck",
+      "default_on": true,
+      "source_url": "",
+      "patches": {
+        "vr_action_wheel": "0.5.1"
+      },
+      "order": 431,
+      "upstream_sha256": "919e153b317cf70a5ced61038cef434528a564e0695adb6bc887e5f76ece004f"
+    },
+    {
+      "id": "pony_player_interactions",
+      "title": "Pony Player Interactions",
+      "version": "0.1.21",
+      "file": "pony_player_interactions.pck",
+      "author": "Anon",
+      "default_on": true,
+      "order": 610,
+      "source_url": "https://mods.pones.top/mod/163",
+      "upstream_sha256": "a7825e68e151a345a8068297d8d6e19a4b4a58257050e989e8555544d7a2d12c"
+    },
+    {
+      "id": "pony_memory",
+      "title": "Pony Memory",
+      "version": "0.1.1",
+      "file": "pony_memory.pck",
+      "author": "ponywizard",
+      "default_on": false,
+      "order": 620,
+      "source_url": "https://mods.pones.top/mod/161",
+      "upstream_sha256": "a5fa2b78c052f077f761f623da41d1d8c8c402c0579006b5b67a4c8eef6a358c",
+      "caution": "Solo dialogue can send earlier quotes to your configured AI provider. Enable only if you want that history included."
+    },
+    {
+      "id": "voice_changer",
+      "title": "Voice Changer",
+      "version": "0.2.0",
+      "file": "voice_changer.pck",
+      "author": "Trixie's Bitch",
+      "default_on": true,
+      "order": 630,
+      "source_url": "https://mods.pones.top/mod/159",
+      "upstream_sha256": "25bef95b0490a83c3a605b1419e867632ef359062932e347292b441a253f6eea"
+    },
+    {
+      "id": "sleep_breathing",
+      "title": "Sleep Breathing",
+      "version": "0.1.0",
+      "file": "sleep_breathing.pck",
+      "author": "Trixie's Bitch",
+      "default_on": true,
+      "order": 640,
+      "source_url": "https://mods.pones.top/mod/157",
+      "upstream_sha256": "d077d7f678308b28067760e058dfe1020a5408b49133633eedc238ceda7a7415"
+    },
+    {
+      "id": "whats_the_time",
+      "title": "What's the time?",
+      "version": "1.0.0",
+      "file": "whats_the_time.pck",
+      "author": "modChad",
+      "default_on": true,
+      "order": 650,
+      "source_url": "https://mods.pones.top/mod/153",
+      "upstream_sha256": "e98caa25348b32cc648adc766eb784a10a0dd49575f96301d62c429a2cbf50a7"
+    },
+    {
+      "id": "anon_name",
+      "title": "Anon Name",
+      "version": "1.0",
+      "file": "anon_name.pck",
+      "author": "FillyFag",
+      "default_on": true,
+      "order": 660,
+      "source_url": "https://mods.pones.top/mod/152",
+      "upstream_sha256": "9ce899cd12efa16d2258e8547bdb3e03102f446879c2cac7a663ab37931608f6"
+    },
+    {
+      "id": "optimare",
+      "title": "Optimare",
+      "version": "1.5.5",
+      "file": "optimare.pck",
+      "author": "modChad",
+      "default_on": true,
+      "order": 670,
+      "source_url": "https://mods.pones.top/mod/143",
+      "upstream_sha256": "8b05788acea2e82b79073e57e9613d04bfcdf74cc81ce5f39d9ef5e44b1ac8fe"
+    },
+    {
+      "id": "golden_feather",
+      "title": "Golden Feather",
+      "version": "0.7.2",
+      "file": "golden_feather.pck",
+      "author": "Anon",
+      "default_on": true,
+      "order": 680,
+      "source_url": "https://mods.pones.top/mod/140",
+      "upstream_sha256": "d39be3a94a3f39ea87e742707dbcbbff220b83b5685eb175d96473cd2df7bb2b"
+    },
+    {
+      "id": "spike_ride",
+      "title": "Spike Rides Along",
+      "version": "0.11.0",
+      "file": "spike_ride.pck",
+      "author": "Anon",
+      "default_on": true,
+      "order": 690,
+      "source_url": "https://mods.pones.top/mod/132",
+      "upstream_sha256": "add684d078b29973d368f279903ad9c8968f482ef6a9ab6d2979f0a1e24b0eec"
+    },
+    {
+      "id": "note_creator",
+      "title": "Create Style Note",
+      "version": "1.0.0",
+      "file": "note_creator.pck",
+      "author": "Anon",
+      "default_on": true,
+      "order": 700,
+      "source_url": "https://mods.pones.top/mod/129",
+      "upstream_sha256": "5bea45dd4c826a2c97a40456e873446dc05a96c78208e1cda2eef4142757066d"
+    },
+    {
+      "id": "hayburger_booths",
+      "title": "Hayburger Booths",
+      "version": "0.1.8",
+      "file": "hayburger_booths.pck",
+      "author": "mitty",
+      "default_on": true,
+      "order": 710,
+      "source_url": "https://mods.pones.top/mod/119",
+      "upstream_sha256": "cbc8d107106a9acaa10a7905ce68b106fa42d844dc023e893c9f0a2a1488ee5e"
+    },
+    {
+      "id": "play_ball",
+      "title": "Play Ball",
+      "version": "0.2.1",
+      "file": "play_ball.pck",
+      "author": "mitty",
+      "default_on": true,
+      "order": 720,
+      "source_url": "https://mods.pones.top/mod/118",
+      "upstream_sha256": "97ab129d812cb673e6a2945bc152c52f3a6060a609267dd7926b1f1770d99aa1"
+    },
+    {
+      "id": "story_summary",
+      "title": "Story Summary",
+      "version": "2.0.0-dev7",
+      "file": "story_summary.pck",
+      "author": "Anon",
+      "default_on": true,
+      "order": 730,
+      "source_url": "https://mods.pones.top/mod/114",
+      "upstream_sha256": "4e4ef47bf13f43aa3925b93116d5eae510ccacf6a445b6283d462ee6fd429a40",
+      "caution": "Adds witnessed events and shared news to dialogue context. Uses the provider you set for dialogue."
+    }
+  ]
+}

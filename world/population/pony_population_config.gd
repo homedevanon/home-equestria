@@ -78,7 +78,15 @@ static var _catalogue_ok := true
 static func catalogue_ok() -> bool:
 	return _catalogue_ok
 
+## The last catalogue built on the main thread. The save worker (game_saves.gd _write_checkpoint ->
+## invalid_reason -> apply_data) reads this copy: ResourceLoader.exists there reached the mod
+## loader's scene-tree calls off the main thread and crashed the game (signal 11, 2026-12-05).
+static var _main_catalogue: Dictionary = {}
+
 static func catalogue() -> Dictionary:
+	if OS.get_thread_caller_id() != OS.get_main_thread_id():
+		if not _main_catalogue.is_empty(): return _main_catalogue.duplicate()
+		push_warning("[population] catalogue asked off the main thread before any main-thread build")
 	var result := SIX.duplicate()
 	result.merge(PRINCESSES)
 	result["zecora"] = "res://world/characters/zecora/zecora.tscn"
@@ -92,6 +100,7 @@ static func catalogue() -> Dictionary:
 		if extra is Dictionary:
 			for id: String in extra:
 				if id not in RETIRED and not result.has(id) and ResourceLoader.exists(str(extra[id])): result[id] = str(extra[id])
+	if OS.get_thread_caller_id() == OS.get_main_thread_id(): _main_catalogue = result.duplicate()
 	return result
 
 static func regions() -> Array:

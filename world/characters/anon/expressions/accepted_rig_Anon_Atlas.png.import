@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d38qso5u6iwxh"
-path="res://.godot/imported/accepted_rig_Anon_Atlas.png-427a1fa8a228f5dc228d250db1a8a259.ctex"
+path.s3tc="res://.godot/imported/accepted_rig_Anon_Atlas.png-427a1fa8a228f5dc228d250db1a8a259.s3tc.ctex"
+path.etc2="res://.godot/imported/accepted_rig_Anon_Atlas.png-427a1fa8a228f5dc228d250db1a8a259.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "663195d30d73e37694e143dfbac53819"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/characters/anon/expressions/accepted_rig_Anon_Atlas.png"
-dest_files=["res://.godot/imported/accepted_rig_Anon_Atlas.png-427a1fa8a228f5dc228d250db1a8a259.ctex"]
+dest_files=["res://.godot/imported/accepted_rig_Anon_Atlas.png-427a1fa8a228f5dc228d250db1a8a259.s3tc.ctex", "res://.godot/imported/accepted_rig_Anon_Atlas.png-427a1fa8a228f5dc228d250db1a8a259.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://r64guv5x7hnw"
-path="res://.godot/imported/spike_spike_body_2k_liner.png-1a42daf8f9cc03d97fe0f0fdc23b2cf2.ctex"
+path.s3tc="res://.godot/imported/spike_spike_body_2k_liner.png-1a42daf8f9cc03d97fe0f0fdc23b2cf2.s3tc.ctex"
+path.etc2="res://.godot/imported/spike_spike_body_2k_liner.png-1a42daf8f9cc03d97fe0f0fdc23b2cf2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "70581e27b8d5e268419496615f3bb8a4"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/characters/spike/spike_spike_body_2k_liner.png"
-dest_files=["res://.godot/imported/spike_spike_body_2k_liner.png-1a42daf8f9cc03d97fe0f0fdc23b2cf2.ctex"]
+dest_files=["res://.godot/imported/spike_spike_body_2k_liner.png-1a42daf8f9cc03d97fe0f0fdc23b2cf2.s3tc.ctex", "res://.godot/imported/spike_spike_body_2k_liner.png-1a42daf8f9cc03d97fe0f0fdc23b2cf2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

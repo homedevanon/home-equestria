@@ -1,0 +1,28 @@
+{
+	"gem-pick": {
+		"name": "Rarity's Gem Pick",
+		"category": "tools",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "A small pick Rarity lent you. Tap a rock in the gem cave with it to crack it open and see what is inside.",
+		"mass": 0.6,
+		"size_m": [0.03, 0.566, 0.457],
+		"price_bits": 0,
+		"model": "../../../mods/raritys_cave/models/gem_pick"
+	},
+	"gem-basket": {
+		"name": "Rarity's Gem Basket",
+		"category": "tools",
+		"stack": 1,
+		"consume": false,
+		"drink": false,
+		"container": "",
+		"description": "Rarity's basket for the gems from the cave. She needs fifteen of them.",
+		"mass": 0.8,
+		"size_m": [0.438, 0.529, 0.385],
+		"price_bits": 0,
+		"model": "../../../mods/raritys_cave/models/gem_basket"
+	}
+}

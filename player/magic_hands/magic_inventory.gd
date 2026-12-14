@@ -84,7 +84,7 @@ func release(deposit: bool) -> bool:
 	if deposit and is_instance_valid(bag.case) and bag.case.visible and bag.case.opened and bag._over_tray(item.global_position):
 		if not bag._store_held(side()): return false
 	elif deposit and bag.shelf_offer(side()) != null:
-		if not bag._shelve_held(side()): return false
+		if not bag._shelve_held(side()) or bag.held.get(side()) == item: return false
 	elif item.has_meta("world_pick"):
 		bag._release_to_world(side())
 	else:

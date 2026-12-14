@@ -40,6 +40,24 @@ func snapshot() -> Dictionary:
 	_snapshot_data = out
 	return out
 
+## The crowd's foot placement only needs a floor. Match sample()'s SOLID
+## filter and upper-span tie break, without constructing two traversal records.
+static func nearest_height(data: Dictionary, c: Vector2i, near_y: float, max_gap: float) -> float:
+	var chunk: Variant = data.get(chunk_of(c))
+	if chunk == null: return NAN
+	var heights: PackedFloat32Array = chunk.floor_y
+	var flags: PackedByteArray = chunk.flags
+	var start := slot_of(Vector3i(c.x, 0, c.y))
+	var best := NAN
+	for span in SPANS:
+		var index := start + span
+		if not (flags[index] & SOLID): continue
+		var gap := absf(heights[index] - near_y)
+		if gap < max_gap:
+			max_gap = gap
+			best = heights[index]
+	return best
+
 static func sample(data: Dictionary, key: Vector3i) -> Dictionary:
 	var c := chunk_of(Vector2i(key.x,key.z))
 	if not data.has(c) or key.y < 0 or key.y >= SPANS: return {}

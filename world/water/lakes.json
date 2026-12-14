@@ -10,6 +10,61 @@
     -307.0
    ],
    "radius": 350.0
+  },
+  {
+   "id": "meadow_lake_1",
+   "center": [
+    6872,
+    25.85,
+    -2104
+   ],
+   "radius": 240,
+   "dig": true,
+   "depth": 7.0
+  },
+  {
+   "id": "meadow_lake_2",
+   "center": [
+    -832,
+    12.35,
+    1576
+   ],
+   "radius": 200,
+   "dig": true,
+   "depth": 7.0
+  },
+  {
+   "id": "meadow_lake_3",
+   "center": [
+    -1136,
+    15.18,
+    -1824
+   ],
+   "radius": 260,
+   "dig": true,
+   "depth": 7.0
+  },
+  {
+   "id": "meadow_lake_4",
+   "center": [
+    1728,
+    18.54,
+    904
+   ],
+   "radius": 190,
+   "dig": true,
+   "depth": 7.0
+  },
+  {
+   "id": "meadow_lake_6",
+   "center": [
+    4400,
+    30.92,
+    864
+   ],
+   "radius": 220,
+   "dig": true,
+   "depth": 7.0
   }
  ]
 }

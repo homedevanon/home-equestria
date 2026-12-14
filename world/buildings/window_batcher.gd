@@ -28,6 +28,12 @@ static func merge(house: Node3D) -> int:
 	var groups := {}
 	var order: Array = []
 	var boxes: Array = []
+	# Movable cottage windows share two baked draws. Keep the entire clear
+	# opening reserved for furniture even when a leaf is swung out.
+	var bank := house.get_node_or_null("Casements") as Node3D
+	if bank != null and bank.has_meta(&"closed_boxes"):
+		for box: AABB in bank.get_meta(&"closed_boxes"):
+			boxes.append(bank.global_transform * box)
 	var merged := 0
 	var to_house := house.global_transform.affine_inverse()
 	for node: MeshInstance3D in house.find_children("*", "MeshInstance3D", true, false):

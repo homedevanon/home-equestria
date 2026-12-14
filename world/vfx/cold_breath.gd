@@ -19,7 +19,8 @@ extends Node3D
 
 const ENABLED := true
 const PLAYER_VIEW := preload("res://world/player_view.gd")
-const HOUSE := preload("res://world/buildings/house_interior.gd")
+const INDOOR_AIR := preload("res://world/weather/indoor_air.gd")
+var _air: Array[INDOOR_AIR] = []
 const TEXTURE := preload("res://world/vfx/textures/smoke_soft_a.png")
 ## Mares breathing visibly at once, and how near the player a mare must be (metres).
 const PUFFS := 6
@@ -100,6 +101,7 @@ func _ready() -> void:
 		puff.draw_pass_1 = quad
 		puff.emitting = false
 		add_child(puff)
+		_air.append(INDOOR_AIR.new())
 		_emitters.append(puff); _skeletons.append(null); _until.append(0.0)
 
 
@@ -117,7 +119,13 @@ func _process(delta: float) -> void:
 			_skeletons[index] = null
 			continue
 		var mouth := _mouth(held as Node)
-		if mouth.is_finite(): (_emitters[index] as GPUParticles3D).global_position = mouth
+		if not mouth.is_finite() or _air[index].contains(get_tree(),mouth):
+			var puff := _emitters[index] as GPUParticles3D
+			puff.emitting = false
+			puff.hide()
+			_skeletons[index] = null
+			continue
+		(_emitters[index] as GPUParticles3D).global_position = mouth
 
 
 ## The 4 Hz step: is it cold, and which mare near the player is due a breath.
@@ -166,7 +174,7 @@ func _breathe(mare: Node3D, slot: int) -> void:
 	var skeleton := (boop as Node).get("head_skeleton") as Skeleton3D
 	if skeleton == null or not skeleton.is_inside_tree() or int((boop as Node).get("_head_bone")) < 0: return
 	var mouth := _mouth(boop as Node)
-	if not mouth.is_finite() or HOUSE.at(get_tree(), mouth) != null: return
+	if not mouth.is_finite() or _air[slot].contains(get_tree(),mouth): return
 	# Out of the mouth: from the middle of the skull through the muzzle, never much downward.
 	var skull: Vector3 = (boop as Node).call("skull_world")
 	var out := mouth - skull
@@ -176,6 +184,7 @@ func _breathe(mare: Node3D, slot: int) -> void:
 	var puff := _emitters[slot] as GPUParticles3D
 	(puff.process_material as ParticleProcessMaterial).direction = out.normalized()
 	puff.global_position = mouth
+	puff.show()
 	_skeletons[slot] = boop; _until[slot] = _clock + EXHALE
 	puff.restart()
 	breaths += 1

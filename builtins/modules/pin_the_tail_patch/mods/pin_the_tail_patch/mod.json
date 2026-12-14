@@ -1,0 +1,10 @@
+{
+	"id": "pin_the_tail_patch",
+	"name": "Pin the Tail fixes",
+	"version": "1.0.3",
+	"author": "devanon",
+	"description": "For Pin the Tail on the Pony 0.4.2: on desktop it no longer casts a hint ray away from the poster.",
+	"game_version": "0.3.0-maredev",
+	"patches": {"pin_the_tail": "0.4.2"},
+	"extends": ["res://mods/pin_the_tail_patch/ext/main.gd"]
+}

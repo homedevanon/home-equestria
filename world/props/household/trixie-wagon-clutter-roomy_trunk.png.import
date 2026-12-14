@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b0krcy2y8aep1"
-path="res://.godot/imported/trixie-wagon-clutter-roomy_trunk.png-f0a2adefdb68c68775cf92c31e16ec27.ctex"
+path.s3tc="res://.godot/imported/trixie-wagon-clutter-roomy_trunk.png-f0a2adefdb68c68775cf92c31e16ec27.s3tc.ctex"
+path.etc2="res://.godot/imported/trixie-wagon-clutter-roomy_trunk.png-f0a2adefdb68c68775cf92c31e16ec27.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c8e07ee93dba8c8664cfc90b72c4194d"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/household/trixie-wagon-clutter-roomy_trunk.png"
-dest_files=["res://.godot/imported/trixie-wagon-clutter-roomy_trunk.png-f0a2adefdb68c68775cf92c31e16ec27.ctex"]
+dest_files=["res://.godot/imported/trixie-wagon-clutter-roomy_trunk.png-f0a2adefdb68c68775cf92c31e16ec27.s3tc.ctex", "res://.godot/imported/trixie-wagon-clutter-roomy_trunk.png-f0a2adefdb68c68775cf92c31e16ec27.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

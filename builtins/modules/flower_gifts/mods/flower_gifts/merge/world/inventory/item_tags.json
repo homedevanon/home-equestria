@@ -1,0 +1,43 @@
+{
+    "tags":  {
+                 "food:daisies":  [
+                                      "plant"
+                                  ],
+                 "food:tulips":  [
+                                     "plant"
+                                 ],
+                 "food:lavender":  [
+                                       "plant"
+                                   ],
+                 "food:roses":  [
+                                    "plant"
+                                ],
+                 "food:sunflowers":  [
+                                         "plant"
+                                     ],
+                 "food:calla-lilies":  [
+                                           "plant"
+                                       ],
+                 "food:marigolds":  [
+                                        "plant"
+                                    ],
+                 "food:snapdragons":  [
+                                          "plant"
+                                      ],
+                 "food:starflowers":  [
+                                          "plant"
+                                      ],
+                 "food:philotheca":  [
+                                         "plant"
+                                     ],
+                 "food:moonflowers":  [
+                                          "plant"
+                                      ],
+                 "food:night-blooming-cereus":  [
+                                                    "plant"
+                                                ],
+                 "food:apple-blossom":  [
+                                            "plant"
+                                        ]
+             }
+}

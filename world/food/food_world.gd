@@ -15,10 +15,11 @@ const PLACEMENTS: Array[Dictionary] = [
 	{"id":"ponyville:hayburger:meals", "anchor":"Hayburger/RestaurantInterior", "preset":"restaurant", "columns":7, "at":Vector3(-1.15, 1.0575, -1.20), "table":false},
 	{"id":"ponyville:market:produce", "anchor":"RNLScenery/Town/Market/kiosk_01_02", "preset":"produce", "columns":8, "at":Vector3(0, 1.217184, 0), "turn":PI, "tilt":0.23756, "margin":Vector2(0.04, 0.18), "table":false},
 	{"id":"ponyville:market:bakery", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"bakery", "columns":5, "at":Vector3(-0.55, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
+	{"id":"ponyville:market:loaves", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"loaves", "columns":1, "at":Vector3(.646, .930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "margin":Vector2(.06,.25), "table":false},
 	{"id":"ponyville:market:celebration", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"celebration", "columns":1, "at":Vector3(1.04, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
 	{"id":"ponyville:market:pantry", "anchor":"RNLScenery/Town/Market/cloudsdale_hotdogstand_02", "preset":"pantry", "columns":6, "at":Vector3(0, 1.011437, -1.684633), "turn":PI, "tilt":0.39051587, "table":false},
-	{"id":"ponyville:market:cooking", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01", "preset":"cooking", "category":"Cooking", "columns":3, "at":Vector3(0.65, 0.95, 6.35), "margin":Vector2(0.08, 0.16), "table":false},
-	{"id":"ponyville:market:pony-feed", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01", "preset":"pony-feed", "category":"Pony feed", "columns":2, "at":Vector3(-0.8, 0.95, 5.8), "margin":Vector2(0.08, 0.16), "table":false},
+	{"id":"ponyville:market:cooking", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01", "preset":"cooking", "category":"Cooking", "columns":3, "at":Vector3(.854, .95, 6.362), "margin":Vector2(0.08, 0.16), "table":false},
+	{"id":"ponyville:market:pony-feed", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01", "preset":"pony-feed", "category":"Pony feed", "columns":2, "at":Vector3(.285, .95, 5.77), "margin":Vector2(0.08, 0.16), "table":false},
 	{"id":"ponyville:fair:drinks", "anchor":"RNLScenery/East/Fair/kiosk_02_01", "preset":"drinks", "columns":3, "at":Vector3(0, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
 	{"id":"ponyville:fair:regional", "anchor":"RNLScenery/East/Fair/kiosk_01_01", "preset":"regional", "columns":3, "at":Vector3(0, 1.217184, 0), "turn":PI, "tilt":0.23756, "table":false},
 ]

@@ -64,7 +64,11 @@ const GOODS_MODELS := {
 ## its scene]. On the shelf and once bought they are the real tool (its catalogue scene), so has()
 ## stays false for them and the briefcase, gift and drop code treat them as before; only the shop
 ## asks sellable() (W1-MECHANICS hook 1: the spray bottle that waters a sapling).
-const TOOLS := {"spray-bottle": [8, AABB(Vector3(-0.0425, -0.095, -0.05), Vector3(0.085, 0.23, 0.09))]}
+const TOOLS := {
+	"spray-bottle": [8, AABB(Vector3(-0.0425, -0.095, -0.05), Vector3(0.085, 0.23, 0.09))],
+	"notebook": [5, AABB(Vector3(-.05,-.012,-.071),Vector3(.1,.024,.142))],
+	"rubbish-bucket": [8, AABB(Vector3(-.18,0,-.175),Vector3(.36,.48,.35))]
+}
 ## Clothing profile values: part -> [colour index, pattern index, scale index]
 ## (world/customization/clothing_profile.gd PALETTES/PATTERNS/SCALES).
 const OUTFITS := {
@@ -186,7 +190,9 @@ static func outfit(id: String) -> Dictionary:
 	return result
 
 static func scene(id: String) -> PackedScene:
-	if TOOLS.has(id): return load("res://world/inventory/assets/%s.tscn" % id) as PackedScene
+	if TOOLS.has(id):
+		var path := "res://world/inventory/assets/%s.tscn" % id
+		return load(path) as PackedScene if ResourceLoader.exists(path) else null
 	if not has(id): return null
 	if not _scenes.has(id):
 		var visual: Node3D = VISUAL.new()

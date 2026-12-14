@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="PonyIdentity" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://world/characters/hybrid_mare/pony_identity.gd" id="1"]
+[ext_resource type="Texture2D" path="res://mods/anonfilly/anon_filly_mark.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "anonfilly"
+filly = true
+display_name = "Anonfilly"
+race = 0
+coat_fill = Color(0.6, 0.86, 0.48, 1)
+coat_line = Color(0.38431373, 0.627451, 0.30588236, 1)
+coat_shade = Color(0.5411765, 0.77254903, 0.43137255, 1)
+mane_line = Color(0.0627451, 0.0627451, 0.07058824, 1)
+iris_color = Color(0.23137255, 0.47058824, 0.84705883, 1)
+cutie_mark = ExtResource("2")
+hair_scene = "res://mods/anonfilly/anon_filly_hair.scn"
+hair_prefix = "AnonPony"
+tail_mount_offset = Vector3(0, 0.075, -0.025)
+tail_terminal_length = 0.197038
+ai_profile = "res://mods/anonfilly/anonfilly.json"

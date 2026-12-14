@@ -1,0 +1,9 @@
+{
+	"id": "output_console",
+	"name": "Output Console",
+	"version": "1.1.0",
+	"author": "FillyFag",
+	"description": "Alt+X toggles an in-game console with filters for prints, warnings and errors.",
+	"game_version": "0.0.4",
+	"entry": "res://mods/output_console/main.gd"
+}

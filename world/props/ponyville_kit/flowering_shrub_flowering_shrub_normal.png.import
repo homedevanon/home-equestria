@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bc7sdcscggpki"
-path="res://.godot/imported/flowering_shrub_flowering_shrub_normal.png-b9304ed4a18b27a018295c849383db97.ctex"
+path.s3tc="res://.godot/imported/flowering_shrub_flowering_shrub_normal.png-b9304ed4a18b27a018295c849383db97.s3tc.ctex"
+path.etc2="res://.godot/imported/flowering_shrub_flowering_shrub_normal.png-b9304ed4a18b27a018295c849383db97.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7ca2cb01f82e3b22653279f3f0809a75"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/flowering_shrub_flowering_shrub_normal.png"
-dest_files=["res://.godot/imported/flowering_shrub_flowering_shrub_normal.png-b9304ed4a18b27a018295c849383db97.ctex"]
+dest_files=["res://.godot/imported/flowering_shrub_flowering_shrub_normal.png-b9304ed4a18b27a018295c849383db97.s3tc.ctex", "res://.godot/imported/flowering_shrub_flowering_shrub_normal.png-b9304ed4a18b27a018295c849383db97.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

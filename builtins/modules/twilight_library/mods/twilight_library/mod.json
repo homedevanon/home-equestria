@@ -1,0 +1,9 @@
+{
+	"id": "twilight_library",
+	"name": "Twilight's Library",
+	"version": "0.1.1",
+	"author": "mitty",
+	"description": "Every so often, Twilight writes to Anon asking for help at the Golden Oak Library. Come by and she'll show you what needs doing.",
+	"game_version": "0.3.1.2-maredev",
+	"entry": "res://mods/twilight_library/main.gd"
+}

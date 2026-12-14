@@ -1,0 +1,11 @@
+{
+	"id": "anon_name",
+	"name": "Anon Name",
+	"version": "1.0",
+	"author": "FillyFag",
+	"description": "Ai now remembers your name correctly instead of switching back to calling you anon.",
+	"entry": "res://mods/anon_name/main.gd",
+	"extends": [
+		"res://mods/anon_name/ext/llm_client_ext.gd"
+	]
+}

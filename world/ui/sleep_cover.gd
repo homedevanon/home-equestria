@@ -16,7 +16,7 @@ var _moon3d: Sprite3D
 func setup(host: Node) -> void:
 	super.setup(host)
 	set_process(false)
-	_top.hide(); _bottom.hide()
+	_use_plain_fade()
 	_set_closed(0.0)
 
 func close_eyes() -> void:

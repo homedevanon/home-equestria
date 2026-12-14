@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://gfjp1mmbfk3"
-path="res://.godot/imported/grass_tuft_a_grass_tuft_a_albedo.png-3cf29b5a0c7c0cdda1316de5026bb579.ctex"
+path.s3tc="res://.godot/imported/grass_tuft_a_grass_tuft_a_albedo.png-3cf29b5a0c7c0cdda1316de5026bb579.s3tc.ctex"
+path.etc2="res://.godot/imported/grass_tuft_a_grass_tuft_a_albedo.png-3cf29b5a0c7c0cdda1316de5026bb579.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7825f0bc7dc7e91820e7cb8a0d7b0559"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/grass_tuft_a_grass_tuft_a_albedo.png"
-dest_files=["res://.godot/imported/grass_tuft_a_grass_tuft_a_albedo.png-3cf29b5a0c7c0cdda1316de5026bb579.ctex"]
+dest_files=["res://.godot/imported/grass_tuft_a_grass_tuft_a_albedo.png-3cf29b5a0c7c0cdda1316de5026bb579.s3tc.ctex", "res://.godot/imported/grass_tuft_a_grass_tuft_a_albedo.png-3cf29b5a0c7c0cdda1316de5026bb579.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -1,0 +1,9 @@
+{
+	"id": "optimare",
+	"name": "Optimare",
+	"version": "1.5.5",
+	"author": "modChad",
+	"description": "General performance tweaks for the game's own models. Celestia's shoes cut to a quarter; both princesses' wings, crowns and collars roughly halved. Same look. Performance report: press Ctrl+Alt+V in a world to see frame times, draw calls, video memory, triangles drawn, scripts running every frame and a per-mod breakdown (saved to vram_report.txt). Ctrl+Alt+H logs stutters to stutter_log.txt. 1.3.0, with unfplap: idle mares more than 10-12 m away have unfplap's per-frame work paused, and its player anatomy textures are compressed (about 53 MB less video memory).",
+	"game_version": "0.3.2-maredev",
+	"entry": "res://mods/optimare/main.gd"
+}

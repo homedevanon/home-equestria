@@ -25,6 +25,7 @@ const FACE_TAGS := preload("res://world/ai/pony_dialogue_tags.gd")
 const ACTION_SCHEMA := preload("res://world/ai/pony_action_schema.gd")
 const ACTION_COORDINATOR := preload("res://world/ai/pony_action_coordinator.gd")
 const VARIETY := preload("res://world/ai/dialogue_variety.gd")
+const SLOP := preload("res://world/ai/slop_check.gd")
 const CLOCK := preload("res://autoload/time_of_day.gd")
 const INTENT := preload("res://world/ai/pony_intent_consistency.gd")
 const SENTENCES := preload("res://world/ai/speech_sentences.gd")
@@ -44,7 +45,8 @@ const TAG_ASKS := [
 	["sit down", "\\b(sit (down|with me|here|next to me|beside me|by me)|take a seat|have a seat)\\b", ["sit", "sit_on_seat"]],
 	["lie down", "\\b(lie|lay) (down|with me|next to me|beside me)\\b", ["lie_down", "go_to_bed", "cuddle"]],
 	["stand up", "\\b(stand up|get up)\\b", ["stand", "wake_up"]],
-	["wait here", "\\b(wait (here|for me|there)|stay (here|put|there))\\b", ["stay"]],
+	# Any action that ends her walk answers "wait here", not only [stay] (local-dialogue 0.3.0 by ponywizard).
+	["wait here", "\\b(wait (here|for me|there)|stay (here|put|there))\\b", ["stay", "cancel", "resume_routine", "go_home", "go_to_bed", "sit", "lie_down"]],
 	["come over", "\\b(come (here|closer|over here)|get over here)\\b", ["approach", "follow"]],
 	["go home", "\\bgo (back )?home\\b", ["go_home", "go_to"]],
 	["go to bed", "\\b(go to bed|get (in|into) (the |your |my )?bed)\\b", ["go_to_bed", "lie_down"]],
@@ -571,7 +573,11 @@ static func heard_transcript(events: Array) -> String:
 
 
 func system_prompt(id: String) -> String:
-	return _prompts.system_prompt(id)
+	var prompt: String = _prompts.system_prompt(id)
+	# Plain speech (slop_check.gd): its line goes just before the length line, which stays last.
+	if SLOP.enabled():
+		prompt = (prompt.trim_suffix(PROMPTS.SOLO_LENGTH) + SLOP.PROMPT_LINE + "\n\n" + PROMPTS.SOLO_LENGTH) if prompt.ends_with(PROMPTS.SOLO_LENGTH) else prompt + "\n\n" + SLOP.PROMPT_LINE
+	return prompt
 
 
 func _remember_touch(kind:String,id:String)->void:
@@ -998,6 +1004,10 @@ func _on_reply(text: String, error: String, turn_id := -1) -> void:
 		if fixed.is_empty() or _strip_tag(fixed).strip_edges().is_empty(): break
 		cleaned = fixed
 		repetition = VARIETY.reason(_strip_tag(cleaned), entry.spoken, _player_text)
+	# Plain speech (Settings > World): dashes fixed here, essay phrasing takes the same one rewrite.
+	if SLOP.enabled():
+		cleaned = SLOP.local_fix(cleaned)
+		if repetition == "": repetition = SLOP.reason(_strip_tag(cleaned))
 	if repetition != "" and not _rewrite_used:
 		_rewrite_used = true
 		_next_purpose = "variety_revision"
@@ -1222,7 +1232,9 @@ static func _unplaced_travel(dropped: Array) -> String:
 static func tag_request(request: String) -> Array:
 	var said := request.to_lower().replace("’", "'")
 	for row: Array in TAG_ASKS:
-		if RegEx.create_from_string(str(row[1])).search(said) != null: return row
+		var hit := RegEx.create_from_string(str(row[1])).search(said)
+		# "Don't wait for me", "never stand up": he asked for the opposite.
+		if hit != null and RegEx.create_from_string("\\b(don't|do not|never|no need to)\\s*$").search(said.left(hit.get_start())) == null: return row
 	return []
 
 ## Her line clearly agrees: it opens with a yes and holds no hedge or refusal.

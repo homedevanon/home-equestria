@@ -1,0 +1,10 @@
+{
+	"id": "dance_mod_patch",
+	"name": "Dance Mod: idle, typing and controls fixes",
+	"version": "1.0.2",
+	"author": "devanon",
+	"description": "For Dance Mod 2.1.1: does nothing while no world is loaded and no per-frame work while nopony dances (it still checks its start key each tick), never scans the scene for VR controllers on desktop, Y does nothing while you type, and a dance never leaves you unable to move when it ends. The dances themselves are unchanged.",
+	"game_version": "0.3.0-maredev",
+	"patches": {"dance_mod": "2.1.1"},
+	"extends": ["res://mods/dance_mod_patch/ext/main.gd"]
+}

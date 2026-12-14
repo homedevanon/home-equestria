@@ -34,7 +34,7 @@ func _quick_slot(slot: int) -> void:
 ## Desktop E on a thing in view: it goes straight into the briefcase (dev 2026-09-30: "picking up
 ## a thing with e should put it in my inventory"). What was in hand stays in hand: a hotbar item
 ## is put back in hand afterwards. With no room in the bag, the thing stays in hand.
-func stash_take() -> bool:
+func stash_take(book_to_hand := false) -> bool:
 	var look:=desktop_look_target()
 	if look.is_empty() or not is_instance_valid(look.get("target")): return false
 	if host.held.has("desktop") and look.target==host.held.desktop: return false
@@ -45,9 +45,12 @@ func stash_take() -> bool:
 		if host._book_open(host.held.desktop): return false
 		if host.equipped_only("desktop"): reselect=int(host._selected_slots.desktop)
 		if not host._store_held("desktop"): return false
-	if host.hand_busy("desktop") or not _desktop_look_pick():
+	if host.hand_busy("desktop") or not _desktop_look_pick(look):
 		if reselect>=0:host._select_slot("desktop",reselect,host.camera.global_transform)
 		return false
+	# Regular E takes a fiction book straight to the hand. Shift+E keeps
+	# the quick-stash behaviour and restores the previous quick slot.
+	if book_to_hand and host.held.has("desktop") and host.held.desktop.get_node_or_null("BookItem") != null: return true
 	# Wardrobe purchases unlock directly and leave nothing in the hand to stow.
 	if host.held.has("desktop") and not host._store_held("desktop"):
 		if host.hotbar!=null:host.hotbar.set_message("No room in the briefcase: it stays in your hand.")
@@ -136,9 +139,7 @@ func desktop_place() -> bool:
 
 func _present_desktop_item(item:Node3D) -> void:
 	if not is_instance_valid(host.desktop_presentation) or not host.desktop_presentation.has_method("set_hold_target"):return
-	# With the case open the item rides the mouse pointer between case and eye; a hand gripping
-	# it hid the item and the slots it moved over (playtest 2026-10-20). Arms rest at the sides
-	# until the lid shuts, then take the item again.
+	# The close-up owns the pointer. Let the arms rest until the case closes.
 	if host.case!=null and host.case.visible:
 		_clear_desktop_item_pose();return
 	var kind:="read" if host._book_open(item) else "eat" if host._desktop_eating else "hold"
@@ -146,11 +147,16 @@ func _present_desktop_item(item:Node3D) -> void:
 	if host._book_open(item):
 		# Both hands behind the lower outer corners, palms on the back boards, never over the
 		# printed pages (dev 2026-10-15). The left hand is an explicit target, not the helper.
-		host.desktop_presentation.set_hold_target("right",BOOK_HOLD.reader_hand(grip,"right"),kind)
-		host.desktop_presentation.set_hold_target("left",BOOK_HOLD.reader_hand(grip,"left"),kind)
+		var scroll: bool = item.get_node("BookItem").get("is_scroll")==true
+		host.desktop_presentation.set_hold_target("right",BOOK_HOLD.reader_hand(grip,"right",scroll),kind)
+		host.desktop_presentation.set_hold_target("left",BOOK_HOLD.reader_hand(grip,"left",scroll),kind)
 		host._desktop_pose_owned=true;_reading_helper_owned=true
 		return
 	if _reading_helper_owned:host.desktop_presentation.clear_hold_target("left");_reading_helper_owned=false
+	if item.get_node_or_null("BookItem") != null:
+		host.desktop_presentation.set_hold_target("right",BOOK_HOLD.cover_hand(grip,item.get_node("BookItem").get("is_scroll")==true),"hold")
+		host._desktop_pose_owned=true
+		return
 	grip=grip*host.hold_local(str(item.get_meta("item_id",""))).affine_inverse()
 	host.desktop_presentation.set_hold_target("right",grip,kind)
 	host._desktop_pose_owned=true
@@ -183,17 +189,12 @@ func desktop_look_target()->Dictionary:
 	# Orchard fruit is owned by its activity provider, never a briefcase loan.
 	# It still occludes generic pickup/stash selection so E cannot take a hidden item.
 	if not hit.is_empty() and hit.collider.has_meta("harvest_apple"):return {}
-	# Shelf books stand inside their bookcase's collision box, so the ray above meets the box
-	# first (dev 2026-09-26: "grabbing a book isnt working on desktop"). Look for books on the
-	# item layer alone; only that bookcase's own box may stand between you and the book.
-	var book_hit:=host.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(origin,origin-host.camera.global_basis.z*2.5,1<<17,in_hand))
-	if not book_hit.is_empty() and book_hit.collider.has_meta("shelf_book"):
-		var skip:Array[RID]=[]
-		var bookcase:Node=book_hit.collider.get_parent().get_parent() if book_hit.collider.get_parent()!=null else null
-		if bookcase!=null:
-			for body:CollisionObject3D in bookcase.find_children("*","CollisionObject3D",false,false):skip.append(body.get_rid())
-		var wall:=host.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(origin,book_hit.position,1,skip))
-		if wall.is_empty():return {"target":book_hit.collider,"kind":"book"}
+	# Select the visible spine, including gaps of a few mm between neighbours.
+	# A closer loose item always wins.
+	if hit.is_empty() or hit.collider.has_meta("shelf_book") or not (hit.collider.collision_layer & (8 | 1 << 17)):
+		var chosen := preload("res://world/books/shelf_aim.gd").aim(host.get_tree(), origin, -host.camera.global_basis.z, false)
+		if not chosen.is_empty(): return {"target":chosen.slot, "kind":"book"}
+
 	if not hit.is_empty() and BANANAS.allowed(host):
 		var banana_box := BANANAS.root_for(hit.collider)
 		if banana_box != null:
@@ -207,38 +208,44 @@ func desktop_look_target()->Dictionary:
 
 
 func _forgiving_look(origin:Vector3,forward:Vector3,in_hand:Array[RID])->Dictionary:
-	var candidates:Array=[]
-	for node:Node in host.get_tree().get_nodes_in_group("world_food"):candidates.append([node,"food"])
-	for node:Node in host.get_tree().get_nodes_in_group("shop_items"):candidates.append([node,"shop"])
-	for node:Variant in host.loose.values():
-		if is_instance_valid(node) and node not in host.held.values():candidates.append([node,"loose"])
+	# Visit each live group in pickup priority order. Most of the town is
+	# outside the cone. Avoid allocating a [node, kind] pair per item.
+	var tree := host.get_tree()
+	var groups := [tree.get_nodes_in_group("world_food"), tree.get_nodes_in_group("shop_items"), host.loose.values()]
+	const KINDS := ["food", "shop", "loose"]
+	var held: Array = host.held.values()
 	var best:={};var best_score:=INF
 	var space:=host.get_world_3d().direct_space_state
-	for row:Array in candidates:
-		var node:=row[0] as Node3D
-		if node==null or not node.is_inside_tree() or not node.is_visible_in_tree():continue
-		var to:=node.global_position-origin
-		var distance:=to.length()
-		if distance>FORGIVE_REACH or distance<.05:continue
-		var angle:=rad_to_deg(forward.angle_to(to))
-		if angle>FORGIVE_DEGREES:continue
-		var score:=angle+distance*4.
-		if score>=best_score:continue
-		var skip:=in_hand.duplicate()
-		if node is CollisionObject3D:skip.append((node as CollisionObject3D).get_rid())
-		var sight:=space.intersect_ray(PhysicsRayQueryParameters3D.create(origin,node.global_position,1,skip))
-		if not sight.is_empty():continue
-		best={"target":node,"kind":row[1]};best_score=score
+	for i in groups.size():
+		for item: Variant in groups[i]:
+			if i == 2 and (not is_instance_valid(item) or item in held): continue
+			var node := item as Node3D
+			if node == null or not node.is_inside_tree(): continue
+			var to:=node.global_position-origin
+			var distance:=to.length()
+			if distance>FORGIVE_REACH or distance<.05 or not node.is_visible_in_tree():continue
+			var angle:=rad_to_deg(forward.angle_to(to))
+			if angle>FORGIVE_DEGREES:continue
+			var score:=angle+distance*4.
+			if score>=best_score:continue
+			var skip:=in_hand.duplicate()
+			if node is CollisionObject3D:skip.append((node as CollisionObject3D).get_rid())
+			var sight:=space.intersect_ray(PhysicsRayQueryParameters3D.create(origin,node.global_position,1,skip))
+			if not sight.is_empty():continue
+			best={"target":node,"kind":KINDS[i]};best_score=score
 	return best
 
 
 func _mouse_panel(pixel: Vector2) -> Vector3:
 	if not host.case.visible or host.case.amount<.95:return Vector3.INF
+	if host._desktop:
+		var local: Vector2 = host.case.desktop_pixel(pixel)
+		return Vector3(local.x,local.y,0) if Rect2(Vector2.ZERO,host.case.ui.SIZE).has_point(local) else Vector3.INF
 	return host.case.ray_point(host.camera.project_ray_origin(pixel),host.camera.project_ray_normal(pixel))
 
 
 func _set_hover(index: int):
-	if host.case.ui.hovered!=index:host.case.ui.hovered=index;host.case.ui.refresh()
+	host.case.ui.hover(index)
 
 
 func _desktop_pick(pixel: Vector2) -> bool:
@@ -250,3 +257,44 @@ func _desktop_pick(pixel: Vector2) -> bool:
 		if panel.is_finite() and origin.distance_to(hit.position)>origin.distance_to(host.case.world_point(Vector2(panel.x,panel.y)))+.02:return false
 		return host._take_nearby("desktop",Transform3D(host.camera.global_basis,hit.collider.global_position))
 	return false
+
+## A held book owns both edges of its clicks. Doors, gifts and cooking must
+## never consume the release of a page turn or a click on the front board.
+func book_input(event: InputEvent, book: Node) -> bool:
+	if event is InputEventMouseButton:
+		if event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			if event.pressed:
+				if not book.opened: book.open_book()
+				elif event.button_index == MOUSE_BUTTON_RIGHT: book.close_book()
+				elif book.get("is_scroll")==true: book.roll_sheet(1,true)
+				else: book.turn(1)
+			return true
+		if book.opened and event.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]:
+			if event.pressed: book.turn(-1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+			return true
+	if not event is InputEventKey or not event.pressed: return false
+	if event.physical_keycode == KEY_E:
+		if event.echo: return true
+		if event.shift_pressed: host._store_held("desktop")
+		elif not host._shelve_held("desktop"):
+			if book.opened: book.close_book()
+			else: book.open_book()
+		return true
+	if not book.opened: return false
+	if book.get("is_scroll")==true:
+		match event.physical_keycode:
+			KEY_UP, KEY_LEFT: book.turn(-1)
+			KEY_DOWN, KEY_RIGHT: book.turn(1)
+			KEY_PAGEUP: book.roll_sheet(-1,true)
+			KEY_PAGEDOWN: book.roll_sheet(1,true)
+			KEY_HOME, KEY_END: book.jump_to_end(event.physical_keycode==KEY_END)
+			KEY_T:
+				if not book.inscription(): return false
+				if not event.echo: book.toggle_script()
+			_: return false
+		return true
+	match event.physical_keycode:
+		KEY_LEFT, KEY_PAGEUP: book.turn(-1)
+		KEY_RIGHT, KEY_PAGEDOWN: book.turn(1)
+		_: return false
+	return true

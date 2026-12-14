@@ -204,6 +204,7 @@ func _season() -> String:
 	return str(weather.get("season")) if weather != null else "spring"
 
 func _physics_process(delta: float) -> void:
+	if game != null: BREATH.check_doors(get_tree())
 	_tick -= delta
 	if _tick > 0.0 or game == null: return
 	_tick = 4.0

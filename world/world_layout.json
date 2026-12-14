@@ -406,25 +406,30 @@
       "radius": 1300.0
     },
     {
-      "_note": "placed in tools/layout_lab.gd",
+      "_note": "Sun Court. Spawn on the approach, clear of the central fountain.",
       "biome": "mountain",
       "canon_px": [
         545.0,
         345.0
       ],
       "center": [
-        780.0,
-        240.0,
-        -1990.0
+        303.0,
+        805.0,
+        -2570.0
       ],
-      "elevation": 250.0,
+      "spawn": [
+        422.253,
+        -2280.264
+      ],
+      "spawn_height": 794.3313,
+      "elevation": 805.0,
       "footprint": [
-        -630.0,
-        -450.0,
-        600.0,
-        260.0
+        -340.0,
+        -326.0,
+        340.0,
+        326.0
       ],
-      "footprint_source": "meshes: Houses/Walls/Trees/Decor bounds (tools/glb_bounds.py); town ground y 0..50 local",
+      "footprint_source": "Mount Canter public ground including the approach and western shelf",
       "id": "canterlot",
       "kind": "city",
       "lighting": "default",

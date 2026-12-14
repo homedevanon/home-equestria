@@ -1,0 +1,10 @@
+{
+	"id": "mirror_pool_patch",
+	"name": "Mirror Pool: leaving a world",
+	"version": "1.0.0",
+	"author": "devanon",
+	"description": "For Mirror Pool 0.3.4: after you leave a world (back to the title, or loading another save) the mod no longer reports an error every second. The pool, its copies and their save are unchanged.",
+	"game_version": "0.3.0-maredev",
+	"patches": {"mirror_pool": "0.3.4"},
+	"extends": ["res://mods/mirror_pool_patch/ext/main.gd"]
+}

@@ -11,6 +11,7 @@ const PLANT_RANGE := 160.0
 const TREE_RANGE := 900.0
 const MAX_CANDIDATES_PER_CELL := 84
 var field: WorldBiomeField
+var _woodland: RefCounted
 var terrain: WorldTerrain
 var _catalog: Array = []
 var _assets: Dictionary = {}
@@ -55,6 +56,9 @@ var _cell_usec := 800.0
 const NATIVE_FILL := true
 ## Cells per worker batch; the pool spreads them over its threads (processor count by default).
 const NATIVE_FILL_BATCH := 96
+# Refill with three frames of candidates left. The main thread consumes at
+# most eight per frame. A delayed batch still uses the synchronous fallback.
+const FILL_RESERVE := 24
 const FIELD_SCRIPT := preload("res://world/biomes/biome_field.gd")
 var _fill: Object = null
 var _fill_on := false
@@ -104,6 +108,8 @@ func _on_setting_changed(key: String) -> void:
 
 func _ready() -> void:
 	add_to_group("bird_habitats")
+	_woodland = preload("res://world/foliage/woodland_floor.gd").new(self)
+	add_to_group("woodland_floor")
 	var settings := get_node_or_null("/root/Settings")
 	if settings != null:
 		_density_scale = settings.foliage_density()
@@ -343,7 +349,13 @@ func _terrain_height_changed(bounds: AABB) -> void:
 	_rebuild_generated(Rect2(Vector2(bounds.position.x,bounds.position.z),Vector2(bounds.size.x,bounds.size.z)),0.0)
 
 
+func surface_at(pos: Vector3) -> String:
+	return _woodland.surface(pos) if _woodland != null else ""
+
 func _regions_loaded(locations: Array) -> void:
+	if _woodland != null:
+		for loc: Vector2i in locations:
+			_woodland.invalidate(Rect2(Vector2(loc)*1024.,Vector2.ONE*1024.))
 	# A windowed terrain can be absent when a cell first builds. Retry those
 	# holders with the same one-cell margin, once for the whole arrival batch.
 	if locations.is_empty() or _cells.is_empty(): return
@@ -400,6 +412,7 @@ func native_support_changed(bounds: AABB) -> void:
 
 
 func _rebuild_generated(bounds: Rect2, margin: float) -> void:
+	if _woodland != null: _woodland.invalidate(bounds.grow(margin))
 	var grown := bounds.grow(margin)
 	var affected: Array[Vector2i] = []
 	for cell: Vector2i in _cells:
@@ -421,7 +434,8 @@ func _discard_generated(cells: Array, preserve_pending := false) -> void:
 		if _tree_batches != null: _tree_batches.erase(cell)
 	# Region arrivals do not change the biome field. Queued cells sample the now
 	# resident terrain when built, so retain their work and existing tie order.
-	if not preserve_pending: _pending.clear(); _queued.clear()
+	if not preserve_pending:
+		_pending.clear(); _queued.clear(); _prefilled.clear()
 	_timer = 0
 
 
@@ -470,6 +484,8 @@ func _profiled_process(delta: float) -> void:
 		for pony in get_tree().get_nodes_in_group(PonyCrowd.MEMBERS):
 			if pony.sim_tier < 2: _physics_points.append(Vector2(pony.global_position.x, pony.global_position.z))
 		_camera_position=centre
+		var settings := get_node_or_null("/root/Quality")
+		_woodland.plan(centre, int(settings.get("preset")) if settings != null else 3, _density_scale)
 		var at := _cell(centre)
 		var reach:=maxf(TREE_RANGE,camera.far)
 		# No built cell can be out of reach unless the reach shrank or the camera travelled past the bound (.01 m float slack).
@@ -546,6 +562,7 @@ func _profiled_process(delta: float) -> void:
 		for cell: Vector2i in near_cells:_sync_physics(_cells[cell],true)
 		_physics_cells=near_cells
 		_probe_sched = Time.get_ticks_usec() - sched_started
+	if _woodland.next < _woodland.waiting.size(): _woodland.stream(terrain.terrain.data)
 	# Bounded initial fill, with nearby cells first. Empty or sparse distant cells
 	# need not consume a whole rendered frame each.
 	# The next cell waits for the next frame when its predicted cost would pass the budget; the
@@ -1033,10 +1050,18 @@ func _fill_tile(loc: Vector2i, load_tile: bool) -> void:
 
 ## Starts a worker batch for the next pending cells without a result, unless one is in flight.
 func _kick_fill() -> void:
-	if _fill.is_busy() or _pending.is_empty(): return
+	if _pending.is_empty() or _fill.is_busy(): return
+	# Only prefetch the new queue head. Scanning to the first uncached
+	# distant cell each frame used to overrun the slot cache repeatedly.
+	# Check the actual prefix, since walking changes the nearest-first order.
+	var first := 0
+	var reserve := mini(FILL_RESERVE, _pending.size())
+	while first < reserve and _prefilled.has(_pending[first]): first += 1
+	if first == reserve: return
 	var cells := PackedInt32Array(); var count := 0
-	for cell: Vector2i in _pending:
+	for i in range(first, mini(_pending.size(), FILL_RESERVE + NATIVE_FILL_BATCH)):
 		if count >= NATIVE_FILL_BATCH: break
+		var cell := _pending[i]
 		if _prefilled.has(cell) or _cells.has(cell): continue
 		var trees_only: bool=(Vector2(cell)*CELL-_camera_position).length()>CELL*9
 		var kept: Dictionary = _promote.get(cell, {})
@@ -1054,6 +1079,8 @@ func _collect_fill() -> void:
 	if _fill_batch_revision != field.revision: return
 	if _prefilled.size() > SLOT_CACHE_CELLS: _prefilled.clear()
 	for result: Dictionary in results:
+		# The synchronous fallback can finish a cell before its worker.
+		if _cells.has(result.cell): continue
 		result.revision = _fill_batch_revision
 		_prefilled[result.cell] = result
 

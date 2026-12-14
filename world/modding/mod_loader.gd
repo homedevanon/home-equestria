@@ -7,7 +7,7 @@ extends RefCounted
 ## - extend any game script (mod.json "extends": scripts that `extends "res://<game script>"`),
 ## - run its own code (mod.json "entry": a Node the Mods autoload adds, world/modding/mods.gd).
 ## Packs come from three places and mount in this order, after the game's packs:
-## 1. bundled mods: the install's mods/bundled/ folder with bundled_mods.json (world/modding/
+## 1. built-in modules from the game data, or a legacy mods/bundled/ fixture (world/modding/
 ##    bundled_mods.gd; dev 2026-11-08), each default on or off, in the manifest's order, a newer
 ##    downloaded update (user://mods/bundled_updates/) in place of the shipped file;
 ## 2. the mods folders (user://mods/, and mods/ beside the executable), in file name order;
@@ -63,6 +63,12 @@ const HOOKED_DIR := "user://mods/.hooked"
 ## its copy of a game script does not compile, or (scenario_held) another scenario mod is on; reason: why it is off or held, for the Mods screen.
 ## Read it through pack_rows() (the Mods autoload's Mods.pack_rows()), which is the stable shape.
 static var packs: Array = []
+## Mounted whole-file script replacements, in mount order. A restore pack can give
+## a script back to the game. Used at actor registration, never in the tick loop.
+static var replaced_scripts: Dictionary = {}
+const SCENE_MIGRATOR := preload("res://world/modding/scene_migrator.gd")
+static var _pack_scenes: Array = []
+static var _pack_scripts: Array = []
 ## Every mod found: {id, name, version, author, description, game_version, entry, extends, depends,
 ## patches, update_url, api (mod.json "api", 0 when missing), scenario ({} or the parsed mod.json "scenario", world/modding/scenario.gd parse()),
 ## file, bundled, enabled, errors: Array[String]}. Only mods with no errors run.
@@ -99,15 +105,25 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 		if entry.get("debug_only", false) == true and not dev_tools: continue
 		var row := _new_row(BUNDLED_PREFIX + str(entry.file), str(entry.path), false)
 		row.bundled = true; row.bundle_id = entry.id; row.default_on = entry.default_on
+		row.offset = entry.offset
 		row.title = entry.title; row.author = entry.author; row.version = entry.version; row.patches = entry.patches
 		row.update_url = entry.update_url; row.caution = str(entry.get("caution", ""))
 		var update := BUNDLED.update_for(str(entry.id), str(entry.version), updates_dir)
 		if not update.is_empty():
-			row.path = update.path; row.version = update.version; row.update = update.source
+			row.path = update.path; row.offset = 0; row.version = update.version; row.update = update.source
 			print("[mods] %s %s: the downloaded update loads instead of the bundled %s" % [entry.id, update.version, entry.version])
 		# The bundled copy was checked against this game version when it was staged; an author's
 		# downloaded update was not, so it is judged by its own mod.json like any other pack.
-		if update.is_empty(): row.checked_game = str(entry.get("checked_game", ""))
+		if update.is_empty():
+			row.checked_game = str(entry.get("checked_game", ""))
+			# The generated library ships the town and board game adapters from
+			# this checkout. Its built-in entries retain the upstream mod.json
+			# versions, which predate the matching adapters. Never grant this to
+			# standalone packs, including replacements with the same mod ID.
+			if bundled_dir == BUNDLED.INTERNAL and int(row.offset) > 0 and entry.id in [
+				"board_games_compat", "ponyville_overhaul_compat", "ponyville_overhaul", "hair_lite"
+			]:
+				row.checked_game = game_version()
 		row.enabled = BUNDLED.is_on(str(entry.id), bool(entry.default_on))
 		if not FileAccess.file_exists(str(row.path)):
 			row.enabled = false; row.error = "missing from the game folder"
@@ -141,6 +157,14 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 			print("[mods] %s replaces %d game file(s): %s" % [row.file, row.overrides.size(), ", ".join(row.overrides.slice(0, 8))])
 		packs.append(row)
 		if row.enabled: _mount(row)
+		if row.mounted:
+			for path: String in row.overrides:
+				if path.get_extension() == "gd": replaced_scripts[path] = true
+			# Scenes and scripts this pack brought, for the native-type scene migration below.
+			for path: String in (row.get("index", {}) as Dictionary):
+				var logical := path.trim_suffix(".remap")
+				if logical.get_extension() in ["tscn", "scn"]: _pack_scenes.append(logical)
+				elif logical.get_extension() in ["gd", "gdc"]: _pack_scripts.append(logical.get_basename() + ".gd")
 		clock.mark("mount " + str(row.file), 20.0)
 		if row.mounted and row.has("checked"): _refresh_checked(row)
 		row.erase("index"); row.erase("checked")
@@ -150,6 +174,7 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 		var next_patches := i + 1 < ordered.size() and not head.is_empty() and str(ordered[i + 1].patch_of) == str(head.file)
 		if not next_patches and not head.is_empty() and head.mounted and not (head.hooked as PackedStringArray).is_empty() and not head.get("hooked_done", false):
 			_restore_hooked(head)
+			for path: String in head.hooked: replaced_scripts.erase(path)
 	# "hooked" lists only the files really taken back (a pack that did not mount took none).
 	for row: Dictionary in ordered:
 		if not row.get("hooked_done", false): row.hooked = PackedStringArray()
@@ -174,6 +199,11 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 	clock.mark("merges")
 	apply_extensions(active())
 	clock.mark("extensions")
+	# Mod scenes saved before the native port (2026-12-07): nodes whose script now needs a native type
+	# get it (world/modding/scene_migrator.gd).
+	SCENE_MIGRATOR.migrate(_pack_scenes, _pack_scripts)
+	_pack_scenes.clear(); _pack_scripts.clear()
+	clock.mark("scene migration")
 
 ## Boot timings, printed when the environment has EQ_MODS_PROFILE=1.
 class _Clock:
@@ -231,7 +261,7 @@ static func disabled_files() -> PackedStringArray:
 ## replacing world/game.gd), overrides, patches {mod id: version}, patch_of (the file of the pack
 ## this patch pack follows, or ""), patched_by [{file, title, version, bundled}],
 ## update ("" | "manifest" | "author": a downloaded update is loaded), update_url, game_version, error,
-## covered (an enabled patch pack replaces all its game files again, so it is not held as old),
+## checked_game (audited game version), covered (an enabled patch pack replaces all its game files again, so it is not held as old),
 ## scenario ({} or {id, name} of the scenario a mod in it declares, world/modding/scenario.gd),
 ## scenario_held (held because another scenario mod is on), declared ({mod id: {name, version,
 ## author, scenario, depends}} from the pack's mod.json files, also for a pack that is off), caution ("" or
@@ -267,7 +297,7 @@ static func pack_rows() -> Array[Dictionary]:
 			"enabled": row.enabled, "mounted": row.mounted, "switched_on": switched_on(str(row.file)), "switchable": switchable(row), "held": row.held,
 			"superseded_by": row.superseded_by, "reason": reason, "warning": warning, "overrides": (row.overrides as PackedStringArray).duplicate(),
 			"patches": (row.patches as Dictionary).duplicate(), "patch_of": row.patch_of, "patched_by": (row.patched_by as Array).duplicate(true), "update": row.update,
-			"update_url": row.update_url, "game_version": row.game_version, "error": row.error, "covered": row.covered,
+			"update_url": row.update_url, "game_version": row.game_version, "error": row.error, "covered": row.covered, "checked_game": row.get("checked_game", ""),
 			"scenario": scenario_of_row(row), "scenario_held": bool(row.get("scenario_held", false)),
 			"declared": (row.get("declared", {}) as Dictionary).duplicate(true), "caution": str(row.get("caution", "")),
 			"hooked": (row.get("hooked", PackedStringArray()) as PackedStringArray).duplicate()})
@@ -335,7 +365,7 @@ static func switch(file: String, enabled: bool) -> bool:
 	if is_scenario_row(row): return false
 	if enabled and not row.mounted:
 		var folders := _mod_folders()
-		if not ProjectSettings.load_resource_pack(row.path, false):
+		if not ProjectSettings.load_resource_pack(row.path, false, int(row.get("offset", 0))):
 			row.error = "could not be read as a resource pack"; return false
 		row.mounted = true
 		var declared: Array = (row.declared as Dictionary).keys()
@@ -385,9 +415,11 @@ static func set_enabled(file: String, enabled: bool) -> void:
 ## the pack only, so a pack built from a source project that also holds res://mods/<id> is still
 ## recognised).
 static func _mount(row: Dictionary) -> void:
-	var folders := _mod_folders()
-	var built := _built_ids()
-	if not ProjectSettings.load_resource_pack(row.path, true):
+	# Declared modules need no repeated directory scan of the preceding layers.
+	var scan := (row.declared as Dictionary).is_empty()
+	var folders := _mod_folders() if scan else PackedStringArray()
+	var built := _built_ids() if scan else PackedStringArray()
+	if not ProjectSettings.load_resource_pack(row.path, true, int(row.get("offset", 0))):
 		row.error = "could not be read as a resource pack"; push_warning("[mods] could not load %s" % row.path); return
 	row.mounted = true
 	if not (row.declared as Dictionary).is_empty():
@@ -463,7 +495,7 @@ static func _allowed_old(config: ConfigFile) -> Dictionary:
 ## version its mod.json files declare (or, failing that, the version tools/modding/build_mod.gd
 ## stamped into its BUILT marker), and the first mod's name, author and version.
 static func _inspect(row: Dictionary) -> void:
-	var index := pack_index(str(row.path))
+	var index := pack_index(str(row.path), int(row.get("offset", 0)))
 	row.index = index
 	var manifests := {}   # id -> {json, built}
 	var overrides: PackedStringArray = row.overrides
@@ -629,6 +661,24 @@ static func _supersede(rows: Array) -> void:
 				loser.reason = "Superseded by %s %s%s." % [winner.title, _version_of(winner, id), " (bundled with the game)" if winner.bundled else " (in your mods folder)"]
 				break
 			if not str(user.superseded_by).is_empty(): break
+	# Two packs in the mods folder with the same mod id (dev 2026-12-07: unfplap 0.7.0 and 0.7.2 were
+	# both mounted, so 0.7.0's files that 0.7.2 dropped stayed in the game): the higher version loads,
+	# the other is off and says so. Equal versions keep the file that sorts last (usually the newer name).
+	for a: Dictionary in rows:
+		if a.bundled or not str(a.superseded_by).is_empty(): continue
+		for b: Dictionary in rows:
+			if b == a or b.bundled or not str(b.superseded_by).is_empty(): continue
+			for id: String in _ids_of(a):
+				if id not in _ids_of(b): continue
+				var va := _version_of(a, id); var vb := _version_of(b, id)
+				var a_wins := BUNDLED.newer(va, vb) or (not BUNDLED.newer(vb, va) and str(a.file) > str(b.file))
+				var winner: Dictionary = a if a_wins else b
+				var loser: Dictionary = b if a_wins else a
+				loser.superseded_by = "%s %s" % [winner.title, _version_of(winner, id)]
+				loser.enabled = false
+				loser.reason = "Superseded by %s %s (%s in your mods folder). You can remove this copy." % [winner.title, _version_of(winner, id), winner.file]
+				break
+			if not str(a.superseded_by).is_empty(): break
 
 ## A pack carrying a mod the game now has built in (BUILT_IN) stays off, with the reason on the
 ## Mods screen. It has no switch: like a superseded copy, it follows the thing that replaced it.
@@ -771,16 +821,22 @@ static func _game_file(path: String) -> String:
 ## A pack's directory, {res:// path: [offset, size, flags]}, read from its header (Godot's
 ## PackedSourcePCK format 2 and 3); empty when the file is not a plain pack or its directory is
 ## encrypted.
-static func pack_index(path: String) -> Dictionary:
+static func pack_index(path: String, start := 0) -> Dictionary:
 	var out := {}
 	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null or file.get_length() < 40 or file.get_32() != 0x43504447: return out   # "GDPC"
+	if file == null or start < 0 or file.get_length() - start < 40: return out
+	file.seek(start)
+	if file.get_32() != 0x43504447: return out   # "GDPC"
 	var format := file.get_32()
 	file.get_32(); file.get_32(); file.get_32()   # Godot version
 	var flags := file.get_32()
 	if format < 2 or format > 3 or (flags & 1) != 0: return out
-	var base := file.get_64()   # the pack starts at 0, so a relative file base needs no shift
-	if format == 3: file.seek(file.get_64())
+	var base := file.get_64()
+	if (flags & 2) != 0: base += start
+	if format == 3:
+		var at := start + file.get_64()
+		if at < start or at > file.get_length() - 4: return out
+		file.seek(at)
 	else:
 		for i in 16: file.get_32()
 	var count := file.get_32()

@@ -170,6 +170,7 @@ var _lod_timer := 0.0:
 @export var ink_distance := 6.0
 @export var shadow_proxy_distance := 3.0
 var _ink := true
+var _reactive_ink := false
 var shadow_proxy: MeshInstance3D
 var _shadow_proxy := false
 var _shadow_proxy_waiting := false
@@ -205,13 +206,19 @@ var _near_waiting := true:
 ## (tools/profile/skin_bench.gd, noisy; nothing measurable on a FAR crowd).
 ## A rig mesh that is not visible in the tree lets go of its skeleton and takes it back the moment
 ## it shows (visibility_changed). Covers the never-shown OpenPony body parts, the rig meshes behind
-## the near mesh and the whole rig behind the far mesh. `--park-hidden off` or `set_rig_parking`.
+## the near mesh, the whole rig behind the far mesh, and inactive generated meshes
+## (far body, eyes, shadow proxy). Rollback with `--park-hidden off` or `set_rig_parking`.
 @export var park_hidden_rig_meshes := "--park-hidden" not in preload("res://world/dev_tools.gd").user_args()
 ## unicorn_magic.gd reads the horn's skeleton path at its first cast; it keeps its skeleton.
 const KEEP_SKELETON := ["Unicorn Horn"]
 const PARKED := &"parked_skeleton"
 var _flank: Node
 var _rig_watched: Array[MeshInstance3D] = []
+var _turn_skins: Array[MeshInstance3D] = []
+var _turn_bone := -1
+var _turn_tick := -1
+var _turn_pose := Transform3D.IDENTITY
+var _turn_moving := false
 
 
 func _ready() -> void:
@@ -289,6 +296,7 @@ func _ready() -> void:
 	add_child(neck_link)
 	if not neck_link.link(skeleton, head_skeleton):
 		push_error("Hybrid mare: neck link failed")
+	_turn_bone = skeleton.find_bone("pony_head")
 	eye_motion = EYE_MOTION.new()
 	eye_motion.name = "NativeEyeMotion"
 	head_skeleton.add_child(eye_motion)
@@ -390,7 +398,7 @@ func _dress_head() -> void:
 					if source != null and source.resource_name.ends_with(" Head") and material != null:
 						var hull := material.next_pass as ShaderMaterial
 						if hull != null: hull.set_shader_parameter("native_eye_socket_mask", true)
-			if node.name == "Head" and not reference_face_enabled: SNOUT_DETAIL.dress(node)
+			if node.name == "Head" and not reference_face_enabled: SNOUT_DETAIL.dress(node, identity.stallion)
 	_lip_hulls = lips
 	_lip_tones = tones
 	var mouth: Variant = head.get("mouth")
@@ -422,14 +430,20 @@ func _redress() -> void:
 	_near_waiting = true
 
 
+func _wants_reactive_ink() -> bool:
+	var view := get_viewport()
+	return view != null and not view.use_xr and not view.transparent_bg and view.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2
+
+
 func _exclude_world_ink() -> void:
+	_reactive_ink = _wants_reactive_ink()
 	for node in find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
 		if not mi.is_visible_in_tree() or mi.mesh == null:
 			continue
 		# Merged near meshes whose rig meshes wore the mask (their hull is near_pony_outline).
 		if mi.has_meta(NEAR_MESH.INK):
-			OUTLINE_EXCLUSION.apply_to(mi, outline_width)
+			OUTLINE_EXCLUSION.apply_to(mi, outline_width, _reactive_ink)
 			continue
 		# Alpha-bordered cards/decals are covered by the solid head/body beneath
 		# them. Masking the entire card would also hide ink in its empty corners.
@@ -437,7 +451,7 @@ func _exclude_world_ink() -> void:
 		if mat != null and mat.next_pass != null:
 			var hull := mat.next_pass as ShaderMaterial
 			if hull != null and hull.shader in [OUTLINE_LIT, OUTLINE_TINTED]:
-				OUTLINE_EXCLUSION.apply_to(mi, outline_width)
+				OUTLINE_EXCLUSION.apply_to(mi, outline_width, _reactive_ink)
 
 
 ## dev 2026-11-08 ("the head's colours are darker than the body's ... at the neck"): the body coat has no
@@ -617,6 +631,11 @@ func _hybrid_physics(delta: float) -> void:
 	# The face work below is the tier label minus this one.
 	if started > 0: CROWD_PROFILE.record("hybrid_loco_total", started)
 	if eye_motion == null or motion_paused or sim_tier == SimTier.FAR: return
+	_hybrid_face(delta)
+
+
+## Also used by the native crowd batch if a FAR clip callback changed her tier mid-step.
+func _hybrid_face(delta: float) -> void:
 	# Clip tiers: attention, expressions and eye timers on the pony's 20 Hz logic beat, which
 	# the NEAR eye and mouth modifiers share (docs/CLIP_TIER_2026_09_25.md).
 	_face_delta += delta
@@ -641,6 +660,11 @@ func _hybrid_physics(delta: float) -> void:
 			expressions.touch("sleep", 0.0, 1.0)
 			expressions.advance(delta, true)
 		return
+	if HIDDEN_FACE_SKIP and _hidden_face_idle(conversing) and _hidden_face_clocks(delta):
+		# Only the eyes' head-turn lead stays current (the line near the end of this function).
+		var lead: Vector3 = secondary.gaze_velocity * 0.05
+		eye_motion.gaze = Vector2(lead.y, lead.x)
+		return
 	var resting: bool = velocity.length() < 0.12 and not head.is_speaking()
 	# Held: the carry pose owns her head and eyes; otherwise she watches the player when
 	# they are near and fills quiet moments with small head looks.
@@ -653,6 +677,15 @@ func _hybrid_physics(delta: float) -> void:
 	attention.min_distance = .015 if booping else .05
 	attention.head_hold = (booping or boop_node.finger_near) and not _held
 	attention.advance(delta, self, listener if conversing or not _held else null, resting, conversing)
+	# The settled sit already lifts the muzzle by 7 degrees. Let the eyes keep
+	# the real listener while the head takes a smaller, smoothly limited share
+	# of an upward look. Both solver and clip tiers use this same spring.
+	if attention.engaged and not attention.head_hold and posture != null and posture.kind == "sit" and posture.progress > 0.0:
+		var look: Vector3 = attention.last_angles
+		if look.x > 0.0:
+			var lift := deg_to_rad(14.0)
+			look.x = lerpf(look.x, lift * tanh(.5 * look.x / lift), smoothstep(0.0, 1.0, posture.progress))
+			secondary.look_toward(look, .4)
 	if hoof_hold.active() and hoof_hold.gesture_left <= 0.0:
 		expressions.touch("hoof",.6,.42)
 		if not has_meta("spa_client"): boop_node.sustain_blush()   # spa care never blushes
@@ -695,6 +728,54 @@ func _hybrid_physics(delta: float) -> void:
 		else: _boop_eye = attention.eye_target
 		eye_motion.target_world = _boop_eye
 		eye_motion.target_weight = 0.0 if sleeping and not conversing else attention.interest
+
+## Hidden NEAR face skip (CPU port 2026-12-07, unit pony_face). While PonyCrowd hides her, nothing
+## of her draws and her rigs are parked (pony_locomotion.gd HIDDEN_RIG_PARK), yet her 20 Hz face beat
+## still ran attention, expressions and idle twitches. When nothing in her face is under way, the
+## beat now only counts down the helpers' clocks (next idle look, next smile, next ear flick and
+## tail swish) exactly as the full beat would, and keeps "movement does not bank a smile". Anything
+## in flight or due runs the full beat as before: the player inside notice_distance, a look at him
+## or an idle look, a clock that runs out this beat, a smile, a touch, a boop, fluster, a line face,
+## a hold, a carry, sleep or a conversation. Each output the skipped part writes is already at the
+## value it would write again (zero blush, zero target weight), except the eyes' head-turn lead,
+## which the skip keeps writing. Rollback: HIDDEN_FACE_SKIP = false.
+const HIDDEN_FACE_SKIP := true
+
+func _hidden_face_idle(conversing: bool) -> bool:
+	return sim_tier == SimTier.NEAR and has_meta(PonyCrowd.HIDDEN) and not conversing and not _held \
+		and not sleeping and not carry.active and _boop_asleep <= 0.0 and _fluster_seconds == 0.0 \
+		and not boop_node.finger_near and not hoof_hold.active() \
+		and not (pinkie_bounce != null and pinkie_bounce.active()) and expressions.blush_weight == 0.0 \
+		and attention.native_quiet() and expressions.native_quiet() and idle_twitches.settled()
+
+
+## The part of a skipped beat that still changes state: the countdowns attention, expressions and
+## idle_twitches would run, in the same arithmetic. False, with nothing changed, when the full beat
+## must run: the player inside notice_distance (she may turn to him even off screen, and her _yaw
+## tracks him for the behind-her clamp), or a clock that runs out this beat.
+func _hidden_face_clocks(delta: float) -> bool:
+	var target := _attention_target()
+	if target != null and is_instance_valid(target) \
+			and (target.global_position - listen_point()).length() < attention.notice_distance:
+		return false
+	# As the full beat computes them; head.is_speaking() is false (it makes `conversing`), and
+	# sleeping, _held and carry.active are false (_hidden_face_idle).
+	var resting: bool = velocity.length() < 0.12
+	var quiet: bool = resting and not has_meta("affection_active") and is_in_group("sim_ponies")
+	var face: bool = expressions.preview < 0   # a preview face stops advance() at its first line
+	if resting and (attention._idle_wait - delta <= 0.0 or (face and expressions._wait - delta <= 0.0)):
+		return false
+	if quiet and idle_twitches.due(delta):
+		return false
+	if resting: attention._idle_wait -= delta
+	if face:
+		expressions._eye_accent_age += delta
+		# Movement does not bank a smile (hybrid_expressions.gd _episode).
+		if resting: expressions._wait -= delta
+		else: expressions._wait = maxf(expressions._wait, 3.0)
+	if quiet: idle_twitches.count_down(delta)
+	return true
+
 
 ## A settled clip-tier sleep freezes the head and hair rigs with the body.
 func _rest_skeletons() -> Array[Skeleton3D]:
@@ -837,9 +918,7 @@ func _show_far_mesh(mesh: ArrayMesh, show: bool) -> void:
 			far_mesh = MeshInstance3D.new()
 			far_mesh.name = "FarMesh"
 			var body_mesh: MeshInstance3D = _model.find_child("MareBody", true, false)
-			skeleton.add_child(far_mesh)
-			far_mesh.skin = body_mesh.skin
-			far_mesh.skeleton = far_mesh.get_path_to(skeleton)
+			_attach_lod_skin(far_mesh, body_mesh.skin)
 			far_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		far_mesh.mesh = mesh
 		far_mesh.visible = not _impostor_shown
@@ -850,9 +929,7 @@ func _show_far_mesh(mesh: ArrayMesh, show: bool) -> void:
 			if far_eyes == null:
 				far_eyes = MeshInstance3D.new()
 				far_eyes.name = "FarEyes"
-				skeleton.add_child(far_eyes)
-				far_eyes.skin = far_mesh.skin
-				far_eyes.skeleton = far_eyes.get_path_to(skeleton)
+				_attach_lod_skin(far_eyes, far_mesh.skin)
 				far_eyes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			far_eyes.mesh = eyes
 			# FAR collapses face bones onto pony_head; its cached brow pose cannot express
@@ -884,11 +961,17 @@ func _show_far_mesh(mesh: ArrayMesh, show: bool) -> void:
 
 
 ## Impostor past the hand-over distance, only over a shown far mesh and nothing holding her.
+## CPU port 2026-12-07 (unit pony_face): the settings read and the atlas lookup (an identity key
+## string per call) only run where they can change the answer: the distance setting only for a FAR
+## pony over a shown far mesh, and the atlas only while no picture shows (a shown picture's atlas
+## stays in the bank, so _set_impostor(true, ...) would return at once).
 func _update_impostor(distance: float) -> void:
-	var from := IMPOSTORS.distance()
 	var entry := {}
-	var want := sim_tier == SimTier.FAR and _far_mesh_shown and from > 0.0 and distance > from and not _held
+	var want := sim_tier == SimTier.FAR and _far_mesh_shown and not _held
 	if want:
+		var from := IMPOSTORS.distance()
+		want = from > 0.0 and distance > from
+	if want and not _impostor_shown:
 		entry = IMPOSTORS.bank(get_tree()).atlas_for(self)
 		want = not entry.is_empty()
 	_set_impostor(want, entry)
@@ -991,9 +1074,7 @@ func set_lip_tone(tone: float) -> void:
 func _near_detach() -> void:
 	if _near.is_empty(): return
 	for mi in NEAR_MESH.instances(_near):
-		if mi in _rig_watched:
-			mi.visibility_changed.disconnect(_park_rig_mesh.bind(mi))
-			_rig_watched.erase(mi)
+		_forget_rig_mesh(mi)
 	NEAR_MESH.detach(_near, _far_mesh_shown, _model)
 	_near = {}
 	_apply_hair_lod()
@@ -1010,6 +1091,7 @@ func refresh_geometry_variant(variant: String) -> void:
 	_near_detach()
 	set_meta(&"geometry_variant", variant)
 	if shadow_proxy != null:
+		_forget_rig_mesh(shadow_proxy)
 		shadow_proxy.visible = false
 		shadow_proxy.queue_free()
 		shadow_proxy = null
@@ -1036,14 +1118,31 @@ func set_rig_parking(on: bool) -> void:
 		mi.visibility_changed.disconnect(_park_rig_mesh.bind(mi))
 		_unpark_rig_mesh(mi)
 	_rig_watched.clear()
+	_turn_skins.clear()
 	if not on: return
 	for root in [_model, _head_model, hair]:
 		if root == null: continue
 		for node in root.find_children("*", "MeshInstance3D", true, false):
 			var mi := node as MeshInstance3D
-			if mi != far_mesh and mi != far_eyes and mi != shadow_proxy and not mi.skeleton.is_empty() \
-					and not String(mi.name) in KEEP_SKELETON:
+			if not mi.skeleton.is_empty() and not String(mi.name) in KEEP_SKELETON:
 				_watch_rig_mesh(mi)
+
+
+## A cached LOD can arrive before or after the normal rig scan. Earlier
+## arrivals live under _model and join the scan. Later ones join here.
+## The same visibility signal handles pivot culls, impostors and tier swaps.
+func _attach_lod_skin(mi: MeshInstance3D, skin: Skin) -> void:
+	skeleton.add_child(mi)
+	mi.skin = skin
+	mi.skeleton = mi.get_path_to(skeleton)
+	if not _rig_watched.is_empty(): _watch_rig_mesh(mi)
+
+
+func _forget_rig_mesh(mi: MeshInstance3D) -> void:
+	if mi not in _rig_watched: return
+	mi.visibility_changed.disconnect(_park_rig_mesh.bind(mi))
+	_rig_watched.erase(mi)
+	_turn_skins.clear()
 
 
 func _watch_rig_mesh(mi: MeshInstance3D) -> void:
@@ -1053,6 +1152,7 @@ func _watch_rig_mesh(mi: MeshInstance3D) -> void:
 
 
 func _park_rig_mesh(mi: MeshInstance3D) -> void:
+	_turn_skins.clear()
 	if mi.is_visible_in_tree():
 		_unpark_rig_mesh(mi)
 	elif not mi.has_meta(PARKED) and not mi.skeleton.is_empty():
@@ -1066,19 +1166,50 @@ func _unpark_rig_mesh(mi: MeshInstance3D) -> void:
 		mi.remove_meta(PARKED)
 
 
+## Read the final linked pose, including the native rig batch. Skeleton3D
+## itself may already have restored the unmodified pose by draw time.
+func keep_turn_history(tick: int) -> void:
+	if sim_tier == SimTier.FAR or _turn_bone < 0 or not pivot.is_visible_in_tree(): return
+	if _turn_tick != tick:
+		_turn_tick = tick
+		var pose: Transform3D = neck_link.source_poses.get(_turn_bone, _turn_pose)
+		_turn_moving = not pose.is_equal_approx(_turn_pose)
+		_turn_pose = pose
+	if not _turn_moving: return
+	if _turn_skins.is_empty():
+		# One visible representative per skin. Rebuild only on a visibility
+		# or LOD change. Never hold a detached skin or a stale rendering RID.
+		var seen := {}
+		for mesh in _rig_watched:
+			if not is_instance_valid(mesh) or not mesh.is_visible_in_tree(): continue
+			var skin := mesh.get_skin_reference()
+			if skin == null or seen.has(skin): continue
+			seen[skin] = true
+			_turn_skins.append(mesh)
+	for mesh in _turn_skins:
+		if not is_instance_valid(mesh): continue
+		var skin := mesh.get_skin_reference()
+		if skin == null: continue
+		var rid := skin.get_skeleton()
+		if not rid.is_valid() or RenderingServer.skeleton_get_bone_count(rid) == 0: continue
+		# Re-submit one unchanged binding. This dirties only the render
+		# skin, without advancing modifiers, physics or the pose itself.
+		RenderingServer.skeleton_bone_set_transform(rid, 0, RenderingServer.skeleton_bone_get_transform(rid, 0))
+
+
 ## World-ink mask overlays on (inside `ink_distance`) or off: 4 passes per surface against 2.
 ## The hull outline itself stays on at every distance.
 func _set_ink(on: bool) -> void:
-	if on == _ink: return
+	# A window resize can change the automatic upscaler without a tier change.
+	if on == _ink and (not on or _reactive_ink == _wants_reactive_ink()): return
+	if _ink:
+		for node in find_children("*", "MeshInstance3D", true, false):
+			var mi := node as MeshInstance3D
+			if mi.has_meta(OUTLINE_EXCLUSION.META):
+				mi.material_overlay = null
+				mi.remove_meta(OUTLINE_EXCLUSION.META)
 	_ink = on
-	if on:
-		_exclude_world_ink()
-		return
-	for node in find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		if mi.has_meta(OUTLINE_EXCLUSION.META):
-			mi.material_overlay = null
-			mi.remove_meta(OUTLINE_EXCLUSION.META)
+	if on: _exclude_world_ink()
 
 
 ## One merged shadows-only caster instead of every rig surface. Until the far mesh is built
@@ -1093,9 +1224,7 @@ func _set_shadow_proxy(on: bool) -> void:
 			var body_mesh: MeshInstance3D = _model.find_child("MareBody", true, false)
 			shadow_proxy = MeshInstance3D.new()
 			shadow_proxy.name = "ShadowProxy"
-			skeleton.add_child(shadow_proxy)
-			shadow_proxy.skin = body_mesh.skin
-			shadow_proxy.skeleton = shadow_proxy.get_path_to(skeleton)
+			_attach_lod_skin(shadow_proxy, body_mesh.skin)
 			shadow_proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			# A shadow needs only the outline: coarser LODs sooner (2026-10-23 GPU pass, ~120k shadow triangles).
 			shadow_proxy.lod_bias = 0.25
@@ -1539,8 +1668,10 @@ func _dress_body_for_race() -> void:
 			preload("res://world/characters/hybrid_mare/hybrid_mark_fit.gd").apply(mi,identity.cutie_mark,identity.id)
 			# No mark: hide the patch, whose own texture is Rainbow Dash's mark (a modded blank flank
 			# showed it, 2026-12-03). The base game's blank ponies use an empty sheet instead.
+			# Dash herself has no cutie_mark because that native texture IS hers: keep it showing
+			# (dev 2026-12-06: "rainbow dash doesn't have a cutie mark anymore").
 			if identity.cutie_mark == null:
-				mi.visible = false
+				mi.visible = identity.id == "rainbow_dash"
 				continue
 			for si in mi.mesh.get_surface_count():
 				var source := mi.get_active_material(si) as StandardMaterial3D

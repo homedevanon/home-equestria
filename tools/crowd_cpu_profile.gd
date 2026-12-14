@@ -7,9 +7,21 @@ static var histograms: Dictionary = {}
 ## Set by the crowd lab under --profile-cpu; link/modifier callbacks time themselves only then.
 static var enabled := false
 
+## Only top-level fixed callbacks belong here. Body tiers, animation and route
+## gather/apply timers are nested. Inventory and the director also run in _process.
+const PHYSICS_SCOPES := {
+	"crowd_batch_bodies":true, "crowd_batch_navigators":true, "crowd_rank":true,
+	"nav_walk_grid":true, "nav_follow_driver":true, "living_world":true,
+	"day_runner":true, "director":true, "desktop_motion":true, "interaction_hints":true,
+	"inventory":true, "interactor":true, "grabber":true, "head_guard":true,
+}
+static var physics_us := {}
+
 static func record(label: String, started: int) -> void:
 	if first_tick < 0: first_tick = Engine.get_physics_frames()
 	var elapsed:=Time.get_ticks_usec()-started
+	if PHYSICS_SCOPES.has(label) and Engine.is_in_physics_frame():
+		physics_us[label] = int(physics_us.get(label, 0)) + elapsed
 	totals[label] = totals.get(label, 0) + elapsed
 	calls[label] = calls.get(label, 0) + 1
 	# Fixed 50-us buckets, bounded per scope, captures expensive individual calls
@@ -35,6 +47,7 @@ static func report() -> Dictionary:
 	return result
 
 static func reset() -> void:
+	physics_us.clear()
 	totals.clear(); calls.clear();histograms.clear(); first_tick = Engine.get_physics_frames()
 
 static func attach(node: Node, replacement: Script) -> void:

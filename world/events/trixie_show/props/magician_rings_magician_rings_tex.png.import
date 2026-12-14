@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bquwn7swt5pwp"
-path="res://.godot/imported/magician_rings_magician_rings_tex.png-44f4b3abe7227fbe207e3c92ca38e189.ctex"
+path.s3tc="res://.godot/imported/magician_rings_magician_rings_tex.png-44f4b3abe7227fbe207e3c92ca38e189.s3tc.ctex"
+path.etc2="res://.godot/imported/magician_rings_magician_rings_tex.png-44f4b3abe7227fbe207e3c92ca38e189.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1eec66af3c51a476639547bdfc8fa34e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/events/trixie_show/props/magician_rings_magician_rings_tex.png"
-dest_files=["res://.godot/imported/magician_rings_magician_rings_tex.png-44f4b3abe7227fbe207e3c92ca38e189.ctex"]
+dest_files=["res://.godot/imported/magician_rings_magician_rings_tex.png-44f4b3abe7227fbe207e3c92ca38e189.s3tc.ctex", "res://.godot/imported/magician_rings_magician_rings_tex.png-44f4b3abe7227fbe207e3c92ca38e189.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

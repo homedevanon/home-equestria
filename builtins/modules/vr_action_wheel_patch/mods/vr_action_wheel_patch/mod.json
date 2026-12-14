@@ -1,0 +1,13 @@
+{
+	"id": "vr_action_wheel_patch",
+	"name": "Equestria wheel",
+	"author": "devanon",
+	"version": "0.5.1",
+	"description": "A purple and silver action wheel with inventory previews, an accessible clock and a light tick when the selection changes.",
+	"game_version": "0.3.2-maredev",
+	"patches": {"vr_action_wheel": "0.5.1"},
+	"extends": [
+		"res://mods/vr_action_wheel_patch/ext/wheel_face.gd",
+		"res://mods/vr_action_wheel_patch/ext/main.gd"
+	]
+}

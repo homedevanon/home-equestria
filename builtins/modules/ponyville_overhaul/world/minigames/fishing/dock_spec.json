@@ -1,0 +1,16 @@
+{
+  "id": "ponyville_river_fishing",
+  "origin": [
+    211.47,
+    -12.2,
+    -111.65
+  ],
+  "bank_direction": [
+    0.032,
+    0.0,
+    0.999
+  ],
+  "width": 3.6,
+  "length": 8.0,
+  "survey": "tools/town_planner/build/plan_navigation.py (Ponyville overhaul: Marigold Lake)"
+}

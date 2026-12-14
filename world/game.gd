@@ -205,7 +205,7 @@ func _ready() -> void:
 	wardrobe=preload("res://world/characters/accessories/pony_wardrobe.gd").new()
 	wardrobe.name="PonyWardrobe";add_child(wardrobe);wardrobe.setup(self)
 	var feeding:Node=preload("res://world/relationships/hand_feeding.gd").new()
-	feeding.name="HandFeeding";add_child(feeding);feeding.setup(self)
+	feeding.name="HandFeeding";add_child(feeding);feeding.setup(self,preload("res://world/ui/gift_notice.gd"))
 	# The shared mechanics hub (docs/MECHANICS_ARCHITECTURE_2026_11_01.md): facts, ledger, market.
 	mechanics=preload("res://world/mechanics/mechanics.gd").new()
 	mechanics.name="Mechanics";add_child(mechanics);mechanics.setup(self)
@@ -293,6 +293,7 @@ func _ready() -> void:
 		# Daily plans rolled from loot tables (docs/DAY_PLANS.md).
 		var day_runner := preload("res://world/life/day/day_runner.gd").new()
 		day_runner.name = "DayRunner"; add_child(day_runner); day_runner.setup(population, night_rest)
+		shop_world.counters_ready.connect(preload("res://world/life/day/actions/staff_counter.gd").assign.bind(day_runner))
 		# Ponies switch their house lamps on at dusk and off before bed (lit windows far away).
 		var house_lamps := preload("res://world/life/house_lamps.gd").new()
 		house_lamps.name = "HouseLamps"; add_child(house_lamps); house_lamps.setup(population, night_rest)

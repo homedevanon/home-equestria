@@ -18,7 +18,9 @@ func grab_offer(side: String, sample: Dictionary) -> Dictionary:
 	var point: Vector3 = sample.get("grip_position", pose.origin)
 	var door: Node3D = reachable(point)
 	if door == null: return {}
-	return {"target":door,"point":door.grip_point(point),"outline":null,"text":"Grip · Open","distance":point.distance_to(door.grip_point(point))}
+	var action: String = door.window_hint() if door.has_method("window_hint") else "Open"
+	var outline: Node = door.get_node_or_null("PullHandles") if door.has_method("window_hint") else null
+	return {"target":door,"point":door.grip_point(point),"outline":outline,"text":"Grip · "+action,"distance":point.distance_to(door.grip_point(point))}
 func grab_take(side: String, offer: Dictionary, sample: Dictionary) -> bool:
 	var hand: Node = inventory.hands.get(side)
 	var pose: Transform3D = sample.get("pose",Transform3D.IDENTITY)
@@ -98,7 +100,26 @@ static func reachable_in(tree: SceneTree, point: Vector3) -> Node:
 		# Test each candidate's own face and occlusion before choosing the nearest.
 		# A hidden handle must not mask another reachable door beside it.
 		if d<distance and door.can_grip(point):nearest=door;distance=d
+	# Hundreds of closed cottage windows must not join the town-wide door loop.
+	# Ask Jolt only about solid bodies within a hand's reach.
+	if tree.has_group(&"cottage_casements"):
+		if _reach == null:
+			_reach = SphereShape3D.new()
+			_reach.radius = .23
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = _reach
+		query.transform.origin = point
+		query.collision_mask = 1
+		for hit: Dictionary in tree.root.find_world_3d().direct_space_state.intersect_shape(query,16):
+			var latch: Node = hit.collider
+			if latch == null or not latch.has_method("window_hint"): continue
+			var gap := point.distance_to(latch.grip_point(point))
+			if gap < distance and latch.can_grip(point):
+				nearest = latch
+				distance = gap
 	return nearest
+
+static var _reach: SphereShape3D
 ## An open, empty hand against a leaf pushes it (hinged_door.palm_push); a light tick each time
 ## it starts moving a door.
 var _pushing: Dictionary = {}
@@ -120,7 +141,8 @@ func _hover(side: String, door: Node) -> void:
 	if old==door:return
 	hovered[side]=door
 	for changed:Node in [old,door]:
-		if is_instance_valid(changed):changed.set_hovered(hovered.values().has(changed))
+		if is_instance_valid(changed) and changed.has_method("set_hovered"):
+			changed.set_hovered(hovered.values().has(changed))
 func release(side: String) -> void:
 	var held_door:Variant=holding.get(side)
 	var door:Node=held_door if is_instance_valid(held_door) else null

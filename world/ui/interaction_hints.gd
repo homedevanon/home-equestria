@@ -52,12 +52,15 @@ var _hand_items: Dictionary = {}
 var _flight: RefCounted
 var _flight3d: Label3D
 var _flight2d: Label
+var _shelf_preview: MeshInstance3D
 var _card: CanvasLayer
 var _card_on := false
 var _card_rows: Array = []
 var _flight_on := false
 ## Labs only (tools/interaction/hint_shots.gd): show hints without capturing the mouse.
 var force_available := false
+var _counter: Node
+var _can_browse:=false
 
 func setup(host: Node, ui: Node) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -97,6 +100,11 @@ func setup(host: Node, ui: Node) -> void:
 	_prompt2d.add_to_group("caption_clearance")
 	_hide_prompt()
 	process_physics_priority = 20
+	if is_instance_valid(host.get("shop_world")):
+		_counter=preload("res://world/ui/market/counter.gd").new()
+		_counter.name="MarketOrder"
+		add_child(_counter)
+		_counter.setup(ui)
 
 func _icon(name: String) -> Texture2D:
 	if not _icons.has(name):
@@ -134,17 +142,22 @@ func _physics_process(delta: float) -> void:
 	var started := Time.get_ticks_usec() if CPU_PROFILE.enabled else 0
 	_physics_step(delta)
 	_fade(delta)
+	if _counter!=null:_counter.tick(delta,_can_browse,_target)
 	_card_step(delta)
 	if started > 0: CPU_PROFILE.record("interaction_hints", started)
 
 func _physics_step(delta: float) -> void:
 	var available := _available()
+	_can_browse=available
 	if is_instance_valid(_crosshair): _crosshair.visible = available
 	if not available:
 		_clear(); return
 	_elapsed += delta
 	# Selection is presentation only; input adapters still pick on the actual action.
-	if _elapsed < SELECTION_INTERVAL:
+	# Adjacent spines are only a few pixels apart. Refresh as soon as the
+	# aim moves between them so the visible title stays in step with the grip.
+	var browsing := is_instance_valid(_target) and (_target.has_meta("shelf_book") or _target.get_node_or_null("BookItem") != null)
+	if _elapsed < SELECTION_INTERVAL and not browsing:
 		if visible and is_instance_valid(_target): _place()
 		return
 	_elapsed = 0.0
@@ -156,6 +169,7 @@ func _physics_step(delta: float) -> void:
 		var glow: Node3D = offer.get("outline", offer.get("target")) as Node3D
 		if glow != null: _want(glow)
 	var hint: Dictionary = selection()
+	_show_slot(hint.get("slot"),hint.get("scroll",false))
 	var target: Node3D = hint.get("target") as Node3D
 	if not is_instance_valid(target) or not target.is_inside_tree() or not target.is_visible_in_tree():
 		_target = null; _hide_prompt(); _show_flight(); return
@@ -213,6 +227,7 @@ func _fade(delta: float) -> void:
 		else: _outlined[mesh] = amount
 
 func _clear() -> void:
+	_show_slot(null)
 	# A menu/lock ending gets a fresh hint on the very next tick.
 	_elapsed = SELECTION_INTERVAL
 	_hide_flight()
@@ -221,13 +236,15 @@ func _clear() -> void:
 ## Desktop: the prompt and the flight controls as sections of the shared corner card.
 func _card_step(delta: float) -> void:
 	if not CORNER_CARD: return
+	var counter_rows: Array=_counter.hint() if _counter!=null and not xr else []
 	var prompt := _card_on and not xr
 	var flight := _flight_on and not xr
 	if not is_instance_valid(_card):
-		if not prompt and not flight: return
+		if not prompt and not flight and counter_rows.is_empty(): return
 		_card = CONTROL_CARD.shared(self)
 	_card.section("flight", flight, "FLYING", FLIGHT_ROWS, delta)
 	_card.section("prompt", prompt, "", _card_rows, delta)
+	_card.section("counter",not counter_rows.is_empty(),"",counter_rows,delta)
 
 func _hide_flight() -> void:
 	_flight_on = false
@@ -267,6 +284,8 @@ func selection() -> Dictionary:
 		var hint: Dictionary = magic[0].duplicate()
 		hint["visible_pick"] = true
 		return hint
+	var book_hint := _book_hint()
+	if not book_hint.is_empty(): return book_hint
 	if xr and inventory.get("grab_router") != null:
 		for side: String in ["right", "left"]:
 			var offer: Dictionary = inventory.grab_router.offer(side)
@@ -283,6 +302,16 @@ func selection() -> Dictionary:
 		if not source.has_method("interaction_hint"): continue
 		var offered: Variant = source.interaction_hint()
 		if offered is Dictionary and is_instance_valid(offered.get("target")):
+			# The held tool owns clicks, but E can still take a book. A
+			# delivered letter must not hide the title or light up itself.
+			if not xr and source == inventory and inventory.has_method("can_swap_take"):
+				var swap_pick: Dictionary = inventory.desktop_look_target()
+				if swap_pick.get("kind")=="book" and inventory.can_swap_take(swap_pick):
+					var spine := swap_pick.target as Node3D
+					var prompt := _item_hint(spine,"[E]",spine.global_position)
+					if not str(offered.get("text","")).is_empty():
+						prompt.text += "   " + str(offered.text)
+					return prompt
 			return offered
 	var seated: Node3D = body.get("seat") as Node3D
 	if is_instance_valid(seated):
@@ -307,11 +336,8 @@ func selection() -> Dictionary:
 	# Mechanics stations (world/mechanics/stations/station_input.gd): press, plot, stand tap.
 	var station_hint: Dictionary = preload("res://world/mechanics/stations/station_input.gd").hint(inventory)
 	if not station_hint.is_empty(): return station_hint
-	for side: String in (["right", "left"] if xr else ["desktop"]):
-		var slot: Node3D = inventory.shelf_offer(side) if inventory.has_method("shelf_offer") else null
-		if slot != null:
-			var book: Node3D = inventory.held[side]
-			return {"target": book, "text": "Grip · Shelve book" if xr else "[E] Shelve book", "point": slot.global_position, "outline": null, "visible_pick": true}
+
+
 	if xr:
 		for side: String in ["right", "left"]:
 			var item: Variant = _hand_items.get(side)
@@ -359,6 +385,71 @@ func selection() -> Dictionary:
 	return _held_hint()
 
 
+func _book_title(item: Node3D) -> String:
+	var meta := preload("res://world/books/book_library.gd").book(str(item.get_meta("item_id", "")))
+	var title := str(meta.get("title", "book")).strip_edges().replace("\n", " ").replace("   ", " ").replace(" · ", " – ")
+	var limit := 32 if xr else clampi(roundi((get_viewport().get_visible_rect().size.x - 216.) / 13.), 23, 72)
+	return title.left(limit - 1).strip_edges() + "…" if title.length() > limit else title
+
+func _book_hint() -> Dictionary:
+	if not inventory.has_method("shelf_target"): return {}
+	for side: String in (["right", "left"] if xr else ["desktop"]):
+		var item: Node3D = inventory.held.get(side)
+		if not is_instance_valid(item): continue
+		var book := item.get_node_or_null("BookItem")
+		if book == null: continue
+		var result := {"target":item, "outline":null, "point":item.global_position, "visible_pick":true}
+		result.scroll = book.get("is_scroll")==true
+		if book.opened and not xr:
+			if result.scroll:
+				result.text = "Scroll · Roll   Click · Advance   Right click · Close"
+				if book.inscription(): result.text += "   T · " + ("Show variant" if book._open.translated else "Read original")
+				return result
+			result.text = "Click · Next page   Scroll · Turn pages   Right click · Close"
+			return result
+		var target: Dictionary = inventory.shelf_target(side)
+		if target.get("full", false):
+			result.text = "Bookcase full"
+		elif target.has("slot"):
+			var slot: Node3D = target.slot
+			result.slot = slot
+			result.point = slot.global_position
+			result.text = "Grip · Shelve here" if xr else "E · Shelve here"
+		else:
+			result.text = "" if xr and book.opened else "Trigger · Read" if xr else "Point at a shelf to return"
+		if not xr:
+			result.text = "Click · Read   " + result.text + "   Shift+E · Stow"
+		elif result.scroll and book.opened and not target.has("slot"):
+			result.text = "Swipe up or down to roll"
+			if book.inscription(): result.text += "   Swipe across to translate"
+		return result
+	return {}
+
+## One reusable, depth-tested copy at the exact offered transform. Empty
+## slots stay hidden and never gain a body, outline or a second copy.
+func _show_slot(slot: Node3D, scroll := false) -> void:
+	if not is_instance_valid(slot):
+		if is_instance_valid(_shelf_preview): _shelf_preview.hide()
+		return
+	if not is_instance_valid(_shelf_preview):
+		_shelf_preview = MeshInstance3D.new()
+		_shelf_preview.name = "ReturnHere"
+		_shelf_preview.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_shelf_preview.top_level = true
+		var tint := StandardMaterial3D.new()
+		tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		tint.albedo_color = Color(.42, .9, 1., .64)
+		_shelf_preview.material_override = tint
+		add_child(_shelf_preview)
+	var size: Vector3 = slot.get_meta("shelf_size")
+	if scroll:
+		_shelf_preview.mesh = preload("res://world/books/papyrus.res").get_item_mesh(2 if slot.has_meta("book_stack") else 3)
+	else:
+		_shelf_preview.mesh = preload("res://world/books/binding.res").get_item_mesh(0)
+	_shelf_preview.global_transform = slot.global_transform.scaled_local(size / preload("res://world/books/book_item.gd").SIZE)
+	_shelf_preview.show()
+
 func _magic_offers() -> Array[Dictionary]:
 	var offers: Array[Dictionary] = []
 	for source: Node in get_tree().get_nodes_in_group("magic_grab_sources"):
@@ -389,7 +480,10 @@ func _held_hint() -> Dictionary:
 func _item_hint(item: Node3D, control: String, point: Vector3) -> Dictionary:
 	var word := "Pick up"
 	if item.is_in_group("banana_boxes"): word = "Take banana"
-	elif item.has_meta("shelf_book"): word = "Take book"
+	elif item.has_meta("shelf_book") or item.get_node_or_null("BookItem") != null:
+		var title := _book_title(item)
+		var prompt := "Grip · Take " + title if xr else "E · Take " + title + "   Shift+E · Stow"
+		return {"target":item, "text":prompt, "point":point, "collider":item, "visible_pick":true}
 	elif item.is_in_group("world_food") and bool(item.get_meta("food_for_sale", false)):
 		var price := FOOD_CATALOG.price_bits(str(item.get_meta("item_id", "")))
 		# A keeper's live [sell] offer (world/mechanics/market/market.gd) is the price shown.
@@ -430,6 +524,8 @@ func _seat_target(seat: Node3D) -> Node3D:
 	return furniture
 
 func _door_hint(door: Node3D, from: Vector3, text: String) -> Dictionary:
+	if door.has_method("window_latch"): door = door.window_latch()
+	if door.has_method("window_hint"): text = ("Grip · " if xr else "[E] ") + door.window_hint()
 	if not door.has_method("grip_point") or is_instance_valid(door.get("holder")): return {}
 	var nearest: Node3D
 	var gap := INF
@@ -589,6 +685,7 @@ static func control_icons(control: String) -> Array:
 			"grip", "grip and tilt", "grip and pull down": icons.append("grip")
 			"trigger", "hold trigger": icons.append("trigger")
 			"stick": icons.append("stick")
+			"scroll": icons.append("cap:Scroll")
 			"lmb", "left click", "click", "drag", "mouse": icons.append("mouse_left")
 			"rmb", "right-click", "right click": icons.append("mouse_right")
 			"e", "q", "f", "r", "c", "1", "2", "3", "4", "tab", "esc", "space", "ctrl", "shift", "enter", "wasd":

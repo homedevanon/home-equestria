@@ -1,0 +1,50 @@
+{
+	"pinkie-flour": {
+		"name": "Bag of Flour", "category": "tools", "stack": 1, "consume": false, "drink": false,
+		"description": "Pinkie's flour for the cupcakes. Tip it into the mixing bowl.",
+		"mass": 1.0, "size_m": [0.195, 0.285, 0.133], "price_bits": 0,
+		"model": "../../../mods/pinkie_cupcakes/models/flour_bag"
+	},
+	"pinkie-sugar": {
+		"name": "Jar of Sugar", "category": "tools", "stack": 1, "consume": false, "drink": false,
+		"description": "Pinkie's sugar for the cupcakes. Tip it into the mixing bowl.",
+		"mass": 0.6, "size_m": [0.118, 0.201, 0.118], "price_bits": 0,
+		"model": "../../../mods/pinkie_cupcakes/models/sugar_jar"
+	},
+	"pinkie-eggs": {
+		"name": "Carton of Eggs", "category": "tools", "stack": 1, "consume": false, "drink": false,
+		"description": "Pinkie's eggs for the cupcakes. Crack them into the mixing bowl.",
+		"mass": 0.4, "size_m": [0.171, 0.150, 0.201], "price_bits": 0,
+		"model": "../../../mods/pinkie_cupcakes/models/egg_carton_open"
+	},
+	"pinkie-butter": {
+		"name": "Butter", "category": "tools", "stack": 1, "consume": false, "drink": false,
+		"description": "Pinkie's butter for the cupcakes. Drop it into the mixing bowl.",
+		"mass": 0.25, "size_m": [0.170, 0.050, 0.094], "price_bits": 0,
+		"model": "../../../mods/pinkie_cupcakes/models/butter"
+	},
+	"pinkie-batter-bowl": {
+		"name": "Bowl of Cupcake Batter", "category": "tools", "stack": 1, "consume": false, "drink": false,
+		"description": "Freshly mixed cupcake batter. Pour it into the cupcake tray.",
+		"mass": 1.2, "size_m": [0.243, 0.118, 0.243], "price_bits": 0,
+		"model": "../../../mods/pinkie_cupcakes/models/mixing_bowl_batter"
+	},
+	"pinkie-tray-batter": {
+		"name": "Tray of Cupcake Batter", "category": "tools", "stack": 1, "consume": false, "drink": false,
+		"description": "Twelve cupcake liners full of batter, ready for the oven.",
+		"mass": 1.0, "size_m": [0.357, 0.038, 0.279], "price_bits": 0,
+		"model": "../../../mods/pinkie_cupcakes/models/cupcake_tray_batter"
+	},
+	"pinkie-tray-baked": {
+		"name": "Tray of Baked Cupcakes", "category": "tools", "stack": 1, "consume": false, "drink": false,
+		"description": "Warm cupcakes, straight out of the oven. Set them down on the cake table to frost them.",
+		"mass": 1.0, "size_m": [0.357, 0.062, 0.279], "price_bits": 0,
+		"model": "../../../mods/pinkie_cupcakes/models/cupcake_tray_baked"
+	},
+	"pinkie-piping-bag": {
+		"name": "Piping Bag of Frosting", "category": "tools", "stack": 1, "consume": false, "drink": false,
+		"description": "Pink frosting for the cupcakes. Frost the tray on the cake table.",
+		"mass": 0.3, "size_m": [0.092, 0.259, 0.092], "price_bits": 0,
+		"model": "../../../mods/pinkie_cupcakes/models/piping_bag_frosting"
+	}
+}

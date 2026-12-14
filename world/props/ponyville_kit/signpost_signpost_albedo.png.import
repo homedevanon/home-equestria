@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://nh5wr7jpibqc"
-path="res://.godot/imported/signpost_signpost_albedo.png-da550a96cb564e1cf9345997801d7112.ctex"
+path.s3tc="res://.godot/imported/signpost_signpost_albedo.png-da550a96cb564e1cf9345997801d7112.s3tc.ctex"
+path.etc2="res://.godot/imported/signpost_signpost_albedo.png-da550a96cb564e1cf9345997801d7112.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "51a25070202af8263b48bdcaec77ed88"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/signpost_signpost_albedo.png"
-dest_files=["res://.godot/imported/signpost_signpost_albedo.png-da550a96cb564e1cf9345997801d7112.ctex"]
+dest_files=["res://.godot/imported/signpost_signpost_albedo.png-da550a96cb564e1cf9345997801d7112.s3tc.ctex", "res://.godot/imported/signpost_signpost_albedo.png-da550a96cb564e1cf9345997801d7112.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

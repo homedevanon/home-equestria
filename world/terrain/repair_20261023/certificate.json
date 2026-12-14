@@ -38,7 +38,8 @@
         99
       ],
       "old": "0_0_1_old.f32",
-      "new": "0_0_1_new.f32"
+      "new": "0_0_1_new.f32",
+      "destination": "0_0_1_destination.f32"
     },
     {
       "spacing": 2,

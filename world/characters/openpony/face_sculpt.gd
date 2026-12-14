@@ -17,6 +17,7 @@ var _closure := 0.0
 var _lid_materials: Array[ShaderMaterial] = []
 var _permanent_eyeshadow := false
 var _lid_projection := Transform3D.IDENTITY
+var _lid_projection_active := false
 
 ## Called after the head's normal coat dressing, including a later quality re-dress.
 func set_lid_color(color: Color, permanent: bool) -> void:
@@ -51,8 +52,10 @@ func set_freckles(color: Color) -> void:
 ## Share the existing head-motion correction used by the iris projection.
 func set_lid_projection(unpose: Transform3D) -> void:
 	_lid_projection = unpose
+	# colored_lid() returns the untouched surface while both weights are zero.
+	if not _lid_projection_active: return
 	for material in _lid_materials:
-		material.set_shader_parameter("eyelid_rest_from_pose", unpose)
+		material.set_shader_parameter(&"eyelid_rest_from_pose", unpose)
 
 func _apply_lid_color() -> void:
 	var amount := Vector2.ONE
@@ -63,7 +66,13 @@ func _apply_lid_color() -> void:
 			var upper := maxf(float(_weights.get("lid_flat" + suffix, 0.0)), float(_weights.get("upper" + suffix, 0.0)))
 			upper = maxf(upper, float(_weights.get("eye_smile" + suffix, 0.0)) * .5)
 			amount[side] = maxf(clampf(_closure,0.0,1.0), clampf(upper,0.0,1.0) * visible)
-	for material in _lid_materials: material.set_shader_parameter("eyelid_weights", amount)
+	# Restore the latest head pose on every rig and merged material before the first
+	# tinted frame, even if the head stopped moving before this blink or expression.
+	var waking := not _lid_projection_active and amount != Vector2.ZERO
+	_lid_projection_active = amount != Vector2.ZERO
+	for material in _lid_materials:
+		if waking: material.set_shader_parameter(&"eyelid_rest_from_pose", _lid_projection)
+		material.set_shader_parameter(&"eyelid_weights", amount)
 
 func bind(model: Node) -> void:
 	for node in model.find_children("*", "MeshInstance3D", true, false):

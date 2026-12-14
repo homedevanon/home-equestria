@@ -1,0 +1,15 @@
+{
+	"id": "spike_ride",
+	"name": "Spike Rides Along",
+	"version": "0.11.0",
+	"author": "Anon",
+	"description": "Spike and Twilight are a pair: whenever his own day leaves him free, Spike rides on Twilight's back, sitting on her rump, and goes wherever her day takes her. He hops down for his own plans, at bedtime, or when someone says so.",
+	"game_version": "0.3.2",
+	"api": 1,
+	"entry": "res://mods/spike_ride/main.gd",
+	"extends": [
+		"res://mods/spike_ride/spike_ext.gd",
+		"res://mods/spike_ride/director_ext.gd",
+		"res://mods/spike_ride/console_ext.gd"
+	]
+}

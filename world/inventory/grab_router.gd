@@ -49,6 +49,9 @@ func select(side: String, sample: Dictionary) -> Dictionary:
 func commit(side: String, sample: Dictionary) -> bool:
 	var selected := offer(side)
 	if selected.is_empty() or not available(): return false
+	if _blocked(sample,selected):
+		offers.erase(side)
+		return false
 	var provider: Node = selected.get("provider")
 	if not is_instance_valid(provider): offers.erase(side); return false
 	if inventory.hand_busy(side) and not inventory.equipped_only(side): offers.erase(side); return false
@@ -69,8 +72,12 @@ func consume(side: String) -> void:
 	consumed[side]=true
 	offers.erase(side)
 
+func _blocked(sample: Dictionary, item: Dictionary) -> bool:
+	if not inventory.case.visible: return false
+	return inventory.case.has_method("blocks_pick") and inventory.case.blocks_pick(sample,item)
+
 func _physics_process(delta: float) -> void:
-	if not available():
+	if not available() or inventory.player_body.has_meta("vr_action_wheel_open"):
 		# Reset once; on desktop this ran every tick, building two dictionaries (W2 perf pass).
 		if not offers.is_empty() or armed.size() != 2 or armed.get("left") != false or armed.get("right") != false \
 				or down.size() != 2 or down.get("left") != true or down.get("right") != true:
@@ -85,6 +92,11 @@ func _physics_process(delta: float) -> void:
 		if not sample.get("active", false) or not palm(sample).is_finite() or not tracking.is_finite():
 			offers.erase(side); armed[side] = false; down[side] = true; continue
 		var pressed: bool = float(sample.get("grip", 0.0)) > (.25 if down[side] else .45)
+		if _blocked(sample,offers.get(side,{})):
+			offers.erase(side)
+			down[side]=pressed
+			armed[side]=not pressed
+			continue
 		if not pressed: armed[side] = true; consumed[side] = false
 		if pressed and consumed[side]: offers.erase(side); down[side] = pressed; continue
 		if not armed[side]: offers.erase(side); down[side]=pressed; continue
@@ -96,5 +108,6 @@ func _physics_process(delta: float) -> void:
 			commit(side, sample)
 		elif refresh:
 			offers[side] = select(side, sample)
-			if pressed: commit(side, sample)
+			if _blocked(sample,offers[side]): offers.erase(side)
+			elif pressed: commit(side, sample)
 		down[side] = pressed

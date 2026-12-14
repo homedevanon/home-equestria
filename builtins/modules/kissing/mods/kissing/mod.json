@@ -1,0 +1,9 @@
+{
+	"id": "kissing",
+	"name": "Kissing",
+	"version": "1.2.18",
+	"author": "modChad",
+	"description": "Hold K to kiss the pony in front of you, no carrying needed: she comes to you and reaches up to your lips. In VR, lean in close. Whether she kisses back, and how deeply, follows the game's own friendship and romance rules. Her excitement builds instead of bursting: a unicorn's horn glows and hums softly, growing with the kiss and your bond; a pegasus's spread wings shiver; an earth pony grows fidgety. In a deep kiss with a partner she rears up into your arms and rests her forehooves over your shoulders (Shift+K turns this on or off). Ponies nearby remember seeing it.",
+	"game_version": "0.3.1-maredev",
+	"entry": "res://mods/kissing/main.gd"
+}

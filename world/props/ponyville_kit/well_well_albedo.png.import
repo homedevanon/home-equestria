@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c7e6qcp3hdxmx"
-path="res://.godot/imported/well_well_albedo.png-945194a346f47c57c55cae641e600e5b.ctex"
+path.s3tc="res://.godot/imported/well_well_albedo.png-945194a346f47c57c55cae641e600e5b.s3tc.ctex"
+path.etc2="res://.godot/imported/well_well_albedo.png-945194a346f47c57c55cae641e600e5b.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b80ff7a7950118e2857727a52daa2049"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/well_well_albedo.png"
-dest_files=["res://.godot/imported/well_well_albedo.png-945194a346f47c57c55cae641e600e5b.ctex"]
+dest_files=["res://.godot/imported/well_well_albedo.png-945194a346f47c57c55cae641e600e5b.s3tc.ctex", "res://.godot/imported/well_well_albedo.png-945194a346f47c57c55cae641e600e5b.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

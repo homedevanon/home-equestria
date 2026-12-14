@@ -1,0 +1,54 @@
+{
+	"bays": {
+		"a": [-0.075, 4.065, 0.168, 0.87, 0.983],
+		"b": [0.06, 3.9, 0.025, 1.14, 0.69],
+		"c": [1.035, 2.929, 0.015, 0.596, 0.49],
+		"d": [1.017, 3.585, 0.019, 0.959, 0.749],
+		"e": [-2.452, 5.358, 0.022, 0.609, 1.19],
+		"f": [0, 3.117, 0.02, 0.874, 0.54],
+		"g": [-0.982, 3.056, 0.029, 0.962, 0.864],
+		"h": [-1.46, 3.276, 0.018, 0.97, 0.918]
+	},
+	"styles": {
+		"house_c": {
+			"mark":"rose", "stem":"ac486c", "bloom":"ea83a7", "dot":"f3b65e",
+			"inks": {"outside":"fff0df", "beam":"884546", "sash":"aa4c69", "endgrain":"653b43", "thatch":"e8cf88", "hay":"f5de9b", "straw":"a77f47", "door":"d55483", "inset":"8b325a", "shutter":"bd5076", "pom":"fa9ab3"},
+			"second": {"outside":"fff2e2", "door":"c85072", "inset":"82354f", "shutter":"aa5066"}
+		},
+		"house_f": {
+			"mark":"primrose", "stem":"b36656", "bloom":"f38a9c", "dot":"ffc957",
+			"inks": {"outside":"fff3cf", "beam":"884931", "sash":"a04a58", "endgrain":"674139", "thatch":"ebd58b", "hay":"f9e9a9", "straw":"b68547", "door":"c6506a", "inset":"88384a", "shutter":"b94e63", "pom":"ee85a2"},
+			"second": {"outside":"fff1c7", "door":"357d78", "inset":"275358", "shutter":"ab5467"}
+		},
+		"house_d": {
+			"mark":"orchard", "stem":"995541", "bloom":"e66c80", "dot":"ffc67a",
+			"inks": {"outside":"ffeddb", "beam":"864939", "sash":"904535", "endgrain":"573939", "thatch":"e4c281", "hay":"f2d894", "straw":"b3874a", "door":"c84a5e", "inset":"85374a", "shutter":"778150", "pom":"f88da1"},
+			"second": {"outside":"ffe5ce", "door":"39766f", "inset":"28504e", "shutter":"ac5667"}
+		},
+		"house_g": {
+			"mark":"breeze", "stem":"687ca1", "bloom":"d881a5", "dot":"e8b451",
+			"inks": {"outside":"c9e1ea", "beam":"495c68", "sash":"426072", "endgrain":"364653", "thatch":"e7cd92", "hay":"f8dea3", "straw":"ac864f", "door":"416780", "inset":"2c4259", "shutter":"496c82", "pom":"e590a2"},
+			"second": {"outside":"cde8eb", "door":"c0507f", "inset":"7c3457", "shutter":"a6557d"}
+		},
+		"house_a": {
+			"mark":"reeds", "stem":"62816e", "bloom":"e57696", "dot":"e4ae52",
+			"inks": {"outside":"e4f1dc", "beam":"516862", "sash":"50716a", "endgrain":"354e4a", "thatch":"e4cf90", "hay":"f6e2a2", "straw":"b88f55", "door":"c55268", "inset":"8d384b", "shutter":"668660", "pom":"ef7a98"},
+			"second": {"outside":"e3f4e6", "door":"41867d", "inset":"305e54", "shutter":"407368"}
+		},
+		"house_h": {
+			"mark":"wheat", "stem":"a8594b", "bloom":"de7768", "dot":"e6ae54",
+			"inks": {"outside":"ffedd6", "beam":"864630", "sash":"95563a", "endgrain":"674438", "thatch":"e6c07b", "hay":"f4d491", "straw":"a87947", "door":"40766c", "inset":"21504b", "shutter":"497f76", "pom":"ec95a2"},
+			"second": {"outside":"ffe8d0", "door":"c54d77", "inset":"88344e", "shutter":"ac5062"}
+		},
+		"house_e": {
+			"mark":"pea", "stem":"62805a", "bloom":"e67892", "dot":"dcaa57",
+			"inks": {"outside":"f6f1d1", "beam":"645839", "sash":"74613f", "endgrain":"4e3f34", "thatch":"dfc77c", "hay":"f2df92", "straw":"a78949", "door":"3d786c", "inset":"295b51", "shutter":"68854e", "pom":"e97f9d"},
+			"second": {"outside":"faf2d7", "door":"b74e6d", "inset":"75304c", "shutter":"819754"}
+		},
+		"house_b": {
+			"mark":"plumes", "stem":"924767", "bloom":"cd719f", "dot":"f8aabe",
+			"inks": {"outside":"fff6df", "beam":"715361", "sash":"99496f", "endgrain":"513548", "thatch":"ebd59a", "hay":"f9e6ac", "straw":"b49769", "door":"cc5084", "inset":"832958", "shutter":"a35d88", "pom":"f996af"},
+			"second": {"outside":"fff5e3", "door":"a35982", "inset":"6c3856", "shutter":"90517e"}
+		}
+	}
+}

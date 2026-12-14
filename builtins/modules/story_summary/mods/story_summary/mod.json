@@ -1,0 +1,14 @@
+{
+	"id": "story_summary",
+	"name": "Story Summary",
+	"version": "2.0.0-dev7",
+	"author": "Anon",
+	"description": "Turns finished conversations into editable events with facts only their witnesses know, lets news spread as gossip when ponies spend time together, and lets Luna learn about Anon through the dreams of sleeping ponies. Development build: stage 7 (chronicle).",
+	"game_version": "0.3.2",
+	"entry": "res://mods/story_summary/main.gd",
+	"extends": [
+		"res://mods/story_summary/settings_ext.gd",
+		"res://mods/story_summary/story_memory_ext.gd",
+		"res://mods/story_summary/sleep_ext.gd"
+	]
+}

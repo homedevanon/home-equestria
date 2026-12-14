@@ -20,6 +20,8 @@ static func apply(root: Node) -> int:
 	root.set_meta("stone_dressing", materials)
 	var count := 0
 	for node: Node in root.find_children("*", "MeshInstance3D", true, false):
+		# These stoops have surveyed, individual flagstones and baked UVs.
+		if node.has_meta("cottage_stone"): continue
 		var kind := kind_of(String(node.name))
 		if kind.is_empty(): continue
 		(node as MeshInstance3D).material_override = materials[kind]

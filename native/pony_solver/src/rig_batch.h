@@ -152,6 +152,7 @@ private:
 	int32_t audit_steps = 15;
 	int32_t tasks = -1; // -1 all pool threads; 0 the caller alone; n caller + at most n pool tasks
 	bool links_native = true;
+	bool check_body_pins = false;
 	// Statistics of the last step.
 	int64_t last_gather_usec = 0, last_compute_usec = 0, last_post_usec = 0;
 	int32_t last_batched = 0, last_workers = 0;
@@ -198,6 +199,7 @@ public:
 	void hold(int32_t p_row, bool p_hold);
 	// Fixtures: -1 every pool thread, 0 the calling thread alone, n the caller plus n pool tasks.
 	void set_tasks(int32_t p_tasks);
+	void set_check_body_pins(bool p_enabled);
 	bool is_batched(int32_t p_row) const;
 	String why(int32_t p_row) const;
 	Dictionary stats() const;

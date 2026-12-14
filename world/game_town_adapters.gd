@@ -61,3 +61,8 @@ static func attach(game: Node3D, town: Node) -> void:
 	# Small parts stop casting shadows; houses become occluders (world/performance/).
 	var budget: Node = preload("res://world/performance/town_render_budget.gd").new()
 	budget.name = "RenderBudget"; town.add_child(budget); budget.setup(town)
+	# Summer tree crowns cast their sun shadow from solid hulls once the budget has merged the
+	# tree casters (dev 2026-12-13; --try=no_crown_hulls keeps the leaf cards for one launch).
+	preload("res://world/performance/crown_hull_shadows.gd").attach(town)
+	preload("res://world/performance/house_impostors.gd").attach(town)
+	preload("res://world/performance/town_scenery_lod.gd").attach(town)

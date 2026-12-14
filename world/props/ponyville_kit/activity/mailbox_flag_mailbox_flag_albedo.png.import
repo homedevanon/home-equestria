@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cv3ttwgposufa"
-path="res://.godot/imported/mailbox_flag_mailbox_flag_albedo.png-c4652485718338fd8f13611c0afc5e93.ctex"
+path.s3tc="res://.godot/imported/mailbox_flag_mailbox_flag_albedo.png-c4652485718338fd8f13611c0afc5e93.s3tc.ctex"
+path.etc2="res://.godot/imported/mailbox_flag_mailbox_flag_albedo.png-c4652485718338fd8f13611c0afc5e93.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "c7d1345f14995f15cf8e861b7a6c09b1"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/activity/mailbox_flag_mailbox_flag_albedo.png"
-dest_files=["res://.godot/imported/mailbox_flag_mailbox_flag_albedo.png-c4652485718338fd8f13611c0afc5e93.ctex"]
+dest_files=["res://.godot/imported/mailbox_flag_mailbox_flag_albedo.png-c4652485718338fd8f13611c0afc5e93.s3tc.ctex", "res://.godot/imported/mailbox_flag_mailbox_flag_albedo.png-c4652485718338fd8f13611c0afc5e93.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

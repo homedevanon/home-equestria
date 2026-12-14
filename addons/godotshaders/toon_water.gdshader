@@ -24,8 +24,9 @@ uniform vec2 water_size = vec2(128.0, 128.0);
 
 // Uniforms for transparency and depth effects
 
-uniform sampler2D DEPTH_TEXTURE : hint_depth_texture, filter_linear_mipmap;
-uniform sampler2D SCREEN_TEXTURE : hint_screen_texture, filter_linear_mipmap;
+// Only depth is needed for the shoreline. Accumulate covered colour and
+// coverage together, then let the hardware blend the lit water over the bed.
+uniform sampler2D DEPTH_TEXTURE : hint_depth_texture, filter_linear;
 uniform float water_transparency = 0.8; // Adjust this to control overall water transparency
 uniform float water_depth_factor = 0.1; // Adjust this to control how quickly water becomes opaque with depth
 
@@ -321,8 +322,7 @@ void fragment() {
     if (ice_kind == 1) iced = still_ice_cover(water_ice, depth_diff, water_world.xz);
     else if (ice_kind == 2) iced = river_ice_rim(water_ice, UV.x, water_world.xz);
     
-    vec4 background = texture(SCREEN_TEXTURE, SCREEN_UV);
-    vec4 final_color = background;
+    vec4 final_color = vec4(0.0);
     if (iced < 0.999) {
         // Calculate basic water effect (skipped under whole ice: the costly part)
         vec4 water_color = water(UV * tile, vec3(0, 1, 0), TIME * distortion_speed);
@@ -333,28 +333,26 @@ void fragment() {
         // Calculate water opacity based on depth
         float water_opacity = clamp(depth_diff * water_depth_factor, 0.0, 1.0);
         
-        // Mix water color with the scene behind it
-        final_color = mix(background, water_color, water_opacity * water_transparency);
+        final_color = vec4(water_color.rgb, 1.0) * (water_opacity * water_transparency * water_color.a);
         
         // Add foam
-        final_color = mix(final_color, FOAM_COL, foam);
+        final_color = mix(final_color, vec4(FOAM_COL.rgb, 1.0), foam * FOAM_COL.a);
         
         // Rain rings on open water near the eye
         if (rain_amount > 0.001) {
             float fade = 1.0 - smoothstep(ripple_distance * 0.5, ripple_distance, linear_water_depth);
             if (fade > 0.0) {
                 float rings = rain_ripples(water_world.xz, TIME) * fade * (1.0 - iced) * clamp(rain_amount * 1.5, 0.0, 1.0);
-                final_color.rgb = mix(final_color.rgb, FOAM_COL.rgb, rings * 0.55);
+                final_color = mix(final_color, vec4(FOAM_COL.rgb, 1.0), rings * 0.55);
             }
         }
     }
     if (iced > 0.001) {
-        vec3 ice_rgb = mix(background.rgb, ice_colour(water_world.xz), 0.9);
-        final_color = mix(final_color, vec4(ice_rgb, 1.0), iced);
+        final_color = mix(final_color, vec4(ice_colour(water_world.xz) * 0.9, 0.9), iced);
     }
     
     // Set final color and alpha (ice is a little glossy; open water keeps the default roughness)
-    ALBEDO = final_color.rgb;
+    ALBEDO = final_color.rgb / max(final_color.a, 0.0001);
     ALPHA = final_color.a;
     ROUGHNESS = mix(1.0, 0.25, iced);
 }

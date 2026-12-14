@@ -1,6 +1,8 @@
 extends Node3D
 ## Five quick slots, the first five briefcase slots (dev 2026-09-30: exactly five on the wrist,
 ## the whole inventory only in the briefcase). Placement and input belong to the inventory.
+const STYLE := preload("res://world/ui/menu_style.gd")
+const KEYCAP := preload("res://world/ui/action_key.gd")
 const CARRIER := preload("res://world/inventory/forearm_panel.gd")
 const CATALOG := preload("res://world/inventory/item_catalog.gd")
 const SLOTS := 5
@@ -65,13 +67,14 @@ func setup(inventory: RefCounted, desktop: bool) -> void:
 		# The sleeve outline writes no depth. Draw cuff layers after that pass while
 		# retaining depth tests against opaque hands, sleeves and world objects.
 		m.render_priority = 1
-	_idle.albedo_color = Color(.12, .14, .13, .72)
-	_lit.albedo_color = Color(.45, .70, .85, .85)
-	_selected_material.albedo_color = Color(.93, .80, .45, .95)
+	_idle.albedo_color = Color(STYLE.INK,.83)
+	_lit.albedo_color = Color(STYLE.VIOLET,.92)
+	_selected_material.albedo_color = Color(STYLE.ROSE,.92)
 	if desktop: _build_hud()
 	else: _build_strip()
 	if not desktop:
 		_hint = Label3D.new(); _hint.render_priority = 2; _hint.pixel_size = .00020; _hint.font_size = 36
+		_hint.font = HUD_FONT
 		_hint.text = VR_HINT
 		_hint.position = Vector3(0, -.037, .006); add_child(_hint)
 		_carrier = CARRIER.new(); add_child(_carrier)
@@ -96,10 +99,10 @@ func _build_strip() -> void:
 		icon.shaded = false; icon.double_sided = false; icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(icon); _icons.append(icon)
 		var count := Label3D.new(); count.render_priority = 2; count.pixel_size = .00018; count.font_size = 56; count.outline_size = 14
-		count.position = Vector3(x + .011, -.012, .005); count.double_sided = false
+		count.font = STYLE.BOLD; count.position = Vector3(x + .011, -.012, .005); count.double_sided = false
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; add_child(count); _counts.append(count)
 		var key := Label3D.new(); key.render_priority = 2; key.pixel_size = .00016; key.font_size = 40; key.outline_size = 10
-		key.text = str(i + 1); key.modulate = Color(1, 1, 1, .6); key.double_sided = false
+		key.text = str(i + 1); key.modulate = STYLE.CREAM; key.font = STYLE.BOLD; key.double_sided = false
 		key.position = Vector3(x - .012, .012, .005); add_child(key); _keys.append(key)
 
 func _build_hud() -> void:
@@ -107,35 +110,58 @@ func _build_hud() -> void:
 	var bar := Control.new()
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; _hud.add_child(bar)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	var width := SLOTS * 72 - 6
-	bar.offset_left = -width * .5; bar.offset_right = width * .5; bar.offset_top = -80; bar.offset_bottom = -14
+	var width := SLOTS * 78 - 6
+	bar.offset_left = -width * .5; bar.offset_right = width * .5; bar.offset_top = -86; bar.offset_bottom = -14
 	# Pony speech captions sit above the bar and its hint (world/ui/speech_caption.gd).
 	bar.add_to_group("caption_clearance")
 	for i in SLOTS:
-		var panel := Panel.new(); panel.size = Vector2(66, 66)
-		panel.position = Vector2(i * 72, 0)
+		var panel := Panel.new(); panel.size = Vector2(72, 72)
+		panel.position = Vector2(i * 78, 0)
 		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE; bar.add_child(panel); _panels.append(panel)
 		var icon := TextureRect.new(); icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; icon.position = Vector2(9, 7); icon.size = Vector2(48, 48)
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED; icon.position = Vector2(9, 9); icon.size = Vector2(56, 56)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE; panel.add_child(icon); _hud_icons.append(icon)
-		var key := Label.new(); key.text = str(i + 1); key.position = Vector2(5, 1)
-		key.mouse_filter = Control.MOUSE_FILTER_IGNORE; key.add_theme_font_size_override("font_size", 13); panel.add_child(key)
-		var count := Label.new(); count.position = Vector2(34, 44); count.size = Vector2(28, 20)
-		count.mouse_filter = Control.MOUSE_FILTER_IGNORE; count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		count.add_theme_font_size_override("font_size", 15); panel.add_child(count); _hud_counts.append(count)
+		var key := Control.new()
+		key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		key.draw.connect(_draw_key.bind(key,i))
+		panel.add_child(key)
+		var count := Label.new()
+		count.position = Vector2(37,46)
+		count.size = Vector2(32,23)
+		count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		count.add_theme_font_override("font",STYLE.BOLD)
+		count.add_theme_font_size_override("font_size",17)
+		count.add_theme_color_override("font_color",STYLE.CREAM)
+		count.add_theme_stylebox_override("normal",STYLE.box(Color(STYLE.INK,.92),Color(1,1,1,.14),1,10,0,0))
+		panel.add_child(count)
+		_hud_counts.append(count)
 		var button := Button.new(); button.flat = true; button.size = panel.size
 		button.focus_mode = Control.FOCUS_NONE; panel.add_child(button)
 		button.pressed.connect(func():
 			if Input.is_key_pressed(KEY_SHIFT):
-				if move_source < 0: move_source = i
-				else: slot_move.emit(move_source, i); move_source = -1
-			else: slot_selected.emit(i))
+				if move_source < 0:
+					if not store.slots[i].is_empty(): move_source = i
+				else:
+					var from := move_source
+					move_source = -1
+					slot_move.emit(from,i)
+			else:
+				move_source = -1
+				slot_selected.emit(i)
+			refresh())
 	# Messages are wider than five slots; centre a wide line just above the bar.
 	_hud_hint = Label.new(); _hud_hint.position = Vector2(width * .5 - 360, -40)
 	_hud_hint.size = Vector2(720, 36); _hud_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_hint.add_theme_font_override("font",STYLE.BOLD)
+	_hud_hint.add_theme_color_override("font_outline_color",STYLE.INK)
+	_hud_hint.add_theme_constant_override("outline_size",6)
 	_hud_hint.text = DESKTOP_HINT
 	_hud_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE; bar.add_child(_hud_hint)
 	_hud_hint.add_to_group("caption_clearance")
+
+func _draw_key(key: Control, i: int) -> void:
+	KEYCAP.draw(key,str(i+1),Vector2(2,2),22)
 
 func select(index: int) -> void:
 	selected = index; refresh()
@@ -149,16 +175,17 @@ func refresh() -> void:
 		var slot: Dictionary = store.slots[i]
 		var texture: Texture2D = null if slot.is_empty() else CATALOG.icon(slot.id)
 		var amount := 0 if slot.is_empty() else int(slot.count)
-		var text := "" if slot.is_empty() else str(amount)
+		var text := "" if amount<2 else str(amount)
 		var alpha := .35 if not slot.is_empty() and amount == 0 else 1.0
 		if not _icons.is_empty():
 			_cells[i].material_override = _selected_material if i == selected else _lit if i == hovered else _idle
 			_icons[i].texture = texture; _icons[i].modulate.a = alpha; _counts[i].text = text
 		if not _hud_icons.is_empty():
-			var style := StyleBoxFlat.new(); style.bg_color = Color(.10, .12, .11, .88)
-			style.set_corner_radius_all(5); style.set_border_width_all(3 if i == selected else 1)
-			style.border_color = Color("edcd84") if i == selected else Color("718278")
-			_panels[i].add_theme_stylebox_override("panel", style)
+			var edge := STYLE.BUTTER if move_source==i else STYLE.PINK if i==selected else Color(STYLE.MUTED,.7)
+			var active := i==selected or i==move_source
+			var fill := STYLE.DUSK.lerp(STYLE.LILAC,.36) if active else Color(STYLE.INK,.88)
+			_panels[i].add_theme_stylebox_override("panel",STYLE.box(fill,edge,3 if active else 1,15,0,0))
+			_hud_counts[i].visible = amount>1
 			_hud_icons[i].texture = texture; _hud_icons[i].modulate.a = alpha; _hud_counts[i].text = text
 
 	if _hud_hint != null: _hud_hint.visible = not message.is_empty()
@@ -307,7 +334,7 @@ func set_head_controls(value: bool) -> void:
 	if head_controls == value: return
 	head_controls = value
 	_hint.text = message if not message.is_empty() else HEAD_HINT if value else VR_HINT
-	_hint.font = HUD_FONT if value else null
+	_hint.font = HUD_FONT
 	_hint.pixel_size = .00032 if value else .00020
 	_hint.font_size = 40 if value else 36
 	_hint.outline_size = 3 if value else 12

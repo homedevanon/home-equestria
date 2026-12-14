@@ -1,0 +1,9 @@
+{
+	"id": "anonfilly",
+	"name": "Anonfilly (NPC)",
+	"version": "1.0.0",
+	"author": "Home: Equestria",
+	"description": "Anonfilly lives in Ponyville as a resident filly: green coat, black mane and tail, a black question mark on her flank, and a very bad attitude about being small. She insists she used to be a grown human, and nopony believes her.",
+	"game_version": "0.0.9",
+	"entry": "res://mods/anonfilly/main.gd"
+}

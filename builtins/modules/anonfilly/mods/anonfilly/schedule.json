@@ -1,0 +1,113 @@
+{
+	"character_tag": "anonfilly",
+	"default_location": "ponyville_market",
+	"schedules": [
+		{
+			"days": [
+				"Monday",
+				"Tuesday",
+				"Wednesday",
+				"Thursday",
+				"Friday"
+			],
+			"time_slots": [
+				"morning"
+			],
+			"location_id": "ponyville_market",
+			"activity_hint": "Running errands because a grown-up told her to, visibly resenting it.",
+			"priority": 0
+		},
+		{
+			"days": [
+				"Monday",
+				"Tuesday",
+				"Wednesday",
+				"Thursday",
+				"Friday"
+			],
+			"time_slots": [
+				"afternoon"
+			],
+			"choices": [
+				{
+					"location_id": "ponyville_market",
+					"activity_hint": "Running errands because a grown-up told her to, visibly resenting it.",
+					"weight": 40
+				},
+				{
+					"location_id": "sugarcube_corner",
+					"activity_hint": "Sitting in Sugarcube Corner, unimpressed by everything.",
+					"weight": 35
+				},
+				{
+					"location_id": "golden_oak_library",
+					"activity_hint": "Reading over the foals' heads in the library, looking for anything about humans.",
+					"weight": 25
+				}
+			],
+			"priority": 0
+		},
+		{
+			"days": [
+				"Monday",
+				"Wednesday",
+				"Friday"
+			],
+			"time_slots": [
+				"evening"
+			],
+			"location_id": "golden_oak_library",
+			"activity_hint": "Reading over the foals' heads in the library, looking for anything about humans.",
+			"priority": 0
+		},
+		{
+			"days": [
+				"Tuesday",
+				"Thursday"
+			],
+			"time_slots": [
+				"evening"
+			],
+			"location_id": "ponyville_market",
+			"activity_hint": "Loitering in the square with nowhere to be.",
+			"priority": 0
+		},
+		{
+			"days": [
+				"Saturday"
+			],
+			"time_slots": [
+				"any"
+			],
+			"choices": [
+				{
+					"location_id": "ponyville_market",
+					"activity_hint": "At the market, being fleeced by a stallholder.",
+					"weight": 40
+				},
+				{
+					"location_id": "sweet_apple_acres",
+					"activity_hint": "Leaning on the farm fence, refusing to help and refusing to leave.",
+					"weight": 35
+				},
+				{
+					"location_id": "flower_shop",
+					"activity_hint": "Lurking by the flower stand, offering unhelpful commentary.",
+					"weight": 25
+				}
+			],
+			"priority": 0
+		},
+		{
+			"days": [
+				"Sunday"
+			],
+			"time_slots": [
+				"any"
+			],
+			"location_id": "sugarcube_corner",
+			"activity_hint": "Wandering the empty town, which is the only time she looks happy.",
+			"priority": 0
+		}
+	]
+}

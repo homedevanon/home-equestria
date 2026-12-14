@@ -1,7 +1,6 @@
 extends RefCounted
 ## Visible reference furniture, in metres. Does not alter the tested traversal collision.
 const KIT := preload("res://world/buildings/golden_oak/furniture_kit.gd")
-const OPEN_BOOK := preload("res://world/books/open_book.gd")
 
 static func lathe(parent: Node3D, label_text: String, profile: PackedVector2Array, finish: Material, at: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var st := SurfaceTool.new()
@@ -57,19 +56,7 @@ static func reading_stand(parent: Node3D, at: Vector3) -> void:
 	frame.add_child(desk)
 	KIT.box(desk, "CarvedDesk", Vector3(0.49, 0.032, 0.36), Vector3.ZERO, KIT.material("d47554"))
 	KIT.tube(desk, "BookLip", PackedVector3Array([Vector3(-0.235, 0.023, 0.165), Vector3(0.235, 0.023, 0.165)]), 0.016, wood)
-	var book := OPEN_BOOK.new()
-	book.name = "OpenReferenceBook"
-	book.position.y = 0.047
-	desk.add_child(book)
-	book.build(Color("586841"))
-	book.open_amount = 1.0
-	# Printed constellation marks on the actual open pages; library books remain
-	# available beside the stand through the unchanged physical shelf-book system.
-	var ink := KIT.material("655340")
-	for side: float in [-1.0, 1.0]:
-		for row: int in 6:
-			var length: float = 0.1 - float(row % 3) * 0.012
-			KIT.box(desk, "PrintedPageLine", Vector3(length, 0.001, 0.002), Vector3(side * 0.105, 0.056, -0.085 + row * 0.025), ink)
+	KIT.BOOKS.stack(desk, Transform3D(Basis.IDENTITY, Vector3(0,.016,.004)), "golden_oak:reading_stand", 1, Vector3(.226,.032,.275), true)
 
 static func lantern(parent: Node3D, at: Vector3, ceiling_y: float) -> void:
 	var frame := Node3D.new()

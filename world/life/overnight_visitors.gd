@@ -7,7 +7,7 @@ const DISTRIBUTION := preload("res://world/population/population_distribution.gd
 const DESTINATION := "ponyville"
 ## These towns currently have no playable settlement. Remove an origin when it opens;
 ## an authored native zone also makes it ineligible, whether currently streamed in or not.
-const ORIGINS := ["canterlot", "cloudsdale", "appleloosa", "los_pegasus", "dodge_city",
+const ORIGINS := ["cloudsdale", "appleloosa", "los_pegasus", "dodge_city",
 	"crystal_empire", "rock_farm", "starlights_village"]
 const MAX_VISITORS := 3
 const ARRIVAL_CHANCE := 0.4

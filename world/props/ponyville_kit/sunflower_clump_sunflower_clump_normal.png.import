@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dxkvpwovlrxvr"
-path="res://.godot/imported/sunflower_clump_sunflower_clump_normal.png-97262dfc8fb54753779b847761dc40fe.ctex"
+path.s3tc="res://.godot/imported/sunflower_clump_sunflower_clump_normal.png-97262dfc8fb54753779b847761dc40fe.s3tc.ctex"
+path.etc2="res://.godot/imported/sunflower_clump_sunflower_clump_normal.png-97262dfc8fb54753779b847761dc40fe.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f07c41212a70cc0809c978ea5ef627e1"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/sunflower_clump_sunflower_clump_normal.png"
-dest_files=["res://.godot/imported/sunflower_clump_sunflower_clump_normal.png-97262dfc8fb54753779b847761dc40fe.ctex"]
+dest_files=["res://.godot/imported/sunflower_clump_sunflower_clump_normal.png-97262dfc8fb54753779b847761dc40fe.s3tc.ctex", "res://.godot/imported/sunflower_clump_sunflower_clump_normal.png-97262dfc8fb54753779b847761dc40fe.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

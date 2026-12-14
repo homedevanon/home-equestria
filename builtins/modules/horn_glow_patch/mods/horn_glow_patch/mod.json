@@ -1,0 +1,10 @@
+{
+	"id": "horn_glow_patch",
+	"name": "Horn Glow: idle fix",
+	"version": "1.0.1",
+	"author": "devanon",
+	"description": "For Horn Glow 1.1.1: a horn's glow runs only while the horn is lit, its glow or hum is still on, or another mod lights it, not on every frame for every unicorn. The glow and its hum are unchanged.",
+	"game_version": "0.3.0-maredev",
+	"patches": {"horn_glow": "1.1.1"},
+	"extends": ["res://mods/horn_glow_patch/ext/glow.gd", "res://mods/horn_glow_patch/ext/main.gd"]
+}

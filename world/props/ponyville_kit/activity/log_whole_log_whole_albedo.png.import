@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d1nfhj85bstnv"
-path="res://.godot/imported/log_whole_log_whole_albedo.png-b40911eeca500c8b22cc36f38b8ab96f.ctex"
+path.s3tc="res://.godot/imported/log_whole_log_whole_albedo.png-b40911eeca500c8b22cc36f38b8ab96f.s3tc.ctex"
+path.etc2="res://.godot/imported/log_whole_log_whole_albedo.png-b40911eeca500c8b22cc36f38b8ab96f.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "75ab6124654e2cd07f5f256247647524"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/activity/log_whole_log_whole_albedo.png"
-dest_files=["res://.godot/imported/log_whole_log_whole_albedo.png-b40911eeca500c8b22cc36f38b8ab96f.ctex"]
+dest_files=["res://.godot/imported/log_whole_log_whole_albedo.png-b40911eeca500c8b22cc36f38b8ab96f.s3tc.ctex", "res://.godot/imported/log_whole_log_whole_albedo.png-b40911eeca500c8b22cc36f38b8ab96f.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

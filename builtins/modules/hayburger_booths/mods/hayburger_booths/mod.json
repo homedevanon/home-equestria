@@ -1,0 +1,12 @@
+{
+	"id": "hayburger_booths",
+	"name": "Hayburger Booths",
+	"version": "0.1.8",
+	"author": "mitty",
+	"description": "New booths at the Hayburger: a long booth by each front window and two small booths at each back spot. Sit down with E, and ask any pony to sit with you: she takes the seat across the table. A pony following you (a date, \"follow me\") comes in and sits with you when you sit down. Ponies slide along the long benches to their seats.",
+	"game_version": "0.3.2-maredev",
+	"extends": [
+		"res://mods/hayburger_booths/ext/hayburger_interior.gd",
+		"res://mods/hayburger_booths/ext/seating.gd"
+	]
+}

@@ -1,0 +1,1036 @@
+{
+  "_what": "Daily plans for every pony (dev 2026-09-26), rolled like a mad-libs loot table each morning: a verb (action), a target and a reason, a few times a day, with free time between (the living world: wandering, friends, invitations, getting sidetracked). docs/DAY_PLANS.md explains every field and how to add an action.",
+  "day": {
+    "steps": [
+      3,
+      5
+    ],
+    "start_hour": [
+      7.5,
+      9.5
+    ],
+    "gap_minutes": [
+      6,
+      20
+    ],
+    "window_hours": 2.0,
+    "sidetrack_chance": 0.35,
+    "_why": "steps per day; first plan starts in this hour range; free time between steps (game minutes); how long a step may wait before it is dropped; chance she stays with friends she is already with instead of starting the next step"
+  },
+  "actions": {
+    "go_to": {
+      "weight": 3.0,
+      "handler": "go_to",
+      "hours": [
+        7,
+        21
+      ],
+      "target": "outing",
+      "posture": [
+        "sit",
+        "stand"
+      ],
+      "minutes": [
+        15,
+        45
+      ],
+      "phrase": "go to {target}",
+      "reasons": "outing"
+    },
+    "eat": {
+      "weight": 2.0,
+      "handler": "go_to",
+      "hours": [
+        11,
+        14.5
+      ],
+      "also_hours": [
+        17.5,
+        20
+      ],
+      "target": "food",
+      "posture": [
+        "sit"
+      ],
+      "minutes": [
+        15,
+        35
+      ],
+      "phrase": "eat at {target}",
+      "reasons": "food"
+    },
+    "buy": {
+      "weight": 2.0,
+      "handler": "shop",
+      "hours": [
+        9,
+        18
+      ],
+      "target": "shop",
+      "posture": [
+        "stand"
+      ],
+      "minutes": [
+        5,
+        15
+      ],
+      "phrase": "buy {item} at {target}",
+      "reasons": "buy"
+    },
+    "visit": {
+      "weight": 3.0,
+      "handler": "visit",
+      "hours": [
+        9,
+        20.5
+      ],
+      "target": "friend",
+      "minutes": [
+        15,
+        40
+      ],
+      "phrase": "visit {target}",
+      "reasons": "visit"
+    },
+    "visit_dash": {
+      "weight": 2.0,
+      "handler": "visit",
+      "hours": [
+        9,
+        18
+      ],
+      "when": {
+        "wings": true,
+        "not_id": [
+          "rainbow_dash"
+        ]
+      },
+      "target": "sky_host",
+      "minutes": [
+        10,
+        25
+      ],
+      "phrase": "fly up to see {target}",
+      "reasons": "sky_visit"
+    },
+    "read": {
+      "weight": 1.5,
+      "handler": "go_to",
+      "hours": [
+        8,
+        22
+      ],
+      "target": "reading_spot",
+      "posture": [
+        "sit"
+      ],
+      "minutes": [
+        20,
+        50
+      ],
+      "phrase": "read a book at {target}",
+      "reasons": "read"
+    },
+    "nap": {
+      "weight": 1.0,
+      "handler": "go_to",
+      "hours": [
+        12.5,
+        16
+      ],
+      "target": "nap_spot",
+      "posture": [
+        "lie_down"
+      ],
+      "minutes": [
+        15,
+        30
+      ],
+      "phrase": "take a nap at {target}",
+      "reasons": "nap"
+    },
+    "fly": {
+      "weight": 1.5,
+      "handler": "joyride",
+      "hours": [
+        8,
+        19
+      ],
+      "when": {
+        "wings": true
+      },
+      "minutes": [
+        2,
+        5
+      ],
+      "phrase": "go flying",
+      "reasons": "fly"
+    },
+    "stargaze": {
+      "weight": 2.0,
+      "handler": "go_to",
+      "hours": [
+        21,
+        26
+      ],
+      "night_only": true,
+      "target": "view",
+      "posture": [
+        "lie_down",
+        "sit"
+      ],
+      "minutes": [
+        20,
+        50
+      ],
+      "phrase": "watch the stars at {target}",
+      "reasons": "stars"
+    },
+    "tend": {
+      "weight": 1.2,
+      "handler": "tend",
+      "hours": [
+        7.5,
+        11
+      ],
+      "also_hours": [
+        16,
+        19
+      ],
+      "target": "garden",
+      "when": {
+        "spot": "garden"
+      },
+      "minutes": [
+        10,
+        20
+      ],
+      "phrase": "water her {target}",
+      "reasons": "garden"
+    },
+    "fetch_water": {
+      "weight": 0.7,
+      "handler": "fetch_water",
+      "hours": [
+        7,
+        11
+      ],
+      "target": "garden",
+      "when": {
+        "spot": [
+          "garden",
+          "well"
+        ]
+      },
+      "minutes": [
+        15,
+        30
+      ],
+      "phrase": "fetch well water for her {target}",
+      "reasons": "garden"
+    },
+    "fetch_mail": {
+      "weight": 1.0,
+      "handler": "fetch_mail",
+      "hours": [
+        8,
+        12
+      ],
+      "target": "mailbox",
+      "when": {
+        "spot": "mailbox",
+        "horn": true
+      },
+      "minutes": [
+        5,
+        15
+      ],
+      "phrase": "bring in the mail",
+      "reasons": "mail"
+    },
+    "split_wood": {
+      "weight": 0.6,
+      "handler": "split_wood",
+      "hours": [
+        8,
+        17
+      ],
+      "target": "log_pile",
+      "when": {
+        "spot": "log_pile"
+      },
+      "minutes": [
+        10,
+        20
+      ],
+      "phrase": "split firewood",
+      "reasons": "wood"
+    },
+    "bench_rest": {
+      "weight": 0.8,
+      "handler": "bench_rest",
+      "hours": [
+        9,
+        19.5
+      ],
+      "target": "bench",
+      "when": {
+        "spot": "bench"
+      },
+      "posture": [
+        "sit"
+      ],
+      "minutes": [
+        15,
+        30
+      ],
+      "phrase": "sit on a bench",
+      "reasons": "bench"
+    },
+    "press_cider": {
+      "weight": 3.0,
+      "handler": "use_station",
+      "hours": [
+        8,
+        12
+      ],
+      "target": "cider_press",
+      "when": {
+        "only_id": [
+          "applejack",
+          "big_mcintosh"
+        ],
+        "event": "cider_season"
+      },
+      "minutes": [
+        30,
+        45
+      ],
+      "phrase": "press cider at the {target}",
+      "reasons": "press"
+    },
+    "water_saplings": {
+      "weight": 3.0,
+      "handler": "use_station",
+      "hours": [
+        7,
+        10
+      ],
+      "target": "saa_plot",
+      "when": {
+        "only_id": [
+          "applejack",
+          "big_mcintosh",
+          "apple_bloom"
+        ],
+        "station_needs": "saa_plot"
+      },
+      "minutes": [
+        15,
+        25
+      ],
+      "phrase": "water the saplings in {target}",
+      "reasons": "saplings"
+    },
+    "work_stand": {
+      "weight": 3.0,
+      "handler": "work_job",
+      "hours": [
+        10,
+        16
+      ],
+      "target": "cider_stand",
+      "when": {
+        "only_id": [
+          "applejack",
+          "big_mcintosh"
+        ],
+        "event": "cider_season"
+      },
+      "minutes": [
+        60,
+        120
+      ],
+      "phrase": "work the {target}",
+      "reasons": "stand"
+    },
+    "buck_apples": {
+      "weight": 3.0,
+      "handler": "use_station",
+      "hours": [
+        7,
+        11
+      ],
+      "target": "orchard",
+      "when": {
+        "only_id": [
+          "applejack",
+          "big_mcintosh"
+        ],
+        "event": "applebuck_season"
+      },
+      "minutes": [
+        30,
+        60
+      ],
+      "phrase": "buck apples in the orchard",
+      "reasons": "bucking"
+    },
+    "buy_cider": {
+      "weight": 1.0,
+      "handler": "shop",
+      "hours": [
+        11,
+        17
+      ],
+      "target": "cider_stand",
+      "when": {
+        "event": "cider_season",
+        "not_id": [
+          "applejack",
+          "big_mcintosh"
+        ]
+      },
+      "minutes": [
+        10,
+        20
+      ],
+      "phrase": "buy a mug of cider at the {target}",
+      "reasons": "cider"
+    },
+    "fish": {
+      "weight": 1.0,
+      "handler": "fish_at_dock",
+      "hours": [
+        7,
+        11
+      ],
+      "also_hours": [
+        15,
+        18.5
+      ],
+      "target": "dock",
+      "minutes": [
+        30,
+        60
+      ],
+      "phrase": "go fishing at the {target}",
+      "reasons": "fish"
+    },
+    "drink_fountain": {
+      "weight": 1.2,
+      "handler": "drink_at_fountain",
+      "hours": [
+        9,
+        18.5
+      ],
+      "target": "fountain",
+      "minutes": [
+        3,
+        6
+      ],
+      "phrase": "have a drink at the {target}",
+      "reasons": "drink"
+    },
+    "cook": {
+      "weight": 1.2,
+      "handler": "cook_at_home",
+      "hours": [
+        10.5,
+        12.5
+      ],
+      "also_hours": [
+        17,
+        19.5
+      ],
+      "target": "kitchen",
+      "minutes": [
+        20,
+        40
+      ],
+      "phrase": "cook {item} at home",
+      "reasons": "cook"
+    },
+    "eat_hayburger": {
+      "weight": 1.4,
+      "handler": "eat_at_hayburger",
+      "hours": [
+        11,
+        14.5
+      ],
+      "also_hours": [
+        17.5,
+        20.5
+      ],
+      "target": "hayburger",
+      "posture": [
+        "sit"
+      ],
+      "minutes": [
+        20,
+        35
+      ],
+      "phrase": "eat at {target}",
+      "reasons": "hayburger"
+    },
+    "spa_walk_in": {
+      "weight": 0.8,
+      "handler": "spa_walk_in",
+      "hours": [
+        9.5,
+        17.5
+      ],
+      "target": "spa",
+      "minutes": [
+        25,
+        45
+      ],
+      "phrase": "relax at the {target}",
+      "reasons": "spa"
+    },
+    "wrap_up_snow": {
+      "weight": 4.0,
+      "handler": "go_to",
+      "hours": [
+        7,
+        18
+      ],
+      "target": "wrap_up_spots",
+      "posture": [
+        "stand"
+      ],
+      "minutes": [
+        20,
+        40
+      ],
+      "when": {
+        "event": "winter_wrap_up"
+      },
+      "phrase": "clear the snow at {target}",
+      "reasons": "wrap_up"
+    },
+    "wrap_up_gardens": {
+      "weight": 3.0,
+      "handler": "tend",
+      "hours": [
+        7.5,
+        17
+      ],
+      "target": "garden",
+      "minutes": [
+        10,
+        20
+      ],
+      "when": {
+        "spot": "garden",
+        "event": "winter_wrap_up"
+      },
+      "phrase": "get her {target} ready for spring",
+      "reasons": "wrap_up"
+    },
+    "wrap_up_skies": {
+      "weight": 4.0,
+      "handler": "joyride",
+      "hours": [
+        7,
+        18
+      ],
+      "minutes": [
+        2,
+        5
+      ],
+      "when": {
+        "wings": true,
+        "event": "winter_wrap_up"
+      },
+      "phrase": "clear the winter clouds",
+      "reasons": "wrap_up"
+    },
+    "wrap_up_animals": {
+      "weight": 6.0,
+      "handler": "go_to",
+      "hours": [
+        7,
+        17
+      ],
+      "target": "animal_homes",
+      "posture": [
+        "stand"
+      ],
+      "minutes": [
+        20,
+        40
+      ],
+      "when": {
+        "event": "winter_wrap_up",
+        "only_id": [
+          "fluttershy"
+        ]
+      },
+      "phrase": "wake the animals at {target}",
+      "reasons": "wrap_up"
+    }
+  },
+  "targets": {
+    "outing": {
+      "places": [
+        "landmark:fountain_01",
+        "landmark:bridge_01",
+        "landmark:bridge_02",
+        "landmark:bridge_03",
+        "landmark:schoolhouse_theatre_01",
+        "landmark:trainstation_01",
+        "landmark:airballoon_01",
+        "landmark:spa_01",
+        "landmark:goldenoaklibrary_01",
+        "landmark:town_hall",
+        "landmark:appleacres_barned_01",
+        "landmark:ponyville_market"
+      ]
+    },
+    "food": {
+      "places": [
+        "landmark:sugarcube_corner",
+        "landmark:cloudsdale_hotdogstand_01"
+      ]
+    },
+    "shop": {
+      "places": [
+        "landmark:kiosk_01_01",
+        "landmark:kiosk_02_01",
+        "landmark:rarityboutique_01",
+        "landmark:sugarcube_corner",
+        "landmark:goldenoaklibrary_01",
+        "landmark:cloudsdale_hotdogstand_01",
+        "landmark:ponyville_market"
+      ],
+      "items": {
+        "landmark:kiosk_01_01": [
+          "some apples",
+          "a bag of carrots",
+          "pears",
+          "a pumpkin"
+        ],
+        "landmark:kiosk_02_01": [
+          "a jar of honey",
+          "honeycomb"
+        ],
+        "landmark:rarityboutique_01": [
+          "a scarf",
+          "a new hat",
+          "a ribbon",
+          "a sun dress"
+        ],
+        "landmark:sugarcube_corner": [
+          "cupcakes",
+          "a cake",
+          "a bag of muffins"
+        ],
+        "landmark:goldenoaklibrary_01": [
+          "a book",
+          "an atlas"
+        ],
+        "landmark:cloudsdale_hotdogstand_01": [
+          "hay dogs",
+          "a lemonade"
+        ],
+        "landmark:ponyville_market": [
+          "some vegetables",
+          "fresh apples",
+          "a carrot dog",
+          "some buttered corn"
+        ]
+      }
+    },
+    "reading_spot": {
+      "places": [
+        "home",
+        "landmark:goldenoaklibrary_01",
+        "landmark:fountain_01",
+        "landmark:airballoon_01"
+      ]
+    },
+    "nap_spot": {
+      "places": [
+        "home",
+        "landmark:spa_01",
+        "landmark:appleacres_barned_01"
+      ]
+    },
+    "view": {
+      "places": [
+        "landmark:windmill_02",
+        "landmark:bridge_02",
+        "landmark:airballoon_01",
+        "landmark:fountain_01"
+      ]
+    },
+    "friend": {
+      "ponies": "friends"
+    },
+    "sky_host": {
+      "ponies": [
+        "rainbow_dash"
+      ]
+    },
+    "garden": {
+      "places": [
+        "spot:garden"
+      ]
+    },
+    "mailbox": {
+      "places": [
+        "spot:mailbox"
+      ]
+    },
+    "log_pile": {
+      "places": [
+        "spot:log_pile"
+      ]
+    },
+    "bench": {
+      "places": [
+        "spot:bench"
+      ],
+      "items": {
+        "spot:bench": [
+          "tea",
+          "none"
+        ]
+      }
+    },
+    "cider_press": {
+      "places": [
+        "station:cider_press"
+      ]
+    },
+    "saa_plot": {
+      "places": [
+        "station:saa_plot"
+      ]
+    },
+    "orchard": {
+      "places": [
+        "station:orchard_tree"
+      ]
+    },
+    "cider_stand": {
+      "places": [
+        "job:cider_stand"
+      ]
+    },
+    "dock": {
+      "places": [
+        "station:fishing_dock"
+      ]
+    },
+    "fountain": {
+      "places": [
+        "landmark:fountain_01"
+      ]
+    },
+    "kitchen": {
+      "places": [
+        "home"
+      ],
+      "items": {
+        "home": [
+          "carrot pancakes",
+          "vegetable noodle soup"
+        ]
+      }
+    },
+    "hayburger": {
+      "places": [
+        "landmark:burger_joint_01"
+      ]
+    },
+    "spa": {
+      "places": [
+        "landmark:spa_01"
+      ]
+    },
+    "wrap_up_spots": {
+      "places": [
+        "landmark:town_hall",
+        "landmark:fountain_01",
+        "landmark:bridge_01",
+        "landmark:bridge_02",
+        "landmark:schoolhouse_01",
+        "landmark:goldenoaklibrary_01",
+        "landmark:trainstation_01"
+      ]
+    },
+    "animal_homes": {
+      "places": [
+        "landmark:snazzys_fluttershy_cottage_01",
+        "landmark:bridge_04",
+        "landmark:windmill_01"
+      ]
+    }
+  },
+  "reasons": {
+    "outing": [
+      "because it's a nice day",
+      "to people-watch",
+      "for some fresh air",
+      "to think",
+      "to meet whoever turns up",
+      "to see what's new"
+    ],
+    "food": [
+      {
+        "text": "for lunch",
+        "hours": [
+          11,
+          15
+        ]
+      },
+      {
+        "text": "for dinner",
+        "hours": [
+          17,
+          22
+        ]
+      },
+      "for a treat",
+      "for a quick bite",
+      "because she's starving"
+    ],
+    "buy": [
+      "as a gift",
+      "on a whim",
+      "because she ran out",
+      "to treat herself",
+      "for a friend",
+      "for later"
+    ],
+    "visit": [
+      "for gossip",
+      "to return something she borrowed",
+      "to catch up",
+      "for tea",
+      "to ask a favour",
+      "to show off something new"
+    ],
+    "sky_visit": [
+      "to race her",
+      "to catch up",
+      "to borrow a Daring Do book",
+      "to see the Cloudominium"
+    ],
+    "read": [
+      "to finish her book",
+      "to start something new",
+      "for a quiet hour"
+    ],
+    "nap": [
+      "because she's worn out",
+      "because the sun is warm",
+      "for a quick snooze"
+    ],
+    "fly": [
+      "for the fun of it",
+      "to stretch her wings",
+      "to practise loops"
+    ],
+    "stars": [
+      "because the sky is clear",
+      "to find the constellations",
+      "to wish on a shooting star"
+    ],
+    "garden": [
+      "the flowers look thirsty",
+      "it hasn't rained in days",
+      "she promised herself she'd keep them blooming",
+      {
+        "text": "before the sun gets hot",
+        "hours": [
+          7,
+          11
+        ]
+      },
+      {
+        "text": "while it's cool in the evening",
+        "hours": [
+          16,
+          19
+        ]
+      }
+    ],
+    "mail": [
+      "the flag is up",
+      "she's expecting a letter",
+      "maybe a postcard from Canterlot"
+    ],
+    "wood": [
+      "the evenings are getting chilly",
+      "the woodpile's looking thin",
+      "it's good exercise"
+    ],
+    "bench": [
+      "to rest her hooves",
+      "to watch the town go by",
+      "with a cup of tea",
+      {
+        "text": "to watch the sunset",
+        "hours": [
+          17,
+          19.5
+        ]
+      }
+    ],
+    "press": [
+      "it's Cider Season",
+      "the stand will need kegs",
+      "the apples won't press themselves"
+    ],
+    "saplings": [
+      "the new trees need water",
+      "Anon's row is coming along",
+      {
+        "text": "before the sun gets hot",
+        "hours": [
+          7,
+          10
+        ]
+      }
+    ],
+    "stand": [
+      "it's Cider Season",
+      "folks are thirsty",
+      "somepony has to mind the stand"
+    ],
+    "bucking": [
+      "it's Applebuck Season",
+      "the trees are heavy with apples",
+      "every hoof counts this time of year"
+    ],
+    "cider": [
+      "it's Cider Season",
+      "to treat herself",
+      "with a friend",
+      "because everypony's talking about it"
+    ],
+    "fish": [
+      "for some quiet time",
+      "to catch something for dinner",
+      "because the river is calm today",
+      "to practise her casting"
+    ],
+    "drink": [
+      "because she is thirsty",
+      "on her way through the square",
+      "because the water looks so cool",
+      "after a long walk"
+    ],
+    "cook": [
+      {
+        "text": "for lunch",
+        "hours": [
+          10,
+          14
+        ]
+      },
+      {
+        "text": "for dinner",
+        "hours": [
+          16.5,
+          21
+        ]
+      },
+      "to try a recipe",
+      "because she's hungry"
+    ],
+    "hayburger": [
+      {
+        "text": "for lunch",
+        "hours": [
+          11,
+          15
+        ]
+      },
+      {
+        "text": "for dinner",
+        "hours": [
+          17,
+          22
+        ]
+      },
+      "with a hayburger craving",
+      "for some hay fries"
+    ],
+    "spa": [
+      "to unwind",
+      "for a hoof soak",
+      "after a long week",
+      "to treat herself"
+    ],
+    "wrap_up": [
+      "for Winter Wrap Up",
+      "so spring can come",
+      "because winter won't wrap itself up",
+      "with the rest of her team"
+    ]
+  },
+  "overrides": {
+    "_why": "Per-pony weight multipliers by action (0 = never). Anyone not listed uses the plain weights.",
+    "rainbow_dash": {
+      "fly": 4.0,
+      "nap": 2.0,
+      "read": 1.2,
+      "spa_walk_in": 0.3,
+      "eat_hayburger": 1.3
+    },
+    "twilight_sparkle": {
+      "read": 4.0,
+      "stargaze": 2.0,
+      "cook": 0.5
+    },
+    "fluttershy": {
+      "nap": 0.8,
+      "visit": 1.5,
+      "spa_walk_in": 2.5,
+      "fish": 0.0
+    },
+    "pinkie_pie": {
+      "visit": 2.5,
+      "eat": 1.6,
+      "eat_hayburger": 1.5,
+      "cook": 1.5
+    },
+    "rarity": {
+      "buy": 2.0,
+      "go_to": 1.3,
+      "spa_walk_in": 2.5,
+      "fish": 0.3,
+      "cook": 0.6
+    },
+    "applejack": {
+      "nap": 0.3,
+      "read": 0.5,
+      "cook": 1.2,
+      "spa_walk_in": 0.3
+    },
+    "spike": {
+      "read": 2.0,
+      "eat": 2.5,
+      "visit": 2.0,
+      "buy": 1.2,
+      "nap": 1.2,
+      "split_wood": 0.0,
+      "tend": 0.0,
+      "fetch_water": 0.0,
+      "fly": 0.0,
+      "cook": 2.0,
+      "spa_walk_in": 0.0,
+      "eat_hayburger": 1.5,
+      "fish": 0.5
+    },
+    "big_mcintosh": {
+      "fish": 1.5,
+      "spa_walk_in": 0.0
+    }
+  },
+  "_reasons": "A reason is a string, or {\"text\", \"hours\": [from, to]} to fit only at those hours."
+}

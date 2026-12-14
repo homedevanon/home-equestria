@@ -5,8 +5,7 @@ const WALL_RADIUS := 5.01
 const RECESS_RADIUS := 5.40
 const BAY_RADIUS := 4.54
 const BOOK_SHIFT := -.58 # Original front .22 becomes -.36: radial distance 4.90.
-const JEWELS := ["d74969", "ae467c", "784baa", "5455b0", "3884ba", "3faaa9",
-	"ec768d", "a66acb", "c55147", "789946", "4167a5", "e4a651"]
+
 
 ## Main removes these rectangles from lining visuals AND collision.
 static func wall_openings() -> Array[Dictionary]:
@@ -35,20 +34,19 @@ static func build(parent: Node3D, at: Vector3, yaw: float, index: int, width: fl
 	# Do not change these inputs: RNG order determines persistent shelf keys.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("golden_oak:carved_shelf:%02d" % index)
-	KIT.BOOKS.fill(bay, {"x": [-half + .15, half - .15], "front": .22, "levels": levels}, rng,
-		"golden_oak:carved_shelf:%02d" % index, 1.8, {"fabric": "8c425e"})
-	for child: Node in bay.get_children():
-		if child is MultiMeshInstance3D or child.has_meta("shelf_key"):
-			(child as Node3D).position.z += BOOK_SHIFT
+	var legacy := levels.size()
+	while shelf_y + .335 < height - .055:
+		levels.append([shelf_y,.35])
+		shelf_y += .42
+	KIT.BOOKS.fill(bay, {"x":[-half+.15,half-.15], "front":.22+BOOK_SHIFT,
+			"levels":levels, "legacy_levels":legacy, "stock":ceili((width-.3)*19.)},rng,
+		"golden_oak:carved_shelf:%02d" % index,1.8,{"fabric":"8c425e"})
 	var rows: Array[float] = []
 	for level: Array in levels: rows.append(float(level[0]))
-	# Additional decorative row uses a separate generator, never physical-book keys.
-	while shelf_y + .335 < height - .055:
-		rows.append(shelf_y)
-		shelf_y += .42
+
 	_carve_panel(bay, width, height, rows, index, parent.global_transform, _board_material(parent))
-	_fill_decorative_gaps(bay, rows, half, index)
 	parent.add_child(bay)
+	if index < 5: preload("res://world/books/genre_section.gd").watch(bay)
 	return bay
 
 ## Closed boards share one ordinary back-culled material per interior. Open alcove
@@ -155,56 +153,3 @@ static func _carve_panel(bay: Node3D, width: float, height: float, rows: Array[f
 	_finish(bay, "SoftCarvedMouths", bevel)
 	_finish(bay, "CoralInnerReveals", reveal)
 	_finish(bay, "IndividualRoundedRecesses", back)
-
-static func _fill_decorative_gaps(bay: Node3D, rows: Array[float], half: float, index: int) -> void:
-	var original: MultiMeshInstance3D = bay.get_node_or_null("ShelfBooks") as MultiMeshInstance3D
-	var occupied: Array[Rect2] = []
-	if original != null:
-		var mm: MultiMesh = original.multimesh
-		for i: int in mm.instance_count:
-			var pose: Transform3D = mm.get_instance_transform(i)
-			var bounds: AABB = pose * mm.mesh.get_aabb()
-			occupied.append(Rect2(bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y))
-			mm.set_instance_color(i, Color(JEWELS[(i * 7 + index * 3) % JEWELS.size()]))
-	for child: Node in bay.get_children():
-		if not child.has_meta("shelf_key"): continue
-		var body: Node3D = child as Node3D
-		var collision: CollisionShape3D = body.get_child(0) as CollisionShape3D
-		var box: BoxShape3D = collision.shape as BoxShape3D
-		var bounds: AABB = body.transform * AABB(-box.size * .5, box.size)
-		occupied.append(Rect2(bounds.position.x, bounds.position.y, bounds.size.x, bounds.size.y))
-	var poses: Array[Transform3D] = []
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("golden_oak:alcove_decor:%02d" % index)
-	for row: int in rows.size():
-		var floor_y: float = rows[row]
-		var edge: float = .25 if row == rows.size() - 1 else .16
-		var x: float = -half + edge
-		while x < half - edge - .02:
-			var thickness: float = rng.randf_range(.024, .048)
-			var book_height: float = rng.randf_range(.19, .28)
-			var rect := Rect2(x - .004, floor_y + .012, thickness + .01, book_height)
-			var available := true
-			for taken: Rect2 in occupied:
-				if rect.intersects(taken):
-					available = false
-					break
-			if available:
-				var basis: Basis = KIT.BOOKS._upright() * Basis.from_scale(Vector3(.155, thickness, book_height))
-				poses.append(Transform3D(basis, Vector3(x + thickness * .5, floor_y + book_height * .5, -.45)))
-			x += thickness + .007
-	if poses.is_empty(): return
-	var books := MultiMesh.new()
-	books.transform_format = MultiMesh.TRANSFORM_3D
-	books.use_colors = true
-	books.mesh = KIT.BOOKS._decor()
-	books.instance_count = poses.size()
-	for i: int in poses.size():
-		books.set_instance_transform(i, poses[i])
-		books.set_instance_color(i, Color(JEWELS[(i * 5 + index) % JEWELS.size()]))
-	var view := MultiMeshInstance3D.new()
-	view.name = "AlcoveExtraBooks"
-	view.multimesh = books
-	view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	view.visibility_range_end = 30.0
-	bay.add_child(view)

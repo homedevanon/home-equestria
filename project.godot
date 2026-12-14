@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Home: Equestria"
 config/description="Cozy VR life-sim in Equestria."
-config/version="0.3.2-maredev"
+config/version="0.4.0.2612132121-nightly"
 run/main_scene="res://world/ui/title_screen.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="home-equestria-public"
@@ -162,6 +162,18 @@ season_leaf_turn={
 season_blossom={
 "type": "float",
 "value": 0.0
+}
+land_cover={
+"type": "sampler2D",
+"value": "res://world/terrain/land_cover.png"
+}
+land_cover_rect={
+"type": "vec4",
+"value": Vector4(-8196, -10244, 20488, 16392)
+}
+land_cover_amount={
+"type": "float",
+"value": 1.0
 }
 season_spring={
 "type": "float",

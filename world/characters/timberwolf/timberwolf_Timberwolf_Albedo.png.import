@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b8kwh67lnbmjd"
-path="res://.godot/imported/timberwolf_Timberwolf_Albedo.png-4870221f3b5b24eb33e560132cf4408e.ctex"
+path.s3tc="res://.godot/imported/timberwolf_Timberwolf_Albedo.png-4870221f3b5b24eb33e560132cf4408e.s3tc.ctex"
+path.etc2="res://.godot/imported/timberwolf_Timberwolf_Albedo.png-4870221f3b5b24eb33e560132cf4408e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "da7af903a4f2d080cb12760ea1ed1f42"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/characters/timberwolf/timberwolf_Timberwolf_Albedo.png"
-dest_files=["res://.godot/imported/timberwolf_Timberwolf_Albedo.png-4870221f3b5b24eb33e560132cf4408e.ctex"]
+dest_files=["res://.godot/imported/timberwolf_Timberwolf_Albedo.png-4870221f3b5b24eb33e560132cf4408e.s3tc.ctex", "res://.godot/imported/timberwolf_Timberwolf_Albedo.png-4870221f3b5b24eb33e560132cf4408e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

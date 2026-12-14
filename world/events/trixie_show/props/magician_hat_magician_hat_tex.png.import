@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ti7dikf5x8w"
-path="res://.godot/imported/magician_hat_magician_hat_tex.png-f066e856c30be6077558e78d45014883.ctex"
+path.s3tc="res://.godot/imported/magician_hat_magician_hat_tex.png-f066e856c30be6077558e78d45014883.s3tc.ctex"
+path.etc2="res://.godot/imported/magician_hat_magician_hat_tex.png-f066e856c30be6077558e78d45014883.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1eec66af3c51a476639547bdfc8fa34e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/events/trixie_show/props/magician_hat_magician_hat_tex.png"
-dest_files=["res://.godot/imported/magician_hat_magician_hat_tex.png-f066e856c30be6077558e78d45014883.ctex"]
+dest_files=["res://.godot/imported/magician_hat_magician_hat_tex.png-f066e856c30be6077558e78d45014883.s3tc.ctex", "res://.godot/imported/magician_hat_magician_hat_tex.png-f066e856c30be6077558e78d45014883.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

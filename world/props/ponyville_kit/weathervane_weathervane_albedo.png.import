@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bqha3gdfqwn6t"
-path="res://.godot/imported/weathervane_weathervane_albedo.png-0c97163b8749726e7742880782d7025e.ctex"
+path.s3tc="res://.godot/imported/weathervane_weathervane_albedo.png-0c97163b8749726e7742880782d7025e.s3tc.ctex"
+path.etc2="res://.godot/imported/weathervane_weathervane_albedo.png-0c97163b8749726e7742880782d7025e.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b1c18e6046badc0ce346efb610c44575"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/weathervane_weathervane_albedo.png"
-dest_files=["res://.godot/imported/weathervane_weathervane_albedo.png-0c97163b8749726e7742880782d7025e.ctex"]
+dest_files=["res://.godot/imported/weathervane_weathervane_albedo.png-0c97163b8749726e7742880782d7025e.s3tc.ctex", "res://.godot/imported/weathervane_weathervane_albedo.png-0c97163b8749726e7742880782d7025e.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

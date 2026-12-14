@@ -1,0 +1,10 @@
+{
+	"id": "fishing_patch",
+	"name": "Fishing fixes",
+	"version": "1.0.0",
+	"author": "devanon",
+	"description": "For Fishing 0.7.1: ponies only call out their catches when you are close enough to hear, and their catches no longer fill the live-well bucket or drop fish on the pier for you. A rod that has not been fished with no longer redoes its whole visual tick every physics frame.",
+	"game_version": "0.3.0-maredev",
+	"patches": {"fishing": "0.7.1"},
+	"extends": ["res://mods/fishing_patch/ext/feedback.gd", "res://mods/fishing_patch/ext/main.gd"]
+}

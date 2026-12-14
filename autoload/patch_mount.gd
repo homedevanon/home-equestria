@@ -12,10 +12,20 @@ extends Node
 ## the (patched) tools/build/packs.gd mount the data packs and the patch again last, as before.
 
 const PATCH_PREFIX := "HomeEquestria-update-"
+## Loaded (preloaded by Settings) only once the game's packs are mounted and the mods booted.
+const MOD_LOADER := "res://world/modding/mod_loader.gd"
 
 
 func _init() -> void:
 	if not OS.has_feature("template"): return
+	# A full release older than this script (0.3.2 + the 0.3.3 patch) gets this autoload from
+	# override.cfg, which puts it LAST: that release's Settings has already mounted the packs and the
+	# mods by now. Mounting the patch again here put the game's files back over every mod file it
+	# also holds (GitHub #22: the Ponyville Overhaul's sculpt index and terrain sculptor, so its
+	# buildings stood above or below the base game's town ground).
+	if ResourceLoader.has_cached(MOD_LOADER):
+		print("[patch] packs and mods already mounted; nothing to do")
+		return
 	var version := str(ProjectSettings.get_setting("application/config/version", ""))
 	var dirs: Array[String] = [OS.get_executable_path().get_base_dir()]
 	if OS.has_feature("android"): dirs.append(OS.get_user_data_dir())

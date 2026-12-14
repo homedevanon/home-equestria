@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://coc6l8pnv3nym"
-path="res://.godot/imported/magician_wand_magician_wand_tex.png-356bde69f3cb48788fa8a1cd18a5efe0.ctex"
+path.s3tc="res://.godot/imported/magician_wand_magician_wand_tex.png-356bde69f3cb48788fa8a1cd18a5efe0.s3tc.ctex"
+path.etc2="res://.godot/imported/magician_wand_magician_wand_tex.png-356bde69f3cb48788fa8a1cd18a5efe0.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1eec66af3c51a476639547bdfc8fa34e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/events/trixie_show/props/magician_wand_magician_wand_tex.png"
-dest_files=["res://.godot/imported/magician_wand_magician_wand_tex.png-356bde69f3cb48788fa8a1cd18a5efe0.ctex"]
+dest_files=["res://.godot/imported/magician_wand_magician_wand_tex.png-356bde69f3cb48788fa8a1cd18a5efe0.s3tc.ctex", "res://.godot/imported/magician_wand_magician_wand_tex.png-356bde69f3cb48788fa8a1cd18a5efe0.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

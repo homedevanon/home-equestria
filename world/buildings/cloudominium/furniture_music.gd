@@ -139,23 +139,16 @@ static func star_ball(parent: Node3D, at: Vector3) -> Node3D:
 	parent.add_child(piece)
 	return piece
 
-## An open comic, a Daring Do-brown book with a bolt, and a purple book on the floor.
+## Three loans on the rug. The open volume shows its title page and a real chapter.
 static func floor_books(parent: Node3D, at: Transform3D) -> Node3D:
 	var piece := Node3D.new()
 	piece.name = "FloorBooksAndComics"
 	piece.transform = at
-	var mesh := SHAPES.new()
-	for side: float in [-1.0, 1.0]:
-		var page := Transform3D(Basis(Vector3.BACK, side * 0.08), Vector3(side * 0.085, 0.012, 0))
-		mesh.box(page * SHAPES.place(Vector3(0, -0.004, 0)), Vector3(0.17, 0.004, 0.25), "#e8413d")
-		mesh.box(page * SHAPES.place(Vector3(0, 0.002, 0)), Vector3(0.16, 0.008, 0.24), "#fbf6e6")
-		mesh.box(page * SHAPES.place(Vector3(-0.03, 0.0065, -0.05)), Vector3(0.07, 0.001, 0.08), "#3a9be0")
-		mesh.box(page * SHAPES.place(Vector3(0.035, 0.0065, 0.06)), Vector3(0.06, 0.001, 0.09), "#f5cf3a")
-	mesh.book(SHAPES.place(Vector3(0.42, 0, 0.18), 0.5), Vector3(0.24, 0.05, 0.18), "#7b4a2e")
-	mesh.prism(SHAPES.place(Vector3(0.42, 0.052, 0.18), 0.5, -PI * 0.5), SHAPES.bolt(0.1), 0.004, "#f5cf3a")
-	mesh.book(SHAPES.place(Vector3(-0.3, 0, 0.3), -0.3), Vector3(0.2, 0.035, 0.15), "book")
-	mesh.commit(piece, "Visual")
 	parent.add_child(piece)
+	var books := preload("res://world/books/shelf_books.gd")
+	books.stack(piece,Transform3D.IDENTITY,"cloudominium:open",1,Vector3(.166,.025,.202),true)
+	books.stack(piece,SHAPES.place(Vector3(.42,0,.18),.5),"cloudominium:rug_right",1,Vector3(.192,.032,.221))
+	books.stack(piece,SHAPES.place(Vector3(-.3,0,.3),-.3),"cloudominium:rug_left",1,Vector3(.173,.029,.198))
 	return piece
 
 ## The living-room reference's Wonderbolt helmet bust: a blue pony head in the winged helmet,

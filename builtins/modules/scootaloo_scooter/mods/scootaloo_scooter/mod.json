@@ -1,0 +1,9 @@
+{
+	"id": "scootaloo_scooter",
+	"name": "Scootaloo's Scooter",
+	"version": "0.1.2",
+	"author": "mitty",
+	"description": "Every afternoon Scootaloo grabs her scooter from beside the clubhouse and zips around the streets of Ponyville, wings buzzing, pulling off the odd jump and spin, until it's time to park it again.",
+	"game_version": "0.3.2-maredev",
+	"entry": "res://mods/scootaloo_scooter/main.gd"
+}

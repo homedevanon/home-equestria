@@ -19,6 +19,12 @@ static func text() -> String:
 static func base_version() -> String:
 	return str(ProjectSettings.get_setting("application/config/version", ""))
 
+## The version whose files are running: the patch pack's when one is mounted, else the base.
+## Caches on disk key on this (far-pony bakes, item icons): a patch changes files under the same base.
+static func build_version() -> String:
+	var patch := patch_info()
+	return str(patch.version) if not patch.is_empty() else base_version()
+
 ## {"version", "base"} of the mounted patch pack, {} without one (or one made for another base).
 static func patch_info() -> Dictionary:
 	if not FileAccess.file_exists(PATCH): return {}

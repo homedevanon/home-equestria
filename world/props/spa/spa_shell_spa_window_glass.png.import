@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dbhfo3jigvmd"
-path="res://.godot/imported/spa_shell_spa_window_glass.png-09f64085e32d087dd79e528583d262f5.ctex"
+path.s3tc="res://.godot/imported/spa_shell_spa_window_glass.png-09f64085e32d087dd79e528583d262f5.s3tc.ctex"
+path.etc2="res://.godot/imported/spa_shell_spa_window_glass.png-09f64085e32d087dd79e528583d262f5.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e14b276aeed2e1b925e28b16940013e5"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/spa/spa_shell_spa_window_glass.png"
-dest_files=["res://.godot/imported/spa_shell_spa_window_glass.png-09f64085e32d087dd79e528583d262f5.ctex"]
+dest_files=["res://.godot/imported/spa_shell_spa_window_glass.png-09f64085e32d087dd79e528583d262f5.s3tc.ctex", "res://.godot/imported/spa_shell_spa_window_glass.png-09f64085e32d087dd79e528583d262f5.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

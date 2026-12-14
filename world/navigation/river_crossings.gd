@@ -105,3 +105,85 @@ static func route(from: Vector3, to: Vector3) -> Array:
 static func approaches() -> Dictionary:
 	_load()
 	return _approaches.duplicate(true)
+
+
+# --- Sim core (2026-12-07): day-trip bridge planning off the main thread --------------------------
+## An additive block, so a pack that rewrites route() (Ponyville Overhaul's thirteen-bridge chains)
+## merges it unchanged; the day runner uses it only for the game's own scripts (sim_core_policy.gd).
+## request_route() scans the canal grid on a WorkerThreadPool task (it only reads the grid _load()
+## filled on the main thread), take_route() hands the flat bridge points back (null while pending, at
+## most one a rendered frame), route_heights() adds the terrain heights on the main thread.
+static var _jobs: Dictionary = {}       # task id -> {"flat": Array}
+static var _discarded: Array[int] = []
+static var _commit_frame := -1
+
+## Reads the canal grid now (the day runner's setup, under the loading screen).
+static func warm() -> void:
+	_load()
+
+static func request_route(from: Vector3, to: Vector3) -> int:
+	_load()
+	var output := {"flat": []}
+	var task := WorkerThreadPool.add_task(_plan.bind(Vector2(from.x, from.z), Vector2(to.x, to.z), output), false, "Day travel bridge route")
+	_jobs[task] = output
+	return task
+
+static func _plan(a: Vector2, b: Vector2, output: Dictionary) -> void:
+	output.flat = _flat_route(a, b)
+
+## The single-bridge choice of the game's route(), without heights (any thread once _load() ran).
+static func _flat_route(a: Vector2, b: Vector2) -> Array:
+	if _heights.is_empty() or not crosses(a, b): return []
+	var best: Array = []
+	var best_cost := INF
+	for id: String in _approaches:
+		var ends: Array = _approaches[id]
+		for flip in 2:
+			var near: Vector2 = ends[flip]
+			var far: Vector2 = ends[1 - flip]
+			if crosses(a, near) or crosses(far, b): continue
+			var cost := a.distance_to(near) + near.distance_to(far) + far.distance_to(b)
+			if cost < best_cost: best_cost = cost; best = [near, far]
+	return best
+
+## Terrain heights for flat bridge points (main thread).
+static func route_heights(flat: Array, fallback_y: float) -> Array:
+	var points: Array = []
+	for p: Vector2 in flat:
+		var y: float = WorldTerrain.instance.height_at(Vector3(p.x, 0, p.y)) if is_instance_valid(WorldTerrain.instance) else NAN
+		points.append(Vector3(p.x, y if is_finite(y) else fallback_y, p.y))
+	return points
+
+## A null result is still pending; an array (empty: no bridge) is the finished plan.
+static func take_route(task: int) -> Variant:
+	if not _jobs.has(task): return []   # shut down (world teardown): no bridge, plan on
+	var frame := Engine.get_process_frames()
+	if frame == _commit_frame or not WorkerThreadPool.is_task_completed(task): return null
+	_commit_frame = frame
+	return _finish_route(task)
+
+static func _finish_route(task: int) -> Array:
+	if not _jobs.has(task): return []
+	WorkerThreadPool.wait_for_task_completion(task)
+	var output: Dictionary = _jobs[task]
+	_jobs.erase(task)
+	return output.flat
+
+static func discard_route(task: int) -> void:
+	if not _jobs.has(task): return
+	_discarded.append(task)
+	reap_discarded_routes()
+
+static func reap_discarded_routes() -> void:
+	for i in range(_discarded.size() - 1, -1, -1):
+		var task := _discarded[i]
+		if WorkerThreadPool.is_task_completed(task):
+			_finish_route(task)
+			_discarded.remove_at(i)
+
+## Waits for every route task (world teardown): WorkerThreadPool needs each task waited for once.
+static func shutdown() -> void:
+	for task: int in _jobs.keys():
+		WorkerThreadPool.wait_for_task_completion(task)
+	_jobs.clear()
+	_discarded.clear()

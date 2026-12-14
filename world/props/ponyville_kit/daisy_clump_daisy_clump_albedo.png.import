@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bb0hubf670634"
-path="res://.godot/imported/daisy_clump_daisy_clump_albedo.png-7ad9759f9442c80747680becd86da510.ctex"
+path.s3tc="res://.godot/imported/daisy_clump_daisy_clump_albedo.png-7ad9759f9442c80747680becd86da510.s3tc.ctex"
+path.etc2="res://.godot/imported/daisy_clump_daisy_clump_albedo.png-7ad9759f9442c80747680becd86da510.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "789804df3313270ae91fd8f66998da1b"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/daisy_clump_daisy_clump_albedo.png"
-dest_files=["res://.godot/imported/daisy_clump_daisy_clump_albedo.png-7ad9759f9442c80747680becd86da510.ctex"]
+dest_files=["res://.godot/imported/daisy_clump_daisy_clump_albedo.png-7ad9759f9442c80747680becd86da510.s3tc.ctex", "res://.godot/imported/daisy_clump_daisy_clump_albedo.png-7ad9759f9442c80747680becd86da510.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

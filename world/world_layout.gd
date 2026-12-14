@@ -49,6 +49,15 @@ static func spawn(id: String) -> Vector2:
 	return Vector2(c.x, c.z)
 
 
+## An authored approach can stand on paving over a ravine. Its height is
+## available before the destination terrain streams into a small window.
+static func raised_arrival(id: String) -> Vector3:
+	var r := region(id)
+	if not r.has("spawn_height"): return Vector3.INF
+	var p := spawn(id)
+	return Vector3(p.x,float(r.spawn_height),p.y)
+
+
 static func center(id: String) -> Vector3:
 	var r := region(id)
 	if r.is_empty():

@@ -1,0 +1,10 @@
+{
+	"id": "princess_teleport_patch",
+	"name": "Princess Teleport fixes",
+	"version": "1.0.2",
+	"author": "devanon",
+	"description": "Fixes for Princess Teleport 1.2.0: it works only in debug mode; a pony who is held, sitting or lying, or needed by a story, and an Anon who is seated or in the balloon, walk instead; when she cannot be set down safely beside Anon she walks there from where she stood, never left hidden or placed on an unchecked spot.",
+	"game_version": "0.3.0-maredev",
+	"patches": {"princess_teleport": "1.2.0"},
+	"extends": ["res://mods/princess_teleport_patch/ext/main.gd"]
+}

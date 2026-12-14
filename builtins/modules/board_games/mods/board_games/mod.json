@@ -1,0 +1,8 @@
+{
+	"id": "board_games",
+	"name": "Board games: chess & checkers",
+	"version": "1.2.0",
+	"author": "MLPChag",
+	"description": "Play chess and checkers with the ponies. A game table by the fireplace at Twilight's Golden Oak library, a stone table on the green by the Plaza fountain, and a folding board (35 bits, Ponyville Market goods tent) you can unfold on flat ground anywhere. Ask a pony to play or let her invite you; she comments on the game as you play, plays at her own level and in her own style, and remembers games left unfinished. Five levels per game.",
+	"game_version": "0.3.0"
+}

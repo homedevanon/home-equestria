@@ -1,0 +1,18 @@
+{
+	"build_ms": 12042,
+	"cell": 16.0,
+	"fingerprint": "f386949a8aaebb8c52cf02c570dedcf6cd705fb1819dac4d760b32eeee7049f0",
+	"format": "rgba8-srgb",
+	"half_resolution": true,
+	"image_md5": "7d293d049c9c5dd945ec77ae67e5801b",
+	"origin": [
+		-8192.0,
+		-10240.0
+	],
+	"regions": 288,
+	"samples": 1216800,
+	"size": [
+		1281,
+		1025
+	]
+}

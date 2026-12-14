@@ -7,15 +7,20 @@ const SKIN_MARGIN := .009
 const TAIL_RADIUS := .09
 const MAX_CONTACT_ROTATION := .14
 const CONTACT_VERSION := 2
+const CONTACT_KERNEL := preload("res://world/characters/hybrid_mare/tail_contact_kernel.gd")
 static var _contact_cache:Dictionary={}
-var skin_contacts:Array=[]
+## Bakes and rig probes can still request the full, ordered skin samples directly.
+var skin_contacts: Array:
+	get:
+		var kernel := _skin_kernel()
+		return kernel.contacts if kernel != null else []
 var _ground_wait:=0.
 var _last_anchor:=Vector3.INF
 var _contact_enabled:=true
 ## Projection passes per apply; the crowd lowers it for NEAR-tier ponies.
 var contact_iterations:int=ITERATIONS
-## Chain-vs-floor only; the crowd turns it on for NEAR ponies. HERO keeps the weighted
-## skin scan, so close-up tails and the headless rig tests are unchanged.
+## Both tail motion drivers select chain-vs-floor at every active tier.
+## A direct solver call can still request weighted skin contacts.
 var cheap_floor:=false
 ## floor_probe answers one plane wherever it is asked (the clip tiers' clip_floor_hit): probe once
 ## at the anchor for the whole chain. Only the plane's normal and height enter the contacts, so a
@@ -28,7 +33,7 @@ var _quiet_frames:=0
 var _previous_mount:=Transform3D.IDENTITY
 var _after_angles:Array=[]
 var _contact_mount:=Transform3D.IDENTITY
-var _contact_kernel := preload("res://world/characters/hybrid_mare/tail_contact_kernel.gd").new()
+var _contact_kernel: CONTACT_KERNEL
 const NATIVE := preload("res://world/characters/locomotion/native_solver.gd")
 ## PonySolverNative (docs/NATIVE_SOLVER_2026_09_25.md) for update() and the floor-only contact
 ## pass of apply_pose(); null keeps the GDScript below. Results are identical either way.
@@ -39,8 +44,7 @@ var _native_retry := false
 func bind(owner_pony:Node3D,supplied_skeleton:Skeleton3D=null)->void:
 	super.bind(owner_pony,supplied_skeleton)
 	gravity_amount=.22;inertia_amount=1.4
-	_build_contacts()
-	_contact_kernel.build(skin_contacts)
+	_contact_kernel = null
 	native=NATIVE.create() if NATIVE.enabled("tail") else null
 	if native!=null and (bones.is_empty() or angle_limits.size()<bones.size()):native=null
 	if native!=null:
@@ -48,18 +52,30 @@ func bind(owner_pony:Node3D,supplied_skeleton:Skeleton3D=null)->void:
 		for limit in angle_limits:limits.append(float(limit))
 		native.bind_tail(PackedVector3Array(_tips),_rest_bases,limits)
 
-func _build_contacts()->void:
+## Avoid a mesh read and a hull scan at spawn when pack timestamps invalidate the bake.
+## Only the detailed solver and explicit sample reads need this data.
+func _skin_kernel() -> CONTACT_KERNEL:
+	if _contact_kernel == null:
+		if not is_instance_valid(pony) or not is_instance_valid(skeleton) or not is_instance_valid(pony.hair):
+			return null
+		_contact_kernel = CONTACT_KERNEL.new()
+		_prepare_skin_kernel(_build_contacts())
+	return _contact_kernel
+
+func _prepare_skin_kernel(samples: Array) -> void:
+	_contact_kernel.build(samples)
+
+func _build_contacts() -> Array:
 	var mesh_node:MeshInstance3D=pony.hair.find_child(pony.identity.hair_prefix+"DevkitTail",true,false)
-	if mesh_node==null:return
+	if mesh_node==null or mesh_node.mesh==null:return []
 	var key:=mesh_node.mesh.get_instance_id()
-	if _contact_cache.has(key):skin_contacts=_contact_cache[key];return
+	if _contact_cache.has(key):return _contact_cache[key]
 	var saved_path:="res://world/characters/hybrid_mare/tail_contacts/"+String(pony.identity.id)+".res"
 	if ResourceLoader.exists(saved_path):
 		var saved:Resource=load(saved_path)
 		if saved.get_meta("format",-1)==CONTACT_VERSION and saved.get_meta("anchor_version",-1)==mesh_node.mesh.get_meta("anchor_version",0) and saved.get_meta("source","")==pony.identity.hair_scene and int(saved.get_meta("source_mtime",-1))==FileAccess.get_modified_time(pony.identity.hair_scene):
-			skin_contacts=saved.get_meta("contacts")
-			_contact_cache[key]=skin_contacts
-			return
+			_contact_cache[key]=saved.get_meta("contacts")
+			return _contact_cache[key]
 	var candidates:Array=[];var low:=INF;var high:=-INF
 	for surface in mesh_node.mesh.get_surface_count():
 		var arrays:Array=mesh_node.mesh.surface_get_arrays(surface)
@@ -105,10 +121,12 @@ func _build_contacts()->void:
 					var score:=local.dot(Vector3(x,y,z))
 					if not slots.has(slot) or score>slots[slot][0]:slots[slot]=[score,index]
 	var used:Dictionary={}
+	var samples: Array = []
 	for slot in slots:
 		var index:int=slots[slot][1]
-		if not used.has(index):skin_contacts.append(candidates[index].influences);used[index]=true
-	_contact_cache[key]=skin_contacts
+		if not used.has(index):samples.append(candidates[index].influences);used[index]=true
+	_contact_cache[key]=samples
+	return samples
 
 func reset()->void:
 	super.reset()
@@ -262,7 +280,10 @@ func _point(influences:Array,frames:Array[Transform3D])->Vector3:
 ## dev 2026-09-17: "tail physics is NOT that important, jigglebones and floor collision".
 ## Measured one mare: 19 µs standing / 123 µs sitting against 232 / 510 for the skin scan.
 func _deepest(frames:Array[Transform3D],anchor:Vector3)->Dictionary:
-	if not cheap_floor:return _contact_kernel.deepest(frames, _contact_mount, anchor, _floor_planes, body_capsules, SKIN_MARGIN)
+	if not cheap_floor:
+		var kernel := _skin_kernel()
+		if kernel == null: return {}
+		return kernel.deepest(frames, _contact_mount, anchor, _floor_planes, body_capsules, SKIN_MARGIN)
 	var best:={}
 	for i in bones.size():
 		var plane:Dictionary=_floor_planes[i]

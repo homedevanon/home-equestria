@@ -1,0 +1,9 @@
+{
+	"id": "pinkie_copter",
+	"name": "Pinkie's Pedal Copter",
+	"version": "0.4.3",
+	"author": "Anon",
+	"description": "Pinkie Pie's pedal copter from Griffon the Brush Off, parked at Sugarcube Corner. Set it down and it grows. E hops on and off; WASD fly, Space up, Ctrl down, Shift faster. Works in VR too.",
+	"game_version": "0.1.1",
+	"entry": "res://mods/pinkie_copter/main.gd"
+}

@@ -290,7 +290,7 @@ func check() -> bool:
 		_refresh(); return false
 	_manifest = found
 	_check_failed = false
-	latest = str(found.version); state = "available"
+	latest = str(found.get("latest", found.version)); state = "available"
 	saved.set_value("check", "latest", latest); saved.set_value("check", "page", _page); saved.save(state_path)
 	print("[update] version %s is available (signed manifest verified)" % latest)
 	_refresh(); return true
@@ -527,29 +527,122 @@ func _download_and_install() -> String:
 	if patch_base != "" and patch_base != VERSION.base_version():
 		OS.shell_open(_page if _page.begins_with(RELEASES + "/") else RELEASES)
 		return "Version %s is a small update for %s: download the full game from the release page." % [latest, patch_base]
-	var parts := VERIFY.files_for(_manifest, platform)
-	if parts.is_empty(): return "This release has no download for this system."
-	# Checked through the download address (the API was rate limited): no file list yet.
-	if _assets.is_empty():
-		var lookup := await _find_assets(parts)
+	var plan := _plan()
+	if plan.is_empty(): return "This release has no download for this system."
+	var all_parts: Array[Dictionary] = []
+	for step: Dictionary in plan: all_parts.append_array(step.parts)
+	# Files the release listing did not name (the API was rate limited, or a nightly's whole patch,
+	# which stays on the stable release) are asked for by download address.
+	var missing: Array[Dictionary] = []
+	for part: Dictionary in all_parts:
+		if not _assets.has(str(part.name)) and not _assets.has(str(part.name) + ".001"): missing.append(part)
+	if not missing.is_empty():
+		var lookup := await _find_assets(missing)
 		if lookup != "": return lookup
 	var total := 0
 	var halves := false
-	for part: Dictionary in parts:
+	for part: Dictionary in all_parts:
 		total += int(part.size)
 		halves = halves or (not _assets.has(str(part.name)) and _assets.has(str(part.name) + ".001"))
 	# Download, a joined copy when it comes in parts, and the unpacked game (about 1.5x).
-	var need := int(total * (3.6 if parts.size() > 1 or halves else 2.6)) + (512 << 20)
+	var need := int(total * (3.6 if all_parts.size() > 1 or halves else 2.6)) + (512 << 20)
+	for step: Dictionary in plan: need += maxi(0, _length(str(step.get("local", ""))))
 	DirAccess.make_dir_recursive_absolute(staging)
 	# The free space of the drive the download goes to (thread #12 5087).
 	var staged := DirAccess.open(staging)
 	var free := staged.get_space_left() if staged != null else 0
 	if free > 0 and free < need: return "Not enough disk space: about %.1f GB free needed on the game's drive." % (need / 1e9)
+	var groups: Array[Dictionary] = []
+	for i in plan.size():
+		var prefix := "step%d-" % i if plan.size() > 1 else ""
+		var got: Variant
+		if plan[i].has("local"): got = await _local_archive(str(plan[i].local), prefix)
+		else: got = await _fetch_archive(plan[i].parts, prefix)
+		if got is String: return got
+		groups.append(got)
+	latest = str(plan[-1].version)  # what this install brings (the install script reports it)
+	return _hand_over(groups)
+
+
+## The archive's files relative to its top folder: {"root", "relative"}, {} when empty.
+static func _relative(files: String, written: Array) -> Dictionary:
+	if written.is_empty(): return {}
+	var top := str(written[0]).get_slice("/", 0)
+	var root := files
+	var relative: Array[String] = []
+	var shared := str(written[0]).contains("/")
+	for path: Variant in written: shared = shared and str(path).begins_with(top + "/")
+	if shared: root = files.path_join(top)
+	for path: Variant in written: relative.append(str(path).substr(top.length() + 1) if shared else str(path))
+	return {"root": root, "relative": relative}
+
+
+## What to install, in order: [{"version", "parts"}]. A game on merged packs follows the steps
+## (tools/build/make_delta.py: one per release, only that release's changes) from its own version
+## to the newest; any other game takes the whole patch, then the steps from there.
+## (dev 2026-12-04: "just have the updater detect what patches you have, and install the correct ones")
+func _plan() -> Array[Dictionary]:
+	var target := str(_manifest.get("latest", _manifest.version))
+	if _merged_install():
+		var steps := _steps_from(_mine(), target)
+		if not steps.is_empty() and str(steps[-1].version) == target:
+			print("[update] %d small update(s) from %s to %s" % [steps.size(), _mine(), target])
+			return steps
+	var whole := VERIFY.files_for(_manifest, platform)
+	if whole.is_empty(): return []
+	var plan: Array[Dictionary] = [{"version": str(_manifest.version), "parts": whole}]
+	var after := _steps_from(str(_manifest.version), target)
+	if not after.is_empty() and str(after[-1].version) == target:
+		plan.append_array(after)
+		# A fresh install from the setup already has this whole patch beside it, unmerged: it is
+		# merged from there, not downloaded again (dev 2026-12-04: "megabyte-patching").
+		var local := _local_whole(str(_manifest.version))
+		if local != "":
+			plan[0] = {"version": str(_manifest.version), "parts": [], "local": local}
+			print("[update] the whole patch %s is already here: only the small updates download" % _manifest.version)
+	print("[update] the whole patch %s%s" % [_manifest.version, (" and %d small update(s) to %s" % [after.size(), target]) if plan.size() > 1 else ""])
+	return plan
+
+
+## The layered update pack beside the game when it is exactly release `version`, else "".
+func _local_whole(version: String) -> String:
+	if _mine() != version: return ""
+	var path := OS.get_executable_path().get_base_dir().path_join("HomeEquestria-update-%s.pck" % VERSION.base_version())
+	return path if FileAccess.file_exists(path) else ""
+
+
+## The local whole patch as an unpacked archive would be ({"files", "written"}): a copy in staging.
+func _local_archive(path: String, prefix: String) -> Variant:
+	var files := staging.path_join(prefix + "files")
+	var to := files.path_join("local").path_join(path.get_file())
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(to.get_base_dir()))
+	var copied: Variant = await _in_thread("Preparing the installed patch", func() -> bool: return DirAccess.copy_absolute(path, ProjectSettings.globalize_path(to)) == OK)
+	if _stop: return "stopped"
+	if copied != true: return "Could not copy %s (disk full?)." % path.get_file()
+	return {"files": files, "written": ["local/" + path.get_file()]}
+
+
+func _steps_from(from: String, target: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var at := from
+	while at != target and out.size() < 500:
+		var step := VERIFY.step_from(_manifest, platform, at)
+		if step.is_empty(): break
+		out.append(step)
+		at = str(step.version)
+	return out
+
+
+## One signed archive (whole or in .001/.002 halves) downloaded, checked and unpacked:
+## {"files": folder, "written": [paths]} or why not (a String). `prefix` keeps several apart.
+func _fetch_archive(parts: Array, prefix: String) -> Variant:
+	var total := 0
+	for part: Dictionary in parts: total += int(part.size)
 	var paths: Array[String] = []
 	var base := 0
 	for i in parts.size():
 		var part: Dictionary = parts[i]
-		var path := staging.path_join("part%d.bin" % i)
+		var path := staging.path_join(prefix + "part%d.bin" % i)
 		paths.append(path)
 		var name := str(part.name)
 		var size := int(part.size); var sha := str(part.sha256)
@@ -593,34 +686,54 @@ func _download_and_install() -> String:
 		base += size
 	var archive := paths[0]
 	if paths.size() > 1:
-		archive = staging.path_join("archive.bin")
+		archive = staging.path_join(prefix + "archive.bin")
 		var joined: Variant = await _in_thread("Joining the download", _join.bind(paths, archive))
 		if _stop: return "stopped"
 		if joined != true: return "Could not join the download (disk full?)."
-	var files := staging.path_join("files")
+	var files := staging.path_join(prefix + "files")
 	var result: Variant = await _in_thread("Unpacking", func() -> Dictionary: return VERIFY.extract(archive, files, _progress, _stopped))
 	if _stop or not (result is Dictionary): return "stopped"
 	var unpacked: Dictionary = result
 	if str(unpacked.get("error", "")) != "": return "Could not unpack the update (%s)." % unpacked.error
-	return _hand_over(files, unpacked.files)
+	return {"files": files, "written": unpacked.files}
 
 
 ## The 403 fallback has no file list: each signed archive is asked for by name, whole or in the
 ## .001/.002 halves GitHub carries (2 GiB file limit). One redirect answer per file, no download.
+## True when the game's packs carry merged updates (a .base table beside the main pack) and no
+## update pack lies beside them (a layered patch, or a delta whose merge failed).
+static func _merged_install() -> bool:
+	var dir := OS.get_executable_path().get_base_dir()
+	if not FileAccess.file_exists(dir.path_join(OS.get_executable_path().get_file().get_basename() + ".pck.base")): return false
+	for name in DirAccess.get_files_at(dir):
+		if name.begins_with("HomeEquestria-update-") and name.get_extension() == "pck": return false
+	return true
+
+
 func _find_assets(parts: Array[Dictionary]) -> String:
 	var base := (DOWNLOADS + _tag + "/") if _tag != "" else LATEST_DOWNLOAD
 	for part: Dictionary in parts:
-		var name := str(part.name)
-		var found := await _exists(base + name)
+		var found := await _look(base, str(part.name))
+		# A nightly names the stable release's whole patch, which is uploaded there only.
+		if found == 0 and base != LATEST_DOWNLOAD: found = await _look(LATEST_DOWNLOAD, str(part.name))
 		if found < 0: return "Could not reach the release files (details in %s). Press again to retry." % log_path()
-		if found == 1: _assets[name] = base + name; continue
-		for n in range(1, 100):
-			var piece := "%s.%03d" % [name, n]
-			found = await _exists(base + piece)
-			if found < 0: return "Could not reach the release files (details in %s). Press again to retry." % log_path()
-			if found == 0: break
-			_assets[piece] = base + piece
 	return ""
+
+
+## 1 when the release at `base` has `name` (whole or as .001, .002...; recorded in _assets), 0 when
+## not, -1 when it could not be asked.
+func _look(base: String, name: String) -> int:
+	var found := await _exists(base + name)
+	if found != 0:
+		if found == 1: _assets[name] = base + name
+		return found
+	for n in range(1, 100):
+		var piece := "%s.%03d" % [name, n]
+		found = await _exists(base + piece)
+		if found < 0: return -1
+		if found == 0: return 1 if n > 1 else 0
+		_assets[piece] = base + piece
+	return 1
 
 
 ## 1 when the release has this file (GitHub answers with a redirect to its file host), 0 when it
@@ -634,17 +747,42 @@ func _exists(url: String) -> int:
 
 ## The release archive holds one top folder (HomeEquestria-<version>-<platform>/): its files go
 ## straight into the install folder.
-func _hand_over(files: String, written: Array) -> String:
-	if written.is_empty(): return "The update is empty."
-	var top := str(written[0]).get_slice("/", 0)
-	var root := files
+## Hands the unpacked archives (in install order) to the install script. Several: their files go
+## into one folder, a later step's copy winning, and each step's pack gets its own name (.stepNN)
+## so the script merges them in order (the whole patch keeps its name: if its merge fails it still
+## mounts layered, tools/build/packs.gd).
+func _hand_over(groups: Array) -> String:
+	var root := ""
 	var relative: Array[String] = []
-	var shared := str(written[0]).contains("/")
-	for path: Variant in written: shared = shared and str(path).begins_with(top + "/")
-	if shared: root = files.path_join(top)
-	for path: Variant in written: relative.append(str(path).substr(top.length() + 1) if shared else str(path))
+	for i in groups.size():
+		var one := _relative(groups[i].files, groups[i].written)
+		if one.is_empty(): return "The update is empty."
+		if groups.size() == 1:
+			root = one.root; relative = one.relative; break
+		root = staging.path_join("combined")
+		for name: String in one.relative:
+			var to := name
+			if name.ends_with(".delta.pck"):
+				to = name.get_base_dir().path_join("%s.step%02d.delta.pck" % [name.get_file().trim_suffix(".delta.pck"), i])
+			var target := ProjectSettings.globalize_path(root.path_join(to))
+			DirAccess.make_dir_recursive_absolute(target.get_base_dir())
+			if FileAccess.file_exists(target): DirAccess.remove_absolute(target)
+			if DirAccess.rename_absolute(ProjectSettings.globalize_path(str(one.root).path_join(name)), target) != OK:
+				return "Could not prepare the update files (%s)." % name
+			if to in relative: relative.erase(to)
+			relative.append(to)
+	# The packs merge in the order they come: the whole patch, then the steps.
+	var packs: Array[String] = []
+	var rest: Array[String] = []
+	for name in relative: (packs if name.get_file().begins_with("HomeEquestria-update-") and name.get_extension() == "pck" else rest).append(name)
+	packs.sort()
+	relative = rest + packs
 	var install_dir := OS.get_executable_path().get_base_dir()
-	var script := _write_script(ProjectSettings.globalize_path(root), relative, install_dir)
+	# A delta whose merge failed earlier stays beside the game unmounted; it goes to the backup now.
+	var retire: Array[String] = []
+	for name in DirAccess.get_files_at(install_dir):
+		if name.begins_with("HomeEquestria-update-") and name.ends_with(".delta.pck") and not name in relative: retire.append(name)  # also .stepNN
+	var script := _write_script(ProjectSettings.globalize_path(root), relative, install_dir, retire)
 	if script.is_empty(): return "Could not write the install script."
 	var pid := OS.create_process("/bin/sh", [script]) if platform == "linux" else OS.create_process("cmd.exe", cmd_arguments(script))
 	if pid <= 0: return "Could not start the installer."
@@ -707,9 +845,9 @@ func _write_script(source: String, relative: Array[String], install_dir: String,
 		if revert and merger_here:
 			text += "(cd \"$DST\" && %s --headless --main-pack \"$DST/update-merger.bin\" --script res://merge_main.gd -- --main \"$DST/%s\" --revert yes --data \"$DST/HomeEquestria-data.pck\") && echo \"[update] the game packs are back to the full release\" || echo \"[update] could not put the game packs back\"\n" % [_sh(exe), main_pack]
 		for file in merges:
-			text += "if (cd \"$DST\" && %s --headless --main-pack \"$DST/update-merger.bin\" --script res://merge_main.gd -- --main \"$DST/%s\" --update \"$DST/%s\" --data \"$DST/HomeEquestria-data.pck\"); then\n" % [_sh(exe), main_pack, file]
+			text += "if (cd \"$DST\" && %s --headless --main-pack \"$DST/update-merger.bin\" --script res://merge_main.gd -- --main \"$DST/%s\" --update \"$DST/%s\" --data \"$DST/HomeEquestria-data.pck\" --delta %s); then\n" % [_sh(exe), main_pack, file, "yes" if file.ends_with(".delta.pck") else "no"]
 			text += "\tmkdir -p \"$BAK/merged\" && mv -f \"$DST/%s\" \"$BAK/merged/\" && echo \"[update] merged %s into the game\"\n" % [file, file]
-			text += "else\n\techo \"[update] could not merge %s; it stays beside the game as a layered pack\"\nfi\n" % file
+			text += "else\n\techo \"[update] could not merge %s; %s\"\nfi\n" % [file, "the game stays on its version and takes the whole update next time" if file.ends_with(".delta.pck") else "it stays beside the game as a layered pack"]
 		text += "echo \"ok %s\" > \"$RESULT\"\necho \"[update] installed %s\"\nstart_game\n" % [latest, latest]
 	else:
 		path = staging.path_join("install.bat")
@@ -731,7 +869,7 @@ func _write_script(source: String, relative: Array[String], install_dir: String,
 			":closed", "if not exist \"%BAK%\" mkdir \"%BAK%\"", "type nul >\"%BAK%\\moved.list\""]
 		for file in retire: lines.append("call :retire \"%s\" || goto fail" % file.replace("/", "\\"))
 		for file in relative: lines.append("call :put \"%s\" || goto fail" % file.replace("/", "\\"))
-		for file in merges: lines.append("call :merge \"%s\"" % file.replace("/", "\\"))
+		for file in merges: lines.append("call :merge \"%s\" %s" % [file.replace("/", "\\"), "yes" if file.ends_with(".delta.pck") else "no"])
 		if revert and merger_here:
 			lines.append("start \"\" /wait /D \"%%DST%%\" \"%s\" --headless --main-pack \"%%DST%%\\update-merger.bin\" --script res://merge_main.gd -- --main \"%%DST%%\\%s\" --revert yes --data \"%%DST%%\\HomeEquestria-data.pck\"" % [win.call(exe), main_pack])
 			lines.append("if errorlevel 1 (>>\"%LOG%\" echo [update] could not put the game packs back) else (>>\"%LOG%\" echo [update] the game packs are back to the full release)")
@@ -745,8 +883,8 @@ func _write_script(source: String, relative: Array[String], install_dir: String,
 			">>\"%BAK%\\moved.list\" echo %~1", ":put_new",
 			"for %%F in (\"%DST%\\%~1\") do if not exist \"%%~dpF\" mkdir \"%%~dpF\"",
 			"move /y \"%SRC%\\%~1\" \"%DST%\\%~1\" >nul || exit /b 1", "exit /b 0",
-			":merge", "start \"\" /wait /D \"%%DST%%\" \"%s\" --headless --main-pack \"%%DST%%\\update-merger.bin\" --script res://merge_main.gd -- --main \"%%DST%%\\%s\" --update \"%%DST%%\\%%~1\" --data \"%%DST%%\\HomeEquestria-data.pck\"" % [win.call(exe), main_pack],
-			"if errorlevel 1 (>>\"%LOG%\" echo [update] could not merge %~1; it stays beside the game as a layered pack& exit /b 0)",
+			":merge", "start \"\" /wait /D \"%%DST%%\" \"%s\" --headless --main-pack \"%%DST%%\\update-merger.bin\" --script res://merge_main.gd -- --main \"%%DST%%\\%s\" --update \"%%DST%%\\%%~1\" --data \"%%DST%%\\HomeEquestria-data.pck\" --delta %%~2" % [win.call(exe), main_pack],
+			"if errorlevel 1 (>>\"%LOG%\" echo [update] could not merge %~1; it stays beside the game& exit /b 0)",
 			"if not exist \"%BAK%\\merged\" mkdir \"%BAK%\\merged\"", "move /y \"%DST%\\%~1\" \"%BAK%\\merged\\\" >nul",
 			">>\"%LOG%\" echo [update] merged %~1 into the game", "exit /b 0",
 			":retire", "if not exist \"%DST%\\%~1\" exit /b 0", "for %%F in (\"%BAK%\\%~1\") do if not exist \"%%~dpF\" mkdir \"%%~dpF\"",

@@ -56,6 +56,7 @@ var _item_use := ITEM_USE.new(self)
 var _held_part := HELD.new(self)
 var _vr_hands := VR_HANDS.new(self)
 var _desktop_part := DESKTOP.new(self)
+var _bag := preload("res://world/inventory/bag_controls.gd").new(self)
 var _wrist_part := WRIST.new(self)
 
 ## The opening title hides the desktop hotbar (world/ui/title_vista.gd).
@@ -92,6 +93,9 @@ var _banana_palm: Dictionary = {}
 var _tip_bones: Dictionary = {}
 var _palm_bones: Dictionary = {}
 var _forced: Dictionary = {}
+# Each hand must run its inactive transition once after any live or forced
+# sample, including a return that empties the hand on tracking loss.
+var _desktop_hand_idle := {"left": false, "right": false}
 var _quick_open := false
 var _quick_origin := Vector3.ZERO
 var _quick_grabs: Dictionary = {}
@@ -101,10 +105,6 @@ const QUICK_WORLD_SCALE := 1.6
 var _sweep_timer := 0.
 var _desktop := false
 var _mouse_before: int
-var _mouse_origin := Vector2.ZERO
-var _mouse_down := false
-var _drag_slot := -1
-var _moving_case := false
 var _mouse_position := Vector2.ZERO
 var _desktop_lock_owned := false
 var _closed_pose := Transform3D.IDENTITY
@@ -116,6 +116,7 @@ var _watch: Label3D
 var _wardrobe_lock_owned := false
 var _mirror_drag := false
 var _next_hover := -1
+var _lid_pointer := Vector2.INF
 var avatar:Node3D
 var _wrist_tip:Variant=null
 var _wrist_armed:=false
@@ -157,8 +158,9 @@ func setup(head: Camera3D, body: Node = null, left_hand: Node3D = null, right_ha
 	_desktop=left_controller==null and right_controller==null
 	add_to_group("interaction_hint_sources")
 	inventory=STORE.new();inventory.open(path)
-	case=CASE.new();add_child(case);case.setup(inventory)
+	case=CASE.new();add_child(case);case.setup(inventory,_desktop)
 	case.dismissed.connect(_dismissed)
+	_bag.setup()
 	clothing=preload("res://world/customization/clothing_profile.gd").new()
 	clothing.open("" if path.is_empty() else path.get_base_dir().path_join("clothing.json"))
 	clothing.adopt_from_store(inventory) # older briefcases: bought outfits/sandals join the wardrobe
@@ -207,9 +209,7 @@ func setup(head: Camera3D, body: Node = null, left_hand: Node3D = null, right_ha
 	print("[inventory] ready: I opens the briefcase, 1-%d equip; VR hand-flip quick strip, point + grip" % HOTBAR.SLOTS)
 
 func _move_inventory_slot(source: int, target: int) -> void:
-	for side: String in held.keys():
-		if not _return_held(side): return
-	if inventory.move_slot(source, target): _play_deposit()
+	_bag.move(source,target)
 
 ## The briefcase is the full inventory (dev 2026-09-28); the forearm hotbar is only quick slots.
 func summon(open_immediately: bool = true):
@@ -226,11 +226,13 @@ func summon(open_immediately: bool = true):
 	if forward.length_squared()<.01:forward=Vector3.FORWARD
 	forward=forward.normalized()
 	var basis:=Basis.looking_at(forward,Vector3.UP)
-	# AnonPony's eye is low: the case rests about 0.3 m above the ground, not at a man's hip.
-	var drop:=.53
+	# Keep the handle clear of the torso, and the top edge close to eye level.
+	# The case stays in the room when the player looks around.
+	var drop:=.49
 	if _pony() and player_body is Node3D:
-		drop=minf(.53,maxf(.15,camera.global_position.y-(player_body as Node3D).global_position.y-.30))
-	case.summon(Transform3D(basis,camera.global_position+forward*.42+Vector3.DOWN*drop),open_immediately)
+		drop=minf(drop,maxf(.15,camera.global_position.y-(player_body as Node3D).global_position.y-.22))
+	case.ui.begin(int(_selected_slots.desktop if _desktop else _selected_slots.right))
+	case.summon(Transform3D(basis,camera.global_position+forward*.49+Vector3.DOWN*drop),open_immediately)
 	if _desktop:
 		_mouse_before=Input.mouse_mode
 		Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
@@ -255,7 +257,6 @@ func _map_open() -> bool:
 	if not is_instance_valid(map_menu):return false
 	return bool(map_menu.opened) if "opened" in map_menu else bool(map_menu.expanded)
 func _dismissed():
-	_moving_case=false;_mouse_down=false;_drag_slot=-1
 	if customizer!=null and customizer.opened:return
 	if _desktop:
 		if _map_open() and is_instance_valid(map_menu) and "_previous_mouse_mode" in map_menu:
@@ -350,6 +351,15 @@ func hand_sample(side: String) -> Dictionary:
 	if not is_instance_valid(c) or not is_instance_valid(h):return {"active":false}
 	if c.has_method("get_is_active") and not c.get_is_active():return {"active":false}
 	if c.has_method("get_has_tracking_data") and not c.get_has_tracking_data():return {"active":false}
+	# The full-body sample already supplies all three contact points. Only
+	# resolve the glove bones when a point is missing or gloves are visible.
+	var visible_hand: Dictionary = {}
+	if is_instance_valid(avatar) and avatar.has_method("interaction_hand"):
+		visible_hand = avatar.interaction_hand(side)
+		if visible_hand.has("palm_center") and c is Node3D:
+			var tracked: Transform3D = c.global_transform
+			return {"active":true, "pose":tracked, "aim":tracked, "grip_position":visible_hand.palm_center,
+				"tip":visible_hand.tip, "palm":visible_hand.palm, "grip":c.get_float("grip"), "trigger":c.get_float("trigger")}
 	var tip:Vector3=h.global_position
 	var bone:int=_tip_bones.get(side,-1)
 	if bone>=0:tip=(h.skeleton.global_transform*h.skeleton.get_bone_global_pose(bone)).origin
@@ -372,12 +382,10 @@ func hand_sample(side: String) -> Dictionary:
 		var normal:Vector3=(points[3]-points[0]).cross(points[1]-points[2])
 		if normal.length_squared()>.0000001:palm=normal.normalized()*(1. if side=="left" else -1.)
 		grip_position = (points[0] + (points[1] + points[2] + points[3]) / 3.0) * 0.5
-	if is_instance_valid(avatar) and avatar.has_method("interaction_hand"):
-		var visible_hand:Dictionary=avatar.interaction_hand(side)
-		if not visible_hand.is_empty():
-			tip=visible_hand.tip;palm=visible_hand.palm
-			grip_position = visible_hand.get("palm_center", grip_position)
-			if c is Node3D:pose=c.global_transform
+	if not visible_hand.is_empty():
+		tip=visible_hand.tip;palm=visible_hand.palm
+		grip_position = visible_hand.get("palm_center", grip_position)
+		if c is Node3D:pose=c.global_transform
 	return {"active":true,"pose":pose,"aim":c.global_transform,"grip_position":grip_position,"tip":tip,"palm":palm,"grip":c.get_float("grip"),"trigger":c.get_float("trigger")}
 func _haptic(side: String):
 	var c:Node=controllers.get(side)
@@ -390,9 +398,9 @@ func _physics_process(delta: float):
 
 func _physics_step(delta: float):
 	if case==null:return
-	if case.visible and holding_case.is_empty() and not _moving_case and is_instance_valid(camera) and case.global_position.distance_to(camera.global_position) > 2.0:
+	if case.visible and holding_case.is_empty() and is_instance_valid(camera) and case.global_position.distance_to(camera.global_position) > 2.0:
 		case.close()
-	if is_instance_valid(map_menu) and _map_open() and case.visible:
+	if case.visible and is_instance_valid(map_menu) and _map_open():
 		_release_case();case.close()
 	if _desktop_wrist and (_map_open() or case.visible or customizer.opened or (inspector!=null and inspector.active)):
 		_toggle_desktop_wrist(false)
@@ -400,24 +408,27 @@ func _physics_step(delta: float):
 		wrist.hide()
 		if customizer.opened:customizer.close(false)
 	_next_hover=-1
+	_lid_pointer=Vector2.INF
 	_place_hotbar()
 	# Reuse only this tick's samples; render-frame placement keeps sampling tracking live.
 	var left_sample: Dictionary = hand_sample("left")
 	_update_hand("left",left_sample,delta)
 	var right_sample: Dictionary = hand_sample("right")
 	_update_hand("right",right_sample,delta)
-	if not _desktop:_set_hover(_next_hover)
+	if not _desktop and case.visible:
+		case.ui.point_at(_lid_pointer)
+		_set_hover(_next_hover)
 	_gesture(left_sample,delta)
 	_quick_gesture(right_sample,delta)
 	if _desktop and held.has("desktop"):
 		var item:RigidBody3D=held.desktop
 		if case.visible:
-			var direction:=camera.project_ray_normal(_mouse_position)
-			item.global_transform=Transform3D(camera.global_basis,camera.project_ray_origin(_mouse_position)+direction*.36)
-		elif _book_open(item):
-			# Reading: the open book held up in front of you, pages toward your eyes, head of
-			# the page up (book +Y -> view +Z, book -Z -> view up).
-			item.global_transform=camera.global_transform*Transform3D(Basis(Vector3.RIGHT,Vector3.BACK,Vector3.DOWN),Vector3(0,-.02,-.46)*PLAYER_MOUTH.human_scale(camera))
+			# Rest the held item below the tray without dropping or re-grabbing it.
+			item.global_transform=camera.global_transform.translated_local(Vector3(0.,-.47,-.25))
+		elif item.get_node_or_null("BookItem") != null:
+			var pose := preload("res://world/books/book_hold.gd").desktop(camera, _book_open(item), PLAYER_MOUTH.human_scale(camera), item.get_node("BookItem").get("is_scroll")==true)
+			item.global_transform=pose if _book_open(item) else _held_clear(item, pose)
+
 		else:
 			# Held low and to the right of the view, like a hand in front of you. Every AnonPony
 			# floats it in front of her eyes in her magic (dev 2026-10-02: "make items always float
@@ -429,10 +440,8 @@ func _physics_step(delta: float):
 		_eat_tick("desktop",item,delta,_desktop_eating and not case.visible)
 		if held.has("desktop"):_present_desktop_item(item)
 	if _desktop:_sync_magic()
-	if _moving_case:
-		case.global_position=camera.project_ray_origin(_mouse_position)+camera.project_ray_normal(_mouse_position)*.60
 	_sweep_timer+=delta
-	if case.visible and case.opened:
+	if not _desktop and case.visible and case.opened:
 		for token in loose.keys():
 			var dropped:RigidBody3D=loose[token]
 			if dropped.get_meta("outside_drop",false):
@@ -595,6 +604,13 @@ func _update_hand(side: String, sample: Dictionary, delta: float):
 	_pressed[side] = down
 
 func _update_hand_step(side: String, sample: Dictionary, _delta: float):
+	# Desktop still samples both hands for extensions and the input lab.
+	# Skip only a repeat of the already empty controller cleanup. A VR rig
+	# always executes the full step, including both tracking-loss paths.
+	var idle: bool = _desktop and not sample.get("active", false) and not held.has(side) and holding_case != side
+	if idle and _desktop_hand_idle[side] and not _bar_grip_claim[side] and not _hud_trigger_claim[side] \
+			and not _vr_hands._book_rest.get(side, false): return
+	_desktop_hand_idle[side] = idle
 	return _vr_hands._update_hand_step(side, sample, _delta)
 
 func _over_tray(at: Vector3) -> bool:
@@ -628,13 +644,7 @@ func _store_at_wrist(item:RigidBody3D,index:int=-1,destination:Vector3=Vector3.I
 func _over_wrist_icon(item:RigidBody3D)->bool:
 	return _vr_hands._over_wrist_icon(item)
 func activate(pixel: Vector2, side: String = "desktop", pose := Transform3D.IDENTITY):
-	if case.amount<.95:return
-	if case.ui.CLOSE.has_point(pixel):case.close();return
-	var index:int=case.ui.slot_at(pixel)
-	if index>=0:
-		case.ui.selected=index;case.ui.message="";case.ui.refresh();return
-	if case.ui.TAKE.has_point(pixel):_select_slot(side,case.ui.selected,pose)
-	elif case.ui.STORE.has_point(pixel):_return_held(side)
+	_bag.activate(pixel,side,pose)
 
 func take_slot(side: String, index: int, pose := Transform3D.IDENTITY, from_case := true) -> bool:
 	return _held_part.take_slot(side, index, pose, from_case)
@@ -732,6 +742,9 @@ func _release_to_world(side:String)->void:
 const PULL_SECONDS := 0.3
 func _settle(item:RigidBody3D)->void:
 	_held_part._settle(item)
+func shelf_target(side: String) -> Dictionary:
+	return _held_part.shelf_target(side)
+
 func shelf_offer(side: String) -> Node3D:
 	return _held_part.shelf_offer(side)
 
@@ -745,8 +758,9 @@ func _release_case():
 func _refresh_holding():
 	return _held_part._refresh_holding()
 var _error_serial := 0
-func _error():
-	case.ui.message=inventory.last_error if not inventory.last_error.is_empty() else "That slot cannot accept this item."
+func _error(reason: String = ""):
+	case.ui.message=reason if not reason.is_empty() else inventory.last_error
+	if case.ui.message.is_empty(): case.ui.message="That slot cannot accept this item."
 	var insufficient: bool = case.ui.message == "insufficient funds!"
 	if hotbar != null: hotbar.set_message(case.ui.message, insufficient)
 	if insufficient: case.ui.flash_message()
@@ -792,10 +806,15 @@ func _input(event: InputEvent):
 	if is_instance_valid(player_body) and "controls_locked" in player_body and player_body.controls_locked and not _desktop_lock_owned and not _wardrobe_lock_owned and not _wrist_lock_owned:
 		_desktop_eating = false
 		return
-	if event is InputEventKey and event.pressed and held.has("desktop") and event.physical_keycode in [KEY_LEFT,KEY_RIGHT]:
-		var book:Node=held.desktop.get_node_or_null("BookItem")
-		if book!=null and book.opened:
-			book.turn(1 if event.physical_keycode==KEY_RIGHT else -1);get_viewport().set_input_as_handled();return
+	if case.visible and not case._closing and _bag.desktop_input(event):
+		get_viewport().set_input_as_handled()
+		return
+	if not case.visible and not customizer.opened and not _desktop_wrist and _mouse_captured() and held.has("desktop"):
+		var book := held.desktop.get_node_or_null("BookItem") as Node
+		if book != null and _desktop_part.book_input(event, book):
+			get_viewport().set_input_as_handled()
+			return
+
 	# Typing in the chat box (or any text field) is not a command.
 	if get_viewport().gui_get_focus_owner() is LineEdit or get_viewport().gui_get_focus_owner() is TextEdit:return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_TAB:
@@ -831,10 +850,8 @@ func _input(event: InputEvent):
 			# E on an easel's canvas, tray or hooks starts painting (world/painting/easel_wake.gd).
 			if event.physical_keycode == KEY_E and _desktop_easel_begin():
 				get_viewport().set_input_as_handled();return
-			if event.physical_keycode == KEY_E and _shelve_held("desktop"):
-				get_viewport().set_input_as_handled();return
 			# E takes what you look at straight into the briefcase (dev 2026-09-30).
-			if event.physical_keycode==KEY_E and stash_take():
+			if event.physical_keycode==KEY_E and _desktop_part.stash_take(not event.shift_pressed):
 				get_viewport().set_input_as_handled();return
 	# Holding something, a click uses it (dev 2026-09-30: "clicking should be interact/use", Q
 	# throws): left and right click alike. A thing with no use of its own lets the click through
@@ -912,15 +929,8 @@ func _input(event: InputEvent):
 		if held.desktop.get_meta("item_id", "") == "spray-bottle" and use_click:
 			if event.pressed: held.desktop.get_node("SprayBottle").spray()
 			get_viewport().set_input_as_handled(); return
-		var desk_book:Node=held.desktop.get_node_or_null("BookItem") if CATALOG.is_book(String(held.desktop.get_meta("item_id",""))) else null
-		if desk_book!=null:
-			if desk_book.opened and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_WHEEL_DOWN,MOUSE_BUTTON_WHEEL_UP]:
-				desk_book.turn(-1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1)
-				get_viewport().set_input_as_handled();return
-			if event.pressed and use_click:
-				if desk_book.opened:desk_book.close_book()
-				else:desk_book.open_book()
-				get_viewport().set_input_as_handled();return
+
+
 		if use_click and not held_usable(held.desktop):
 			var offer:Node=get_tree().get_first_node_in_group("hand_feeding")
 			if not (event.pressed and offer!=null and offer.desktop_offer()): return
@@ -952,41 +962,7 @@ func _input(event: InputEvent):
 					customizer.mirror.zoom=clampf(customizer.mirror.zoom+(-.15 if event.button_index==MOUSE_BUTTON_WHEEL_UP else .15),1.5,4.5)
 			get_viewport().set_input_as_handled()
 		return
-	# With the lid shut the mouse keeps steering the camera, even while holding something.
-	if not case.visible:return
-	if event is InputEventMouseMotion:
-		_mouse_position=event.position
-		var hover:=_mouse_panel(event.position)
-		_set_hover(case.ui.slot_at(Vector2(hover.x,hover.y)) if hover.is_finite() else -1)
-		if _mouse_down and _drag_slot>=0 and event.position.distance_to(_mouse_origin)>12:
-			var p:=_mouse_panel(event.position)
-			if not p.is_finite() or case.ui.slot_at(Vector2(p.x,p.y))!=_drag_slot:
-				take_slot("desktop",_drag_slot,camera.global_transform);_drag_slot=-1
-		get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
-		_mouse_position=event.position
-		var p:=_mouse_panel(event.position)
-		if event.pressed:
-			_mouse_down=true;_mouse_origin=event.position
-			if held.has("desktop"):
-				if p.is_finite() and case.amount>.95:
-					var target:int=case.ui.slot_at(Vector2(p.x,p.y))
-					if target>=0:_store_held("desktop",target)
-					elif case.ui.STORE.has_point(Vector2(p.x,p.y)):_return_held("desktop")
-				else:_drop("desktop")
-			elif _desktop_pick(event.position):pass
-			elif case.visible and camera.unproject_position(case.handle_world()).distance_to(event.position)<35:_moving_case=true
-			elif case.visible and not case.opened:case.set_open(true)
-			elif p.is_finite():
-				activate(Vector2(p.x,p.y),"desktop",camera.global_transform)
-				_drag_slot=case.ui.slot_at(Vector2(p.x,p.y))
-		else:
-			if _drag_slot==-1 and _mouse_down and held.has("desktop") and event.position.distance_to(_mouse_origin)>12:
-				var target:int=case.ui.slot_at(Vector2(p.x,p.y)) if p.is_finite() else -1
-				if target>=0:_store_held("desktop",target)
-				else:_drop("desktop")
-			_mouse_down=false;_drag_slot=-1;_moving_case=false
-		get_viewport().set_input_as_handled()
+
 func _quick_slot(slot: int) -> void:
 	_desktop_part._quick_slot(slot)
 

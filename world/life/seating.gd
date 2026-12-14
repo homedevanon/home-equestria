@@ -243,14 +243,17 @@ func booth_seats(room: Node3D) -> Array:
 func player_seat_near(at: Vector3, radius: float, who: Object = null, hit_collider: Object = null) -> Node3D:
 	var best: Node3D = null
 	var best_d := radius
-	var candidates: Array = get_tree().get_nodes_in_group("player_seats")
-	for seat in seats:
-		if seat not in candidates: candidates.append(seat)
-	for seat: Node3D in candidates:
-		if not is_instance_valid(seat) or not _free(seat, who): continue
-		if seat.get("for_player") != null and not seat.for_player: continue
-		var d := seat.global_position.distance_to(at)
-		if d < best_d and player_seat_accessible(seat, who, hit_collider): best = seat; best_d = d
+	# Preserve group-first ties. A distant seat cannot win, so only check
+	# membership, occupancy and furniture access for nearby contenders.
+	var registered: Array = get_tree().get_nodes_in_group("player_seats")
+	for pass_index in 2:
+		var candidates: Array = registered if pass_index == 0 else seats
+		for seat: Node3D in candidates:
+			if not is_instance_valid(seat): continue
+			var d := seat.global_position.distance_to(at)
+			if not (d < best_d) or (pass_index == 1 and seat in registered): continue
+			if not _free(seat, who) or (seat.get("for_player") != null and not seat.for_player): continue
+			if player_seat_accessible(seat, who, hit_collider): best = seat; best_d = d
 	if best == null and hit_collider != null: best = _bed_seat(hit_collider, who)
 	return best
 

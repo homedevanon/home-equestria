@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://37lmbkmrtd62"
-path="res://.godot/imported/tree_stump_tree_stump_albedo.png-8b3bdd1c59b880dd07f532f4e7a779b7.ctex"
+path.s3tc="res://.godot/imported/tree_stump_tree_stump_albedo.png-8b3bdd1c59b880dd07f532f4e7a779b7.s3tc.ctex"
+path.etc2="res://.godot/imported/tree_stump_tree_stump_albedo.png-8b3bdd1c59b880dd07f532f4e7a779b7.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5276678daf301ef0af09ca0518c0288a"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/tree_stump_tree_stump_albedo.png"
-dest_files=["res://.godot/imported/tree_stump_tree_stump_albedo.png-8b3bdd1c59b880dd07f532f4e7a779b7.ctex"]
+dest_files=["res://.godot/imported/tree_stump_tree_stump_albedo.png-8b3bdd1c59b880dd07f532f4e7a779b7.s3tc.ctex", "res://.godot/imported/tree_stump_tree_stump_albedo.png-8b3bdd1c59b880dd07f532f4e7a779b7.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

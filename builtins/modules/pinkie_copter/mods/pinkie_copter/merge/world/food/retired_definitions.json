@@ -1,0 +1,21 @@
+{
+	"items": {
+		"pinkie-copter": {
+			"name": "Pinkie's Pedal Copter",
+			"category": "regional",
+			"stack": 1,
+			"consume": false,
+			"drink": false,
+			"container": "",
+			"description": "Pinkie Pie's pedal copter, pocket-sized. Set it down on open ground and it grows to full size: E to ride it, a click to pick it up again.",
+			"mass": 0.5,
+			"size_m": [
+				0.153,
+				0.224,
+				0.319
+			],
+			"price_bits": 0,
+			"model": "../../../mods/pinkie_copter/items/pinkie_copter"
+		}
+	}
+}

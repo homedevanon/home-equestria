@@ -9,21 +9,21 @@ extends Node
 
 signal page_ready(book_id: int, n: int)
 const LIBRARY := preload("res://world/books/book_library.gd")
-const RT := preload("res://world/perf/render_thread.gd")
+const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 ## The page's shape (open_book.gd W:H) at a resolution sharp at reading distance in a headset.
 const PAGE_PX := Vector2i(932, 1080)
-## Settings > Reading size is in pixels of a 900 px tall page; scale it to this one.
-const SIZE_SCALE := 1080.0 / 900.0
+## Match the printed em to the visible height of the spread in the hand.
+const SIZE_SCALE := 1080.0 / 750.0
 const MARGIN := 58.0
 const HEADER := 62.0
 const FOOTER := 64.0
 const CACHE_PAGES := 16
 const PAPERS := {
-	"white": {"paper": Color("fbfaf6"), "ink": Color("202020"), "soft": Color("7a7670")},
-	"cream": {"paper": Color("f4ecd8"), "ink": Color("35291c"), "soft": Color("8c7a62")},
-	"sepia": {"paper": Color("e8d5ae"), "ink": Color("442f19"), "soft": Color("85693f")},
-	"grey": {"paper": Color("d8d8d4"), "ink": Color("1d1d1d"), "soft": Color("5f5f5a")},
-	"night": {"paper": Color("1d1c1a"), "ink": Color("d9d2c3"), "soft": Color("8a8375")},
+	"white": {"paper": Color("fbfaf6"), "ink": Color("100e14"), "soft": Color("523b32")},
+	"cream": {"paper": Color("f4ecd8"), "ink": Color("161019"), "soft": Color("543b2c")},
+	"sepia": {"paper": Color("e8d5ae"), "ink": Color("160e0c"), "soft": Color("543319")},
+	"grey": {"paper": Color("d8d8d4"), "ink": Color("10111a"), "soft": Color("373843")},
+	"night": {"paper": Color("171620"), "ink": Color("fff1d0"), "soft": Color("dfcea2")},
 }
 const FONTS := {
 	# The show's lettering as an option only: book pages keep a normal reading font by default
@@ -37,6 +37,7 @@ const FONTS := {
 
 var viewport: SubViewport
 var _paper: ColorRect
+var _gutter: TextureRect
 var _clip: Control
 var _body: RichTextLabel
 var _header: Label
@@ -46,11 +47,17 @@ var _book := -1
 var _meta := {}
 var _doc := {}
 var _layouts := {}         # chapter -> {"starts": [line], "heights": [px]}
+var _counts := PackedInt32Array()
+var _counts_path := ""
+var _counts_dirty := false
 var _laid_chapter := -2    # chapter whose text is in the label now
 var _queue: Array = []     # [book id, page]
 var _cache := {}           # "style|book|page" -> Texture2D
 var _order: Array = []
 var _busy := false
+var _rendering := ""
+var _edition := -1
+var _readers := {}
 var _fonts := {}
 
 ## The one typesetter, made on first use under the scene root.
@@ -63,6 +70,7 @@ static func get_instance(tree: SceneTree) -> Node:
 	return made
 
 func _ready() -> void:
+	set_process(false)
 	viewport = SubViewport.new()
 	viewport.size = PAGE_PX
 	viewport.disable_3d = true
@@ -72,6 +80,19 @@ func _ready() -> void:
 	_paper = ColorRect.new()
 	_paper.size = Vector2(PAGE_PX)
 	viewport.add_child(_paper)
+	# A shallow shadow at the sewn fold, behind the ink. The flat text
+	# surface keeps a line of print in focus all the way across the page.
+	_gutter = TextureRect.new()
+	var wash := GradientTexture2D.new()
+	wash.width = 128
+	wash.height = 1
+	wash.gradient = Gradient.new()
+	wash.gradient.offsets = PackedFloat32Array([0., .17, .55, 1.])
+	wash.gradient.colors = PackedColorArray([Color(.17,.09,.08,.31), Color(.2,.11,.09,.13), Color(.28,.17,.12,.035), Color(.36,.21,.12,0.)])
+	_gutter.texture = wash
+	_gutter.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_gutter.size = Vector2(115, PAGE_PX.y)
+	viewport.add_child(_gutter)
 	_clip = Control.new()
 	_clip.clip_contents = true
 	_clip.position = Vector2(MARGIN, HEADER)
@@ -85,8 +106,8 @@ func _ready() -> void:
 	_body.size = Vector2(_clip.size.x, 10)
 	_body.custom_minimum_size.x = _clip.size.x
 	_clip.add_child(_body)
-	_header = _label(Vector2(MARGIN, 16), Vector2(PAGE_PX.x - MARGIN * 2, 34), 20)
-	_footer = _label(Vector2(MARGIN, PAGE_PX.y - FOOTER + 10), Vector2(PAGE_PX.x - MARGIN * 2, 36), 22)
+	_header = _label(Vector2(MARGIN, 16), Vector2(PAGE_PX.x - MARGIN * 2, 42), 26)
+	_footer = _label(Vector2(MARGIN, PAGE_PX.y - FOOTER + 10), Vector2(PAGE_PX.x - MARGIN * 2, 42), 26)
 	_title = Control.new()
 	_title.size = Vector2(PAGE_PX)
 	viewport.add_child(_title)
@@ -100,20 +121,57 @@ func _page_height() -> float: return PAGE_PX.y - HEADER - FOOTER
 # --- the page stream -----------------------------------------------------------------------
 
 func use_book(id: int) -> bool:
-	if id == _book: return not _doc.is_empty()
+	if id == _book and _edition == LIBRARY.revision: return not _doc.get("chapters", []).is_empty()
+	_store_counts()
 	_book = id
 	_meta = LIBRARY.book(id)
+	_edition = LIBRARY.revision
 	_doc = LIBRARY.text(id)
+	_load_counts()
 	_layouts.clear()
 	_laid_chapter = -2
 	return not _doc.is_empty() and not _doc.get("chapters", []).is_empty()
+
+# Only keep page counts for previous chapters. The printed surfaces stay
+# in the bounded texture cache. A missing index simply rebuilds on demand.
+func _load_counts() -> void:
+	_counts = PackedInt32Array()
+	_counts.resize(chapter_count())
+	_counts_path = ""
+	if chapter_count()<2: return
+	var key := "%s %s %s %s %s" % [_doc.hash(),_setting("reading/font","literata"),_size(),PAGE_PX,Engine.get_version_info().hex]
+	_counts_path = "user://book-layout-cache/%d-%s.bin" % [_book,key.sha256_text().left(16)]
+	if not FileAccess.file_exists(_counts_path): return
+	var file := FileAccess.open(_counts_path,FileAccess.READ)
+	if not file or file.get_length()!=_counts.size()*4+32: return
+	var data := file.get_buffer(_counts.size()*4)
+	if data.hex_encode().sha256_buffer()!=file.get_buffer(32): return
+	_counts = data.to_int32_array()
+
+func _store_counts() -> void:
+	if not _counts_dirty: return
+	_counts_dirty = false
+	if _counts_path.is_empty(): return
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_counts_path.get_base_dir()))
+	var out := FileAccess.open(_counts_path,FileAccess.WRITE)
+	if out:
+		var data := _counts.to_byte_array()
+		out.store_buffer(data)
+		out.store_buffer(data.hex_encode().sha256_buffer())
+		out.close()
+
+func _count(c: int) -> int:
+	if _counts[c]>0: return _counts[c]
+	return _layout(c).starts.size()
+
+func _exit_tree() -> void: _store_counts()
 
 ## (chapter, page) of page n in the current book: chapter -1 = title page, -2 = past the end.
 func locate(n: int) -> Vector2i:
 	if n <= 0: return Vector2i(-1, 0)
 	var rest := n - 1
 	for c in _doc.get("chapters", []).size():
-		var count: int = _layout(c).starts.size()
+		var count := _count(c)
 		if rest < count: return Vector2i(c, rest)
 		rest -= count
 	return Vector2i(-2, 0)
@@ -122,10 +180,46 @@ func locate(n: int) -> Vector2i:
 func chapter_start(c: int) -> int:
 	var n := 1
 	for i in mini(c, _doc.get("chapters", []).size()):
-		n += _layout(i).starts.size()
+		n += _count(i)
 	return n
 
 func chapter_count() -> int: return _doc.get("chapters", []).size()
+
+## Preserve a point in the chapter as well as the legacy even page number.
+## Pagination changes with reading settings, the text itself stays the same.
+func bookmark(id: int, page: int) -> Dictionary:
+	if page == 0 or not use_book(id): return {}
+	var pos := locate(page)
+	if pos.x < 0: return {}
+	var layout := _layout(pos.x)
+	return {"chapter":pos.x, "at":float(layout.offsets[pos.y]) / maxi(1, int(layout.characters))}
+
+func resume_page(id: int, saved: Dictionary) -> int:
+	if not use_book(id): return 0
+	var page := maxi(0, int(saved.get("page", 0)))
+	if saved.has("chapter") and saved.has("at"):
+		var c := clampi(int(saved.chapter), 0, chapter_count() - 1)
+		var layout := _layout(c)
+		var offset := roundi(clampf(float(saved.at), 0., 1.) * int(layout.characters))
+		page = chapter_start(c)
+		for start: int in layout.offsets.slice(1):
+			if start > offset: break
+			page += 1
+	elif locate(page).x == -2:
+		page = maxi(0, chapter_start(chapter_count()) - 1)
+	return page - page % 2
+
+func retain(id: int) -> void:
+	_readers[id] = int(_readers.get(id, 0)) + 1
+
+func release(id: int) -> void:
+	if int(_readers.get(id, 0)) > 1:
+		_readers[id] -= 1
+		return
+	_readers.erase(id)
+	for j in range(_queue.size() - 1, -1, -1):
+		if _queue[j][0] == id: _queue.remove_at(j)
+	if _queue.is_empty(): set_process(false)
 
 ## The page's texture, or null while it is being made (page_ready tells when).
 func texture(book: int, n: int) -> Texture2D:
@@ -135,12 +229,15 @@ func texture(book: int, n: int) -> Texture2D:
 	return null
 
 func request(book: int, n: int) -> void:
-	if n < 0 or _cache.has(_key(book, n)): return
+	if n < 0 or DisplayServer.get_name() == "headless": return
+	var key := _key(book, n)
+	if key == _rendering or _cache.has(key): return
 	for q: Array in _queue:
 		if q[0] == book and q[1] == n: return
 	_queue.append([book, n])
+	set_process(true)
 
-func _key(book: int, n: int) -> String: return "%s|%d|%d" % [_style_key(), book, n]
+func _key(book: int, n: int) -> String: return "%d|%s|%d|%d" % [LIBRARY.revision, _style_key(), book, n]
 
 func _style_key() -> String:
 	return "%s/%s/%d" % [_setting("reading/paper", "cream"), _setting("reading/font", "literata"), _size()]
@@ -149,13 +246,19 @@ func _process(_delta: float) -> void:
 	if _busy or _queue.is_empty(): return
 	var job: Array = _queue.pop_front()
 	_busy = true
+	_rendering = _key(int(job[0]), int(job[1]))
 	await _render(int(job[0]), int(job[1]))
+	_rendering = ""
 	_busy = false
+	if _queue.is_empty(): set_process(false)
 
 func _render(book: int, n: int) -> void:
 	if not use_book(book): return
 	var at := locate(n)
+	if at.x == -2 and (n % 2 == 0 or locate(n - 1).x < 0): return
 	var colours: Dictionary = PAPERS.get(_setting("reading/paper", "cream"), PAPERS.cream)
+	_gutter.flip_h = n % 2 == 0
+	_gutter.position.x = PAGE_PX.x - _gutter.size.x if _gutter.flip_h else 0.
 	_title.visible = at.x == -1
 	_clip.visible = at.x >= 0
 	_header.text = ""
@@ -164,15 +267,20 @@ func _render(book: int, n: int) -> void:
 		_build_title(colours)
 	elif at.x >= 0:
 		_show_chapter_page(at.x, at.y)
-		_header.text = str(_meta.get("title", "")) if n % 2 == 0 else str(_doc.chapters[at.x].get("title", ""))
+		if at.y > 0:
+			_header.text = str(_meta.get("title", "")) if n % 2 == 0 else str(_doc.chapters[at.x].get("title", ""))
 		_footer.text = str(n)
+	else:
+		_header.text = "The End"
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-	if RT.active(): await RT.drawn(get_tree())
-	else: await RenderingServer.frame_post_draw
+	if not await SHUTDOWN.rendered_frame(self): return
+	if _key(book, n) != _rendering: return
 	var image := viewport.get_texture().get_image()
 	if image == null: return
 	image.generate_mipmaps()
 	var texture := ImageTexture.create_from_image(image)
+	texture.set_meta("title_leaf",at.x==-1)
+	texture.set_meta("reverse_ink",colours.ink.get_luminance()>colours.paper.get_luminance())
 	var key := _key(book, n)
 	_cache[key] = texture
 	_order.append(key)
@@ -215,7 +323,15 @@ func _layout(c: int) -> Dictionary:
 			starts.append(line)
 			start_y = top
 	heights.append(maxf(content - start_y, 1.0))
-	_layouts[c] = {"starts": starts, "heights": heights}
+	var offsets: Array[int] = []
+	for start: int in starts:
+		offsets.append(_body.get_line_range(start).x if lines > 0 else 0)
+	if not _counts_path.is_empty() and _counts[c]!=starts.size():
+		_counts[c] = starts.size()
+		if not _counts_dirty:
+			_counts_dirty = true
+			_store_counts.call_deferred()
+	_layouts[c] = {"starts": starts, "heights": heights, "offsets":offsets, "characters":_body.get_total_character_count()}
 	return _layouts[c]
 
 func _show_chapter_page(c: int, p: int) -> void:
@@ -226,8 +342,10 @@ func _show_chapter_page(c: int, p: int) -> void:
 	_clip.size.y = minf(layout.heights[p], _page_height())
 
 func _build_title(colours: Dictionary) -> void:
-	for child in _title.get_children(): child.queue_free()
-	var y := 84.0
+	for child in _title.get_children():
+		_title.remove_child(child)
+		child.queue_free()
+	var y := 57.0
 	var art: Texture2D = LIBRARY.cover_texture(_book)
 	if art != null:
 		var frame := TextureRect.new()
@@ -237,13 +355,31 @@ func _build_title(colours: Dictionary) -> void:
 		frame.position = Vector2(MARGIN, y)
 		frame.size = Vector2(PAGE_PX.x - MARGIN * 2, 340)
 		_title.add_child(frame)
-		y += 362
-	var title := _label(Vector2(MARGIN, y), Vector2(PAGE_PX.x - MARGIN * 2, 140), 48, _title)
+		y += 345
+	else:
+		var print := preload("res://world/books/jacket_art.gd").new()
+		print.meta = _meta
+		print.color = LIBRARY.cover_color(_book)
+		print.plate_only = true
+		print.scale = Vector2(.73,.73)
+		print.position = Vector2(PAGE_PX.x * .5, y + 138) - Vector2(450,624) * print.scale
+		_title.add_child(print)
+		y += 291
+	var heading := str(_meta.get("title", "")).strip_edges()
+	var span := PAGE_PX.x - MARGIN * 2
+	var font := _font(0)
+	var size := 48
+	var extent := font.get_multiline_string_size(heading,HORIZONTAL_ALIGNMENT_CENTER,span,size)
+	while extent.y > 166 and size > 23:
+		size -= 2
+		extent = font.get_multiline_string_size(heading,HORIZONTAL_ALIGNMENT_CENTER,span,size)
+	var height := minf(185.,extent.y + 16.)
+	var title := _label(Vector2(MARGIN, y), Vector2(span, height), size, _title)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title.text = str(_meta.get("title", ""))
-	title.add_theme_font_override("font", _font(0))
+	title.text = heading
+	title.add_theme_font_override("font", font)
 	title.add_theme_color_override("font_color", colours.ink)
-	y += 150
+	y += height + 9.
 	var by := _label(Vector2(MARGIN, y), Vector2(PAGE_PX.x - MARGIN * 2, 42), 30, _title)
 	by.text = "by " + str(_meta.get("author", ""))
 	by.add_theme_font_override("font", _font(1))
@@ -255,14 +391,15 @@ func _build_title(colours: Dictionary) -> void:
 	blurb.position = Vector2(MARGIN + 10, y)
 	blurb.size = Vector2(PAGE_PX.x - MARGIN * 2 - 20, PAGE_PX.y - y - 200)
 	blurb.add_theme_font_override("normal_font", _font(1))
-	blurb.add_theme_font_size_override("normal_font_size", 23)
+	blurb.add_theme_font_size_override("normal_font_size", 27)
 	blurb.add_theme_color_override("default_color", colours.ink)
 	blurb.text = "[center]%s[/center]" % str(_meta.get("short", "")).replace("[", "[lb]")
 	_title.add_child(blurb)
-	var credit := _label(Vector2(MARGIN, PAGE_PX.y - 190), Vector2(PAGE_PX.x - MARGIN * 2, 168), 18, _title)
+	var credit := _label(Vector2(MARGIN, PAGE_PX.y - 190), Vector2(PAGE_PX.x - MARGIN * 2, 168), 22, _title)
 	credit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	credit.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	credit.add_theme_color_override("font_color", colours.soft)
+	credit.add_theme_font_override("font", _font(0))
+	credit.add_theme_color_override("font_color", colours.soft.lerp(colours.ink,.4))
 	# House books (book_library.gd HOUSE_LIBRARY) were written for the game and carry their own line.
 	if _meta.has("credit"): credit.text = str(_meta.credit); return
 	credit.text = "Written by %s. All rights belong to the author; cover art as shown on the story's page.\nRead, favourite and thank the author at\n%s\n%s words · rated %s · %s" % [
@@ -272,6 +409,10 @@ func _build_title(colours: Dictionary) -> void:
 # --- look ----------------------------------------------------------------------------------
 
 func _restyle() -> void:
+	_store_counts()
+	_load_counts()
+	_queue.clear()
+	set_process(false)
 	var colours: Dictionary = PAPERS.get(_setting("reading/paper", "cream"), PAPERS.cream)
 	_paper.color = colours.paper
 	var size_px := _size()
@@ -326,6 +467,11 @@ func _font(style: int) -> Font:
 				v.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.22, 1), Vector2.ZERO)
 			else: v.variation_embolden = 0.6
 			font = v
+	if family=="literata" and style<2:
+		var reading := FontVariation.new()
+		reading.base_font = font
+		reading.variation_opentype = {wght:545}
+		font = reading
 	_fonts[key] = font
 	return font
 

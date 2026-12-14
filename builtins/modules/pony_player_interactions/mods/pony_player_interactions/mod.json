@@ -1,0 +1,9 @@
+{
+	"id": "pony_player_interactions",
+	"name": "Pony Player Interactions",
+	"version": "0.1.21",
+	"author": "Anon",
+	"description": "Playing as a pony, you can boop, stroke, smack and lick ponies and hold their hooves with your forehooves and tongue (the wheel switches them), rearing up a little when a pony is too tall to reach, and cuddle up with a pony. Whatever your race, you can lift and carry ponies in your magic and kiss one you carry like a bride, and a forehoof strikes Sweet Apple Acres' trees. Set your pony's size up to the game's stallion size and a little past, lie down on open grass, shift along with WASD while you sit or lie, hold V to crouch, and press Y to play from behind your pony (rebind both keys in the mod's settings).",
+	"game_version": "0.3.3.5-maredev",
+	"entry": "res://mods/pony_player_interactions/main.gd"
+}

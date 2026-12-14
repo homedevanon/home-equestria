@@ -4,25 +4,25 @@
 			"name": "HomeEquestria-data.pck",
 			"parts": [
 				{
-					"name": "quest-data.pck.part1",
-					"size": 2072823442
+					"name": "HomeEquestria-Quest-0.4.0.2612132121-nightly-data.pck.part1",
+					"size": 1696122938
 				},
 				{
-					"name": "quest-data.pck.part2",
-					"size": 2072823441
+					"name": "HomeEquestria-Quest-0.4.0.2612132121-nightly-data.pck.part2",
+					"size": 1696122938
 				}
 			],
-			"sha256": "e45c8153595ff97eb7c9e880fedb65a57f726786f2e257efc4575a7ea7176e95"
+			"sha256": "ece00a9faaae9856ec4a73440d68fdf1d07d819ee6bee995e88be261002ddab6"
 		},
 		{
 			"name": "HomeEquestria-raw.pck",
 			"parts": [
 				{
-					"name": "quest-raw.pck",
-					"size": 285044792
+					"name": "HomeEquestria-Quest-0.4.0.2612132121-nightly-raw.pck",
+					"size": 805830444
 				}
 			],
-			"sha256": "465989af2edf9668b1227b6824525a48a83b8029a362eef6dd3fb65d3c1f77ba"
+			"sha256": "199d41130c05d25b523476af866a40aa8af804a78da3ab9667d41ab9c561d51e"
 		}
 	]
 }

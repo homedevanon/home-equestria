@@ -1,0 +1,10 @@
+{
+	"id": "vr_interaction_fixes_patch",
+	"name": "Two-hand carry support",
+	"author": "devanon",
+	"version": "0.1.2",
+	"game_version": "0.3.2-maredev",
+	"description": "Keep the supporting palm in place when the game takes more than one physics step per frame.",
+	"patches": {"vr_interaction_fixes": "0.1.2"},
+	"extends": ["res://mods/vr_interaction_fixes_patch/ext/hands.gd"]
+}

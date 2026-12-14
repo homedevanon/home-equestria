@@ -6,6 +6,8 @@ extends Node
 ## Anon's human clothes are bought once and then kept in his wardrobe; their shelf samples stay
 ## and read "In your wardrobe" (dev 2026-10-14).
 signal stock_changed(state: Dictionary)
+signal counters_ready(stands: Dictionary)
+const COUNTER := preload("res://world/shop/counter_stand.gd")
 const DISPLAY := preload("res://world/shop/shop_display.gd")
 const CIDER_POUR := preload("res://world/items/cider_pour.gd")
 const TOWN := "Zones/PonyvilleTown/"
@@ -23,28 +25,38 @@ const PLACEMENTS: Array[Dictionary] = [
 		"mounts": ["BoutiqueInterior/BoutiqueShelves/OutfitShelves/Stock03", "BoutiqueInterior/BoutiqueShelves/OutfitShelves/Stock04", "BoutiqueInterior/BoutiqueShelves/OutfitShelves/Stock05",
 			"BoutiqueInterior/BoutiqueShelves/OutfitShelves/Stock06", "BoutiqueInterior/BoutiqueShelves/OutfitShelves/Stock07", "BoutiqueInterior/BoutiqueShelves/OutfitShelves/Stock08",
 			"BoutiqueInterior/BoutiqueShelves/OutfitShelves/Stock00", "BoutiqueInterior/BoutiqueShelves/OutfitShelves/Stock02", "BoutiqueInterior/BoutiqueShelves/OutfitShelves/Stock09"]},
+	# Keep the aviators below the low right crown. The bowtie fits on the shelf above.
 	{"id": "ponyville:boutique:accessories", "anchor": "RNLScenery/Central/Boutique/rarityboutique_01/BoutiqueRoomFrame/UsableBoutique", "at": Vector3.ZERO, "columns": 3, "counter": true,
 		"items": ["wear:scarf:0", "wear:4cc-scarf:0", "wear:beanie:4", "wear:scarf:1", "wear:socks:5", "wear:plain-socks:3", "wear:spa-necklace:0", "wear:bowtie:0", "wear:necktie:0", "wear:nurse-cap:0", "wear:cat-eye-glasses:0", "wear:aviators:0", "wear:goggles:0", "wear:headphones:0"], "spacing": Vector2(0.7, 0.62),
 		"mounts": ["BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock03", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock04", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock07",
-			"BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock06", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock00", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock01", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock05", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock08", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock02", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock10", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock09", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock11", "BoutiqueInterior/BoutiqueShelves/OutfitShelves/Stock10", "BoutiqueInterior/BoutiqueShelves/OutfitShelves/Stock11"]},
+			"BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock06", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock00", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock01", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock05", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock11", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock02", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock10", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock09", "BoutiqueInterior/BoutiqueShelves/AccessoryShelves/Stock08", "BoutiqueInterior/BoutiqueShelves/OutfitShelves/Stock10", "BoutiqueInterior/BoutiqueShelves/OutfitShelves/Stock11"]},
 	{"id": "ponyville:trixie:stall", "anchor": "TrixieWagon", "at": Vector3(2.4, 0, -3.2), "columns": 2,
 		"items": ["wear:wizard_hat:4", "wear:cape:4", "wear:wizard_hat:1", "wear:cape:1"], "spacing": Vector2(0.7, 0.62)},
-	# Trimmed to things with a use (dev 2026-10-14: "do we NEED 100 little things"): the picnic
-	# blanket and a pillow. The rest of the old stock is listed in world/shop/archived_stock.json.
-	{"id": "ponyville:market:goods", "anchor": "RNLScenery/Town/Market/tent_friagram_lightbrown_01", "at": Vector3(-0.8, 0.95, 6.45), "counter": true, "columns": 1,
-		"items": ["goods:folded-blanket", "goods:pillow", "goods:camera", "goods:canvas"], "spacing": Vector2(0.7, 0.62)},
-	# Writing paper and the quill (world/letters/, docs/LETTERS_PLAN_2026_10_29.md): a narrow column on
-	# the same goods counter, between the goods above and the cooking stall's food (x 0.35 and up).
-	# Placed from the layout numbers only; it still wants a look in a render.
-	{"id": "ponyville:market:stationery", "anchor": "RNLScenery/Town/Market/tent_friagram_lightbrown_01", "at": Vector3(-0.15, 0.95, 6.35), "counter": true, "columns": 1,
-		"items": ["goods:paper-plain", "goods:paper-cream", "goods:paper-floral", "goods:paper-hearts", "goods:quill"], "spacing": Vector2(0.4, 0.3)},
+	# Keep old indices intact. The canvas stands at the back, the blanket and pillow
+	# clear its ticket. All four departments share the same 3.2 by 1.6 metre top.
+	{"id": "ponyville:market:goods", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01",
+		"at":Vector3(0,.95,6.3), "counter":true, "columns":2, "spacing":Vector2(.6,.59),
+		"items":["goods:folded-blanket","goods:pillow","goods:camera","goods:canvas","rubbish-bucket"],
+		"surfaces":[Transform3D(Basis.IDENTITY,Vector3(-1.2,0,-.263)),Transform3D(Basis.IDENTITY,Vector3(-1.2,0,.37)),
+			Transform3D(Basis(Vector3.UP,1.34),Vector3(-.606,0,-.165)), Transform3D(Basis.IDENTITY,Vector3(-1.2,0,-.695)),
+			Transform3D(Basis.IDENTITY,Vector3(-.617,0,-.589))],
+		"ticket_depths":[.31,.309,.098,.084,.237]},
+	{"id":"ponyville:market:stationery","anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01",
+		"at":Vector3(0,.95,6.3),"counter":true,"columns":3,"spacing":Vector2(.32,.334),
+		"items":["goods:paper-plain","goods:paper-cream","goods:paper-floral","goods:paper-hearts","goods:quill","notebook"],
+		"surfaces":[Transform3D(Basis.IDENTITY,Vector3(-.662,0,.19)), Transform3D(Basis.IDENTITY,Vector3(-.341,0,.19)),
+			Transform3D(Basis.IDENTITY,Vector3(-.02,0,.19)), Transform3D(Basis.IDENTITY,Vector3(-.662,0,.515)),
+			Transform3D(Basis(Vector3.UP,PI*.5),Vector3(-.341,.004,.515)),Transform3D(Basis.IDENTITY,Vector3(-.02,0,.52))],
+		"ticket_depths":[.119,.119,.119,.119,.119,.147]},
+
 	{"id": "ponyville:market:furniture", "anchor": "RNLScenery/Town/Market/tent_friagram_pinkish_01", "at": Vector3(0, 0.95, 6.3), "counter": true, "columns": 3,
+		"ticket_depths":[.327,.327,.0,.281,.327,.268,.334,.0],
 		"items": ["goods:footstool", "goods:bedside-table", "goods:rug-round", "goods:curtains", "goods:table-lamp", "goods:picture", "goods:potted-plant", "goods:easel"], "spacing": Vector2(0.7, 0.5),
 		# Full-sized goods use distinct counter surfaces. The rug hangs behind the plants;
 		# purchase retains its real dimensions, with no miniature-to-owned replacement.
 		"surfaces": [Transform3D(Basis.IDENTITY, Vector3(-1.2, 0, 0.35)), Transform3D(Basis.IDENTITY, Vector3(-0.4, 0, 0.35)),
-			Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(1.0, 0.75, -0.4)), Transform3D(Basis.IDENTITY, Vector3(-0.9, 0, -0.4)),
-			Transform3D(Basis.IDENTITY, Vector3(0.4, 0, 0.35)), Transform3D(Basis.IDENTITY, Vector3(0.3, 0, -0.4)), Transform3D(Basis.IDENTITY, Vector3(1.25, 0, 0.4)),
+			Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(.95, .75, -.715)), Transform3D(Basis.IDENTITY, Vector3(-0.9, 0, -0.4)),
+			Transform3D(Basis.IDENTITY, Vector3(0.4, 0, 0.35)), Transform3D(Basis.IDENTITY, Vector3(.16, 0, -.395)), Transform3D(Basis.IDENTITY, Vector3(1.25, 0, 0.4)),
 			# The folded easel (world/painting/) stands upright on the ground just past the
 			# counter's right end (about x 1.86), clear of the right tent pole (about x 2.6).
 			Transform3D(Basis(Vector3.BACK, PI / 2.0), Vector3(2.1, -0.175, 0.2))]},
@@ -60,6 +72,7 @@ const PLACEMENTS: Array[Dictionary] = [
 var game: Node
 var _stock: Dictionary = {}
 var _displays: Dictionary = {}
+var counters: Dictionary = {}
 var _retry := 0.0
 var restocked_day := -1
 var _restock_initialized := false
@@ -92,8 +105,27 @@ func prepare_loaded() -> void:
 func _refresh_stock() -> void:
 	_place()
 	_restock_check()
+	_join_counters()
 	for display: Variant in _displays.values():
 		if is_instance_valid(display): display.refresh_owned()
+
+func _join_counters() -> void:
+	var food: Node=game.get("food_world") as Node
+	var menus: Dictionary=_displays.duplicate()
+	if is_instance_valid(food) and food.get("_displays") is Dictionary:menus.merge(food._displays)
+	for id: String in menus:
+		if not is_instance_valid(menus.get(id)):continue
+		var display: Node3D=menus[id]
+		if not display.has_method("stock_rows"):continue
+		var primary:=COUNTER.primary_id(id)
+		if not is_instance_valid(menus.get(primary)):continue
+		var counter: Node3D=counters.get(primary) if is_instance_valid(counters.get(primary)) else null
+		if counter==null:
+			counter=COUNTER.new()
+			counter.setup(menus[primary])
+			counters[primary]=counter
+		counter.register(display)
+	counters_ready.emit(counters)
 
 func _anchor(path: String) -> Node3D:
 	if path == "@orchard":
@@ -118,6 +150,7 @@ func _place() -> void:
 		display.item_ids = PackedStringArray(spec.items)
 		display.columns = spec.columns
 		display.spacing = spec.spacing
+		display.ticket_depths = PackedFloat32Array(spec.get("ticket_depths",[]))
 		display.build_surface = not bool(spec.get("counter", false))
 		display.owned_check = _owns
 		var at: Vector3 = anchor.to_global(spec.at)

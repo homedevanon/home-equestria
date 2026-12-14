@@ -1,0 +1,10 @@
+{
+	"id": "flowing_manes_patch",
+	"name": "Flowing Manes: far princesses",
+	"version": "1.1.0",
+	"author": "devanon",
+	"description": "For Flowing Manes 1.0.1: while a princess's flow has faded out, her tail sway is switched off as well, so the game can rest her far away. The shader warm-up of the earlier patch is part of Flowing Manes itself since 1.0.1.",
+	"game_version": "0.3.0-maredev",
+	"patches": {"flowing_manes": "1.0.1"},
+	"extends": ["res://mods/flowing_manes_patch/ext/main.gd"]
+}

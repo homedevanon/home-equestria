@@ -5,6 +5,7 @@ extends RefCounted
 
 
 var host: Node3D
+var _hid_minimap := false
 var _gesture_time := 0.
 var _gesture_armed := true
 var _gesture_reset := 0.
@@ -187,7 +188,21 @@ func _dismiss_quick_strip() -> void:
 
 func _place_hotbar():
 	if host._desktop:
-		host.hotbar.set_hud_visible(not host.hud_hidden and not host._map_open() and not host.customizer.opened)
+		var item := host.held.get("desktop") as Node3D
+		var holding_book: bool = is_instance_valid(item) and item.get_node_or_null("BookItem") != null and not host.case.visible
+		var expanded: bool = host._map_open()
+		host.hotbar.set_hud_visible(not host.hud_hidden and not expanded and not host.case.visible and not host.customizer.opened and not holding_book)
+		# Hide the corner map and its save chip while handling a book. Honour
+		# an explicit request to expand the map and restore only what we hid.
+		if (holding_book or _hid_minimap) and is_instance_valid(host.map_menu) and "panel" in host.map_menu:
+			var panel: Control = host.map_menu.panel
+			if holding_book and not expanded:
+				if panel.visible:
+					panel.hide()
+					_hid_minimap = true
+			elif _hid_minimap:
+				panel.show()
+				_hid_minimap = false
 		return
 	if not host._quick_open:
 		host.hotbar.hide(); return

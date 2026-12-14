@@ -1,0 +1,10 @@
+{
+	"id": "shove_improvements",
+	"name": "Shove improvements from devanon",
+	"author": "devanon",
+	"version": "1.0.2",
+	"description": "Patch for Tease & Discomfort Shove 2.2.1: a pony only shoves you when you teased or insulted her (or she is pushing back at you) and she is visibly uncomfortable. A mood or a friendship drop alone no longer shoves. Keeps the three shove settings and Rainbow Crash.",
+	"patches": {"tease_shove": "2.2.1"},
+	"depends": {"tease_shove": "2.2.1"},
+	"extends": ["res://mods/shove_improvements/main_patch.gd"]
+}

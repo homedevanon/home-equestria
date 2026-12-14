@@ -1,0 +1,8 @@
+{
+	"id": "ponyville_overhaul",
+	"version": "1.0.3",
+	"game_version": "0.3.1-maredev",
+	"godot": "4.5.0 (make_overhaul_pack.py)",
+	"base": "8919fff",
+	"commit": "4f4acee"
+}

@@ -1,0 +1,8 @@
+{
+	"id": "ponyville_overhaul",
+	"name": "Ponyville Overhaul",
+	"version": "1.0.3",
+	"author": "HorseBucker",
+	"description": "Ponyville remade based on the official Tails of Equestria map, with new streets, rivers, lakes and bridges. Pick from four town density options in Settings > Graphics.",
+	"game_version": "0.3.1-maredev"
+}

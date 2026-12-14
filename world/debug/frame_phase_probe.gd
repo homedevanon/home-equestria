@@ -7,6 +7,11 @@ var phase := ""
 var last_us := 0
 var totals: Dictionary = {}
 var final: Node
+var _clock: Object
+var _cpu_start := -1
+var _cpu_last := -1
+var _cpu_totals := {}
+var _per_phase := false
 
 class EndProbe extends Node:
 	var owner_probe: Node
@@ -38,15 +43,51 @@ func _post_draw() -> void: mark("after_render_to_next_frame")
 func mark(next_phase: String) -> void:
 	var now := Time.get_ticks_usec()
 	if last_us > 0: totals[phase] = int(totals.get(phase, 0)) + now - last_us
+	if _per_phase:
+		var tick: int = _clock.call(&"thread_cpu_usec")
+		if tick < _cpu_last:
+			_clock = null
+			_per_phase = false
+		else:
+			_cpu_totals[phase] = int(_cpu_totals.get(phase, 0)) + tick - _cpu_last
+			_cpu_last = tick
 	last_us = now
 	phase = next_phase
 
-func reset() -> void:
+func reset(measure_thread := false) -> void:
 	totals.clear()
+	_cpu_totals.clear()
+	_clock = null
+	if measure_thread and ClassDB.class_exists(&"FrameOwnersNative"):
+		_clock = ClassDB.instantiate(&"FrameOwnersNative")
+		if _clock and not _clock.has_method(&"thread_cpu_usec"): _clock = null
+	# Windows GetThreadTimes advances in coarse ticks. Only compare the whole capture there.
+	_per_phase = _clock != null and OS.get_name() != "Windows"
 	last_us = Time.get_ticks_usec()
+	if _clock:
+		_cpu_start = _clock.call(&"thread_cpu_usec")
+		_cpu_last = _cpu_start
+		if _cpu_start < 0:
+			_clock = null
+			_per_phase = false
 
-func report(frames: int) -> Dictionary:
-	mark(phase)
+func last_thread_tick() -> int:
+	return _cpu_last if _per_phase else -1
+
+## CPU service includes polling. The difference includes blocking and preemption, not just GPU waits.
+func thread_report(frames: int, wall_ms: float) -> Dictionary:
+	if not _clock: return {}
+	var stop: int = _cpu_last if _per_phase else _clock.call(&"thread_cpu_usec")
+	if stop < _cpu_start: return {}
+	var scale := 1000.0 * maxi(frames, 1)
+	var cpu_ms := float(stop - _cpu_start) / scale
+	var by_phase := {}
+	for key: String in _cpu_totals:
+		by_phase[key] = float(_cpu_totals[key]) / scale
+	return {"cpu_ms": cpu_ms, "off_cpu_ms": maxf(0.0, wall_ms - cpu_ms), "phases_cpu_ms": by_phase}
+
+func report(frames: int, include_tail := true) -> Dictionary:
+	if include_tail: mark(phase)
 	var result := {}
 	for key: String in totals:
 		result[key] = float(totals[key]) / (1000.0 * maxi(frames, 1))

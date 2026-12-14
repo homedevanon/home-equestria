@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bnqn1gnpcvc7e"
-path="res://.godot/imported/golden_oak_library_gol_normal.png-055821d2571544f3d6e92baf275bd9b2.ctex"
+path.s3tc="res://.godot/imported/golden_oak_library_gol_normal.png-055821d2571544f3d6e92baf275bd9b2.s3tc.ctex"
+path.etc2="res://.godot/imported/golden_oak_library_gol_normal.png-055821d2571544f3d6e92baf275bd9b2.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "d4376576a777f8cad929ce66c680847b"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/golden_oak_library_gol_normal.png"
-dest_files=["res://.godot/imported/golden_oak_library_gol_normal.png-055821d2571544f3d6e92baf275bd9b2.ctex"]
+dest_files=["res://.godot/imported/golden_oak_library_gol_normal.png-055821d2571544f3d6e92baf275bd9b2.s3tc.ctex", "res://.godot/imported/golden_oak_library_gol_normal.png-055821d2571544f3d6e92baf275bd9b2.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

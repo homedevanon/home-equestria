@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dgt8v1r800n2e"
-path="res://.godot/imported/bush_cluster_large_bush_cluster_large_normal.png-eb1f1edebb569151ca4b2db7fb707b70.ctex"
+path.s3tc="res://.godot/imported/bush_cluster_large_bush_cluster_large_normal.png-eb1f1edebb569151ca4b2db7fb707b70.s3tc.ctex"
+path.etc2="res://.godot/imported/bush_cluster_large_bush_cluster_large_normal.png-eb1f1edebb569151ca4b2db7fb707b70.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "98109de3c86ad740b34483b54f0eb320"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/bush_cluster_large_bush_cluster_large_normal.png"
-dest_files=["res://.godot/imported/bush_cluster_large_bush_cluster_large_normal.png-eb1f1edebb569151ca4b2db7fb707b70.ctex"]
+dest_files=["res://.godot/imported/bush_cluster_large_bush_cluster_large_normal.png-eb1f1edebb569151ca4b2db7fb707b70.s3tc.ctex", "res://.godot/imported/bush_cluster_large_bush_cluster_large_normal.png-eb1f1edebb569151ca4b2db7fb707b70.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

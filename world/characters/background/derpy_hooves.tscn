@@ -4,7 +4,7 @@
 [ext_resource type="PackedScene" path="res://world/characters/hybrid_mare/body.glb" id="2"]
 [ext_resource type="Resource" path="res://world/characters/background/derpy_hooves.tres" id="3"]
 
-[node name="DerpyHooves" type="CharacterBody3D"]
+[node name="DerpyHooves" type="PonyLocomotionCore"]
 script = ExtResource("1")
 identity = ExtResource("3")
 model_scene = ExtResource("2")

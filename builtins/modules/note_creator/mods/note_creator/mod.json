@@ -1,0 +1,9 @@
+{
+	"id": "note_creator",
+	"name": "Create Style Note",
+	"version": "1.0.0",
+	"author": "Anon",
+	"description": "Adds a Create style note button to Settings > Story & AI > Saved notes, so lasting dialogue notes can be written without voice feedback.",
+	"game_version": "0.3.1",
+	"extends": ["res://mods/note_creator/settings_ext.gd"]
+}

@@ -1,0 +1,9 @@
+{
+	"id": "birdseed",
+	"name": "Fluttershy's Birdseed",
+	"version": "0.1.2",
+	"author": "mitty",
+	"description": "A little grove of birdhouses now stands just south of Fluttershy's cottage. Every so often, Fluttershy writes to Anon asking him to come by and help with the birds. Pay her a visit and she'll show you what needs doing.",
+	"game_version": "0.3.1-maredev",
+	"entry": "res://mods/birdseed/main.gd"
+}

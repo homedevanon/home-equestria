@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://coftc78fi6j73"
-path="res://.godot/imported/side_table_side_table_tex.png-4ab995fa5b99673e3d53d8928af8498d.ctex"
+path.s3tc="res://.godot/imported/side_table_side_table_tex.png-4ab995fa5b99673e3d53d8928af8498d.s3tc.ctex"
+path.etc2="res://.godot/imported/side_table_side_table_tex.png-4ab995fa5b99673e3d53d8928af8498d.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1eec66af3c51a476639547bdfc8fa34e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/events/trixie_show/props/side_table_side_table_tex.png"
-dest_files=["res://.godot/imported/side_table_side_table_tex.png-4ab995fa5b99673e3d53d8928af8498d.ctex"]
+dest_files=["res://.godot/imported/side_table_side_table_tex.png-4ab995fa5b99673e3d53d8928af8498d.s3tc.ctex", "res://.godot/imported/side_table_side_table_tex.png-4ab995fa5b99673e3d53d8928af8498d.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

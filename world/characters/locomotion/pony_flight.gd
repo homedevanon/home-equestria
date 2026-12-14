@@ -906,6 +906,57 @@ func land() -> void:
 		state = "recovery_hover"; _recovery_retry = 1.0; hover_seconds = 0.0
 		reason = "No clear landing corridor; searching from the air"
 
+## A short, surveyed indoor route. Flight controls the same CharacterBody3D
+## as outdoor travel. Its open-air cruise sphere cannot fit a stairwell.
+func request_loft(points: PackedVector3Array) -> bool:
+	if active() or points.size()<2 or pony.global_position.distance_to(points[0])>.53: return false
+	if pony.identity==null or not pony.identity.has_wings() or not pony.identity.can_fly: return false
+	if pony._held or pony.hoof_hold.active() or not pony._interaction.is_empty(): return false
+	if (pony.thrown!=null and pony.thrown.active()) or (pony.posture!=null and pony.posture.active()): return false
+	var floor_at := landing_surface(points[-1])
+	if not floor_at.is_finite() or absf(floor_at.y-points[-1].y)>.32: return false
+	var pose_at := pony.global_transform
+	for point in points:
+		if not point.is_finite() or pony.test_move(pose_at,point-pose_at.origin): return false
+		pose_at.origin = point
+	if not _prepare_visuals(): return false
+	pony.set_sim_tier(pony.SimTier.HERO,0)
+	pony.velocity = Vector3.ZERO
+	pony.floor_snap_length = 0.
+	home = pony.global_position
+	destination = floor_at
+	_route.assign(points)
+	_blocked = 0.
+	_loop_angle = -1.
+	pose.choose("hover")
+	state = "loft"
+	reason = ""
+	return true
+
+func _update_loft(delta: float) -> void:
+	var offset := _route[0]-pony.global_position
+	var wanted := offset.limit_length(1.57*delta)/maxf(delta,.0001)
+	pony.velocity = pony.velocity.move_toward(wanted,9.5*delta)
+	var at := pony.global_position
+	pony.move_and_slide()
+	if pony.global_position.distance_to(_route[0])<.093:
+		_route.pop_front()
+		_blocked = 0.
+	elif pony.global_position.distance_to(at)<.08*delta:
+		_blocked += delta
+	else: _blocked = 0.
+	pony.actual_speed = Vector2(pony.velocity.x,pony.velocity.z).length()
+	if pony.actual_speed>.12:
+		var yaw := atan2(-pony.velocity.x,-pony.velocity.z)
+		pony.rotation.y = lerp_angle(pony.rotation.y,yaw,1.-exp(-delta*5.))
+	_animate(delta,"hover" if pony.actual_speed<.45 else "fly")
+	if _route.is_empty() or _blocked>1.5:
+		# A stepped-in visitor can interrupt flight. Land on actual support
+		# here, then let the navigator pick up the remaining trip.
+		_route.clear()
+		state = "settle"
+		_settle_for = 0.
+
 func update(delta: float) -> void:
 	if not active(): return
 	if state == "piloted":
@@ -915,6 +966,9 @@ func update(delta: float) -> void:
 		# Player hand owns the body; resume safe return once released.
 		_end_loop()
 		pony.velocity = Vector3.ZERO
+		return
+	if state == "loft":
+		_update_loft(delta)
 		return
 	if state in ["takeoff", "cruise", "landing", "catching"] and _loop_angle < 0.0:
 		_progress_for += delta

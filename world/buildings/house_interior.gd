@@ -13,6 +13,7 @@ const HOUSE_ROUTING := preload("res://world/buildings/house_routing.gd")
 ## Seeded furniture from world/interiors (off for the wagon and other tiny homes).
 @export var furnish:=true
 var _ceiling_y:=0.8
+var _loft_ceiling:=-INF
 const BED := preload("res://world/props/ponyville/pony_bed.scn")
 ## The bed placed against the wall farthest from the door, and where it sits.
 var bed:Node3D
@@ -24,7 +25,12 @@ func set_sleepers(ids: Array) -> void:
 	var beds_before := (_sleepers.size() + 1) / 2
 	var previous := _sleepers
 	_sleepers = ids.duplicate()
+	# Population refreshes list NPCs alone. Keep the player assigned when
+	# the named partner is still here and the house is still shared.
+	if has_meta("cottage_plan") and get_meta("shared_player_home",false) and not "player" in _sleepers:
+		if str(get_meta("player_partner","")) in _sleepers: _sleepers.append("player")
 	_sleepers.sort()
+	if is_finite(_loft_ceiling): preload("res://world/interiors/ponyville/cottage_access.gd").update(self)
 	# New sleepers: a bed search that gave up for the old household may try again (house_beds).
 	if _sleepers != previous:
 		_bed_retry_at = 0
@@ -33,8 +39,12 @@ func set_sleepers(ids: Array) -> void:
 	if "player" in _sleepers and partner_id in _sleepers:
 		_sleepers.erase("player");_sleepers.erase(partner_id)
 		_sleepers.push_front(partner_id);_sleepers.push_front("player")
-	# Furniture went in before these sleepers were known: make room for their beds too.
-	if _furnished and (_sleepers.size() + 1) / 2 > maxi(beds_before, 1 + _extra_beds.size()):
+	# A cottage can need different mattresses even when the same number
+	# of residents stay here. Refresh on a move out or a new partnership.
+	var resize := (_sleepers.size()+1)/2 > maxi(beds_before,1+_extra_beds.size())
+	if has_meta("cottage_plan"):
+		resize = preload("res://world/interiors/ponyville/bed_fitting.gd").household_changed(self)
+	if _furnished and resize:
 		_furnished = false
 		furnish_done = false
 		# Invalidate a layout coroutine immediately, before the deferred bed search.
@@ -73,7 +83,9 @@ func _furnish_when_ready() -> void:
 	if _floor_material!=null and not _floor_fitted:return
 	if not _bed_settled:return
 	if is_instance_valid(bed):
-		for index in range(1,(_sleepers.size()+1)/2):
+		var total := (_sleepers.size()+1)/2
+		if has_meta("cottage_layout"): total = get_meta("cottage_layout").beds.size()
+		for index in range(1,total):
 			if _extra_beds.size()>=index:continue
 			var extra:=_create_bed(index)
 			if extra==null:break
@@ -96,7 +108,7 @@ var furnish_done:=false
 var furnish_gen:=0
 func _do_furnish(gen:int) -> void:
 	if not is_inside_tree() or gen!=furnish_gen:return
-	if not FURNISHER.props_loaded():
+	if not has_meta("cottage_plan") and not FURNISHER.props_loaded():
 		get_tree().create_timer(0.25).timeout.connect(_do_furnish.bind(gen))
 		return
 	var furnisher=FURNISHER.new()
@@ -159,10 +171,6 @@ func _ready() -> void:
 	_dress_door()
 	_open_wing(house)
 	preload("res://world/interiors/house_finishes.gd").apply(house)
-	# Repainted shell atlas where dev retextured this design (same mesh and UVs, new picture).
-	if house is Node3D: preload("res://world/buildings/repaint/house_repaint.gd").apply(house)
-	# Remodelled exterior trial (off unless --clean-houses=on; dev turned the look down 2026-11-13).
-	if house is Node3D: preload("res://world/buildings/clean/house_clean.gd").apply(house)
 	var terrain_ramp:=house.get_parent().get_node_or_null("TerrainStairApproaches/"+str(house.name))
 	if terrain_ramp!=null:
 		# Instanced prefab children survive a PackedScene bake. Disable the
@@ -354,7 +362,11 @@ func _tend_door_detail() -> void:
 
 func contains(at:Vector3,lighting:bool=false) -> bool:
 	var p:=to_local(at)
-	if p.y<floor_y-.025 or p.y>(_ceiling_y if lighting else floor_y+.25):return false
+	if p.y<floor_y-.025:return false
+	if p.y>(_ceiling_y if lighting else floor_y+.25):
+		# Only the first footprint extends into the roof. Keep the side
+		# room and all one-storey homes at their surveyed heights.
+		return p.y<=_loft_ceiling and floors[0].has_point(Vector2(p.x,p.z))
 	for rect:Rect2 in floors:
 		if rect.has_point(Vector2(p.x,p.z)):
 			if absf(rect.end.y-doorway.z)<.06 and absf(p.x-doorway.x)<door_width*.55 and p.z>doorway.z-.002:continue
@@ -374,14 +386,17 @@ func _reach_squared() -> float:
 		for rect:Rect2 in floors:
 			for corner:Vector2 in [rect.position,rect.end,Vector2(rect.position.x,rect.end.y),Vector2(rect.end.x,rect.position.y)]:
 				r=maxf(r,corner.length())
-		var h:=maxf(absf(floor_y-.025),maxf(absf(_ceiling_y),absf(floor_y+.25)))
+		var h:=maxf(absf(floor_y-.025),maxf(maxf(absf(_ceiling_y),_loft_ceiling),absf(floor_y+.25)))
 		var s:=global_basis.get_scale()
 		var k:=maxf(s.x,maxf(s.y,s.z))
 		_reach_sq=(r*r+h*h)*k*k+.01
 	return _reach_sq
-func inside() -> Vector3:return to_global(Vector3(doorway.x,floor_y,doorway.z-maxf(.20,door_width+.06)))
+func inside() -> Vector3:
+	if has_meta("inside_stop"): return to_global(get_meta("inside_stop"))
+	return to_global(Vector3(doorway.x,floor_y,doorway.z-maxf(.20,door_width+.06)))
 func outside() -> Vector3:return to_global(approach)
 func center() -> Vector3:
+	if has_meta("room_centres"): return to_global(get_meta("room_centres")[0])
 	var rect:Rect2=floors[0];var mid:=rect.get_center()
 	return to_global(Vector3(mid.x,floor_y,mid.y))
 func slots() -> Array[Vector3]:

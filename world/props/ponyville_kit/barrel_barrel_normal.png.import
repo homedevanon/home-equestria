@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://rqvtoc4jcnop"
-path="res://.godot/imported/barrel_barrel_normal.png-158b825deadfceaca4df76902d9b96a1.ctex"
+path.s3tc="res://.godot/imported/barrel_barrel_normal.png-158b825deadfceaca4df76902d9b96a1.s3tc.ctex"
+path.etc2="res://.godot/imported/barrel_barrel_normal.png-158b825deadfceaca4df76902d9b96a1.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "85c56383bcdf0c205a8872731ee6a9cb"
@@ -14,17 +16,17 @@ generator_parameters={
 [deps]
 
 source_file="res://world/props/ponyville_kit/barrel_barrel_normal.png"
-dest_files=["res://.godot/imported/barrel_barrel_normal.png-158b825deadfceaca4df76902d9b96a1.ctex"]
+dest_files=["res://.godot/imported/barrel_barrel_normal.png-158b825deadfceaca4df76902d9b96a1.s3tc.ctex", "res://.godot/imported/barrel_barrel_normal.png-158b825deadfceaca4df76902d9b96a1.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

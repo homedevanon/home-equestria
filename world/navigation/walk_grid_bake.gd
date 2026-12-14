@@ -15,6 +15,9 @@ extends RefCounted
 ## by strip_paint() and paints them. Format 1 (sampled, no derive keys) is still read.
 const MAGIC := "WGB1"
 const FORMAT := 2
+## Optional set of per-density indexes over a single deduplicated pool.
+## The baker still writes individual grids in format 2.
+const LAYOUT_FORMAT := 3
 const DIR := "res://world/navigation/baked"
 const SLOTS := WalkGrid.CHUNK_CELLS * WalkGrid.CHUNK_CELLS * WalkGrid.SPANS
 const COLUMNS := WalkGrid.CHUNK_CELLS * WalkGrid.CHUNK_CELLS
@@ -22,7 +25,11 @@ const COLUMNS := WalkGrid.CHUNK_CELLS * WalkGrid.CHUNK_CELLS
 const RAW_SIZE := SLOTS * 4 * 3 + SLOTS * 3 + COLUMNS
 
 
-static func path_for(zone_id: String) -> String:
+static func path_for(zone_id: String, half := false) -> String:
+	if zone_id == "ponyville" and FileAccess.file_exists("res://world/towns/ponyville/density/houses.json"):
+		# Separate the two ground resolutions. Edited houses and other
+		# densities still have to pass the ordinary per-chunk key check.
+		return DIR.path_join("ponyville_overhaul_half.wgb" if half else "ponyville_overhaul.wgb")
 	return DIR.path_join(zone_id + ".wgb")
 
 
@@ -99,24 +106,35 @@ static func write(path: String, key_version: int, entries: Array) -> int:
 
 ## {coord: [key, absolute offset, size, derive key ("" in format 1)]} or {} when the file is
 ## missing, foreign or of another key version.
-static func read_index(path: String, key_version: int) -> Dictionary:
+static func read_index(path: String, key_version: int, layout := "") -> Dictionary:
 	if not FileAccess.file_exists(path): return {}
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null: return {}
 	if f.get_buffer(4).get_string_from_ascii() != MAGIC: return {}
 	var format := f.get_32()
-	if format < 1 or format > FORMAT or f.get_32() != key_version: return {}
+	if format < 1 or format > LAYOUT_FORMAT or f.get_32() != key_version: return {}
 	var length := f.get_32()
-	var parsed: Variant = bytes_to_var(f.get_buffer(length))
 	var base := 16 + length
+	if length <= 0 or base > f.get_length(): return {}
+	var parsed: Variant = bytes_to_var(f.get_buffer(length))
 	f.close()
 	if not parsed is Dictionary: return {}
+	if format == LAYOUT_FORMAT:
+		# The town sets this before its zones start. Decode only the chosen
+		# index. A missing layout simply leaves the ordinary live sampler on.
+		if layout.is_empty(): layout = str(Engine.get_meta("ponyville_town_density", "high"))
+		var directory: Variant = parsed.get(layout)
+		if not directory is PackedByteArray: return {}
+		parsed = bytes_to_var(directory)
+		if not parsed is Dictionary: return {}
 	var index: Dictionary = parsed
 	var coords: PackedInt32Array = index.get("coords", PackedInt32Array())
 	var keys: PackedStringArray = index.get("keys", PackedStringArray())
 	var offsets: PackedInt64Array = index.get("offsets", PackedInt64Array())
 	var sizes: PackedInt32Array = index.get("sizes", PackedInt32Array())
 	var derive_keys: PackedStringArray = index.get("derive_keys", PackedStringArray())
+	if coords.size() != keys.size() * 2 or offsets.size() != keys.size() or sizes.size() != keys.size(): return {}
+	if not derive_keys.is_empty() and derive_keys.size() != keys.size(): return {}
 	var out := {}
 	for i in keys.size():
 		out[Vector2i(coords[i * 2], coords[i * 2 + 1])] = [keys[i], base + offsets[i], sizes[i], derive_keys[i] if i < derive_keys.size() else ""]

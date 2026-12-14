@@ -1,0 +1,9 @@
+{
+	"id": "flower_gifts",
+	"name": "Flower Gifts",
+	"version": "0.3.2",
+	"author": "Anon",
+	"description": "Thirteen kinds of flower with their own seasons and homes. Daisies, tulips, lavender and roses grow all year around Ponyville; sunflowers and marigolds from spring to autumn; snapdragons by the windmill in spring and autumn; calla lilies (spring, summer) and philotheca (winter, spring) on the shores of Saddle Lake; starflowers in the Everfree in spring and summer; moonflowers on the riverbanks behind Fluttershy's cottage, by night in summer and autumn; night-blooming cereus on the desert cacti of Appleloosa and San Palomino in summer; and fallen apple-blossom branches under the Sweet Apple Acres trees in spring and summer. The Ponyville market flower stall sells whatever is in season; rare flowers restock once a week. Hold a bunch up to a pony to give it to her.",
+	"game_version": "0.3.1-maredev",
+	"entry": "res://mods/flower_gifts/main.gd"
+}

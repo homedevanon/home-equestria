@@ -1,0 +1,11 @@
+{
+	"id": "ponyville_overhaul_compat",
+	"name": "Ponyville Overhaul: compatibility patch",
+	"version": "1.0.3-he.1",
+	"author": "devanon",
+	"description": "Keeps the game's own fixes in the game files that Ponyville Overhaul 1.0.3 replaces (made for game 0.3.1), so the new town runs on this game version. Loads with Ponyville Overhaul and switches with it.",
+	"game_version": "0.3.2-maredev",
+	"patches": {
+		"ponyville_overhaul": "1.0.3"
+	}
+}

@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://4c3smionnjqa"
-path="res://.godot/imported/spike_ears.png-8a4ef73adca6a952bae39946b7cb07ba.ctex"
+path.s3tc="res://.godot/imported/spike_ears.png-8a4ef73adca6a952bae39946b7cb07ba.s3tc.ctex"
+path.etc2="res://.godot/imported/spike_ears.png-8a4ef73adca6a952bae39946b7cb07ba.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "3d20ace85e03c46119258d59b93ca39e"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/characters/spike/spike_ears.png"
-dest_files=["res://.godot/imported/spike_ears.png-8a4ef73adca6a952bae39946b7cb07ba.ctex"]
+dest_files=["res://.godot/imported/spike_ears.png-8a4ef73adca6a952bae39946b7cb07ba.s3tc.ctex", "res://.godot/imported/spike_ears.png-8a4ef73adca6a952bae39946b7cb07ba.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

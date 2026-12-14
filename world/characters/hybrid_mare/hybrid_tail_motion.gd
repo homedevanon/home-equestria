@@ -124,8 +124,10 @@ func _on_pose_updated() -> void:
 const PROFILE := preload("res://tools/crowd_cpu_profile.gd")
 
 func _process_modification_with_delta(delta: float) -> void:
-	if _native_on and not PROFILE.enabled and native_step(delta): return
-	_script_step(delta)
+	# Time the same modifier F4 would otherwise replace with its script fallback.
+	var started := Time.get_ticks_usec() if PROFILE.enabled else 0
+	if not (_native_on and native_step(delta)): _script_step(delta)
+	if started > 0: PROFILE.record("tail_springs", started)
 
 
 ## The step as it was, on the native base's properties: the fallback and rollback path.
@@ -134,16 +136,11 @@ func _script_step(delta: float) -> void:
 	var dirty := _pose_dirty
 	_pose_dirty = false
 	if _settled and _settled_writes > 0 and HAIR_PASS_SKIP and not dirty and _skip_hair_pass(delta): return
-	if not PROFILE.enabled:
-		_springs_tick(delta)
-		_apply_aside(delta)
-		return
-	var started := Time.get_ticks_usec()
+	# Only the script exposes its integration ticks separately from interpolation.
+	var started := Time.get_ticks_usec() if PROFILE.enabled else 0
 	var integrated := _springs_tick(delta)
 	_apply_aside(delta)
-	PROFILE.record("tail_springs", started)
-	# Integration ticks alone (includes the record above, about 1.5 us); the rest only interpolate.
-	if integrated: PROFILE.record("tail_springs_integrate", started)
+	if started > 0 and integrated: PROFILE.record("tail_springs_integrate", started)
 
 ## True when this step ran the springs pass rather than only the in-between write.
 func _springs_tick(delta: float) -> bool:

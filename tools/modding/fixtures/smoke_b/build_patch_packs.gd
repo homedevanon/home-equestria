@@ -9,7 +9,9 @@ extends SceneTree
 ## --only=<folder>[,<folder>] builds just those folders.
 ## folder -> pack id. pony_dances_patch is built but not bundled unless the dev says so (DECISIONS.md:
 ## Pony Dances ships as-is).
-const PATCHES := {"pegasus_ride_v2_patch": "pegasus_ride_v2_patch", "watch_party_patch": "watch_party_patch", "pony_dances_patch": "dance_mod_patch", "mirror_pool_patch": "mirror_pool_patch",
+const PATCHES := {"vr_interaction_fixes_patch": "vr_interaction_fixes_patch",
+	"vr_action_wheel_patch": "vr_action_wheel_patch",
+	"pegasus_ride_v2_patch": "pegasus_ride_v2_patch", "watch_party_patch": "watch_party_patch", "pony_dances_patch": "dance_mod_patch", "mirror_pool_patch": "mirror_pool_patch",
 	# 2026-11-18 perf: idle fixes for Kissing 1.2.9 and Horn Glow 1.1.1 (not bundled until the dev says so).
 	"kiss_intensity": "kiss_intensity", "kissing_patch": "kissing_patch", "horn_glow_patch": "horn_glow_patch",
 	# 2026-11-22: Fishing 0.7.1 fixes (pony catch call-outs only within earshot, no pony catches in the bucket).

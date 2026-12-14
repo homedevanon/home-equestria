@@ -1,0 +1,10 @@
+{
+	"id": "balloon_boarding_patch",
+	"name": "Balloon Boarding fixes",
+	"version": "1.0.1",
+	"author": "devanon",
+	"description": "For Balloon Boarding 1.0.0: it looks over the ponies only while Anon is near a hot-air balloon or somepony is boarding one, instead of on every physics tick everywhere.",
+	"game_version": "0.3.0-maredev",
+	"patches": {"balloon_boarding": "1.0.0"},
+	"extends": ["res://mods/balloon_boarding_patch/ext/main.gd"]
+}

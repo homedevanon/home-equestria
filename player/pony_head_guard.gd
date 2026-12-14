@@ -68,10 +68,18 @@ func _resolve_timed()->void:
 const HEAD_GUARD_CLEAR_SKIP:=true
 var _clear_shape:=SphereShape3D.new()
 var _clear_query:=PhysicsShapeQueryParameters3D.new()
+var _clear_radius:=-1.0
+
+func _init()->void:
+	_clear_query.shape=_clear_shape;_clear_query.collision_mask=QUERY.LAYER
 
 func _clear(space:PhysicsDirectSpaceState3D,from:Vector3,eye:Vector3)->bool:
-	_clear_shape.radius=from.distance_to(eye)*.5+EYE_HALF+EYE_RADIUS+.03
-	_clear_query.shape=_clear_shape;_clear_query.collision_mask=QUERY.LAYER
+	# Keep checking moving heads every pass. Only the sphere geometry is
+	# reusable while the eye sweep has exactly the same length.
+	var radius:=from.distance_to(eye)*.5+EYE_HALF+EYE_RADIUS+.03
+	if radius!=_clear_radius:
+		_clear_shape.radius=radius
+		_clear_radius=radius
 	_clear_query.transform=Transform3D(Basis.IDENTITY,(from+eye)*.5)
 	return space.intersect_shape(_clear_query,1).is_empty()
 

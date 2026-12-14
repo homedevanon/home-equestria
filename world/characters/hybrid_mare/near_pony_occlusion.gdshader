@@ -31,29 +31,10 @@ varying float FRESNEL_STRENGTH;
 
 varying vec2 base_uv;
 varying flat int pal;
-varying vec4 snout_rest;
-
-// shaders/native_snout_detail.gdshaderinc with the switch per palette entry. `pal` is flat,
-// so it is the same across a fragment quad and fwidth() stays well defined.
-float snout_segment(vec3 p, vec3 a, vec3 b) {
-	vec3 ab = b - a;
-	return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
-}
-
-vec3 snout_tint() {
-	if (!(pal_snout[pal] > 0.5)) return vec3(1.0);
-	vec3 p = vec3(abs(snout_rest.x), snout_rest.yz);
-	float d = snout_segment(p, vec3(0.0, .85981, -.45212), vec3(.00787, .85936, -.45119));
-	d = min(d, snout_segment(p, vec3(.00787, .85936, -.45119), vec3(.01495, .85811, -.44885)));
-	d = min(d, snout_segment(p, vec3(.01495, .85811, -.44885), vec3(.02096, .85608, -.44584)));
-	d = min(d, snout_segment(p, vec3(.02096, .85608, -.44584), vec3(.02567, .85306, -.44259)));
-	d = min(d, snout_segment(p, vec3(.02567, .85306, -.44259), vec3(.02955, .85165, -.43727)));
-	float aa = max(fwidth(d), .00008);
-	float line = 1.0 - smoothstep(.0007, .0007 + aa, d);
-	line *= 1.0 - smoothstep(.022, .030, p.x);
-	vec3 bridge = mix(vec3(1.0), vec3(.75, .85, .92), snout_rest.w);
-	return mix(bridge, vec3(.51, .62, .74), line);
-}
+// pal_snout is flat across each triangle. 0 skips, 1 mare, 2 stallion.
+#define SNOUT_PALETTE
+#include "res://shaders/native_snout_detail.gdshaderinc"
+#undef SNOUT_PALETTE
 
 // Slap wobble, as on the rig coat (pony_flank_touch.gd drives it).
 #include "res://world/characters/hybrid_mare/flank_jiggle.gdshaderinc"

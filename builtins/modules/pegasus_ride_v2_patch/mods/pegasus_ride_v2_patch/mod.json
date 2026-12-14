@@ -1,0 +1,10 @@
+{
+	"id": "pegasus_ride_v2_patch",
+	"name": "Pegasus Ride fixes",
+	"version": "1.0.1",
+	"author": "devanon",
+	"description": "Fixes for Pegasus Ride 2.2.1: N, V and P do nothing while you type; only ponies who can fly carry you (not Scootaloo); take-off asks the game first, so a pony who is held, sitting, thrown, already flying or indoors says no. In flight it no longer searches her and Anon for colliders on every tick.",
+	"game_version": "0.3.0-maredev",
+	"patches": {"pegasus_ride_v2": "2.2.1"},
+	"extends": ["res://mods/pegasus_ride_v2_patch/ext/main.gd"]
+}

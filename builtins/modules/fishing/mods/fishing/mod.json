@@ -1,0 +1,9 @@
+{
+	"id": "fishing",
+	"name": "Fishing",
+	"version": "0.7.1",
+	"author": "modChad",
+	"description": "The river pier's fishing, made readable: a bigger float, splashes and ripples, a clear bite you can feel, fish that depend on the water (and two rare ones), junk, a live-well bucket, the Angler's Log, and ponies who notice your catches.",
+	"game_version": "0.3.0-maredev",
+	"entry": "res://mods/fishing/main.gd"
+}

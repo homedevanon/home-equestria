@@ -32,6 +32,12 @@ const ALIGN := 32
 const CHUNK := 8 << 20
 const REMOVAL := 2
 const SIDECAR := ".base"
+## A STEP update (tools/build/make_delta.py; dev 2026-12-04: "just have the updater detect what
+## patches you have, and install the correct ones") holds only the changes from one release to the
+## next. It applies to the live table, and only when the game's own patch_version.json names the
+## release in its delta_from.json; the updater installs the missing steps in order.
+const DELTA_MARK := "world/update/delta_from.json"
+const VERSION_FILE := "world/update/patch_version.json"
 
 
 ## Every file of the pack at `path`: {"base", "dir", "files": [{name, offset (absolute), size, md5,
@@ -78,9 +84,12 @@ static func base_table(path: String, live: Dictionary) -> Dictionary:
 
 ## Merges `update_path` into `main_path` (and `data_path`, the raw data pack, when it exists).
 ## Returns "" when done, else why not (the packs then open as before).
-static func merge(main_path: String, update_path: String, data_path := "") -> String:
+static func merge(main_path: String, update_path: String, data_path := "", delta := false) -> String:
 	var update := read_table(update_path)
 	if update.has("error"): return update.error
+	var mark := _find(update.files, DELTA_MARK)
+	if delta != not mark.is_empty():
+		return "%s is %s update" % [update_path, "not a delta" if delta else "a delta"]
 	var targets: Array[String] = [main_path]
 	if data_path != "" and FileAccess.file_exists(data_path): targets.append(data_path)
 	var live := {}
@@ -92,16 +101,49 @@ static func merge(main_path: String, update_path: String, data_path := "") -> St
 		live[path] = table
 		bases[path] = base_table(path, table)
 		for entry: Dictionary in bases[path].files: owner[entry.name] = path
+	if delta:
+		var marked: Variant = JSON.parse_string(_bytes(update_path, mark))
+		var want := str((marked as Dictionary).get("from", "")) if marked is Dictionary else ""
+		var have := game_version(main_path, live[main_path])
+		if want == "" or have != want:
+			return "this step is for %s; the game is %s" % [want, have if have != "" else "a full release"]
 	var changes := {}  # pack -> {name: update entry, or null for a removal}
 	for path in targets: changes[path] = {}
 	for entry: Dictionary in update.files:
+		if _name(entry.name) == DELTA_MARK: continue
 		if entry.flags & 1: return "%s: %s is encrypted" % [update_path, entry.name]
 		var holder: String = owner.get(entry.name, main_path)
 		changes[holder][entry.name] = null if entry.flags & REMOVAL else entry
 	for path in targets:
-		var why := _apply(path, live[path], bases[path], changes[path], update_path)
+		var why := _apply(path, live[path], bases[path], changes[path], update_path, live[path] if delta else bases[path])
 		if why != "": return why
 	return ""
+
+
+## The release the pack at `path` holds (its patch_version.json), "" for a full release.
+static func game_version(path: String, live: Dictionary = {}) -> String:
+	if live.is_empty(): live = read_table(path)
+	if live.has("error"): return ""
+	var stamp: Variant = JSON.parse_string(_bytes(path, _find(live.files, VERSION_FILE)))
+	return str((stamp as Dictionary).get("version", "")) if stamp is Dictionary else ""
+
+
+static func _name(name: String) -> String:
+	return name.trim_prefix("res://")
+
+
+static func _find(files: Array, name: String) -> Dictionary:
+	for entry: Dictionary in files:
+		if _name(entry.name) == name and not (int(entry.flags) & REMOVAL): return entry
+	return {}
+
+
+## One entry's bytes (absolute offset), as text.
+static func _bytes(path: String, entry: Dictionary) -> String:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or entry.is_empty(): return ""
+	f.seek(int(entry.offset))
+	return f.get_buffer(int(entry.size)).get_string_from_utf8()
 
 
 ## Puts the packs back to their full release (the saved base table goes live again): leaving the
@@ -111,20 +153,22 @@ static func revert(main_path: String, data_path := "") -> String:
 		if path == "" or not FileAccess.file_exists(path): continue
 		var live := read_table(path)
 		if live.has("error"): return live.error
-		var why := _apply(path, live, base_table(path, live), {}, "")
+		var base := base_table(path, live)
+		var why := _apply(path, live, base, {}, "", base)
 		if why != "": return why
 	return ""
 
 
-## The pack at `path` gets the table base + changes; bytes it does not hold yet are appended.
-static func _apply(path: String, live: Dictionary, base: Dictionary, changes: Dictionary, update_path: String) -> String:
+## The pack at `path` gets the table start + changes (start: the base for a whole update, the live
+## table for a step); bytes it does not hold yet are appended. The saved base stays the base.
+static func _apply(path: String, live: Dictionary, base: Dictionary, changes: Dictionary, update_path: String, start: Dictionary) -> String:
 	# Content already in the pack: md5+size -> absolute offset (base table and live table).
 	var stored := {}
 	for table: Dictionary in [base, live]:
 		for entry: Dictionary in table.files:
 			if not (int(entry.flags) & REMOVAL): stored[_key(entry)] = int(entry.offset)
 	var files: Array[Dictionary] = []
-	for entry: Dictionary in base.files:
+	for entry: Dictionary in start.files:
 		if not changes.has(entry.name): files.append(entry)
 	var needs: Array[Dictionary] = []
 	for name: String in changes:

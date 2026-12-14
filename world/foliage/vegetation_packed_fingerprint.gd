@@ -9,6 +9,7 @@ const INPUTS := [
 	"res://world/world_layout.json",
 	"res://world/terrain/gaea/materials.f32",
 	"res://world/terrain/gaea/surfaces.res",
+	"res://world/terrain/streams/index.json",
 	"res://world/biomes/authored/surface_index.json",
 ]
 

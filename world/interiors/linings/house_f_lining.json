@@ -1,101 +1,597 @@
 {
- "design": "house_f",
- "hide": [
-  "ExteriorRoomFace",
-  "FloorSlab",
-  "HouseInterior__FloorUnderlay",
-  "HouseInterior__Skirting",
-  "InteriorDoorTrim"
- ],
- "hide_note": "visual meshes only; keep the FloorSlab and DoorReveal colliders",
- "floor_top_y": 0.588253,
- "floor_top_error_m": 0.0,
- "contract_floor_y": 0.588253140449524,
- "triangles": 13181,
- "collider_triangles": 84,
- "visible_meshes": [
-  "Architecture_Alcove",
-  "Architecture_Beams",
-  "Architecture_Ceiling",
-  "Architecture_Decals",
-  "Architecture_Floor",
-  "Architecture_Timber",
-  "Architecture_Walls",
-  "Architecture_WindowSeat"
- ],
- "colliders": [
-  "WallBack-convcolonly",
-  "WallFrontLeft-convcolonly",
-  "WallFrontRight-convcolonly",
-  "WallFrontTop-convcolonly",
-  "WallLeft-convcolonly",
-  "WallRight-convcolonly",
-  "WindowSeat-convcolonly"
- ],
- "textures": [
-  {
-   "name": "f_atlas.png",
-   "size": [
-    2048,
-    2048
-   ]
-  },
-  {
-   "name": "f_ceiling_boards.png",
-   "size": [
-    1024,
-    1024
-   ]
-  },
-  {
-   "name": "f_floor_planks.png",
-   "size": [
-    1024,
-    1024
-   ]
-  },
-  {
-   "name": "f_plaster.png",
-   "size": [
-    1024,
-    1024
-   ]
-  },
-  {
-   "name": "f_timber.png",
-   "size": [
-    1024,
-    1024
-   ]
-  }
- ],
- "materials": [
-  "F_CeilingBoards",
-  "F_Decals",
-  "F_FloorPlanks",
-  "F_PaintedTrim",
-  "F_Plaster",
-  "F_Timber"
- ],
- "lining_faces_godot": {
-  "x": [
-   -4.61,
-   4.61
-  ],
-  "z": [
-   -2.43,
-   2.185
-  ],
-  "ceiling_y": 3.58
- },
- "door": {
-  "centre_x": 0.0,
-  "width_m": 1.38899073155451,
-  "top_y": 2.67490530014038,
-  "clear_in_front_m": 1.2
- },
- "built_ins": [
-  "window seat under the right window (has WindowSeat-convcolonly)",
-  "arched shelf alcove on the back wall between the posts"
- ]
+	"cant": [
+		[
+			3.378253,
+			0.081,
+			0.083
+		]
+	],
+	"design": "house_f",
+	"door": {
+		"landing": -0.000000140449524010933,
+		"pivot": [
+			-0.694495,
+			0.578059,
+			2.832776
+		],
+		"sconce": [
+			0.809496,
+			1.846,
+			3.219776
+		],
+		"width": 1.388991
+	},
+	"floor_y": 0.588253140449524,
+	"panes": [
+		{
+			"at": -2.67,
+			"base": 0.88,
+			"c": [
+				-2.67000007629395,
+				2.25825309753418,
+				3.04977607727051
+			],
+			"curtain": true,
+			"glass": "Cottage clear glass",
+			"height": 1.58,
+			"inside": [
+				-2.67000007629395,
+				1.5372531414032,
+				2.71977591514587
+			],
+			"key": "Casement01",
+			"leaves": [
+				{
+					"degrees": -62.0,
+					"hinge": [
+						-3.51900005340576,
+						2.25825309753418,
+						3.09077596664429
+					],
+					"key": "Casement01A"
+				},
+				{
+					"degrees": 62.0,
+					"hinge": [
+						-1.82099997997284,
+						2.25825309753418,
+						3.09077596664429
+					],
+					"key": "Casement01B"
+				}
+			],
+			"n": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"name": "BayWindow01Glass",
+			"outside": [
+				-2.67000007629395,
+				1.41825318336487,
+				3.32177591323853
+			],
+			"room": 0.0,
+			"shape": "arch",
+			"side": "front",
+			"thick": 0.001,
+			"u": [
+				0.90499997138977,
+				0.0,
+				0.0
+			],
+			"v": [
+				0.0,
+				0.79,
+				0.0
+			],
+			"width": 1.81
+		},
+		{
+			"at": 2.67,
+			"base": 0.88,
+			"c": [
+				2.67000007629395,
+				2.25825309753418,
+				3.04977607727051
+			],
+			"curtain": true,
+			"glass": "Cottage clear glass",
+			"height": 1.58,
+			"inside": [
+				2.67000007629395,
+				1.5372531414032,
+				2.71977591514587
+			],
+			"key": "Casement02",
+			"leaves": [
+				{
+					"degrees": -62.0,
+					"hinge": [
+						1.82099997997284,
+						2.25825309753418,
+						3.09077596664429
+					],
+					"key": "Casement02A"
+				},
+				{
+					"degrees": 62.0,
+					"hinge": [
+						3.51900005340576,
+						2.25825309753418,
+						3.09077596664429
+					],
+					"key": "Casement02B"
+				}
+			],
+			"n": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"name": "BayWindow02Glass",
+			"outside": [
+				2.67000007629395,
+				1.41825318336487,
+				3.32177591323853
+			],
+			"room": 0.0,
+			"shape": "arch",
+			"side": "front",
+			"thick": 0.001,
+			"u": [
+				0.90499997138977,
+				0.0,
+				0.0
+			],
+			"v": [
+				0.0,
+				0.79,
+				0.0
+			],
+			"width": 1.81
+		},
+		{
+			"at": 0.16,
+			"base": 1.13,
+			"c": [
+				-4.84299993515015,
+				2.40325307846069,
+				0.159999996423721
+			],
+			"curtain": true,
+			"glass": "Cottage clear glass",
+			"height": 1.37,
+			"inside": [
+				-4.51300001144409,
+				1.7872531414032,
+				0.159999996423721
+			],
+			"key": "Casement03",
+			"leaves": [
+				{
+					"degrees": -62.0,
+					"hinge": [
+						-4.88400030136108,
+						2.40325307846069,
+						-0.529000043869019
+					],
+					"key": "Casement03A"
+				},
+				{
+					"degrees": 62.0,
+					"hinge": [
+						-4.88400030136108,
+						2.40325307846069,
+						0.848999977111816
+					],
+					"key": "Casement03B"
+				}
+			],
+			"n": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"name": "BayWindow03Glass",
+			"outside": [
+				-5.11500024795532,
+				1.66825318336487,
+				0.159999996423721
+			],
+			"room": 0.0,
+			"shape": "bow",
+			"side": "left",
+			"thick": 0.001,
+			"u": [
+				0.0,
+				0.0,
+				0.745000004768372
+			],
+			"v": [
+				0.0,
+				0.685,
+				0.0
+			],
+			"width": 1.49
+		},
+		{
+			"at": -2.61,
+			"base": 1.05,
+			"c": [
+				-2.60999989509583,
+				2.30825328826904,
+				-2.66300010681152
+			],
+			"glass": "Cottage clear glass",
+			"height": 1.34,
+			"inside": [
+				-2.60999989509583,
+				1.70725309848785,
+				-2.33299994468689
+			],
+			"key": "Casement04",
+			"leaves": [
+				{
+					"degrees": -62.0,
+					"hinge": [
+						-1.87600004673004,
+						2.30825328826904,
+						-2.7039999961853
+					],
+					"key": "Casement04A"
+				},
+				{
+					"degrees": 62.0,
+					"hinge": [
+						-3.34400010108948,
+						2.30825328826904,
+						-2.7039999961853
+					],
+					"key": "Casement04B"
+				}
+			],
+			"n": [
+				0.0,
+				0.0,
+				-1.0
+			],
+			"name": "BayWindow04Glass",
+			"outside": [
+				-2.60999989509583,
+				1.58825314044952,
+				-2.93499994277954
+			],
+			"room": 0.0,
+			"shape": "arch",
+			"side": "back",
+			"thick": 0.001,
+			"u": [
+				-0.790000021457672,
+				0.0,
+				0.0
+			],
+			"v": [
+				0.0,
+				0.67,
+				0.0
+			],
+			"width": 1.58
+		},
+		{
+			"at": 2.43,
+			"base": 1.05,
+			"c": [
+				2.4300000667572,
+				2.30825328826904,
+				-2.66300010681152
+			],
+			"glass": "Cottage clear glass",
+			"height": 1.34,
+			"inside": [
+				2.4300000667572,
+				1.70725309848785,
+				-2.33299994468689
+			],
+			"key": "Casement05",
+			"leaves": [
+				{
+					"degrees": -62.0,
+					"hinge": [
+						3.16400003433228,
+						2.30825328826904,
+						-2.7039999961853
+					],
+					"key": "Casement05A"
+				},
+				{
+					"degrees": 62.0,
+					"hinge": [
+						1.69599997997284,
+						2.30825328826904,
+						-2.7039999961853
+					],
+					"key": "Casement05B"
+				}
+			],
+			"n": [
+				0.0,
+				0.0,
+				-1.0
+			],
+			"name": "BayWindow05Glass",
+			"outside": [
+				2.4300000667572,
+				1.58825314044952,
+				-2.93499994277954
+			],
+			"room": 0.0,
+			"shape": "arch",
+			"side": "back",
+			"thick": 0.001,
+			"u": [
+				-0.790000021457672,
+				0.0,
+				0.0
+			],
+			"v": [
+				0.0,
+				0.67,
+				0.0
+			],
+			"width": 1.58
+		},
+		{
+			"at": 0.16,
+			"base": 1.13,
+			"c": [
+				4.84299993515015,
+				2.40325307846069,
+				0.159999996423721
+			],
+			"curtain": true,
+			"glass": "Cottage clear glass",
+			"height": 1.37,
+			"inside": [
+				4.51300001144409,
+				1.7872531414032,
+				0.159999996423721
+			],
+			"key": "Casement06",
+			"leaves": [
+				{
+					"degrees": -62.0,
+					"hinge": [
+						4.88400030136108,
+						2.40325307846069,
+						0.848999977111816
+					],
+					"key": "Casement06A"
+				},
+				{
+					"degrees": 62.0,
+					"hinge": [
+						4.88400030136108,
+						2.40325307846069,
+						-0.529000043869019
+					],
+					"key": "Casement06B"
+				}
+			],
+			"n": [
+				1.0,
+				0.0,
+				0.0
+			],
+			"name": "BayWindow06Glass",
+			"outside": [
+				5.11500024795532,
+				1.66825318336487,
+				0.159999996423721
+			],
+			"room": 0.0,
+			"shape": "bow",
+			"side": "right",
+			"thick": 0.001,
+			"u": [
+				0.0,
+				0.0,
+				-0.745000004768372
+			],
+			"v": [
+				0.0,
+				0.685,
+				0.0
+			],
+			"width": 1.49
+		}
+	],
+	"passage": {
+
+	},
+	"reference_scale": 12.0543678071654,
+	"rooms": [
+		{
+			"boards": "worn",
+			"lift": 0.0,
+			"rect": [
+				-4.65,
+				-2.47,
+				4.65,
+				2.856776
+			]
+		}
+	],
+	"wall_thickness": 0.22,
+	"walls": [
+		{
+			"a": [
+				-4.65000009536743,
+				2.85677599906921
+			],
+			"b": [
+				4.65000009536743,
+				2.85677599906921
+			],
+			"crown": [
+				[
+					-4.65,
+					3.22
+				],
+				[
+					4.65,
+					3.22
+				]
+			],
+			"normal": [
+				0.0,
+				0.0,
+				1.0
+			],
+			"openings": [
+				[
+					-0.703420125504773,
+					-0.0451941404495241,
+					0.703421125504773,
+					2.10465285955047,
+					"FrontDoor"
+				],
+				[
+					-3.575,
+					0.88,
+					-1.765,
+					2.46,
+					"window"
+				],
+				[
+					1.765,
+					0.88,
+					3.575,
+					2.46,
+					"window"
+				]
+			],
+			"plate": 3.22,
+			"room": 0.0,
+			"side": "front"
+		},
+		{
+			"a": [
+				-4.65000009536743,
+				-2.47000002861023
+			],
+			"b": [
+				-4.65000009536743,
+				2.85677599906921
+			],
+			"crown": [
+				[
+					-2.47,
+					3.22
+				],
+				[
+					2.856776,
+					3.22
+				]
+			],
+			"normal": [
+				-1.0,
+				0.0,
+				0.0
+			],
+			"openings": [
+				[
+					-0.585,
+					1.13,
+					0.905,
+					2.5,
+					"window"
+				]
+			],
+			"plate": 3.22,
+			"room": 0.0,
+			"side": "left"
+		},
+		{
+			"a": [
+				4.65000009536743,
+				-2.47000002861023
+			],
+			"b": [
+				-4.65000009536743,
+				-2.47000002861023
+			],
+			"crown": [
+				[
+					4.65,
+					3.22
+				],
+				[
+					-4.65,
+					3.22
+				]
+			],
+			"normal": [
+				0.0,
+				0.0,
+				-1.0
+			],
+			"openings": [
+				[
+					-1.82,
+					1.05,
+					-3.4,
+					2.39,
+					"window"
+				],
+				[
+					3.22,
+					1.05,
+					1.64,
+					2.39,
+					"window"
+				]
+			],
+			"plate": 3.22,
+			"room": 0.0,
+			"side": "back"
+		},
+		{
+			"a": [
+				4.65000009536743,
+				2.85677599906921
+			],
+			"b": [
+				4.65000009536743,
+				-2.47000002861023
+			],
+			"crown": [
+				[
+					2.856776,
+					3.22
+				],
+				[
+					-2.47,
+					3.22
+				]
+			],
+			"normal": [
+				1.0,
+				0.0,
+				0.0
+			],
+			"openings": [
+				[
+					0.905,
+					1.13,
+					-0.585,
+					2.5,
+					"window"
+				]
+			],
+			"plate": 3.22,
+			"room": 0.0,
+			"side": "right"
+		}
+	]
 }

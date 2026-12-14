@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="PonyIdentity" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://world/characters/hybrid_mare/pony_identity.gd" id="1"]
+[ext_resource type="Texture2D" path="res://world/characters/background/marks/shoeshine.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "shoeshine"
+display_name = "Linky"
+race = 0
+coat_fill = Color(0.57254905, 0.84313726, 0.9647059, 1)
+coat_line = Color(0.4117647, 0.60784316, 0.69411767, 1)
+coat_shade = Color(0.5254902, 0.7764706, 0.8862745, 1)
+mane_line = Color(0.5803922, 0.6156863, 0.67058825, 1)
+iris_color = Color(0.8666667, 0.47058824, 0.67058825, 1)
+cutie_mark = ExtResource("2")
+hair_scene = "res://world/characters/background/shoeshine_hair.scn"
+hair_prefix = "Shoeshine"
+tail_terminal_length = 0.153006238
+ai_profile = "res://world/characters/background/ai/shoeshine.json"

@@ -135,7 +135,11 @@ static func grant_once(game: Node) -> bool:
 	if not store is Object or not bool((store as Object).get("writable")): return false
 	if not owns(store):
 		if int((store as Object).call("grant", ITEM_ID, 1)) < 0: return false
-		_say(bag, "A rubbish bucket is in your briefcase: set it down, then drop or throw things into it to throw them away.")
+		# The opening has a single active instruction. Keep the starter
+		# item, and leave that first view of the clearing unobstructed.
+		var arrival: Variant = state.get("arrival")
+		if not arrival is Dictionary or not str(arrival.get("stage", "")) in ["wake", "tutorial", "found"]:
+			_say(bag, "Your briefcase has a rubbish bucket. Set it down and drop unwanted things inside.")
 		print("[inventory] the rubbish bucket is in the briefcase")
 	flags["given"] = true
 	state[STATE_KEY] = flags

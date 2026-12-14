@@ -1,0 +1,9 @@
+{
+	"id": "tea_time",
+	"name": "Tea Time",
+	"version": "0.1.0",
+	"author": "mitty",
+	"description": "When a pony invites you in for tea, you really get some. Each pony pours her own kind of tea, with a cup for herself too.",
+	"game_version": "0.3.1-maredev",
+	"entry": "res://mods/tea_time/main.gd"
+}

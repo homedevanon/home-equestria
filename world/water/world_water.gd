@@ -1,8 +1,8 @@
 class_name WorldWater
 extends Node3D
 ## The world's water: one sea plane at the layout's sea level, river ribbons and lake discs
-## from the generator's world/water/*.json. All of it is static, shares the toon water shader
-## (ocean parameters for the sea, river parameters for rivers), joins group `navigation_water`
+## from world/water/*.json. Inland water shares the ocean's light, foam, and live
+## wave slopes. Each water mesh joins the group `navigation_water`
 ## and carries a collision body on the navigation water layer (bit 16) so the walk grid reads
 ## depth. Created beside WorldTerrain by ZoneManager.setup.
 
@@ -15,6 +15,8 @@ const LAKES := "res://world/water/lakes.json"
 ## Water in Ponyville's canal trenches, a height grid derived from the terrain
 ## (tools/terrain_fix/build_canal_water.py).
 const CANALS := "res://world/water/ponyville_canals.json"
+## Which way the canals run and how fast (tools/town_planner/build/bake_flow.py). Optional.
+const FLOW := "res://world/water/ponyville_flow.json"
 const WATER_MASK := 1 << 15
 const RIVER_SUPPORT := preload("res://world/water/river_support.gd")
 const SEA_SIZE := 26000.0
@@ -35,6 +37,9 @@ const ICE_STILL := 1
 const ICE_RIVER := 2
 var still_water: Array[MeshInstance3D] = []
 var water_materials: Array[ShaderMaterial] = []
+## The canals' rivers as surface polylines, each running downstream (ponyville_flow.json "streams");
+## the soundscape's brook voices glide along them.
+var flow_streams: Array[PackedVector3Array] = []
 
 
 static func ensure(parent: Node) -> WorldWater:
@@ -59,8 +64,13 @@ func _ready() -> void:
 			_build_lake(lake)
 	var rivers_doc: Variant = _load_json(RIVERS)
 	if rivers_doc is Dictionary:
+		# A streamed terrain window has no heights for distant rivers at
+		# boot. The paired survey has already fitted both grids offline.
+		# Keep live support checks for custom, unpaired river data.
+		var survey := preload("res://world/terrain/stream_ground.gd").survey()
+		var fitted := str(survey.rivers_md5) == FileAccess.get_md5(RIVERS)
 		for river in rivers_doc.get("rivers", []):
-			_build_river(river)
+			_build_river(river, fitted)
 	var canals_doc: Variant = _load_json(CANALS)
 	if canals_doc is Dictionary:
 		_build_canals(canals_doc)
@@ -194,13 +204,15 @@ func _build_lake(lake: Dictionary) -> void:
 
 
 ## A ribbon along the river's surface polyline (points carry the surface height).
-func _build_river(river: Dictionary) -> void:
+func _build_river(river: Dictionary, fitted := false) -> void:
 	var points: Array = river.points
 	if points.size() < 2:
 		return
 	var half := float(river.get("width", 16.0)) * 0.5
 	var strips: Array = [points]
-	if is_instance_valid(WorldTerrain.instance):
+	if fitted:
+		river_audit[river.id] = {"accepted_segments": points.size()-1, "unsupported_segments": 0, "fitted": true}
+	elif is_instance_valid(WorldTerrain.instance):
 		var result := RIVER_SUPPORT.sections(points, half, WorldTerrain.instance.height_at)
 		strips = result.strips
 		river_audit[river.id] = {"accepted_segments": result.accepted, "unsupported_segments": result.rejected}
@@ -209,10 +221,11 @@ func _build_river(river: Dictionary) -> void:
 	for i in strips.size():
 		var serial: Array = []
 		for p in strips[i]: serial.append([p.x, p.y, p.z] if p is Vector3 else p)
-		_build_ribbon(serial, half, "River_%s_%d" % [river.id, i])
+		var widths: Array = river.get("widths", []) if fitted else []
+		_build_ribbon(serial, half, "River_%s_%d" % [river.id, i], widths)
 
 
-func _build_ribbon(points: Array, half: float, name: String) -> void:
+func _build_ribbon(points: Array, half: float, name: String, widths: Array = []) -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := points.size()
@@ -223,7 +236,8 @@ func _build_ribbon(points: Array, half: float, name: String) -> void:
 		var prev := p if i == 0 else Vector3(float(points[i - 1][0]), float(points[i - 1][1]), float(points[i - 1][2]))
 		var next := p if i == n - 1 else Vector3(float(points[i + 1][0]), float(points[i + 1][1]), float(points[i + 1][2]))
 		var dir := Vector3(next.x - prev.x, 0.0, next.z - prev.z).normalized()
-		var side := Vector3(-dir.z, 0.0, dir.x) * half
+		var span := .5 * float(widths[i]) if widths.size() == n else half
+		var side := Vector3(-dir.z, 0.0, dir.x) * span
 		left.append(p + side)
 		right.append(p - side)
 	for i in n - 1:
@@ -291,5 +305,39 @@ func _build_canals(doc: Dictionary) -> void:
 	arrays[Mesh.ARRAY_INDEX] = tris
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_add_water(mesh, "PonyvilleCanals", false, Transform3D.IDENTITY, ICE_STILL)
+	var canals := _add_water(mesh, "PonyvilleCanals", false, Transform3D.IDENTITY, ICE_STILL)
+	# Use the common ocean light, depth and live FFT slopes. Keep a soft bank
+	# and the town's downstream motion on top of the shared surface.
+	var look := canals.material_override as ShaderMaterial
+	look.set_shader_parameter("foam_width", 0.4)
+	look.set_shader_parameter("foam_edge_softness", 1.0)
+	look.set_shader_parameter("foam_strength", 0.18)
+	look.set_shader_parameter("edge_fade", 0.25)
 	print("[water] Ponyville canals: ", tris.size() / 3, " triangles")
+	_apply_flow(look)
+
+
+## The canals' current (world/water/ponyville_flow.json, tools/town_planner/build/bake_flow.py): the
+## shader's flow map, and the rivers' downstream polylines for the soundscape (`flow_streams`).
+## Without the file the canals stay as still as before.
+func _apply_flow(material: ShaderMaterial) -> void:
+	var doc: Variant = _load_json(FLOW)
+	if material == null or not doc is Dictionary: return
+	var w := int(doc.get("width", 0))
+	var d := int(doc.get("depth", 0))
+	var cell := float(doc.get("cell", 2.0))
+	var bytes := Marshalls.base64_to_raw(String(doc.get("rgba", "")))
+	if w <= 0 or d <= 0 or bytes.size() != w * d * 4:
+		push_warning("[water] flow map size mismatch; the canals stay still")
+		return
+	var image := Image.create_from_data(w, d, false, Image.FORMAT_RGBA8, bytes)
+	var origin: Array = doc.get("origin", [0.0, 0.0])
+	material.set_shader_parameter("flow_map", ImageTexture.create_from_image(image))
+	material.set_shader_parameter("flow_rect", Vector4(float(origin[0]), float(origin[1]), cell * float(w), cell * float(d)))
+	material.set_shader_parameter("flow_enabled", 1.0)
+	for line: Variant in doc.get("streams", []):
+		var points := PackedVector3Array()
+		for p: Variant in line:
+			points.append(Vector3(float(p[0]), float(p[1]), float(p[2])))
+		if points.size() >= 2: flow_streams.append(points)
+	print("[water] Ponyville flow: %dx%d map, %d streams" % [w, d, flow_streams.size()])

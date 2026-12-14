@@ -1,8 +1,7 @@
 extends Node3D
 ## Ground grass for the whole terrain (replaces TerrainGrass, 2026-09-23).
-## Three LOD rings of world-grid tiles follow the camera. All tiles of a LOD share one
-## MultiMesh of grid points; the shader finds each clump's ground, colour and coverage on
-## the GPU, so moving costs only a few node moves per frame and no mesh rebuilding.
+## Reusable rings carry world-locked blade and flower cells. Each ring follows
+## the camera in whole cells while its children keep their GPU instance buffers.
 ## Colour: an unshaded top-down render of the terrain only (the same albedo the ground
 ## shows, paint and biome included), refreshed when the camera travels ~48 m.
 ## Buildings/props: a footprint mask rasterized once from the town's colliders.
@@ -12,45 +11,27 @@ const PROBE_LAYER := 1 << 19       # render layer 20: terrain only, for the colo
 const PROBE_SIZE := 384.0          # metres covered by the colour probe
 const PROBE_PIXELS := 512
 const MASK_CELL := 0.5
+const MASK := preload("res://world/foliage/grass/grass_mask.gd")
 # Coverage per Terrain3D texture id (world/terrain/textures.json): grass ids full,
 # Everfree floor sparser, dirt sparse; paths, gravel, rock, sand, mud, snow none.
 const DENSITY := {0: 1.0, 2: 1.0, 17: 1.0, 10: 1.0, 11: 0.55, 3: 0.05}
-# Blades per m²: 80 near (20 per 0.5 m cell, mostly in tufts), 20 mid, ~2.7 far.
-# Budget pass (dev 2026-10-18: "the grass ON ITS OWN is 1.2 million triangles"): the same blades
-# with fewer segments where the curve no longer reads (3 to 8 m, 2 to 15 m, 1 beyond), smaller
-# tiles that hug each ring, and a sparser, wider far ring. "group" is the distance band the
-# quality tier's grass_rings counts (0 near, 1 mid, 2 far), so tiers keep the reach they had.
+const SECTORS := preload("res://world/foliage/grass/grass_sectors.gd")
+# Tier groups still reach 15, 42 and 125 metres. Nearby blades keep every
+# seed and the original curved mesh. Farther out, use fewer, wider blades.
+const FLAT := "res://world/foliage/grass/clump_lod1_flat.res"
 const LODS := [
-	{"mesh": "res://world/foliage/grass/clump_lod0.res", "lite": "res://world/foliage/grass/clump_lod0_lite.res", "spacing": 0.5, "tile": 6.0, "inner": 0.0, "outer": 8.0, "width": 0.04, "tuft": 0.13, "fade": 0.0, "group": 0, "shared_outer": true},
-	{"mesh": "res://world/foliage/grass/clump_lod1.res", "lite": "res://world/foliage/grass/clump_lod1_lite.res", "spacing": 0.5, "tile": 4.0, "inner": 8.0, "outer": 15.0, "width": 0.04, "tuft": 0.13, "fade": 0.0, "group": 0},
-	{"mesh": "res://world/foliage/grass/clump_lod1_flat.res", "spacing": 1.0, "tile": 12.0, "inner": 15.0, "outer": 42.0, "width": 0.075, "tuft": 0.0, "fade": 0.0, "group": 1},
-	{"mesh": "res://world/foliage/grass/clump_lod2.res", "spacing": 3.0, "tile": 48.0, "inner": 42.0, "outer": 125.0, "width": 0.21, "tuft": 0.0, "fade": 35.0, "group": 2},
+	{"mesh":"res://world/foliage/grass/clump_lod0.res","lite":"res://world/foliage/grass/clump_lod0_lite.res",
+		"spacing":.5, "tile":6., "inner":0., "outer":3.75, "width":.04, "tuft":.13, "fade":0., "group":0, "shared_outer":true},
+	{"mesh":FLAT, "blades":12, "spacing":.5, "tile":8., "inner":3.75, "outer":8., "width":.067, "tuft":.13, "fade":0., "group":0, "shared_outer":true},
+	{"mesh":FLAT, "blades":6, "spacing":.5, "tile":10., "inner":8., "outer":15., "width":.096, "tuft":.13, "fade":0., "group":0},
+	{"mesh":FLAT, "blades":5, "spacing":1., "tile":24., "inner":15., "outer":42., "width":.158, "tuft":0., "fade":0., "group":1},
+	{"mesh":"res://world/foliage/grass/clump_lod2.res", "blades":4, "spacing":3., "tile":66., "inner":42., "outer":125., "width":.38, "tuft":0., "fade":35., "group":2},
 ]
-## The 8-15 m ring uses 4 m tiles (was 8 m, dev 2026-10-23 triangle pass): with the 6 m dithered
-## band each ring's tiles reach 4.5 m past both radii, and smaller squares hug that annulus,
-## about 20% fewer triangles for that ring for a few more draws. "lite" meshes (fewer
-## segments, same blades) replace the near rings' meshes on Medium and below (grass_lite_clumps).
-## Blade rings (everything but the flowers) are fixed ring-shaped sets of grid cells, built once
-## per quality change from the cells inside that ring plus its dithered band, split into
-## camera-relative square chunks of the ring's tile size (fine enough to frustum-cull; 30-degree
-## slices were not) and moved with the camera in whole-cell steps (dev 2026-10-23 grass rewrite:
-## world tiles drew 2-4x the blades each ring keeps). Cells stay on the same world lattice, so
-## every blade keeps its hash and spot. Spacings must be binary-exact (0.5, 1, 3) for that; the
-## 0.4 m flower ring keeps world tiles.
-const BAND := 6.0  # ground_grass.gdshader band default
-## Narrower dither where neighbouring rings differ only in blade segments (8 m) or little (15 m);
-## both rings at a boundary use the same value, so each blade is kept by exactly one of them.
-const BOUNDARY_BANDS := {8.0: 1.0, 15.0: 3.0}
-## Tiles are kept while any part of them is within this distance of their ring (the rings move
-## with the camera every metre).
-const TILE_MARGIN := 1.5
-
-# Wildflowers ride the same tiling (ground_flowers.gdshader): one possible flower per cell.
-const FLOWERS := {"mesh": "", "shader": "res://world/foliage/grass/ground_flowers.gdshader", "spacing": 0.4, "tile": 12.0,
-	"inner": 0.0, "outer": 34.0, "width": 0.0, "tuft": 0.0, "fade": 8.0}
+const FLOWERS := {"mesh":"", "shader":"res://world/foliage/grass/ground_flowers.gdshader", "spacing":.4, "tile":20.,
+	"inner":0., "outer":34., "width":0., "tuft":0., "fade":8.}
 
 var terrain: Node          # WorldTerrain
-var rings: Array = []      # per LOD: {material, multimesh, tiles: {Vector2i: MultiMeshInstance3D}, free: []}
+var rings: Array = []
 var probe: SubViewport
 var probe_camera: Camera3D
 var probe_centre := Vector2(INF, INF)
@@ -67,10 +48,17 @@ void fragment() {
 		+ texture(src, UV + vec2(0.0, step_uv.y)).rgb + texture(src, UV - vec2(0.0, step_uv.y)).rgb;
 	COLOR = vec4(sum / 6.0, c.a);
 }"""
-var mask_image: Image
+var _mask: MASK
+var _mask_window := Rect2i()
+var mask_image: Image:
+	get: return _mask.image() if _mask else null
 var mask_texture: ImageTexture
 var mask_rect := Rect2()
-var _last_camera := Vector3(INF, INF, INF)
+var _field_visible := true
+var _seasons: Node
+var _last_altitude := INF
+var _survey_at := Vector2.INF
+var _placed := Vector2.INF
 var _mask_pending := true
 var _contact_ground_cache: Dictionary = {}
 var _contact_ground_cache_active := false
@@ -91,28 +79,23 @@ func _ready() -> void:
 	_build_probe()
 	var data: Object = terrain.terrain.data
 	var region_map: PackedInt32Array = data.get_region_map()
+	_create_rings(region_map, float(terrain.terrain.region_size), float(terrain.terrain.vertex_spacing))
+	_upload_exclusions()
+	_restore_deployed_footprints()
+	_bind_maps()
+	_apply_quality(0)
+	var quality := get_node_or_null("/root/Quality")
+	if quality != null: quality.preset_changed.connect(_apply_quality)
+	if not is_instance_valid(_seasons): _sync_flowers.call_deferred()
+
+func _create_rings(region_map: PackedInt32Array, region_size: float, vertex_spacing: float) -> void:
 	var ids := PackedFloat32Array(); ids.resize(32)
 	for id: int in DENSITY: ids[id] = DENSITY[id]
 	for lod: Dictionary in LODS + [FLOWERS]:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = load(lod.mesh) if lod.mesh != "" else _flower_mesh()
-		var n := int(round(float(lod.tile) / float(lod.spacing)))
-		mm.instance_count = n * n
-		# Cells in a fixed shuffled order, so a lower density draws fewer instances spread evenly
-		# over the tile (set_density) instead of collapsing blades in the shader after paying for
-		# their triangles (dev 2026-10-22: "on low mode why is there 460k triangles worth of grass").
-		var order: Array[int] = []
-		for k in n * n: order.append(k)
-		var rng := RandomNumberGenerator.new(); rng.seed = 7741 + n
-		for k in range(order.size() - 1, 0, -1):
-			var r := rng.randi_range(0, k); var swap := order[k]; order[k] = order[r]; order[r] = swap
-		for slot in order.size():
-			var i := order[slot] / n; var j := order[slot] % n
-			mm.set_instance_transform(slot, Transform3D(Basis(), Vector3((i + 0.5) * lod.spacing, 0, (j + 0.5) * lod.spacing)))
 		var mat := ShaderMaterial.new(); mat.shader = load(lod.shader) if lod.has("shader") else SHADER
 		mat.set_shader_parameter("region_map", region_map)
-		mat.set_shader_parameter("region_size", float(terrain.terrain.region_size))
-		mat.set_shader_parameter("vertex_spacing", float(terrain.terrain.vertex_spacing))
+		mat.set_shader_parameter("region_size", region_size)
+		mat.set_shader_parameter("vertex_spacing", vertex_spacing)
 		mat.set_shader_parameter("id_density", ids)
 		mat.set_shader_parameter("spacing", float(lod.spacing))
 		mat.set_shader_parameter("blade_width", float(lod.width))
@@ -121,74 +104,77 @@ func _ready() -> void:
 		mat.set_shader_parameter("outer_radius", float(lod.outer))
 		mat.set_shader_parameter("fade_out", float(lod.fade))
 		mat.set_shader_parameter("shared_outer", bool(lod.get("shared_outer", false)))
-		mat.set_shader_parameter("inner_band", float(BOUNDARY_BANDS.get(float(lod.inner), BAND)))
-		mat.set_shader_parameter("outer_band", float(BOUNDARY_BANDS.get(float(lod.outer), BAND)))
-		if not lod.has("shader"): mat.set_shader_parameter("coverage", 1.0)
-		mat.set_shader_parameter("ground_color", probe.get_texture())
-		mat.set_shader_parameter("ground_color_soft", probe_soft.get_texture())
-		rings.append({"lod": lod, "material": mat, "multimesh": mm, "tiles": {}, "free": [], "inner": float(lod.inner), "outer": float(lod.outer), "enabled": true,
-			"sectored": not lod.has("shader"), "sectors": [], "snap": Vector2i(2147483647, 0), "heights_at": Vector2(INF, INF)})
+		mat.set_shader_parameter("inner_band", float(SECTORS.BANDS.get(float(lod.inner), SECTORS.BAND)))
+		mat.set_shader_parameter("outer_band", float(SECTORS.BANDS.get(float(lod.outer), SECTORS.BAND)))
+		if not lod.has("shader"):
+			mat.set_shader_parameter("coverage", 1.0)
+			mat.set_shader_parameter("flat_blades", lod.has("blades"))
+		if probe:
+			mat.set_shader_parameter("ground_color", probe.get_texture())
+			mat.set_shader_parameter("ground_color_soft", probe_soft.get_texture())
+		rings.append({"lod":lod, "material":mat, "mesh":_flower_mesh() if lod.has("shader") else null,
+			"inner":float(lod.inner), "outer":float(lod.outer), "enabled":true, "sectored":true, "sectors":[]})
 
-	_upload_exclusions()
-	_restore_deployed_footprints()
-	_bind_maps()
-	_apply_quality(0)
-	var quality := get_node_or_null("/root/Quality")
-	if quality != null: quality.preset_changed.connect(_apply_quality)
-
-## Coverage scale (player's grass density x quality tier, Settings.apply_grass): keep that share of
-## the world's grass cells, picked by a hash of each cell so the same blades stay as the camera-
-## relative rings move (dev 2026-10-23: thinning by instance count made grass shift at 75 %).
-## Dropped cells exit the vertex shader before any ground lookup. Flowers keep their own count.
-## Below 100% the chunks leave out whole cells by a 4x4 world pattern (THIN), so fewer blades are
-## submitted at all (dev 2026-10-23: 50% cost the same as 100% when the shader rejected them).
-## The pattern stays put in the world because the chunks then move in steps of 4 cells.
-const THIN_CELLS := 4
-const THIN := [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
-
+## Thinning always uses the same world cells, even after a sector moves.
 func set_density(scale: float) -> void:
 	var before := _thin_level(_density)
-	_density = scale
+	_density = clampf(scale,0.,1.)
+	var level := _thin_level(_density)
+	if before==level: return
+	_survey_at = Vector2.INF
+	_placed = Vector2.INF
 	for ring: Dictionary in rings:
-		if (ring.lod as Dictionary).has("shader"): continue
-		(ring.material as ShaderMaterial).set_shader_parameter("coverage", 1.0)
-		if _thin_level(scale) != before: _build_sectors(ring)
-	visible = scale > 0.0
+		SECTORS.build(self,ring,level)
+	if level==0:
+		visible = false
+	else:
+		refresh_colour()
+		visible = _field_visible
+
+# Refresh when the season clock is added after terrain, or after a preset
+# replaces the sector buffers. Existing flowers keep the same positions.
+func _sync_flowers(_day := 0) -> void:
+	if rings.is_empty() or not rings.back().has("sectors"): return
+	if not is_instance_valid(_seasons) and is_inside_tree():
+		_seasons = get_tree().get_first_node_in_group("season_state")
+		if _seasons and _seasons.has_signal("day_stepped"): _seasons.day_stepped.connect(_sync_flowers)
+	var bloom: bool = is_instance_valid(_seasons) and _seasons.has_method("season") and _seasons.season()=="spring"
+	SECTORS.flowers(rings.back(),bloom)
 
 ## Cells kept out of every 16 for a coverage.
 static func _thin_level(scale: float) -> int:
-	return clampi(roundi(clampf(scale, 0.0, 1.0) * 16.0), 0, 16)
+	return clampi(roundi(scale * 16.0), 1, 16) if scale > 0.0 else 0
 
-## Quality tier: grass_range_mul scales every ring's radii and fade (Low 0.7, Very Low 0.6) and
-## grass_rings keeps only the first N blade rings (Very Low 2: LOD0 + LOD1, nothing past ~25 m).
-## The flower ring follows the range multiplier only. Coverage (grass_density) is applied by
-## Settings.apply_grass on top of the player's own density.
+## Settings supplies the combined player and tier density. Keep materials in
+## place so snow trails, weather and deployed footprints retain their bindings.
 func _apply_quality(_preset: int) -> void:
 	var loop := Engine.get_main_loop() as SceneTree
-	var quality: Node = loop.root.get_node_or_null("Quality") if loop != null else null
-	var mul: float = float(quality.get_value("grass_range_mul", 1.0)) if quality != null else 1.0
-	var count: int = int(quality.get_value("grass_rings", 3)) if quality != null else 3
-	var lite: bool = bool(quality.get_value("grass_lite_clumps", false)) if quality != null else false
-	for i in rings.size():
-		var ring: Dictionary = rings[i]
-		var lod: Dictionary = ring.lod
-		ring.enabled = lod.has("shader") or int(lod.get("group", i)) < count
-		if bool(ring.sectored):
-			ring.mesh = load(lod.lite if lite and lod.has("lite") else lod.mesh)
-		ring.inner = float(lod.inner) * mul
-		ring.outer = float(lod.outer) * mul
-		var mat: ShaderMaterial = ring.material
-		mat.set_shader_parameter("inner_radius", ring.inner)
-		mat.set_shader_parameter("outer_radius", ring.outer)
-		mat.set_shader_parameter("fade_out", float(lod.fade) * mul)
-		if not ring.enabled:
-			var tiles: Dictionary = ring.tiles
-			for key: Vector2i in tiles.keys():
-				var node: MultiMeshInstance3D = tiles[key]; node.visible = false
-				(ring.free as Array).append(node); tiles.erase(key)
+	var quality: Node = loop.root.get_node_or_null("/root/Quality") if loop != null else null
+	var settings: Node = loop.root.get_node_or_null("Settings") if loop else null
+	if settings and settings.has_method("grass_coverage"):
+		_density = settings.grass_coverage()
+	visible = _density>0. and _field_visible
+	var mul := float(quality.get_value("grass_range_mul",1.)) if quality else 1.
+	var count := int(quality.get_value("grass_rings",3)) if quality else 3
+	var lite := bool(quality.get_value("grass_lite_clumps",false)) if quality else false
 	for ring: Dictionary in rings:
-		if bool(ring.sectored): _build_sectors(ring)
-	_last_camera = Vector3(INF, INF, INF)
+		var lod: Dictionary = ring.lod
+		var flowers := lod.has("shader")
+		ring.enabled = flowers or int(lod.group)<count
+		ring.inner = float(lod.inner)*mul
+		ring.outer = float(lod.outer)*mul
+		var mat: ShaderMaterial = ring.material
+		if flowers:
+			mat.set_shader_parameter("candidate_share",SECTORS.FLOWER_SHARE)
+		else:
+			ring.mesh = SECTORS.mesh(lod,lite)
+		mat.set_shader_parameter("inner_radius",ring.inner)
+		mat.set_shader_parameter("outer_radius",ring.outer)
+		mat.set_shader_parameter("fade_out",float(lod.fade)*mul)
+		SECTORS.build(self,ring,_thin_level(_density))
+	_placed = Vector2.INF
+	_survey_at = Vector2.INF
+	_sync_flowers()
 	if _exclusion_texture != null: _upload_exclusions()
 
 ## One flower: a stem quad (COLOR.r 0) and a head quad (COLOR.r 1); the shader places both.
@@ -213,8 +199,9 @@ func _bind_maps() -> void:
 	if now == _maps: return
 	# Diagnostic (dev 2026-10-23: grass and flowers jump to the player's altitude while flying):
 	# a stale binding would read an emptied height texture until this rebind.
-	if not _maps.is_empty(): print("[grass] terrain maps replaced, rebinding at frame %d (camera y %.1f)" % [Engine.get_process_frames(), _last_camera.y])
+	if not _maps.is_empty(): print("[grass] terrain maps replaced, rebinding at frame %d (camera y %.1f)" % [Engine.get_process_frames(), _last_altitude])
 	_maps = now
+	_invalidate_sectors()
 	for ring: Dictionary in rings:
 		var rid: RID = (ring.material as ShaderMaterial).get_rid()
 		RenderingServer.material_set_param(rid, "height_maps", now[0])
@@ -230,167 +217,64 @@ func _process(_delta: float) -> void:
 	CPU_PROFILE.record("ground_grass", started)
 
 func _profiled_process(_delta: float) -> void:
+	if _density<=0.: return
 	_frames += 1
-	if _frames % 60 == 0: _bind_maps()
+	if _frames % 60 == 0:
+		_bind_maps()
+		if not is_instance_valid(_seasons): _sync_flowers()
 	var camera := preload("res://world/player_view.gd").camera(self)
 	if camera == null: return
 	var eye := camera.global_position
-	_update_exclusion_window(eye)
+	if not eye.is_finite(): return
+	var xz := Vector2(eye.x,eye.z)
+	# Recheck vertical flight even if X/Z do not move. Keep enough margin
+	# above possible ground for the shader to finish its altitude fade.
+	if absf(eye.y-_last_altitude)>3. or xz.distance_squared_to(_survey_at)>144.:
+		_last_altitude=eye.y
+		_survey_at=xz
+		_field_visible=_within_reach(eye)
+		visible=_field_visible
+	if not _field_visible: return
 	if _mask_pending:
-		_mask_pending = false; rebuild_mask()
-	if Vector2(eye.x, eye.z).distance_to(probe_centre) > 48.0: _move_probe(eye)
+		_mask_pending = false
+		rebuild_mask()
+	if xz.distance_squared_to(probe_centre)>48.*48.: _move_probe(eye)
 	if _soft_frames > 0:
 		_soft_frames -= 1
 		if _soft_frames == 0: _apply_soft()
+	# Look around without recentering any field, but always finish a pending probe.
+	if xz == _placed: return
+	_placed = xz
+	if _mask: _mask_near(xz)
+	_update_exclusion_window(eye)
 	for ring: Dictionary in rings:
-		if bool(ring.sectored): _update_sectors(ring, eye)
-	if eye.distance_to(_last_camera) < 1.0: return
-	_last_camera = eye
+		SECTORS.move(ring,eye,terrain)
+
+func _within_reach(eye: Vector3) -> bool:
+	var h: float=terrain.height_at(eye)
+	if not is_finite(h): return true
+	var highland := Vector2(eye.x-863.,eye.z+2890.).length_squared()>1760.*1760.
+	if eye.y<h+116. and (not highland or h<690.): return true
+	# These extra probes are only needed in flight or above the tree line.
+	# A steep shoulder can approach the camera from the side.
+	var above := true
+	var bare := highland
+	for i in range(-4,5):
+		for j in range(-4,5):
+			if i*i+j*j>22: continue
+			var y: float = terrain.height_at(eye+Vector3(i*34.,0.,j*34.))
+			if not is_finite(y): return true
+			if y<690.: bare=false
+			if eye.y-y<116.: above=false
+			if not above and not bare: return true
+	return false
+
+func _invalidate_sectors() -> void:
+	_placed = Vector2.INF
+	_survey_at = Vector2.INF
 	for ring: Dictionary in rings:
-		if not bool(ring.sectored): _update_ring(ring, eye)
-
-func _update_ring(ring: Dictionary, eye: Vector3) -> void:
-	if not bool(ring.get("enabled", true)): return
-	var lod: Dictionary = ring.lod
-	var size := float(lod.tile)
-	var outer := float(ring.get("outer", lod.outer))
-	var inner := float(ring.get("inner", lod.inner))
-	var reach := outer + size
-	var lo := Vector2i(floori((eye.x - reach) / size), floori((eye.z - reach) / size))
-	var hi := Vector2i(floori((eye.x + reach) / size), floori((eye.z + reach) / size))
-	var wanted := {}
-	# The shader's dithered ring edges reach half its band past each radius.
-	var edge := TILE_MARGIN + 3.0
-	for x in range(lo.x, hi.x + 1):
-		for z in range(lo.y, hi.y + 1):
-			# Exact nearest and farthest distance from the eye to the tile square.
-			var x0 := x * size; var x1 := x0 + size; var z0 := z * size; var z1 := z0 + size
-			var near := Vector2(maxf(maxf(x0 - eye.x, 0.0), eye.x - x1), maxf(maxf(z0 - eye.z, 0.0), eye.z - z1)).length()
-			var far := Vector2(maxf(absf(eye.x - x0), absf(eye.x - x1)), maxf(absf(eye.z - z0), absf(eye.z - z1))).length()
-			if near > outer + edge or far < inner - edge: continue
-			wanted[Vector2i(x, z)] = true
-	var tiles: Dictionary = ring.tiles
-	for key: Vector2i in tiles.keys():
-		if not wanted.has(key):
-			var node: MultiMeshInstance3D = tiles[key]; node.visible = false
-			(ring.free as Array).append(node); tiles.erase(key)
-	for key: Vector2i in wanted:
-		if tiles.has(key): continue
-		var node: MultiMeshInstance3D = (ring.free as Array).pop_back() if not (ring.free as Array).is_empty() else _new_tile(ring)
-		node.position = Vector3(key.x * size, 0, key.y * size)
-		node.custom_aabb = _tile_bounds(key, size)
-		node.visible = true
-		tiles[key] = node
-
-## The ring's cells (camera cell at the origin) grouped into square chunks, each its own
-## MultiMesh. Density thins by world cell in the shader (`coverage`), never by instance count. Cells reach past the
-## ring by half the shader band plus cell and tuft slack, so no kept blade is ever missing.
-func _build_sectors(ring: Dictionary) -> void:
-	for node: MultiMeshInstance3D in ring.sectors: node.queue_free()
-	ring.sectors = []
-	ring.snap = Vector2i(2147483647, 0)
-	ring.heights_at = Vector2(INF, INF)
-	if not bool(ring.enabled): return
-	var lod: Dictionary = ring.lod
-	var spacing := float(lod.spacing)
-	var level := _thin_level(_density)
-	var steps := 1 if level >= 16 else THIN_CELLS
-	ring.snap_cells = steps
-	# The camera can sit anywhere in the first `steps` cells of the chunk origin.
-	var slack := spacing * 1.5 + float(lod.tuft) + 0.25 + (steps - 1) * spacing * 0.71
-	var inner := float(ring.inner)
-	var low := maxf(0.0, inner - float(BOUNDARY_BANDS.get(float(lod.inner), BAND)) * 0.5 - slack) if inner > 0.0 else 0.0
-	var high := float(ring.outer) + float(BOUNDARY_BANDS.get(float(lod.outer), BAND)) * 0.5 + slack
-	ring.reach = high
-	var n := ceili(high / spacing) + steps
-	var centre := Vector2(spacing, spacing) * 0.5 * steps
-	var chunk := float(lod.tile)
-	var buckets := {}
-	for i in range(-n, n + 1):
-		for j in range(-n, n + 1):
-			var cell := Vector2((i + 0.5) * spacing, (j + 0.5) * spacing)
-			var d := cell.distance_to(centre)
-			if d < low or d > high: continue
-			if level < 16 and THIN[posmod(i, THIN_CELLS) * THIN_CELLS + posmod(j, THIN_CELLS)] >= level: continue
-			var key := Vector2i(floori(cell.x / chunk), floori(cell.y / chunk))
-			if not buckets.has(key): buckets[key] = []
-			(buckets[key] as Array).append(cell)
-	var rng := RandomNumberGenerator.new()
-	for key: Vector2i in buckets:
-		var cells: Array = buckets[key]
-		rng.seed = 7741 + key.x * 7919 + key.y * 31 + int(spacing * 8.0)
-		for k in range(cells.size() - 1, 0, -1):
-			var r := rng.randi_range(0, k); var swap: Vector2 = cells[k]; cells[k] = cells[r]; cells[r] = swap
-		var buffer := PackedFloat32Array(); buffer.resize(cells.size() * 12)
-		var lo := Vector2(INF, INF); var hi := Vector2(-INF, -INF)
-		for k in cells.size():
-			var c: Vector2 = cells[k]
-			var o := k * 12
-			buffer[o] = 1.0; buffer[o + 3] = c.x; buffer[o + 5] = 1.0; buffer[o + 10] = 1.0; buffer[o + 11] = c.y
-			lo = lo.min(c); hi = hi.max(c)
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = ring.mesh
-		mm.instance_count = cells.size()
-		mm.buffer = buffer
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = mm
-		node.material_override = ring.material
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		node.top_level = true
-		# Whole-cell steps must not be smoothed into a slide.
-		node.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-		node.set_meta("xz", Rect2(lo - Vector2(2, 2), hi - lo + Vector2(4, 4)))
-		add_child(node)
-		(ring.sectors as Array).append(node)
-
-## Moves the ring's slices with the camera in whole cells; refreshes their culling height range
-## from terrain samples every 8 m.
-func _update_sectors(ring: Dictionary, eye: Vector3) -> void:
-	if (ring.sectors as Array).is_empty(): return
-	var spacing := float(ring.lod.spacing)
-	var steps := int(ring.get("snap_cells", 1))
-	var snap := Vector2i(floori(eye.x / (spacing * steps)) * steps, floori(eye.z / (spacing * steps)) * steps)
-	if snap == ring.snap: return
-	ring.snap = snap
-	var at := Vector3(snap.x * spacing, 0.0, snap.y * spacing)
-	var refresh := Vector2(at.x, at.z).distance_to(ring.heights_at) > 8.0
-	var lo_y := 0.0; var hi_y := 0.0
-	if refresh:
-		ring.heights_at = Vector2(at.x, at.z)
-		var reach := float(ring.reach)
-		lo_y = INF; hi_y = -INF
-		for i in 5:
-			for j in 5:
-				var h: float = terrain.height_at(Vector3(at.x + (i - 2) * reach * 0.5, 0, at.z + (j - 2) * reach * 0.5))
-				if is_finite(h) and h > -1e5: lo_y = minf(lo_y, h); hi_y = maxf(hi_y, h)
-		if lo_y == INF: lo_y = eye.y - 50.0; hi_y = eye.y + 50.0
-		lo_y = minf(lo_y, eye.y - 30.0) - 10.0; hi_y = maxf(hi_y, eye.y) + 10.0
-	for node: MultiMeshInstance3D in ring.sectors:
-		node.position = at
-		if refresh:
-			var xz: Rect2 = node.get_meta("xz")
-			node.custom_aabb = AABB(Vector3(xz.position.x, lo_y, xz.position.y), Vector3(xz.size.x, hi_y - lo_y, xz.size.y))
-
-func _new_tile(ring: Dictionary) -> MultiMeshInstance3D:
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = ring.multimesh
-	node.material_override = ring.material
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	node.top_level = true
-	add_child(node)
-	return node
-
-func _tile_bounds(key: Vector2i, size: float) -> AABB:
-	# Local bounds for culling: the tile's height range from a few terrain samples.
-	var lo := INF; var hi := -INF
-	for i in 3:
-		for j in 3:
-			var h: float = terrain.height_at(Vector3((key.x + i * 0.5) * size, 0, (key.y + j * 0.5) * size))
-			if is_finite(h) and h > -1e5: lo = minf(lo, h); hi = maxf(hi, h)
-	if lo == INF: lo = -1.0; hi = 1.0
-	return AABB(Vector3(-2, lo - 3.0, -2), Vector3(size + 4, hi - lo + 7.0, size + 4))
+		ring.snap=SECTORS.NEVER
+		ring.heights_at=Vector2.INF
 
 # ------------------------------------------------------------------ colour probe
 func _build_probe() -> void:
@@ -448,12 +332,13 @@ func _apply_soft() -> void:
 
 ## Season look changed (snow, ground tint): render the colour probe again, nothing else.
 func refresh_colour() -> void:
+	_sync_flowers()
 	probe_centre = Vector2(INF, INF)
 
 ## Paint/sculpt edits change the ground colour: render the probe again.
 func notify_terrain_changed(_area: Rect2 = Rect2()) -> void:
+	_invalidate_sectors()
 	probe_centre = Vector2(INF, INF)
-	_last_camera = Vector3(INF, INF, INF)
 	_bind_maps()
 	_mask_pending = true
 
@@ -575,6 +460,18 @@ func _upload_exclusions() -> void:
 ## Rasterize every solid collider of the town and placed models (their bottom within a
 ## few metres of the ground) into a coverage mask: no grass inside houses or under props.
 func rebuild_mask() -> void:
+	# The script path also supports older extensions and custom terrain samplers.
+	# Both paths keep the same collider order, clipping and half-metre scanlines.
+	var raster: RefCounted
+	if _allow_native_raster() and ClassDB.class_exists("GrassRasterNative"):
+		raster = ClassDB.instantiate("GrassRasterNative")
+		if not raster.start(terrain, MASK_CELL): raster = null
+	_rasterize(raster)
+
+func _allow_native_raster() -> bool:
+	return get_script().resource_path == "res://world/foliage/grass/ground_grass.gd"
+
+func _rasterize(raster: RefCounted) -> void:
 	_contact_ground_cache.clear()
 	_contact_ground_cache_active = true
 	var shapes := []
@@ -589,21 +486,44 @@ func rebuild_mask() -> void:
 		if c.shape == null or c.disabled: continue
 		var body := c.get_parent() as CollisionObject3D
 		if body == null or not (body.collision_layer & 1): continue
+		if raster and (c.shape is ConcavePolygonShape3D or c.shape is ConvexPolygonShape3D):
+			var accepted: bool
+			if c.shape is ConcavePolygonShape3D:
+				accepted = raster.add_faces(c.global_transform, (c.shape as ConcavePolygonShape3D).get_faces())
+			else:
+				accepted = raster.add_convex(c.global_transform, (c.shape as ConvexPolygonShape3D).points)
+			if not accepted:
+				# Unsupported region format. Recompute once through the terrain's own API.
+				_rasterize(null)
+				return
+			continue
 		for poly: PackedVector2Array in _footprints(c):
+			if raster:
+				raster.add_polygon(poly)
+				continue
 			polys.append(poly)
 			for p: Vector2 in poly:
 				if first: bounds = Rect2(p, Vector2.ZERO); first = false
 				else: bounds = bounds.expand(p)
+	if raster:
+		first = not raster.has_contacts()
+		bounds = raster.get_bounds()
 	if first:
 		_contact_ground_cache_active = false
 		_contact_ground_cache.clear()
-		for ring: Dictionary in rings: (ring.material as ShaderMaterial).set_shader_parameter("block_enabled", false)
+		_mask=null
+		mask_rect=Rect2()
+		_mask_window=Rect2i()
+		_publish_mask(null)
 		return
 	bounds = bounds.grow(150.0)
 	# Rivers and lakes near town: no blades standing in the water.
 	for water: Node in get_tree().get_nodes_in_group("navigation_water"):
 		var mi := water as MeshInstance3D
 		if mi == null or mi.mesh == null or str(mi.name) == "Sea": continue
+		var box := mi.global_transform * mi.mesh.get_aabb()
+		var water_bounds := Rect2(box.position.x,box.position.z,box.size.x,box.size.z)
+		if not bounds.intersects(water_bounds,true): continue
 		var faces := mi.mesh.get_faces()
 		var xf := mi.global_transform
 		for face in range(0, faces.size(), 3):
@@ -613,18 +533,39 @@ func rebuild_mask() -> void:
 				tri.append(Vector2(p.x, p.z))
 			if bounds.has_point((tri[0] + tri[1] + tri[2]) / 3.0): polys.append(tri)
 	var w := int(ceil(bounds.size.x / MASK_CELL)); var h := int(ceil(bounds.size.y / MASK_CELL))
-	mask_image = Image.create_empty(w, h, false, Image.FORMAT_R8)
-	for poly: PackedVector2Array in polys:
-		_fill(poly, bounds)
+	_mask = MASK.new(Vector2i(w,h))
+	if raster: _mask.pages = raster.rasterize(bounds.position, _mask.size, MASK.PAGE)
+	# Water uses the same fill in both paths and never contributes to the bounds.
+	for poly: PackedVector2Array in polys: _fill(poly,bounds)
 	mask_rect = bounds
-	mask_texture = ImageTexture.create_from_image(mask_image)
-	for ring: Dictionary in rings:
-		var mat: ShaderMaterial = ring.material
-		mat.set_shader_parameter("block_mask", mask_texture)
-		mat.set_shader_parameter("block_rect", Vector4(bounds.position.x, bounds.position.y, w * MASK_CELL, h * MASK_CELL))
-		mat.set_shader_parameter("block_enabled", true)
 	_contact_ground_cache_active = false
 	_contact_ground_cache.clear()
+	var camera := preload("res://world/player_view.gd").camera(self)
+	var eye := camera.global_position if camera else Vector3.ZERO
+	_mask_near(Vector2(eye.x,eye.z),true)
+
+func _mask_near(xz: Vector2, force := false) -> void:
+	var window := _mask.window((xz-mask_rect.position)/MASK_CELL)
+	if not force and window==_mask_window: return
+	_mask_window=window
+	_publish_mask(_mask.read(window))
+
+func _publish_mask(image: Image) -> void:
+	if not image:
+		mask_texture=null
+	elif not mask_texture:
+		mask_texture=ImageTexture.create_from_image(image)
+	elif mask_texture.get_size()==Vector2(image.get_size()):
+		mask_texture.update(image)
+	else:
+		mask_texture.set_image(image)
+	var origin := mask_rect.position+Vector2(_mask_window.position)*MASK_CELL
+	var extent := Vector2(_mask_window.size)*MASK_CELL
+	for ring: Dictionary in rings:
+		var mat: ShaderMaterial = ring.material
+		mat.set_shader_parameter("block_mask",mask_texture)
+		mat.set_shader_parameter("block_rect",Vector4(origin.x,origin.y,extent.x,extent.y))
+		mat.set_shader_parameter("block_enabled",image!=null)
 
 func _footprints(c: CollisionShape3D) -> Array[PackedVector2Array]:
 	var xf := c.global_transform
@@ -742,7 +683,7 @@ func _fill(poly: PackedVector2Array, bounds: Rect2) -> void:
 	# Scanline fill of a convex polygon in mask cells (one fill_rect per row).
 	var ymin := INF; var ymax := -INF
 	for p in poly: ymin = minf(ymin, p.y); ymax = maxf(ymax, p.y)
-	var r0 := maxi(0, int((ymin - bounds.position.y) / MASK_CELL)); var r1 := mini(mask_image.get_height() - 1, int((ymax - bounds.position.y) / MASK_CELL))
+	var r0 := maxi(0, int((ymin - bounds.position.y) / MASK_CELL)); var r1 := mini(_mask.size.y - 1, int((ymax - bounds.position.y) / MASK_CELL))
 	for row in range(r0, r1 + 1):
 		var y := bounds.position.y + (row + 0.5) * MASK_CELL
 		var xl := INF; var xr := -INF
@@ -752,5 +693,5 @@ func _fill(poly: PackedVector2Array, bounds: Rect2) -> void:
 				var t := 0.5 if absf(b.y - a.y) < 1e-6 else (y - a.y) / (b.y - a.y)
 				var x := lerpf(a.x, b.x, t); xl = minf(xl, x); xr = maxf(xr, x)
 		if xl > xr: continue
-		var c0 := maxi(0, int((xl - bounds.position.x) / MASK_CELL)); var c1 := mini(mask_image.get_width() - 1, int((xr - bounds.position.x) / MASK_CELL))
-		if c1 >= c0: mask_image.fill_rect(Rect2i(c0, row, c1 - c0 + 1, 1), Color(1, 0, 0))
+		var c0 := maxi(0, int((xl - bounds.position.x) / MASK_CELL)); var c1 := mini(_mask.size.x - 1, int((xr - bounds.position.x) / MASK_CELL))
+		if c1 >= c0: _mask.mark(c0,c1,row)

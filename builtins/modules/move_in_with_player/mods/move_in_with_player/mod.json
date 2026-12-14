@@ -1,0 +1,9 @@
+{
+	"id": "move_in_with_player",
+	"name": "Move In With Anon",
+	"version": "0.1.4",
+	"author": "Anon",
+	"description": "A partner with no home of their own can move into your house. Without this mod they can never be asked, because in the game moving in together means you move into your partner's home. Ask as you would any partner. You need a house of your own; partners who have a home are unchanged.",
+	"game_version": "0.3.1",
+	"entry": "res://mods/move_in_with_player/main.gd"
+}

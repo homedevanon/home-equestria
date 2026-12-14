@@ -1,0 +1,14 @@
+{
+	"id": "vr_action_wheel",
+	"name": "VR Action Wheel",
+	"version": "0.5.1",
+	"game_version": "0.3.3.5-maredev",
+	"author": "Home Equestria local mod project",
+	"description": "Open a room-scale action wheel with the left stick for briefcase quick slots, game shortcuts and actions from installed mods.",
+	"entry": "res://mods/vr_action_wheel/main.gd",
+	"extends": [
+		"res://mods/vr_action_wheel/ext/body.gd",
+		"res://mods/vr_action_wheel/ext/wrist.gd",
+		"res://mods/vr_action_wheel/ext/map.gd"
+	]
+}

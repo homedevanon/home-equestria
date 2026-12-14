@@ -1,0 +1,9 @@
+{
+	"id": "apple_crates",
+	"name": "Apple Crates",
+	"version": "0.1.0",
+	"author": "mitty",
+	"description": "Open crates of apples now stand around Sweet Apple Acres and the Ponyville market, next to the banana crates' cousins. Help yourself: take an apple to eat, share or feed to a pony.",
+	"game_version": "0.3.1.2-maredev",
+	"entry": "res://mods/apple_crates/main.gd"
+}

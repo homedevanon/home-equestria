@@ -30,9 +30,13 @@ signal world_closed(game: Node)
 signal player_ready(player: Node)
 
 var game: Node
-var _watchers: Array = []   # [matcher: Variant, callback: Callable]
-## True once a watcher can match a node without a script ("group:", "class:" or a Callable).
-var _watch_plain := false
+## Script ancestry is fixed for a given Script. Cache matching callbacks
+## in registration order. Group membership and arbitrary predicates stay
+## live and are tested after _ready. Never retain a Script across worlds.
+enum Watch { SCRIPT, GROUP, CLASS, PREDICATE }
+var _watchers: Array = []  # [kind, key, callback]
+var _watch_plain: Array = []
+var _watch_by_script := {}
 var _hooks: HOOKS = HOOKS.new()
 
 
@@ -74,8 +78,10 @@ func _stop(id: String) -> void:
 	remove_child(node)
 	node.queue_free()
 	_watchers = _watchers.filter(func(watcher: Array) -> bool:
-		var owner := (watcher[1] as Callable).get_object() as Node
+		var owner := (watcher[2] as Callable).get_object() as Node
 		return owner == null or (owner != node and not node.is_ancestor_of(owner)))
+	_watch_plain = _watchers.filter(func(w: Array) -> bool: return w[0] != Watch.SCRIPT)
+	_watch_by_script.clear()
 
 
 ## Every mod found this launch, loaded or not (Settings → Mods lists these).
@@ -103,10 +109,45 @@ func is_active(id: String) -> bool:
 ## once it is ready. `matcher` is a script path (the node's script or any script it extends),
 ## "group:<name>", "class:<Godot class>", or a Callable(node) -> bool.
 func on_node(matcher: Variant, callback: Callable) -> void:
-	_watchers.append([matcher, callback])
-	if matcher is Callable or str(matcher).begins_with("group:") or str(matcher).begins_with("class:"): _watch_plain = true
-	for node: Node in get_tree().root.find_children("*", "", true, false):
-		if node.is_node_ready() and matches(node, matcher): callback.call(node)
+	var kind := Watch.SCRIPT
+	var key: Variant = matcher
+	if matcher is Callable:
+		kind = Watch.PREDICATE
+	else:
+		var text := str(matcher)
+		if text.begins_with("group:"):
+			kind = Watch.GROUP
+			key = StringName(text.substr(6))
+		elif text.begins_with("class:"):
+			kind = Watch.CLASS
+			key = text.substr(6)
+		else:
+			key = text
+	var watcher := [kind, key, callback]
+	_watchers.append(watcher)
+	if kind != Watch.SCRIPT: _watch_plain.append(watcher)
+	_watch_by_script.clear()
+	var existing := get_tree().root.find_children("*", str(key) if kind == Watch.CLASS else "", true, false)
+	for node: Node in existing:
+		if is_instance_valid(node) and node.is_node_ready() and matches(node, matcher): callback.call(node)
+
+
+func _for_script(script: Script) -> Array:
+	if script == null: return _watch_plain
+	var id := script.get_instance_id()
+	if _watch_by_script.has(id): return _watch_by_script[id]
+	var paths := {}
+	while script != null:
+		paths[script.resource_path] = true
+		script = script.get_base_script()
+	var result := []
+	for w: Array in _watchers:
+		if w[0] != Watch.SCRIPT or paths.has(w[1]): result.append(w)
+	# User mods may generate new scripts per object.
+	if _watch_by_script.size() >= 1024: _watch_by_script.clear()
+	_watch_by_script[id] = result
+	return result
+
 
 static func matches(node: Node, matcher: Variant) -> bool:
 	if matcher is Callable: return bool((matcher as Callable).call(node))
@@ -195,14 +236,26 @@ func _on_node_added(node: Node) -> void:
 	# Script-path watchers can only match a node that has a script, and a script is set before a
 	# node enters the tree. Most nodes the game adds have none (meshes, shapes, labels), and each
 	# used to get a bound callable and a ready connection here (audit 2026-11-20).
-	if not _watch_plain and node.get_script() == null: return
+	if _watch_plain.is_empty() and node.get_script() == null: return
 	var check := _check_watchers.bind(node)
 	if not node.ready.is_connected(check): node.ready.connect(check, CONNECT_ONE_SHOT)
 
 func _check_watchers(node: Node) -> void:
 	if not is_instance_valid(node): return
-	for watcher: Array in _watchers:
-		if (watcher[1] as Callable).is_valid() and matches(node, watcher[0]): (watcher[1] as Callable).call(node)
+	for w: Array in _for_script(node.get_script() as Script):
+		var callback: Callable = w[2]
+		if not callback.is_valid(): continue
+		match w[0]:
+			Watch.GROUP:
+				if not node.is_in_group(w[1]): continue
+			Watch.CLASS:
+				if not node.is_class(w[1]): continue
+			Watch.PREDICATE:
+				var predicate: Callable = w[1]
+				if not predicate.is_valid() or not predicate.call(node): continue
+		callback.call(node)
+		if not is_instance_valid(node): return
+
 
 static func _is_game(node: Node) -> bool:
 	var script := node.get_script() as Script

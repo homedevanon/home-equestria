@@ -280,7 +280,11 @@ static func _common_skin(variants: Dictionary, skeleton: Skeleton3D) -> Skin:
 ## One rig mesh as a merge source, or {} when it stays apart.
 static func _candidate(pony: Node, mi: MeshInstance3D, skeleton: Skeleton3D, skin: Skin) -> Dictionary:
 	var mesh := mi.mesh as ArrayMesh
-	if mesh == null or (mesh.get_blend_shape_count() > 0 and not merge_blend_shapes) or mi.material_override != null:
+	if mesh == null or mi.material_override != null:
+		return {}
+	# The dummy renderer reports the resource's morph count but cannot
+	# return its shape buffers. Leave those surfaces on the original rig.
+	if mesh.get_blend_shape_count() > 0 and (not merge_blend_shapes or DisplayServer.get_name() == "headless"):
 		return {}
 	var blend_names := PackedStringArray()
 	for bi in mesh.get_blend_shape_count(): blend_names.append(String(mesh.get_blend_shape_name(bi)))
@@ -1040,7 +1044,8 @@ static func _output_material(pony: Node, out: Dictionary) -> Material:
 		mat.set_shader_parameter("ao_light_affect", _param(first, "ao_light_affect", 0.0))
 		var snout := PackedFloat32Array(); snout.resize(ENTRIES)
 		for i in sources.size():
-			snout[i] = 1.0 if bool(_param(sources[i], "native_snout_detail", false)) else 0.0
+			if bool(_param(sources[i], "native_snout_detail", false)):
+				snout[i] = 2.0 if bool(_param(sources[i], "stallion_snout", false)) else 1.0
 		mat.set_shader_parameter("pal_snout", snout)
 		# Entries the face sculpt dresses with lid colour and freckles (its lid material list).
 		var sculpt := _face_sculpt(pony)

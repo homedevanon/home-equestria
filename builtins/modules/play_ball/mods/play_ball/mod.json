@@ -1,0 +1,9 @@
+{
+	"id": "play_ball",
+	"name": "Play Ball",
+	"version": "0.2.1",
+	"author": "mitty",
+	"description": "Play catch with a pony! Find the pink star ball lying around Ponyville, ask a pony if she wants to play, and see how many catches in a row the two of you can make before it hits the ground. Every pony remembers your best.",
+	"game_version": "0.3.2-maredev",
+	"entry": "res://mods/play_ball/main.gd"
+}

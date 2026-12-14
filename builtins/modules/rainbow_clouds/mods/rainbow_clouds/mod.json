@@ -1,0 +1,9 @@
+{
+	"id": "rainbow_clouds",
+	"name": "Rainbow Dash's Rain Clouds",
+	"version": "0.1.2",
+	"author": "mitty",
+	"description": "Rainbow Dash has hurt her wing and can't fly for a while, but the rain clouds over Ponyville won't clear themselves. Every so often she writes to Anon for help: borrow her orgone cloudbuster, set it up under each cloud and blast them away.",
+	"game_version": "0.3.1.2-maredev",
+	"entry": "res://mods/rainbow_clouds/main.gd"
+}

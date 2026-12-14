@@ -145,6 +145,8 @@ func add(houses: Array) -> void:
 		# Custom alpha: the seed, plus 1 while the household has a lamp on.
 		var lit_flag := 1.0 if _lit_places.has(place) else 0.0
 		if place != "": _ranges[place] = Vector2i(transforms.size(), (data.panes as Array).size())
+		var measured: Array = house.get_meta(&"cottage_panes",[])
+		var index := 0
 		for pane: Dictionary in data.panes:
 			var normal := _vec(pane.n)
 			var half_width := _vec(pane.u).length() * GROW
@@ -154,6 +156,14 @@ func add(houses: Array) -> void:
 			var across := Vector3.UP.cross(normal).normalized()
 			var basis := Basis(across * half_width * 2.0, Vector3.UP * half_height * 2.0, normal * 0.01)
 			var origin := _vec(pane.c) - normal * (float(pane.thick) * 0.5 + INSET / metres) - Vector3.UP * _vec(pane.v).length() * trim.y
+			if index < measured.size():
+				# The fitted opening uses authoring metres with the floor datum.
+				var frame: Dictionary = measured[index]
+				var k: float = house.get_node("Casements").scale.x
+				normal = _vec(frame.n)
+				basis = Basis(_vec(frame.u)*k*2.*GROW, _vec(frame.v)*k*2.*GROW, normal*.01)
+				origin = _vec(frame.c)*k - normal*(float(frame.thick)*k*.5+INSET/metres)
+			index += 1
 			transforms.append(to_world * Transform3D(basis, origin))
 			customs.append(Color(centre.x, centre.y, centre.z, seed + lit_flag))
 	_houses = kept

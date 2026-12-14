@@ -2,5 +2,5 @@
 
 [ext_resource type="Script" path="res://world/characters/locomotion/pony_locomotion.gd" id="1"]
 
-[node name="Mare" type="CharacterBody3D"]
+[node name="Mare" type="PonyLocomotionCore"]
 script = ExtResource("1")

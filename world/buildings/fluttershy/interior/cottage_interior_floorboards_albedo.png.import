@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dpckhm3ckmwss"
-path="res://.godot/imported/cottage_interior_floorboards_albedo.png-a9e0c257546af3e46a8df2ee6974ed6a.ctex"
+path.s3tc="res://.godot/imported/cottage_interior_floorboards_albedo.png-a9e0c257546af3e46a8df2ee6974ed6a.s3tc.ctex"
+path.etc2="res://.godot/imported/cottage_interior_floorboards_albedo.png-a9e0c257546af3e46a8df2ee6974ed6a.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "2bc5a85cdb406c8e0b946bb076a94aab"
@@ -14,11 +16,11 @@ generator_parameters={
 [deps]
 
 source_file="res://world/buildings/fluttershy/interior/cottage_interior_floorboards_albedo.png"
-dest_files=["res://.godot/imported/cottage_interior_floorboards_albedo.png-a9e0c257546af3e46a8df2ee6974ed6a.ctex"]
+dest_files=["res://.godot/imported/cottage_interior_floorboards_albedo.png-a9e0c257546af3e46a8df2ee6974ed6a.s3tc.ctex", "res://.godot/imported/cottage_interior_floorboards_albedo.png-a9e0c257546af3e46a8df2ee6974ed6a.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0

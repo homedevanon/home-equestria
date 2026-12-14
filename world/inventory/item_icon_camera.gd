@@ -26,7 +26,8 @@ var _lens: Camera3D
 var _busy := false
 
 static func _file(id: String) -> String:
-	var version := str(ProjectSettings.get_setting("application/config/version", "0"))
+	var version := preload("res://world/debug/version.gd").build_version()  # a patch can change the items
+	if version.is_empty(): version = "0"
 	return "%s/%s/%s.png" % [FOLDER, version.validate_filename(), id.validate_filename()]
 
 ## The picture already taken for this item, or null.

@@ -29,13 +29,17 @@ static func scatter(root: Node, key: String) -> void:
 	var index := 0
 	for table: Node in tree.get_nodes_in_group("house_furniture"):
 		if not root.is_ancestor_of(table) or not table is Node3D: continue
-		if bool(table.get_meta("welcome_table", false)): continue
+		if bool(table.get_meta("welcome_table", false)) or bool(table.get_meta("occupied_top", false)): continue
 		var id := str(table.get_meta("furniture", ""))
 		if not TABLES.has(id): continue
 		index += 1
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(key + ":" + id + ":" + str(index))
 		if rng.randf() > float(TABLES[id]): continue
+		if table.has_meta("candle_pin"):
+			var surface := (table as Node3D).to_global(table.get_meta("candle_pin"))
+			cluster(table, Transform3D(Basis.IDENTITY, surface), rng)
+			continue
 		var box := _global_box(table as Node3D)
 		if box.size.length_squared() < .0001: continue
 		for attempt in 6:

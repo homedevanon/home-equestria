@@ -16,7 +16,7 @@ static func cover_at(tree: SceneTree, pos: Vector3, normal := Vector3.ZERO, cove
 	if cover < 0.0:
 		var state := seasons(tree)
 		cover = float(state.call("snow_cover")) if state != null else 0.0
-	if cover <= 0.001: return 0.0
+	if cover <= 0.001 and pos.y < 500.0: return 0.0
 	if normal == Vector3.ZERO:
 		normal = WorldTerrain.instance.normal_at(pos) if is_instance_valid(WorldTerrain.instance) else Vector3.UP
 	var amount := snow_on(normal, pos, cover, trail_at(tree, pos))
@@ -25,7 +25,23 @@ static func cover_at(tree: SceneTree, pos: Vector3, normal := Vector3.ZERO, cove
 	var trail: Node = tree.get_first_node_in_group("snow_trail") if tree != null else null
 	if amount > 0.0 and trail != null and trail.has_method("shelter_at"):
 		amount *= 1.0 - clampf(float(trail.call("shelter_at", pos)), 0.0, 1.0)
-	return amount
+	return maxf(amount, alpine(pos,normal))
+
+## Permanent accumulation. Keep this in step with highland_cap() in
+## world/terrain/highlands/highlands.gdshaderinc. Pressing down deep snow
+## leaves firm snow, so walking a second time still sounds like snow.
+static func alpine(pos: Vector3, normal: Vector3) -> float:
+	if pos.y < 500.0 or not pos.is_finite(): return 0.0
+	var point := Vector2(pos.x,pos.z)
+	var wind := _drift_noise(point * .009 + Vector2.ONE * 31.) - .5
+	var drift := _drift_noise(point * .05 - Vector2.ONE * 12.) - .5
+	var altitude := pos.y + 149. * wind + 56. * drift + 32. * normal.z
+	var depth := smoothstep(730.,1240.,altitude)
+	var ledge := normal.y + (drift * (.32 - .13 * depth) + wind * (.12 + .11 * depth)
+			+ normal.z * (.095 - .085 * depth) - normal.x * .055) * (1. - .25 * depth)
+	var cling := smoothstep(.58 - .24 * depth, .94 - .28 * depth, ledge)
+	var outside := smoothstep(1320.,1570.,point.distance_to(Vector2(863.,-2890.)))
+	return smoothstep(601.,876.,altitude) * cling * smoothstep(.26,.43,normal.y) * outside
 
 ## The shader formula itself, for a known cover and trail amount.
 static func snow_on(normal: Vector3, pos: Vector3, cover: float, trail := 0.0) -> float:

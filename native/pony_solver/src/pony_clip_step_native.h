@@ -49,6 +49,7 @@ class PonyClipStepNative : public RefCounted {
 	double fast_margin = 0.07; // CLIP_TIER.FAST_MARGIN
 	int64_t refusal_none = 0; // NAV_REFUSAL_NONE
 	int64_t refusal_support = 1; // NAV_REFUSAL_SUPPORT
+	bool core_fields = false; // pony_locomotion.gd NATIVE_CORE_FIELDS
 	bool configured = false;
 
 	String choose_gait(Object *profile, const String &gait, double wanted, double speed) const;

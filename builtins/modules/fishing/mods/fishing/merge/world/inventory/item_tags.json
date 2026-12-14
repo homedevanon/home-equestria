@@ -1,0 +1,50 @@
+{
+	"tags": {
+		"food:fish-trout": [
+			"fish"
+		],
+		"food:fish-perch": [
+			"fish"
+		],
+		"food:fish-carp": [
+			"fish"
+		],
+		"food:fish-catfish": [
+			"fish"
+		],
+		"food:fish-sunfish": [
+			"fish"
+		],
+		"food:fish-golden_carp": [
+			"fish",
+			"collectible"
+		],
+		"food:fish-moonlit_catfish": [
+			"fish",
+			"collectible"
+		],
+		"food:junk-hat": [
+			"collectible"
+		],
+		"food:junk-horseshoe": [
+			"collectible"
+		],
+		"food:junk-can": [],
+		"food:fishing-log": [
+			"tool"
+		]
+	},
+	"values": {
+		"food:fish-trout": 8,
+		"food:fish-perch": 6,
+		"food:fish-carp": 10,
+		"food:fish-catfish": 12,
+		"food:fish-sunfish": 4,
+		"food:fish-golden_carp": 40,
+		"food:fish-moonlit_catfish": 35,
+		"food:junk-hat": 2,
+		"food:junk-can": 0,
+		"food:junk-horseshoe": 3,
+		"food:fishing-log": 0
+	}
+}

@@ -197,20 +197,19 @@ static func _view_rect(view: Control) -> Rect2:
 
 static func _image_path(relative: String) -> String:
 	if relative.is_empty() or relative.is_absolute_path() or ".." in relative: return ""
-	var resource := ROOT + relative
-	var absolute := ProjectSettings.globalize_path(resource)
-	return absolute if FileAccess.file_exists(absolute) else resource
+	# Use the resource filesystem even in the editor. Resolving to a
+	# physical PNG can bypass the active town and select an older photo.
+	var density := str(Engine.get_meta("ponyville_town_density", "high"))
+	if density in ["minimum", "low", "medium"]:
+		var variant := ROOT + "density/" + density + "/" + relative
+		if FileAccess.file_exists(variant): return variant
+	return ROOT + relative
 
 static func _decode_png(path: String) -> Image:
 	var decoded := Image.new()
-	var error: Error
-	if path.begins_with("res://"):
-		# Export must include raw manifest/PNGs; no imported-resource dependency.
-		var bytes := FileAccess.get_file_as_bytes(path)
-		if bytes.is_empty(): return null
-		error = decoded.load_png_from_buffer(bytes)
-	else:
-		error = decoded.load(path)
+	var bytes := FileAccess.get_file_as_bytes(path)
+	if bytes.is_empty(): return null
+	var error := decoded.load_png_from_buffer(bytes)
 	if error != OK or decoded.is_empty(): return null
 	decoded.clear_mipmaps()
 	decoded.convert(Image.FORMAT_RGB8)

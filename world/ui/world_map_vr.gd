@@ -102,7 +102,9 @@ func _teleport(marker: Dictionary) -> void:
 	_teleporting = str(marker.name)
 	_teleport_error = ""
 	var target := Vector3(marker.position.x, 0, marker.position.y)
-	var ground: float = WorldTerrain.instance.height_at(target)
+	var raised := WorldLayout.raised_arrival(str(marker.get("id","")))
+	if raised.is_finite(): target = raised
+	var ground: float = raised.y if raised.is_finite() else WorldTerrain.instance.height_at(target)
 	if not is_finite(ground): ground = body.global_position.y
 	var zone := _destination_zone(marker, target)
 	_teleport_zone = zone

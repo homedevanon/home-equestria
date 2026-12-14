@@ -31,7 +31,7 @@ const MODS_WARNING := "No mod is checked by the game's developers. Mods can run 
 
 ## Called after anything visible changes; a SubViewport panel passes its refresh().
 var redraw := Callable()
-# 2026-12-03: modChad's modManager 1.1.1 (bundled, on by default) extends this page and calls
+# 2026-12-03: modChad's modManager 1.1.2 (bundled, on by default) extends this page and calls
 # these members: font_size, _row_idle, _row_hover, _build_mods(list), _button, _note,
 # _mod_notes, _one_scenario_switch, _mod_updates, _open_mods_folder, _redraw. Keep their
 # names and signatures, or his pack breaks. ponyville_overhaul_compat replaces this file, so
@@ -251,7 +251,8 @@ func _build_sidebar(body: HBoxContainer, width: float) -> void:
 			if str(entry[0]) == "Updates": button.pressed.connect(_on_updates_pressed)
 			if str(entry[0]) == "Who lives where": button.pressed.connect(_open_population)
 			if str(entry[0]) == "Debug":
-				_debug_button = button; button.visible = Settings.get_value("debug/unlocked") == true
+				# Developer runs always show it (world/dev_tools.gd built_in); player builds after the unlock.
+				_debug_button = button; button.visible = Settings.get_value("debug/unlocked") == true or preload("res://world/dev_tools.gd").built_in()
 
 
 func _tab_index(title: String) -> int:
@@ -265,6 +266,7 @@ func _icon_texture(kind: String) -> Texture2D:
 
 
 func _row(list: VBoxContainer, label_text: String, key: String) -> void:
+	if key == "video/cpu_workers" and (OS.has_feature("mobile") or OS.has_feature("web")): return
 	if key.begins_with("action:"):
 		var action := key.get_slice(":", 1)
 		# The controls map is a page of its own, not a Settings action.
@@ -487,24 +489,61 @@ static func _option_index(key: String) -> int:
 ## (kept in user://mods/mods.cfg; entry-only mods switch at once, Mods.switch()) and a muted line
 ## saying why it is held, superseded, waiting for another mod or patched. A patch pack has no
 ## switch of its own: it is listed under the pack it patches and follows it.
+var _mods_source := "bundled"
+var _mods_defaults := true
+
+
+## The base controls stay available even if the player disables Mod Manager.
 func _build_mods(list: VBoxContainer) -> void:
-	var loader := preload("res://world/modding/mod_loader.gd")
-	_note(list, "Mods can run code on your computer. Only install mods from people you trust. Most mods switch on and off at once; the rest apply the next time the game starts.")
-	_button(list, "Open mods folder", _open_mods_folder).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var rows := loader.pack_rows()
-	var shipped := rows.filter(func(row: Dictionary) -> bool: return bool(row.bundled) and str(row.patch_of).is_empty())
-	var own := rows.filter(func(row: Dictionary) -> bool: return not bool(row.bundled) and str(row.patch_of).is_empty())
-	# The player's own mods first, then the ones the game came with, told apart plainly (dev
-	# 2026-11-11: a player may wonder why there are mods he did not install).
-	_mods_heading(list, "Your mods", "Installed by you: %d" % own.size())
-	if own.is_empty():
-		_note(list, "You have not installed any mods. Put .pck mods in the mods folder, then restart the game.")
-	for row: Dictionary in own: _mod_row(list, row)
-	if shipped.is_empty(): return
-	_mods_heading(list, "Included with the game", "%d community mods that are part of the game" % shipped.size())
-	_note(list, "You did not install these. They are mods made by players that the game includes, and they update with it. Switch off any you do not want.")
-	_mod_updates(list, shipped)
-	for row: Dictionary in shipped: _mod_row(list, row)
+	var rows := preload("res://world/modding/mod_loader.gd").pack_rows()
+	var tabs := HFlowContainer.new()
+	list.add_child(tabs)
+	for pair: Array in [["bundled", "Bundled Mods"], ["user", "User Mods"]]:
+		var tab := _button(tabs, str(pair[1]), func() -> void:
+			_mods_source = str(pair[0])
+			_rebuild_mods(list))
+		tab.theme_type_variation = "Tab"
+		tab.toggle_mode = true
+		tab.set_pressed_no_signal(_mods_source == pair[0])
+	var bundled := _mods_source == "bundled"
+	var group := rows.filter(func(row: Dictionary) -> bool: return bool(row.bundled) == bundled and str(row.patch_of).is_empty())
+	if bundled:
+		_mod_defaults_bar(list, group, _mods_defaults, func(value: bool) -> void:
+			_mods_defaults = value
+			_rebuild_mods(list))
+		_mod_updates(list, group)
+		group = group.filter(func(row: Dictionary) -> bool: return bool(row.default_on) == _mods_defaults)
+	else:
+		_button(list, "Open mods folder", _open_mods_folder).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_note(list, "Only install mods from people you trust. New files load when you restart.")
+	if group.is_empty(): _note(list, "No mods in this section.")
+	for row: Dictionary in group: _mod_row(list, row)
+
+
+func _rebuild_mods(list: VBoxContainer) -> void:
+	for child in list.get_children():
+		list.remove_child(child)
+		child.queue_free()
+	_build_mods(list)
+	_scroll.scroll_vertical = 0
+	refresh()
+	_redraw()
+
+
+## Both settings views group by factory default, independently of saved switches.
+func _mod_defaults_bar(list: VBoxContainer, shipped: Array, current: bool, select: Callable) -> void:
+	var bar := HFlowContainer.new()
+	bar.add_theme_constant_override("h_separation", 8)
+	list.add_child(bar)
+	var enabled := shipped.filter(func(row: Dictionary) -> bool: return bool(row.default_on)).size()
+	for on: bool in [true, false]:
+		var title := "Default ON" if on else "Default OFF"
+		var button := _button(bar, "%s  ·  %d" % [title, enabled if on else shipped.size() - enabled], select.bind(on))
+		button.theme_type_variation = "Chip"
+		button.add_theme_font_size_override("font_size", font_size - 2)
+		button.toggle_mode = true
+		button.set_pressed_no_signal(on == current)
+		button.tooltip_text = "Shows mods that start %s in a new profile. Your switches stay saved." % ("on" if on else "off")
 
 
 ## A section title in the heading font with a quiet line under it, set off from the rows above.
@@ -640,7 +679,7 @@ func _build_updates(list: VBoxContainer) -> void:
 	var updater: Node = preload("res://world/update/updater.gd").shared(self)
 	updater.attach(list, Callable(), font_size)
 	_button(list, "Check for updates now", func() -> void: updater.check()).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	updater.changed.connect(_redraw)
+	if not updater.changed.is_connected(_redraw): updater.changed.connect(_redraw)
 
 
 ## Five presses of the Updates tab, each within 1.5 s of the last, show the Debug tab and turn the
@@ -658,13 +697,31 @@ func _on_updates_pressed() -> void:
 
 ## Settings > Debug: buttons and a command line for the world's console (world/debug/command_console.gd).
 func _build_debug(list: VBoxContainer) -> void:
-	_note(list, "Developer tools. Also on: the ` console, debug fly (\\), noclip (Shift+\\) and the [ ] time skips, and full logging (the log file records everything, not only errors). Commands act on the open world.")
-	var quick := [["Noclip on / off", "noclip"], ["Fly on / off", "fly"], ["Unstuck (stand on the ground here)", "unstuck"],
-		["Back to the Ponyville spawn", "home"], ["Add 1000 bits", "bits 1000"], ["Bits to 999999", "bits"],
-		["Morning (7:00)", "time 7"], ["Evening (19:00)", "time 19"], ["Night (23:00)", "time 23"]]
-	for entry: Array in quick:
-		var button := _button(list, str(entry[0]), _debug_run.bind(str(entry[1])))
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL; button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_note(list, "Developer tools. Also on: the ` console, debug fly (\\), noclip (Shift+\\), the [ ] time skips, F1 next season, F2 next weather, F3 lightning, and full logging (the log file records everything, not only errors). Commands act on the open world.")
+	# Grouped instant switches (dev 2026-12-05: "a debug mode like game developers do with a tab to
+	# change the season instantly or the weather or whatever else needs debugging").
+	var weather_buttons: Array = []
+	for kind: String in preload("res://world/weather/weather.gd").KINDS.keys():
+		weather_buttons.append([kind.capitalize(), "weather " + kind])
+	weather_buttons.append(["⚡ Lightning", "lightning"])
+	var groups := [
+		["Season", [["Spring", "season spring"], ["Summer", "season summer"], ["Autumn", "season autumn"], ["Winter", "season winter"]]],
+		["Weather", weather_buttons],
+		["Time", [["Dawn 6:00", "time 6"], ["Morning 9:00", "time 9"], ["Noon 12:00", "time 12"], ["Afternoon 16:00", "time 16"],
+			["Sunset 19:00", "time 19"], ["Dusk 20:30", "time 20.5"], ["Night 23:00", "time 23"]]],
+		["Player", [["Noclip on / off", "noclip"], ["Fly on / off", "fly"], ["Unstuck", "unstuck"], ["Ponyville spawn", "home"]]],
+		["Bits", [["Add 1000 bits", "bits 1000"], ["Bits to 999999", "bits"]]],
+		["Tools", [["Texture lab (ground textures)", "textures"]]],
+	]
+	for group: Array in groups:
+		var heading := Label.new(); heading.text = str(group[0]); heading.add_theme_font_size_override("font_size", font_size + 2)
+		list.add_child(heading)
+		var flow := HFlowContainer.new(); flow.add_theme_constant_override("h_separation", 6); flow.add_theme_constant_override("v_separation", 6)
+		list.add_child(flow)
+		for entry: Array in group[1]:
+			_button(flow, str(entry[0]), _debug_run.bind(str(entry[1])))
+	var commands := Label.new(); commands.text = "Commands"; commands.add_theme_font_size_override("font_size", font_size + 2)
+	list.add_child(commands)
 	_debug_field(list, "Pony name, e.g. rainbowdash", "Spawn pony", func(text: String) -> String: return "spawn " + text)
 	_debug_field(list, "Any command: help, show, ponese …", "Run", func(text: String) -> String: return text)
 	_row(list, "Performance capture", "debug/perf_capture")

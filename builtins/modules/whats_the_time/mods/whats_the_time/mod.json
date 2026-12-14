@@ -1,0 +1,9 @@
+{
+	"id": "whats_the_time",
+	"name": "What's the time?",
+	"version": "1.0.0",
+	"author": "modChad",
+	"description": "A clock and date tag on the map: the in-game time, the weekday and the day of your stay, with a sun by day and a moon at night. Settings > What's the time? has separate PC and VR sections: corner, size, background, 12 or 24 hours, date style. In VR it can also show on your wrist or in a corner of your view (VR untested).",
+	"game_version": "0.3.2-maredev",
+	"entry": "res://mods/whats_the_time/main.gd"
+}

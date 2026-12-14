@@ -2,7 +2,7 @@
 [ext_resource type="Script" path="res://world/characters/princesses/princess_hybrid.gd" id="1"]
 [ext_resource type="PackedScene" path="res://world/characters/princesses/luna_body.glb" id="2"]
 [ext_resource type="Resource" path="res://world/characters/princesses/luna.tres" id="3"]
-[node name="PrincessLuna" type="CharacterBody3D"]
+[node name="PrincessLuna" type="PonyLocomotionCore"]
 script = ExtResource("1")
 model_scene = ExtResource("2")
 identity = ExtResource("3")

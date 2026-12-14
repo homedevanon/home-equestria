@@ -1,0 +1,21 @@
+{
+	"items": {
+		"mirror-pool": {
+			"name": "Mirror Pool",
+			"category": "regional",
+			"stack": 1,
+			"consume": false,
+			"drink": false,
+			"container": "",
+			"description": "A pocket pool. Set it down on open ground and it opens into the mirror pool: whoever goes in comes out twice.",
+			"mass": 1.0,
+			"size_m": [
+				0.3,
+				0.05,
+				0.3
+			],
+			"price_bits": 0,
+			"model": "../../../mods/mirror_pool/items/mirror_pool"
+		}
+	}
+}

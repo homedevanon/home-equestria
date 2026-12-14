@@ -1,4 +1,6 @@
 extends RefCounted
+const CANTERLOT := preload("res://world/canterlot/residents.gd")
+
 ## Stable, separated starting neighbourhoods. Final placement still needs physics.
 ## Region dimensions own the extent; no Ponyville coordinates or mesh-name rules.
 static func plan(region: Dictionary, residents: Array) -> Dictionary:
@@ -9,6 +11,24 @@ static func plan(region: Dictionary, residents: Array) -> Dictionary:
 	var size := WorldLayout.footprint(region).size
 	var radius := clampf(float(region.get("population_radius", minf(size.x, size.y) * .25)), 12.0, 180.0)
 	var ids := residents.duplicate(); ids.sort()
+	if region_id == CANTERLOT.REGION and CANTERLOT.active():
+		var streets := CANTERLOT.plan(ids)
+		if not streets.is_empty(): return streets
+	return _spread(region_id,center,radius,ids)
+
+## Match the former deterministic home samples when recovering old checkpoints.
+static func restore_canterlot(population: Node) -> void:
+	if not CANTERLOT.active(): return
+	var ids: Array = population.config.residents(CANTERLOT.REGION)
+	if ids.is_empty(): return
+	ids.sort()
+	var old := _spread(CANTERLOT.REGION,CANTERLOT.OLD_CENTER,CANTERLOT.OLD_RADIUS,ids)
+	var scattered := _spread(CANTERLOT.REGION,WorldLayout.center(CANTERLOT.REGION),163.0,ids)
+	var repaired := CANTERLOT.restore(population,old,scattered)
+	if repaired: print("[population] corrected %d Canterlot street positions" % repaired)
+
+static func _spread(region_id: String, center: Vector3, radius: float, ids: Array) -> Dictionary:
+	var result := {}
 	var chosen: Array[Vector3] = []
 	for id: String in ids:
 		var rng := RandomNumberGenerator.new()

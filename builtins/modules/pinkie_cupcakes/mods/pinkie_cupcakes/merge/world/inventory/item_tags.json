@@ -1,0 +1,12 @@
+{
+	"tags": {
+		"food:pinkie-flour": ["tool"],
+		"food:pinkie-sugar": ["tool"],
+		"food:pinkie-eggs": ["tool"],
+		"food:pinkie-butter": ["tool"],
+		"food:pinkie-batter-bowl": ["tool"],
+		"food:pinkie-tray-batter": ["tool"],
+		"food:pinkie-tray-baked": ["tool"],
+		"food:pinkie-piping-bag": ["tool"]
+	}
+}

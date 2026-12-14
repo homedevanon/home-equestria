@@ -1,17 +1,24 @@
 extends "res://world/characters/hybrid_mare/hybrid_tail_physics.gd"
 ## Attachment hair is part of the collar in every pose. Classify it in rest
 ## space; bending must not turn intentionally embedded roots into body contacts.
-var _collar_contacts: PackedByteArray = []
+var _collar_rest: Array[Transform3D] = []
 
 func bind(owner_pony: Node3D, supplied_skeleton: Skeleton3D = null) -> void:
 	super.bind(owner_pony, supplied_skeleton)
-	var frames := _frames(Transform3D.IDENTITY)
+	_collar_rest = _frames(Transform3D.IDENTITY)
 	_contact_mount = Transform3D.IDENTITY
-	_collar_contacts.resize(skin_contacts.size())
-	for i in skin_contacts.size():
-		_collar_contacts[i] = int(_point(skin_contacts[i], frames).distance_squared_to(_base_pose[0].origin) < .11 * .11)
-	_contact_kernel.build(skin_contacts, _collar_contacts, .00001)
 	_native_retry = true
+
+func _prepare_skin_kernel(samples: Array) -> void:
+	# First use can follow motion. Classify at the original rest mount, then restore the live one.
+	var mount := _contact_mount
+	_contact_mount = Transform3D.IDENTITY
+	var collar := PackedByteArray()
+	collar.resize(samples.size())
+	for i in samples.size():
+		collar[i] = int(_point(samples[i], _collar_rest).distance_squared_to(_collar_rest[0].origin) < .11 * .11)
+	_contact_mount = mount
+	_contact_kernel.build(samples, collar, .00001)
 
 func _deepest(frames: Array[Transform3D], anchor: Vector3) -> Dictionary:
 	return super._deepest(frames, anchor)

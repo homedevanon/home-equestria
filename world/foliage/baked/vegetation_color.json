@@ -1,18 +1,19 @@
 {
-	"build_ms": 10252,
+	"build_ms": 11944,
 	"cell": 16.0,
-	"fingerprint": "f1f9a11496e53d31fe4a868281d59e7cf4cfe25f9255a0c8c075cb0fd3b53c0f",
+	"fingerprint": "aadbee36a6165bbbff2519c79407220cecc919ff4ba89c05b06579b71f856b2d",
 	"format": "rgba8-srgb",
 	"half_resolution": false,
+	"image_md5": "768c64ab0e0ddc305c64d1039e08a5d6",
 	"origin": [
 		-8192.0,
-		-8192.0
+		-10240.0
 	],
-	"regions": 234,
-	"samples": 988650,
+	"regions": 288,
+	"samples": 1216800,
 	"size": [
-		1153,
-		897
+		1281,
+		1025
 	],
-	"packed_fingerprint": "30cf49b233f3ddf9e2d9a278a1b5b501fa1a369b086fc01691613c0926b4afc1"
+	"packed_fingerprint": "2b1a377839c8873501c55831fb4087fe5a6f42e171b50fb6f5f87d1e6586d2ab"
 }

@@ -1,0 +1,9 @@
+{
+	"id": "princess_teleport",
+	"name": "Princess Teleport",
+	"version": "1.2.0",
+	"author": "modChad",
+	"description": "Princess Celestia, Princess Luna and Twilight Sparkle can teleport. Ask one to teleport you somewhere far while you stand beside her (or say yes when she offers) and she takes you both there in a flash of magic. In danger she whisks you away without asking.",
+	"game_version": "0.3.1-maredev",
+	"entry": "res://mods/princess_teleport/main.gd"
+}

@@ -1,5 +1,5 @@
 extends RefCounted
-## October 23's two published ground repairs can cover feet saved on the old surface.
+## Published repairs and the Canterlot height stamp can cover old saved feet.
 ## Called only under the loading cover, after collision arrives and before body physics resumes.
 ## The ordinary 30 m under-world rescue remains separate and unchanged.
 const HOUSE := preload("res://world/buildings/house_interior.gd")
@@ -35,19 +35,6 @@ static func repair_loaded_position(game: Node) -> bool:
 	# Saves use the head's X/Z for human rigs and the rig's X/Z for pony/seated rigs.
 	if xr or (driver == null and body.get("headset_view") != true):
 		feet.x = camera.global_position.x; feet.z = camera.global_position.z
-	var heights := _certified_heights(feet, WorldTerrain.instance.half_res)
-	if not heights.is_finite() or feet.y >= heights.z - 0.3: return false
-	var covered := heights.z-heights.x > 0.3 and absf(feet.y-heights.x) <= OLD_SURFACE_TOLERANCE
-	if not covered:
-		# Checkpoints do not store the terrain tier. A save made on the other
-		# original grid still qualifies only where that published repair raised
-		# its surface and the currently loaded final grid actually covers it.
-		var other := _certified_heights(feet, not WorldTerrain.instance.half_res)
-		covered = other.is_finite() and other.z-other.x > 0.3 and heights.z-other.x > 0.3 \
-			and absf(feet.y-other.x) <= OLD_SURFACE_TOLERANCE
-	if not covered: return false
-	var current: float = WorldTerrain.instance.height_at(feet)
-	if not is_finite(current) or absf(current - heights.y) > CURRENT_SURFACE_TOLERANCE: return false
 	if HOUSE.at(game.get_tree(), feet) != null: return false
 	var space := body.get_world_3d().direct_space_state
 	var exclude: Array[RID] = [body.get_rid()]
@@ -55,7 +42,10 @@ static func repair_loaded_position(game: Node) -> bool:
 	# A real cellar/bridge floor under the saved feet wins over the repair certificate.
 	var old_floor := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * 0.1, feet - Vector3.UP * 0.25, 1, exclude)
 	if not space.intersect_ray(old_floor).is_empty(): return false
-	var original := _terrain_support(feet, space, exclude)
+	var original := preload("res://world/canterlot/previous_ground.gd").raised_street(feet,space,exclude)
+	if original.is_empty():
+		if not _covered_by_terrain(feet): return false
+		original = _terrain_support(feet, space, exclude)
 	if original.is_empty(): return false
 	var candidates: Array[Vector3] = [feet]
 	var original_normal: Vector3 = original.normal
@@ -106,6 +96,27 @@ static func repair_loaded_position(game: Node) -> bool:
 	return false
 
 
+static func _covered_by_terrain(feet: Vector3) -> bool:
+	var heights := _certified_heights(feet, WorldTerrain.instance.half_res)
+	if not heights.is_finite() or feet.y >= heights.z - 0.3: return false
+	# The later Gaea blend moved a few banks. It can update the landing
+	# height, but can never qualify a save outside the original repair.
+	var repaired := _certified_heights(feet, WorldTerrain.instance.half_res, true)
+	var covered := repaired.is_finite() and repaired.z-repaired.x > 0.3 and heights.z-repaired.x > 0.3 \
+		and absf(feet.y-repaired.x) <= OLD_SURFACE_TOLERANCE
+	if not covered:
+		# Checkpoints do not store the terrain tier. A save made on the other
+		# original grid still qualifies only where that published repair raised
+		# its surface and the currently loaded final grid actually covers it.
+		var other := _certified_heights(feet, not WorldTerrain.instance.half_res, true)
+		covered = other.is_finite() and other.z-other.x > 0.3 and heights.z-other.x > 0.3 \
+			and absf(feet.y-other.x) <= OLD_SURFACE_TOLERANCE
+	if not covered: return false
+	var current: float = WorldTerrain.instance.height_at(feet)
+	if not is_finite(current) or absf(current - heights.y) > CURRENT_SURFACE_TOLERANCE: return false
+	return true
+
+
 static func _terrain_support(at: Vector3, space: PhysicsDirectSpaceState3D, exclude: Array[RID]) -> Dictionary:
 	var terrain := WorldTerrain.instance
 	var heights := _certified_heights(at, terrain.half_res)
@@ -153,7 +164,7 @@ static func _xr_clear(body: CharacterBody3D, camera: Camera3D, shift: Vector3, s
 
 
 ## Old physical floor, current Terrain3D height lookup, current physical floor.
-static func _certified_heights(at: Vector3, half: bool) -> Vector3:
+static func _certified_heights(at: Vector3, half: bool, original_repair := false) -> Vector3:
 	if not at.is_finite(): return Vector3.INF
 	if not _loaded:
 		_loaded = true
@@ -168,10 +179,11 @@ static func _certified_heights(at: Vector3, half: bool) -> Vector3:
 		var local := (Vector2(at.x, at.z) - origin) / float(spacing)
 		if local.x < 0.0 or local.y < 0.0 or local.x >= size.x - 1 or local.y >= size.y - 1: continue
 		var old := _height(str(patch.old), local, size, spacing, true)
-		var current := _height(str(patch.new), local, size, spacing)
-		var floor_height := _height(str(patch.new), local, size, spacing, true)
+		var file := str(patch.new if original_repair else patch.get("destination",patch.new))
+		var current := _height(file, local, size, spacing)
+		var floor_height := _height(file, local, size, spacing, true)
 		return Vector3(old, current, floor_height)
-	return Vector3.INF
+	return preload("res://world/canterlot/previous_ground.gd").heights(at,half)
 
 
 ## Same bilinear height lookup and near-vertex shortcut as the shipped Terrain3D 1.0.2.

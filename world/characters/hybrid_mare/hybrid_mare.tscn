@@ -4,7 +4,7 @@
 [ext_resource type="PackedScene" path="res://world/characters/hybrid_mare/body.glb" id="2_body"]
 [ext_resource type="Resource" path="res://world/characters/hybrid_mare/rainbow_dash.tres" id="3_identity"]
 
-[node name="RainbowDash" type="CharacterBody3D"]
+[node name="RainbowDash" type="PonyLocomotionCore"]
 script = ExtResource("1_hybrid")
 identity = ExtResource("3_identity")
 model_scene = ExtResource("2_body")

@@ -164,7 +164,7 @@ static func _fingerprint(revision: String) -> String:
 	for path in ["res://world/foliage/terrain_surface_color.gd",
 			"res://world/terrain/gaea_material.gd","res://world/terrain/grass_palette.json",WorldTerrain.TEXTURES,
 			"res://world/world_layout.json","res://world/terrain/gaea/materials.f32","res://world/terrain/gaea/surfaces.res",
-			"res://world/biomes/authored/surface_index.json"]:
+			"res://world/terrain/streams/index.json", "res://world/biomes/authored/surface_index.json"]:
 		keys.append(FileAccess.get_md5(path) if FileAccess.file_exists(path) else "missing")
 	keys.append("gaea-off" if "--gaea-materials-off" in preload("res://world/dev_tools.gd").user_args() else "gaea-on")
 	return str(keys).sha256_text()

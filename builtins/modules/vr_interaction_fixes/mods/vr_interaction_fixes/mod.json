@@ -1,0 +1,20 @@
+{
+	"id": "vr_interaction_fixes",
+	"name": "VR Interaction Fixes",
+	"version": "0.1.2",
+	"game_version": "0.3.3.5-maredev",
+	"author": "Home Equestria local mod project",
+	"description": "Room-scale menu, pointer and keyboard fixes, open-briefcase grabs, tracked-hand pony pickup hints and steadier carries.",
+	"entry": "res://mods/vr_interaction_fixes/main.gd",
+	"extends": [
+		"res://mods/vr_interaction_fixes/ext/grab_router.gd",
+		"res://mods/vr_interaction_fixes/ext/grabber.gd",
+		"res://mods/vr_interaction_fixes/ext/interaction_hints.gd",
+		"res://mods/vr_interaction_fixes/ext/kisser.gd",
+		"res://mods/vr_interaction_fixes/ext/panel_keyboard.gd",
+		"res://mods/vr_interaction_fixes/ext/save_browser.gd",
+		"res://mods/vr_interaction_fixes/ext/save_menu.gd",
+		"res://mods/vr_interaction_fixes/ext/settings.gd",
+		"res://mods/vr_interaction_fixes/ext/title.gd"
+	]
+}

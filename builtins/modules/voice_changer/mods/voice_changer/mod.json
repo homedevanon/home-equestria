@@ -1,0 +1,11 @@
+﻿{
+	"id": "voice_changer",
+	"name": "Voice Changer",
+	"version": "0.2.0",
+	"author": "Trixie's Bitch",
+	"description": "Give any pony another voice from Settings, while you play. Base game and modded ponies are listed on their own pages. Type a voice ID from your voice server, a speaker number, or pick another pony to borrow their voice. Typing needs a keyboard; picking a pony works with a pointer.",
+	"game_version": "0.3.3",
+	"entry": "res://mods/voice_changer/main.gd",
+	"extends": ["res://mods/voice_changer/ext/tts_client.gd"]
+}
+

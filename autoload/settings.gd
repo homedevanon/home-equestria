@@ -78,6 +78,8 @@ const DEFAULTS := {
 	"video/upscaler": "preset",
 	"video/vsync": false,
 	"video/fps_cap": 0,
+	"video/background_fps": 30,
+	"video/cpu_workers": "auto",
 	# dev 2026-10-31: one more frame queued ahead of the GPU (frame_queue_size 3) is the 0.1.0 pass's
 	# biggest desktop FPS win (crowd 336 -> 405 FPS) but adds a frame of input lag (16 ms at 60 FPS).
 	# "preset" turns it on for Medium and below, off for High and Ultra (dev's call); the player can
@@ -131,6 +133,8 @@ const DEFAULTS := {
 	# Second look (bond_rules.gd SECOND_LOOK_KEY, design section 9): "off" or "on". Only the player
 	# turns it on; the game never does, because it spends the player's tokens.
 	"ai/second_look": "off",
+	# Plain speech (world/ai/slop_check.gd, after stop-slop; dev 2026-12-06). Off by default.
+	"ai/stop_slop": false,
 	"reading/paper": "cream",
 	"reading/font": "literata",
 	"reading/size": 26,
@@ -159,7 +163,7 @@ const SPECS := {
 	"video/pony_impostors": {"type": "choice", "options": [["preset", "Preset"], [80, "80 m"], [100, "100 m"], [120, "120 m"], [150, "150 m"], [250, "250 m"], [0, "Unlimited"]]},
 	"ponies/max_nearby": {"type": "choice", "options": [[0, "Unlimited"], [4, "4"], [8, "8"], [12, "12"], [16, "16"], [24, "24"], [32, "32"], [48, "48"], [64, "64"]]},
 	"ponies/boop_makes_mares_horny": {"type": "bool", "labels": ["Off", "On"]},
-	"relationship/pace": {"type": "choice", "options": [[0.5, "Slow"], [1.0, "Normal"], [2.0, "Fast"]], "note": "friendship and romance"},
+	"relationship/pace": {"type": "choice", "options": [[0.5, "Slow"], [1.0, "Normal"], [2.0, "Fast"]], "note": "Scales meter gains. With named stages it guides how ponies weigh events and is not a multiplier."},
 	"ai/second_look": {"type": "choice", "options": [["off", "Off"], ["on", "On"]], "note": "reads relationship tags a model leaves out; about 4% more tokens"},
 	"video/quality": {"type": "choice", "options": [["Very Low", "Very Low"], ["Low", "Low"], ["Medium", "Medium"], ["High", "High"], ["Ultra", "Ultra"], ["Custom", "Custom"]]},
 	"video/quality_base": {"type": "choice", "options": [["Very Low", "Very Low"], ["Low", "Low"], ["Medium", "Medium"], ["High", "High"], ["Ultra", "Ultra"]]},
@@ -183,7 +187,9 @@ const SPECS := {
 	"video/glow": {"type": "choice", "options": [["preset", "Follow preset"], ["off", "Off (faster)"], ["on", "On"]], "note": "desktop"},
 	"video/upscaler": {"type": "choice", "options": [["preset", "Follow preset"], ["bilinear", "Bilinear"], ["fsr1", "FSR 1"], ["fsr2", "FSR 2.2"]], "note": "below 100%"},
 	"video/vsync": {"type": "bool", "labels": ["Off", "On"], "note": "desktop"},
-	"video/frames_ahead": {"type": "choice", "options": [["preset", "Follow preset (restart)"], ["off", "Off (restart)"], ["on", "On (restart)"]], "note": "more FPS, +1 frame input lag"},
+	"video/frames_ahead": {"type": "choice", "options": [["preset", "Follow preset (restart)"], ["off", "Off: less input lag (restart)"], ["on", "On: more FPS (restart)"]], "note": "on: more FPS, one frame more input lag"},
+	"video/cpu_workers": {"type": "choice", "options": [["auto", "Automatic"], ["limited", "Up to 6"]], "note": "Fewer workers can reduce CPU use. Restart to apply."},
+	"video/background_fps": {"type": "choice", "options": [[0, "Off"], [15, "15"], [30, "30"], [60, "60"]], "note": "when tabbed out"},
 	"video/fps_cap": {"type": "choice", "options": [[0, "Unlimited"], [30, "30"], [60, "60"], [72, "72"], [90, "90"], [120, "120"], [144, "144"], [165, "165"], [240, "240"]], "note": "desktop"},
 	"video/window": {"type": "choice", "options": [["windowed", "Windowed"], ["fullscreen", "Fullscreen"], ["exclusive", "Exclusive fullscreen (can be slower)"]]},
 	# The settings page lists only the sizes that fit the screen (window_sizes()).
@@ -229,6 +235,7 @@ const SPECS := {
 	"access/ui_scale": {"type": "int", "min": 75, "max": 200, "step": 25, "fmt": "%d%%"},
 	"access/reduced_motion": {"type": "bool", "labels": ["Off", "On"]},
 	# Time stops while Anon talks (world/ai/talk_freeze.gd, dev 2026-10-29).
+	"ai/stop_slop": {"type": "bool", "labels": ["Off", "On"], "note": "a hit costs one rewrite"},
 	"ai/freeze_while_talking": {"type": "bool", "labels": ["Off", "On"]},
 	"ai/freeze_while_thinking": {"type": "bool", "labels": ["Off", "On"], "note": "slow local models"},
 	"ai/freeze_effect": {"type": "bool", "labels": ["Off", "On"]},
@@ -247,11 +254,13 @@ const SPECS := {
 const BINDABLE := [["Move forward", "move_forward"], ["Move back", "move_back"], ["Move left", "move_left"],
 	["Move right", "move_right"], ["Sprint", "move_sprint"], ["Jump / fly up", "move_jump"], ["Push to talk", "voice_talk"],
 	["Walk (tap to toggle)", "move_walk"], ["Turn carried pony", "carry_turn"], ["Get up / stay awake", "stand_up"],
-	["Auto-run (tap to toggle)", "auto_run"]]
+	["Auto-run (tap to toggle)", "auto_run"], ["Type to a pony", "chat_open"]]
 ## Actions the game creates itself with these default keys (not in project.godot's [input]): the
 ## playtester's walk toggle and carry turn, and getting up (2026-10-24, made rebindable). Auto-run
 ## (M-INP-07) sits on NumLock, the usual auto-run key, which nothing else in the game uses.
-const CODE_ACTIONS := {"move_walk": KEY_ALT, "carry_turn": KEY_B, "stand_up": KEY_Q, "auto_run": KEY_NUMLOCK}
+## Typing to a pony (world/ui/chat_box.gd): Enter by default again, rebindable (dev 2026-12-04, after
+## 0.3.3 moved it to Y unannounced and a player found typing "broken").
+const CODE_ACTIONS := {"move_walk": KEY_ALT, "carry_turn": KEY_B, "stand_up": KEY_Q, "auto_run": KEY_NUMLOCK, "chat_open": KEY_ENTER}
 ## Page rows: [label, key]. "bind:<action>" is a key capture, "action:<id>" a button.
 const TABS := [
 	["AI Settings", []],
@@ -260,18 +269,18 @@ const TABS := [
 	["Graphics", [["Quality preset", "video/quality"], ["Shadows", "video/shadows"], ["Ambient occlusion", "video/ambient_occlusion"], ["Glow", "video/glow"], ["Draw distance", "video/draw_distance"], ["Land view distance", "video/land_distance"],
 		["Grass density", "video/grass_density"], ["Trees & plants", "video/foliage_density"], ["Max nearby ponies", "ponies/max_nearby"], ["Pony pictures from", "video/pony_impostors"],
 ["Clouds", "video/clouds"], ["Rain & snow particles", "video/weather_particles"], ["Seasonal effects", "video/seasonal_effects"], ["Tree crowns", "video/tree_crowns"], ["Ocean", "video/ocean"], ["Glow in VR", "video/vr_desktop_effects"], ["Colour grade", "video/color_grade"],
-		["Render scale", "video/render_scale"], ["Upscaler", "video/upscaler"], ["Anti-aliasing", "video/antialiasing"], ["V-Sync", "video/vsync"], ["FPS cap", "video/fps_cap"], ["Extra frame ahead", "video/frames_ahead"], ["Window", "video/window"], ["Window size", "video/window_size"]]],
+		["Render scale", "video/render_scale"], ["Upscaler", "video/upscaler"], ["Anti-aliasing", "video/antialiasing"], ["V-Sync", "video/vsync"], ["FPS cap", "video/fps_cap"], ["Background FPS", "video/background_fps"], ["CPU workers", "video/cpu_workers"], ["Triple buffering", "video/frames_ahead"], ["Window", "video/window"], ["Window size", "video/window_size"]]],
 	["Controls", [["Mouse sensitivity", "controls/mouse_sensitivity"], ["Invert mouse Y", "controls/invert_y"], ["Field of view", "controls/fov"],
 		["Move forward", "bind:move_forward"], ["Move back", "bind:move_back"], ["Move left", "bind:move_left"], ["Move right", "bind:move_right"],
 		["Sprint", "bind:move_sprint"], ["Sprint key", "controls/sprint_toggle"], ["Jump / fly up", "bind:move_jump"], ["Push to talk", "bind:voice_talk"],
 		["Walk (tap to toggle)", "bind:move_walk"], ["Auto-run (tap to toggle)", "bind:auto_run"], ["Turn carried pony", "bind:carry_turn"], ["Get up / stay awake", "bind:stand_up"],
-		["Reset keys to defaults", "action:reset_bindings"], ["Controls map", "action:controls_map"]]],
+		["Type to a pony", "bind:chat_open"], ["Reset keys to defaults", "action:reset_bindings"], ["Controls map", "action:controls_map"]]],
 	["Controls map", []],
 	["VR comfort", [["Start in VR", "vr/start_mode"], ["Play style", "vr/seated"], ["Turning", "vr/turn_mode"], ["Snap angle", "vr/snap_angle"], ["Smooth turn speed", "vr/turn_speed"], ["Movement stick", "vr/move_hand"],
 		["Measure my height now", "action:measure_height"], ["Forget measured height", "action:forget_height"]]],
 	["Audio", [["Master volume", "audio/master"], ["Voice volume", "audio/voice"], ["Effects volume", "audio/sfx"], ["Ambience volume", "audio/ambience"], ["Flight wind volume", "audio/wind"], ["Music volume", "audio/music"], ["Pony voices", "voice/tts"], ["Ponese syllables", "voice/ponese_syllables"]]],
 	["World", [["Day length (time speed)", "world/day_length_minutes"], ["Season length", "world/season_days"], ["Title screen view", "title/view"], ["Rain & snow frequency", "world/weather_frequency"], ["Opening", "world/opening"], ["Anon's height (your real height)", "player/height_cm"], ["Pony size", "ponies/size"],
-		["Relationship pace", "relationship/pace"], ["Second look", "ai/second_look"], ["Boop Makes Mares Horny", "ponies/boop_makes_mares_horny"],
+		["Relationship pace", "relationship/pace"], ["Second look", "ai/second_look"], ["Plain speech (stop-slop)", "ai/stop_slop"], ["Boop Makes Mares Horny", "ponies/boop_makes_mares_horny"],
 		["Ponies freeze while I talk or type", "ai/freeze_while_talking"], ["A pony freezes while she thinks", "ai/freeze_while_thinking"], ["Time-stop look (vignette, slow sound)", "ai/freeze_effect"], ["Summon the Great Evil", "action:spawn_barbiepone"]]],
 	# The population manager (world/ui/population/population_window.gd); its tab button opens the window.
 	["Who lives where", [["Choose who lives where", "action:population_manager"]]],
@@ -309,6 +318,8 @@ const UPSCALERS := {"bilinear": Viewport.SCALING_3D_MODE_BILINEAR, "fsr1": Viewp
 var _values: Dictionary = DEFAULTS.duplicate()
 var _applying_quality := false
 var _display_applied := false
+var _title_limit := false
+var _window_focused := true
 ## Where writes go (tests point these at scratch files so a player's settings stay put).
 var path := PATH
 var input_path := INPUT_PATH
@@ -432,6 +443,11 @@ func _ready() -> void:
 	_load_bindings()
 	_ensure_buses()
 	_apply_audio()
+	if _watch_window_focus():
+		var window := get_window()
+		_window_focused = window.has_focus()
+		window.focus_entered.connect(_window_focus.bind(true))
+		window.focus_exited.connect(_window_focus.bind(false))
 	_apply_display(true)
 	_apply_text_scale()
 	apply_tree_crowns()
@@ -699,6 +715,7 @@ func _apply(key: String) -> void:
 	if key == "video/quality": _write_frames_ahead()
 	if key.begins_with("audio/"): _apply_audio()
 	elif key in ["video/quality", "video/shadows", "video/draw_distance", "video/land_distance", "video/render_scale", "video/antialiasing", "video/upscaler", "video/ambient_occlusion", "video/glow"]: _apply_quality()
+	elif key == "video/background_fps": _apply_fps()
 	elif key in ["video/vsync", "video/fps_cap", "video/window"]: _apply_display(key == "video/window")
 	elif key == "video/window_size": _apply_window_size()
 	elif key == "video/frames_ahead": _write_frames_ahead()
@@ -773,7 +790,9 @@ func _on_quality_changed(preset: int) -> void:
 	if quality == null: return
 	var preset_name: String = quality.PRESET_NAMES[preset]
 	if _applying_quality: return  # our own write
-	if str(get_value("video/quality")) == "Custom" and preset_name == str(get_value("video/quality_base")): return
+	if str(get_value("video/quality")) == "Custom" and preset_name == str(get_value("video/quality_base")):
+		_apply_fps() # XR may have changed without changing the preset.
+		return
 	if preset_name != str(get_value("video/quality")): set_value("video/quality", preset_name)
 	_apply_display()
 	apply_grass()
@@ -787,7 +806,7 @@ func _xr_running() -> bool:
 ## V-Sync, FPS cap and window mode are desktop concerns: the headset paces XR frames. `sizing`
 ## also sets the windowed size (at launch and when the Window row changes, not on every apply,
 ## so a window the player resized by hand stays as it is).
-## "Extra frame ahead" into user://launch.cfg (frame_queue_size, read once at boot; Godot's default is
+## "Triple buffering" (was "Extra frame ahead" until 0.3.3.5; Anon 2026-12-08: not intuitive) into user://launch.cfg (frame_queue_size, read once at boot; Godot's default is
 ## 2). Desktop only: Quest keeps 2. Never from headless tests or the editor (the player's file).
 ## Medium and below queue the extra frame unless the player chose otherwise (a Custom setup
 ## follows the tier it started from).
@@ -858,10 +877,8 @@ func _write_frames_ahead() -> void:
 
 func _apply_display(sizing := false) -> void:
 	if DisplayServer.get_name() == "headless": return
-	if _xr_running():
-		Engine.max_fps = 0
-		return
-	Engine.max_fps = int(get_value("video/fps_cap"))
+	_apply_fps()
+	if _xr_running(): return
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(get_value("video/vsync")) else DisplayServer.VSYNC_DISABLED)
 	var mode: int = {"windowed": DisplayServer.WINDOW_MODE_WINDOWED, "fullscreen": DisplayServer.WINDOW_MODE_FULLSCREEN,
 		"exclusive": DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN}.get(str(get_value("video/window")), DisplayServer.WINDOW_MODE_WINDOWED)
@@ -920,9 +937,34 @@ func _apply_window_size() -> void:
 	window.position = usable.position + (usable.size - size) / 2
 
 
-## The FPS cap the game should run at (the title screen caps menus at 60 on its own).
+## Recompute from the current preference on focus changes. No per-frame work,
+## no writes to the player's foreground cap, and no pacing of a headset mirror.
+func _watch_window_focus() -> bool:
+	if DisplayServer.get_name() == "headless" or OS.has_feature("android") or OS.has_feature("ios"): return false
+	if "--script" in OS.get_cmdline_args() or "-s" in OS.get_cmdline_args(): return false
+	var args := OS.get_cmdline_user_args()
+	for flag: String in ["--lab", "--keep-mouse", "--capture", "--perf", "--perf-stereo", "--probe", "--profile-runtime"]:
+		if flag in args: return false
+	return true
+
+func _window_focus(focused: bool) -> void:
+	_window_focused = focused
+	_apply_fps()
+
+func set_title_limit(enabled: bool) -> void:
+	_title_limit = enabled
+	_apply_fps()
+
+func _apply_fps() -> void:
+	if DisplayServer.get_name() != "headless": Engine.max_fps = fps_cap()
+
 func fps_cap() -> int:
-	return 0 if _xr_running() else int(get_value("video/fps_cap"))
+	if _xr_running() or get_window().use_xr: return 0
+	var limit := int(get_value("video/fps_cap"))
+	if _title_limit and (limit == 0 or limit > 60): limit = 60
+	var background := int(get_value("video/background_fps"))
+	if not _window_focused and background > 0 and (limit == 0 or background < limit): return background
+	return limit
 
 
 ## Menu text size: default font size for every Control without its own size.
@@ -964,13 +1006,17 @@ func foliage_density() -> float:
 
 
 ## Ground grass (world/foliage/grass/ground_grass.gd): scale the per-texture coverage by the
-## player's density times the quality tier's (grass_density: Medium 75 %, Low 50 %, Very Low 25 %).
-func apply_grass() -> void:
-	var tree := get_tree()
-	if tree == null: return
+## player's density times the quality tier's (grass_density: Medium 75 %, Low 50 %, Very Low 20 %).
+func grass_coverage() -> float:
 	var scale := int(get_value("video/grass_density")) / 100.0
 	var quality := get_node_or_null("/root/Quality")
 	if quality != null: scale *= float(quality.get_value("grass_density", 1.0))
+	return scale
+
+func apply_grass() -> void:
+	var tree := get_tree()
+	if tree == null: return
+	var scale := grass_coverage()
 	for grass in tree.root.find_children("GroundGrass", "", true, false):
 		if grass.has_method("set_density"):
 			grass.set_density(scale); continue

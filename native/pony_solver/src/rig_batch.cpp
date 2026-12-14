@@ -227,6 +227,7 @@ struct PonyRigBatch::Names {
 	StringName source = "source", target = "target", hair = "hair", body = "body";
 	StringName neck_demand = "neck_demand", neutral_lips = "neutral_lips", goal = "_goal", fading = "_fading", hind = "_hind";
 	StringName plant = "plant", step_key = "step";
+	StringName body_pinned = "body_pinned";
 };
 
 PonyRigBatch::Names &PonyRigBatch::names() {
@@ -687,6 +688,10 @@ bool PonyRigBatch::gather(Row &row, int32_t index, const Vector3 &camera, double
 	const Variant talk = pony->get(n.conversation_target);
 	if (talk.get_type() == Variant::OBJECT && as_object(talk) != nullptr) {
 		row.reason = "conversation";
+		return false;
+	}
+	if (check_body_pins && as_bool(pony->call(n.body_pinned))) {
+		row.reason = "body pinned";
 		return false;
 	}
 	if (row.dirty) {
@@ -1325,6 +1330,10 @@ void PonyRigBatch::set_tasks(int32_t p_tasks) {
 	tasks = p_tasks;
 }
 
+void PonyRigBatch::set_check_body_pins(bool p_enabled) {
+	check_body_pins = p_enabled;
+}
+
 bool PonyRigBatch::is_batched(int32_t p_row) const {
 	return row_live(p_row) && rows[p_row].batched;
 }
@@ -1368,6 +1377,7 @@ void PonyRigBatch::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("mark_dirty", "row"), &PonyRigBatch::mark_dirty);
 	ClassDB::bind_method(D_METHOD("step", "camera", "delta"), &PonyRigBatch::step);
 	ClassDB::bind_method(D_METHOD("set_tasks", "tasks"), &PonyRigBatch::set_tasks);
+	ClassDB::bind_method(D_METHOD("set_check_body_pins", "enabled"), &PonyRigBatch::set_check_body_pins);
 	ClassDB::bind_method(D_METHOD("release_all"), &PonyRigBatch::release_all);
 	ClassDB::bind_method(D_METHOD("hold", "row", "hold"), &PonyRigBatch::hold);
 	ClassDB::bind_method(D_METHOD("is_batched", "row"), &PonyRigBatch::is_batched);

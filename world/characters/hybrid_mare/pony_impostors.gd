@@ -72,7 +72,13 @@ func _bake_next() -> void:
 		if not is_instance_valid(pony) or not pony.is_inside_tree(): continue
 		var id := FAR_MESH._id(pony)
 		var entry := await _bake(pony)
-		if not is_inside_tree(): return
+		# A cancelled frame resumes inside tree_exiting. The parent can still
+		# report true after its studio camera has already left the tree.
+		if SHUTDOWN.active or not is_inside_tree() or (not _rig.is_empty() and (not is_instance_valid(_rig.camera) or not _rig.camera.is_inside_tree())):
+			_queue.clear()
+			_queued.clear()
+			_busy = false
+			return
 		if not entry.is_empty(): atlases[id] = entry
 		_queued.erase(id)
 	_busy = false
@@ -218,49 +224,53 @@ func _clear_set(skeleton: Skeleton3D) -> void:
 func pending() -> int:
 	return _queue.size() + (1 if _busy else 0)
 
-## Starts an asynchronous readback of the viewport into entry[1]; false when the renderer cannot
-## (the caller reads synchronously instead). Callbacks run on the main thread (the game renders
-## there, quality.gd).
+## The device can still own the last request when GDScript has shut down.
+## A bound node method stores an ObjectID and simple data. A lambda kept the
+## script itself alive until the driver discarded that request on exit.
 static func _read_async(viewport: SubViewport, entry: Array, outstanding: Array) -> bool:
+	if not viewport.is_inside_tree(): return false
+	var receiver := bank(viewport.get_tree())
+	var rid := viewport.get_texture().get_rid()
 	if RT.active():
-		# Trial render_thread: device calls are refused off the render thread in this mode. The request
-		# runs there; the callback (also there) only builds the Image and hands it to the main thread.
 		if not RT.readback_ok(viewport): return false
-		var rid := viewport.get_texture().get_rid()
 		outstanding[0] = int(outstanding[0]) + 1
-		RenderingServer.call_on_render_thread(func() -> void:
-			var arrive := func(image: Image) -> void:
-				(func() -> void:
-					entry[1] = image
-					outstanding[0] = int(outstanding[0]) - 1).call_deferred()
-			var rd := RenderingServer.get_rendering_device()
-			var texture := RenderingServer.texture_get_rd_texture(rid) if rd != null else RID()
-			if not texture.is_valid() or not rd.texture_is_valid(texture):
-				arrive.call(null); return
-			var format: RDTextureFormat = rd.texture_get_format(texture)
-			if format == null:
-				arrive.call(null); return
-			var w := int(format.width)
-			var h := int(format.height)
-			var error: Error = rd.texture_get_data_async(texture, 0, func(data: PackedByteArray) -> void:
-				arrive.call(Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, data) if data.size() == w * h * 4 else null))
-			if error != OK: arrive.call(null))
+		RenderingServer.call_on_render_thread(Callable(receiver, &"_read_on_render_thread").bind(rid, entry, outstanding))
 		return true
+	if not receiver._submit_read(rid, entry, outstanding, false): return false
+	outstanding[0] = int(outstanding[0]) + 1
+	return true
+
+
+func _read_on_render_thread(rid: RID, entry: Array, outstanding: Array) -> void:
+	if not _submit_read(rid, entry, outstanding, true):
+		call_deferred(&"_store_shot", null, entry, outstanding)
+
+
+func _submit_read(rid: RID, entry: Array, outstanding: Array, threaded: bool) -> bool:
 	var device := RenderingServer.get_rendering_device()
 	if device == null or not device.has_method("texture_get_data_async"): return false
-	var texture := RenderingServer.texture_get_rd_texture(viewport.get_texture().get_rid())
+	var texture := RenderingServer.texture_get_rd_texture(rid)
 	if not texture.is_valid() or not device.texture_is_valid(texture): return false
 	var format: RDTextureFormat = device.texture_get_format(texture)
 	if format == null or format.format not in [RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, RenderingDevice.DATA_FORMAT_R8G8B8A8_SRGB]: return false
-	var width := int(format.width)
-	var height := int(format.height)
-	var error: Error = device.texture_get_data_async(texture, 0, func(data: PackedByteArray) -> void:
-		if data.size() == width * height * 4:
-			entry[1] = Image.create_from_data(width, height, false, Image.FORMAT_RGBA8, data)
-		outstanding[0] = int(outstanding[0]) - 1)
-	if error != OK: return false
-	outstanding[0] = int(outstanding[0]) + 1
-	return true
+	var receive := Callable(self, &"_receive_shot").bind(format.width, format.height, entry, outstanding, threaded)
+	return device.texture_get_data_async(texture, 0, receive) == OK
+
+
+func _receive_shot(data: PackedByteArray, w: int, h: int, entry: Array, outstanding: Array, threaded: bool) -> void:
+	var image: Image
+	if data.size() == w * h * 4:
+		image = Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, data)
+	if threaded:
+		call_deferred(&"_store_shot", image, entry, outstanding)
+	else:
+		_store_shot(image, entry, outstanding)
+
+
+func _store_shot(image: Image, entry: Array, outstanding: Array) -> void:
+	entry[1] = image
+	outstanding[0] = int(outstanding[0]) - 1
+
 
 ## Bone poses from one baked clip at `fraction` of its length (rotation/position/scale tracks
 ## addressed "<path>:<bone>").

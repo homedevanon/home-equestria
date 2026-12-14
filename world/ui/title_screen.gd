@@ -110,7 +110,6 @@ var ready_for_entry := false
 var entering := false
 var scenery: Node3D
 var _clock: Dictionary = {}
-var _saved_cap := 0
 var _request := ""
 var _request_kind := ""
 var _asset_requests: Array[String] = []
@@ -200,8 +199,7 @@ func _ready() -> void:
 	if preload("res://world/launch_config.gd").require_vr() and not xr_active:
 		preload("res://world/launch_config.gd").fail_required_vr(get_tree())
 		return
-	_saved_cap = Engine.max_fps
-	if not xr_active: Engine.max_fps = 60
+	if not xr_active: Settings.set_title_limit(true)
 	_clock = {"hours": TimeOfDay.hours, "day": TimeOfDay.day}
 	TimeOfDay.hold("title")
 	_build_camera()
@@ -1454,8 +1452,7 @@ func _restore_clock() -> void:
 	TimeOfDay.day = _clock.day
 	TimeOfDay.hours = _clock.hours
 	TimeOfDay.release("title")
-	# The player's own FPS cap (Settings), not whatever the menu found at start.
-	Engine.max_fps = Settings.fps_cap()
+	Settings.set_title_limit(false)
 	_clock.clear()
 
 func _exit_tree() -> void:

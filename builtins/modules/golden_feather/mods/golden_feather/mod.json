@@ -1,0 +1,25 @@
+{
+	"id": "golden_feather",
+	"name": "Golden Feather",
+	"version": "0.7.2",
+	"author": "Anon",
+	"description": "Princess Celestia's alter ego. With a changeling amulet she becomes Golden Feather, an ordinary pegasus with her own body, and visits as her. To the game she is still Celestia (her bond with you and her memories are hers); to every other pony she is Golden Feather, until somepony convinces them otherwise.",
+	"game_version": "0.3.2",
+	"api": 1,
+	"entry": "res://mods/golden_feather/main.gd",
+	"extends": [
+		"res://mods/golden_feather/shop_visual_ext.gd",
+		"res://mods/golden_feather/shop_items_ext.gd",
+		"res://mods/golden_feather/golden_visits.gd",
+		"res://mods/golden_feather/director_ext.gd",
+		"res://mods/golden_feather/llm_ext.gd",
+		"res://mods/golden_feather/story_ext.gd",
+		"res://mods/golden_feather/context_ext.gd",
+		"res://mods/golden_feather/console_ext.gd",
+		"res://mods/golden_feather/wardrobe_ext.gd",
+		"res://mods/golden_feather/hand_feeding_ext.gd",
+		"res://mods/golden_feather/gifts_ext.gd",
+		"res://mods/golden_feather/pony_outfit_ext.gd",
+		"res://mods/golden_feather/briefcase_ext.gd"
+	]
+}

@@ -141,6 +141,7 @@ func grab_take(side: String, offer: Dictionary, sample: Dictionary) -> bool:
 func _take_shelf_book(side: String, book: Node3D, pose: Transform3D) -> bool:
 	if not is_instance_valid(book) or not book.is_in_group("shelf_books") or not book.is_visible_in_tree(): return false
 	if host.hand_busy(side) or not pose.is_finite(): return false
+	if book.has_meta("book_stack") and preload("res://world/books/shelf_aim.gd").stack_slot(book.get_parent(),false) != book: return false
 	if host.inventory.out_count() >= host.MAX_LOOSE:
 		host._panel_note("Put some loose items away first."); return false
 	var id:String=String(book.get_meta("item_id",""))
@@ -152,7 +153,7 @@ func _take_shelf_book(side: String, book: Node3D, pose: Transform3D) -> bool:
 		host._panel_note("No room in the briefcase."); return false
 	var visual: Node3D = scene.instantiate()
 	var before_shelf := LIBRARY.snapshot()
-	if not LIBRARY.mark_taken(key): visual.free(); return false
+	if not LIBRARY.mark_taken(key): visual.free(); host._error(); return false
 	# Borrow directly into one persisted loan. grant() followed by take_slot()
 	# could store the book and empty its shelf even when the second step failed.
 	var token := "book_%d_%d" % [Time.get_ticks_usec(), book.get_instance_id()]
@@ -215,14 +216,24 @@ func _settle(item:RigidBody3D)->void:
 	item.can_sleep=true
 
 
-func shelf_offer(side: String) -> Node3D:
-	if not host.held.has(side): return null
+func shelf_target(side: String) -> Dictionary:
+	if not host.held.has(side): return {}
 	var item: RigidBody3D = host.held[side]
-	if not CATALOG.is_book(str(item.get_meta("item_id", ""))): return null
-	var shelves = preload("res://world/books/shelf_books.gd")
+	if not CATALOG.is_book(str(item.get_meta("item_id", ""))): return {}
+	var aim = preload("res://world/books/shelf_aim.gd")
 	if side == "desktop" and is_instance_valid(host.camera):
-		return shelves.aimed_slot(host.get_tree(), host.camera.global_position, -host.camera.global_basis.z)
-	return shelves.return_slot(host.get_tree(), item)
+		return aim.aim(host.get_tree(), host.camera.global_position, -host.camera.global_basis.z, true)
+	var near: Dictionary = aim.near(host.get_tree(), item.global_position, true)
+	if not near.is_empty(): return near
+	if side in host.SIDES:
+		var sample: Dictionary = host.hand_sample(side)
+		if sample.get("active", false) and sample.has("aim"):
+			var pose: Transform3D = sample.aim
+			return aim.aim(host.get_tree(), pose.origin, -pose.basis.z, true)
+	return {}
+
+func shelf_offer(side: String) -> Node3D:
+	return shelf_target(side).get("slot")
 
 
 func _shelve_held(side: String) -> bool:
@@ -230,10 +241,16 @@ func _shelve_held(side: String) -> bool:
 	var item: RigidBody3D = host.held[side]
 	if not CATALOG.is_book(str(item.get_meta("item_id", ""))): return false
 	var shelves = preload("res://world/books/shelf_books.gd")
-	var slot: Node3D = shelf_offer(side)
-	if slot == null: return false
+	var target := shelf_target(side)
+	if target.is_empty(): return false
+	if target.get("full", false):
+		if host.hotbar != null: host.hotbar.set_message("This bookcase is full.")
+		return true
+	var slot: Node3D = target.slot
 	var token := str(item.get_meta("token"))
-	if not shelves.return_book(slot, host.inventory, token): return false
+	if not shelves.return_book(slot, host.inventory, token):
+		host._error()
+		return true # consume the action, never drop or exchange on a failed save
 	if host._book_open(item): item.get_node("BookItem").close_book()
 	host._unglow(item)
 	host.held.erase(side); host._track.erase(side); host._eat_time.erase(side); host.loose.erase(token)
@@ -243,8 +260,8 @@ func _shelve_held(side: String) -> bool:
 
 func _drop(side: String, push := Vector3.ZERO):
 	if not host.held.has(side):return
-	if push.length() < 2.0 and COOKING.activate(host, side): return
 	if push.length() < 2.0 and _shelve_held(side): return
+	if push.length() < 2.0 and COOKING.activate(host, side): return
 	if push.length() < 2.0 and FURNISHING.place(host, side): return
 	var item:RigidBody3D=host.held[side]
 	if host._book_open(item):item.get_node("BookItem").close_book()
@@ -279,6 +296,7 @@ func _refresh_holding():
 	if host.hotbar != null:
 		var side: String = "desktop" if host._desktop else "right"
 		host.hotbar.select(int(host._selected_slots[side]))
+	host.case.ui.hand_slot=int(host._selected_slots["desktop" if host._desktop else "right"])
 	host.case.ui.carrying=""
 	for item in host.held.values():host.case.ui.carrying=item.get_meta("item_id");break
 	host.case.ui.refresh()

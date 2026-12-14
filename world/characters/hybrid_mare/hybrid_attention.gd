@@ -1,4 +1,4 @@
-extends RefCounted
+extends HybridAttentionNative
 ## Where the hybrid mare puts her head and eyes when nothing else claims them.
 ##
 ## Two layers on top of PonySecondaryMotion's rare random glances:
@@ -8,41 +8,48 @@ extends RefCounted
 ##   seconds so the head is never parked; occasionally a look at the ground.
 ## Only `secondary.look_toward` is driven (the native neck joint limits still apply through
 ## apply_pose), so the OpenPony head follows through HybridNeckLink like any other gaze.
+##
+## CPU port (2026-12-07, unit pony_face): every member below marked "# native" lives in the
+## native base HybridAttentionNative (native/pony_solver/src/pony_face_native.cpp) under the same
+## name and default. Its _native_advance() is _script_advance() in C++; a new idle look still runs
+## _start_idle_look() here. native_quiet() tells hybrid_mare.gd that nothing is in flight
+## (HIDDEN_FACE_SKIP). Rollback: NATIVE_ADVANCE = false.
+const NATIVE_ADVANCE := true
 
 ## Farther than this the player is scenery; nearer than `close_distance` she nearly never
 ## looks away.
-var notice_distance := 5.0
-var close_distance := 1.8
-var field_of_view := deg_to_rad(80.0)
+# var notice_distance := 5.0  # native
+# var close_distance := 1.8  # native
+# var field_of_view := deg_to_rad(80.0)  # native
 ## Head-frame pitch/yaw limits (radians); native joint limits clamp again inside the pose.
-var pitch_limits := Vector2(deg_to_rad(-25.0), deg_to_rad(40.0))
-var yaw_limit := deg_to_rad(50.0)
+# var pitch_limits := Vector2(deg_to_rad(-25.0), deg_to_rad(40.0))  # native
+# var yaw_limit := deg_to_rad(50.0)  # native
 
 ## Outputs for the caller (eyes and expressions).
-var engaged := false
-var interest := 0.0            # 0..1, eased; how much she is "with" the player right now
+# var engaged := false  # native
+# var interest := 0.0            # 0..1, eased; how much she is "with" the player right now  # native
 ## Nearer than this to her listen point a target is ignored. A booping finger at her muzzle sets
 ## it lower (hybrid_mare.gd) so her eyes stay on it.
-var min_distance := 0.05
+# var min_distance := 0.05  # native
 ## A finger coming to her nose (hybrid_mare.gd sets it): her head holds the turn it already had
 ## and only her eyes follow, so the nose stays where the finger is aimed (dev 2026-10-29).
-var head_hold := false
-var eye_target := Vector3.ZERO # world point for OpenPonyEyeMotion.target_world
-var last_angles := Vector3.ZERO
-var idle_looks := 0            # counter for tests
+# var head_hold := false  # native
+# var eye_target := Vector3.ZERO # world point for OpenPonyEyeMotion.target_world  # native
+# var last_angles := Vector3.ZERO  # native
+# var idle_looks := 0            # counter for tests  # native
 
-var rng := RandomNumberGenerator.new()
-var _session := 0.0   # >0: seconds left in a look; <0: seconds left in a look-away
-var _idle_wait := 2.0
-var _idle_angles := Vector3.ZERO
-var _idle_time := 0.0
-var _idle_duration := 0.0
+# var rng := RandomNumberGenerator.new()  # native
+# var _session := 0.0   # >0: seconds left in a look; <0: seconds left in a look-away  # native
+# var _idle_wait := 2.0  # native
+# var _idle_angles := Vector3.ZERO  # native
+# var _idle_time := 0.0  # native
+# var _idle_duration := 0.0  # native
 ## Last player-look turn (radians), kept through the close dead zone and behind her.
-var _yaw := 0.0
+# var _yaw := 0.0  # native
 ## Horizontal distance from her listen point under which the turn toward him holds still.
 const FLAT_DEAD_ZONE := 0.25
-var _holding := false
-var _held_angles := Vector3.ZERO
+# var _holding := false  # native
+# var _held_angles := Vector3.ZERO  # native
 
 
 func _init() -> void:
@@ -54,6 +61,14 @@ func _init() -> void:
 ## `mare` is the locomotion body (for its frame and profile), `target` the player's head
 ## (camera) or null, `resting` whether she is standing still and quiet.
 func advance(delta: float, mare: Node3D, target: Node3D, resting: bool, conversation := false) -> void:
+	if NATIVE_ADVANCE:
+		_native_advance(delta, mare, target, resting, conversation)
+		return
+	_script_advance(delta, mare, target, resting, conversation)
+
+
+## advance() in script (the rollback).
+func _script_advance(delta: float, mare: Node3D, target: Node3D, resting: bool, conversation := false) -> void:
 	if head_hold:
 		# Where her head is now, not where it was still turning to: that target could be a
 		# glance away, and easing to it moved the nose 12 cm under the finger (lab 2026-10-29).

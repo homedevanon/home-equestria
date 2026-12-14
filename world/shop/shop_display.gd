@@ -5,6 +5,8 @@ const CURRENCY := preload("res://world/ui/currency.gd")
 ## up buys it (world/shop/shop_purchase.gd); the slot stays empty until the 06:00 restock
 ## (world/shop/shop_world.gd). Stock is saved per display.
 signal stock_changed(state: Dictionary)
+const TICKET := preload("res://world/shop/price_ticket.gd")
+var ticket_depths := PackedFloat32Array()
 const ITEMS := preload("res://world/shop/shop_items.gd")
 const FADE := preload("res://world/food/food_mesh_merge.gd")
 const PLAYER_FORM := preload("res://world/life/player_form.gd")
@@ -41,15 +43,32 @@ func populate() -> void:
 	for index in count:
 		var id := str(item_ids[index])
 		var key := "%d:%s" % [index, id]
-		if _taken.has(key) or (_items.has(key) and is_instance_valid(_items[key])): continue
+		if (_taken.has(key) and _cards.has(key)) or is_instance_valid(_items.get(key)): continue
 		var point := Vector3((float(index % width) - (width - 1) * 0.5) * spacing.x, 0.0, (float(index / width) - (rows - 1) * 0.5) * spacing.y)
 		var local_surface := Transform3D(Basis.IDENTITY, point) if slot_transforms.is_empty() else slot_transforms[index]
 		var surface := global_transform.orthonormalized() * local_surface
-		var item := spawn_item(self, id, surface)
-		if item == null: continue
-		item.set_meta("shop_display", self); item.set_meta("shop_key", key)
-		_items[key] = item
-		if not _cards.has(key): _cards[key] = _make_price_card(id, surface * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.006, spacing.y * 0.5 - 0.06)))
+		if not _taken.has(key):
+			var item := spawn_item(self, id, surface)
+			if item == null: continue
+			item.set_meta("shop_display", self); item.set_meta("shop_key", key)
+			_items[key] = item
+		if _cards.has(key): refresh_card(key,-1)
+		else:
+			var ticket_at:=surface
+			var depth:=spacing.y*.5-.06
+			if index<ticket_depths.size():
+				depth=ticket_depths[index]
+				ticket_at.basis=global_basis.orthonormalized()
+			var position_at:=ticket_at.translated_local(Vector3(0,.002,depth))
+			if display_id=="ponyville:boutique:accessories" and id in ["wear:necktie:0","wear:spa-necklace:0","wear:bowtie:0","wear:cat-eye-glasses:0"]:
+				# A small flat item disappears behind a centred price tag at eye height.
+				position_at=position_at.translated_local(Vector3(-.174 if id=="wear:cat-eye-glasses:0" else .174,0,0))
+			if display_id=="ponyville:market:furniture":
+				# A hanging rug and the freestanding easel have no top of their own.
+				if id=="goods:rug-round":position_at=global_transform.translated_local(Vector3(.856,.002,-.243))
+				if id=="goods:easel":position_at=global_transform.translated_local(Vector3(1.445,.002,.735))
+			_cards[key] = _make_price_card(id,position_at)
+			if _taken.has(key): TICKET.write(_cards[key].get_node("PriceLabel"),str(ITEMS.definition(id).get("name",""))+"\nSold out")
 		_owned.erase(key)
 	refresh_owned()
 
@@ -78,7 +97,7 @@ func refresh_owned() -> void:
 		if not is_instance_valid(card): continue
 		card.visible = state != "hidden"
 		var label: Label3D = card.get_node_or_null("PriceLabel") as Label3D
-		if label != null: label.text = card_text(id, state == "owned")
+		if label != null: TICKET.write(label,card_text(id, state == "owned"))
 
 static func card_text(id: String, owned: bool) -> String:
 	var note := ITEMS.form_note(id, owned)
@@ -116,17 +135,7 @@ static func spawn_item(parent: Node3D, id: String, surface: Transform3D) -> Rigi
 	return item
 
 func _make_price_card(id: String, at: Transform3D) -> Node3D:
-	var card := MeshInstance3D.new(); card.name = "ShopPriceCard"; card.top_level = true
-	var mesh := BoxMesh.new(); mesh.size = Vector3(0.3, 0.004, 0.09)
-	var material := StandardMaterial3D.new(); material.albedo_color = Color("eee1bd"); material.roughness = 1.0
-	mesh.material = material; card.mesh = mesh
-	var label := Label3D.new(); label.name = "PriceLabel"; label.rotation.x = -PI * 0.5; label.position.y = 0.0025
-	label.font_size = 24; label.pixel_size = 0.0006; label.width = 460.0
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; label.outline_size = 0; label.modulate = Color("30261b")
-	CURRENCY.apply(label)
-	label.text = card_text(id, false)
-	card.add_child(label); FADE.fade_out_far(label, mesh.size.z); FADE.fade_out_far(card, mesh.size.x); add_child(card); card.global_transform = at
-	return card
+	return TICKET.mount(self,at,card_text(id,false),CURRENCY.font(TICKET.TYPE))
 
 func _make_surface(size: Vector3) -> void:
 	var support := StaticBody3D.new(); support.name = "ShopDisplaySurface"; support.top_level = true
@@ -142,6 +151,8 @@ func _make_surface(size: Vector3) -> void:
 ## Called by the purchase once the good is in the player's hands.
 func sold(key: String) -> void:
 	_taken[key] = true
+	var card: Node3D = _cards.get(key)
+	if is_instance_valid(card): TICKET.write(card.get_node("PriceLabel"),str(ITEMS.definition(key.substr(key.find(":")+1)).get("name",""))+"\nSold out")
 	_items.erase(key)
 	stock_changed.emit(snapshot())
 
@@ -180,11 +191,12 @@ func restock_keys(keys: Array) -> void:
 
 ## A [sell] price on one card (`price` < 0 puts the list price back).
 func refresh_card(key: String, price: int) -> void:
+	if _taken.has(key): return
 	var card: Node3D = _cards.get(key)
 	var label: Label3D = card.get_node_or_null("PriceLabel") as Label3D if is_instance_valid(card) else null
 	if label == null: return
 	var id := key.substr(key.find(":") + 1)
-	label.text = card_text(id, false) if price < 0 else "%s\n%s" % [str(ITEMS.definition(id).name), CURRENCY.amount(price)]
+	TICKET.write(label,card_text(id, false) if price < 0 else "%s\n%s" % [str(ITEMS.definition(id).name), CURRENCY.amount(price)])
 
 func snapshot() -> Dictionary:
 	return {"display_id": display_id, "taken": _taken.keys()}

@@ -1,0 +1,10 @@
+{
+	"buttercup": {"beam":"9b5029","rug":"c93754","fringe":"ff9460","petal":"ffdda1","paint":"257e80","edge":"89c6a0","deep":"264f55","cloth":"f4776e","welt":"ba3f50","pillow":"ffcb75"},
+	"cornflower": {"beam":"714244","lightwood":"b56a4c","rug":"386280","fringe":"f6ae50","petal":"63bec1","wood":"a25c41","paint":"564785","edge":"b2ade3","deep":"423358","cloth":"e46c6e","welt":"a23e60","pillow":"ffcc84"},
+	"lilac": {"beam":"844658","rug":"813468","fringe":"ed877d","petal":"ebadd8","frame":"613450","paint":"449592","edge":"97dfcc","deep":"2a5f67","cloth":"b06bc0","welt":"744498","pillow":"ffad78"},
+	"orchard": {"beam":"86451f","rug":"d45330","fringe":"f0af43","petal":"ffd887","paint":"537840","edge":"a7bb54","deep":"345343","cloth":"df6b2d","welt":"9b4130","pillow":"ffe994"},
+	"peony": {"beam":"904334","rug":"8e3a63","fringe":"ffc951","petal":"ff9590","paint":"467e78","edge":"94d7c6","deep":"26565f","cloth":"ed6582","welt":"ae344c","pillow":"ffc282"},
+	"verbena": {"beam":"794a30","rug":"1e7770","fringe":"e6b44a","petal":"7ad7ab","paint":"367c8e","edge":"7bc6bc","deep":"234b57","cloth":"e57761","welt":"aa4153","pillow":"ffc674"},
+	"bluebell": {"beam":"60506c","rug":"4463a4","fringe":"90d7d8","petal":"f9c258","frame":"533850","paint":"7160ae","edge":"bbb3eb","deep":"373361","cloth":"5992c3","welt":"385c85","pillow":"f6cb89"},
+	"sunset": {"beam":"6b3541","rug":"912f4c","fringe":"ff9c65","petal":"f4d578","paint":"375d75","edge":"8fbdb4","deep":"253b5b","cloth":"368c95","welt":"245063","pillow":"ffc86a"}
+}

@@ -1,0 +1,1371 @@
+[gd_scene load_steps=24 format=4]
+
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/house_h.scn" id="1_6mkxx"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/house_a.tscn" id="2_ksg8m"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/house_e.scn" id="3_r7nyf"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/house_b.tscn" id="4_hn17d"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/house_g.scn" id="5_ge1vi"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/house_c.tscn" id="6_5w0v8"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/house_d.tscn" id="7_deixy"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/house_f.scn" id="8_wp87s"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/sugarcube.scn" id="9_eikrv"]
+[ext_resource type="PackedScene" path="res://world/buildings/town_hall/rnl_hall.scn" id="10_5ura6"]
+[ext_resource type="PackedScene" path="res://world/props/ponyville/outdoor_props.scn" id="11_outdoor"]
+[ext_resource type="PackedScene" path="res://world/props/ponyville/town_trees.scn" id="12_trees"]
+[ext_resource type="Script" path="res://world/props/ponyville/outdoor_props.gd" id="13_epx6v"]
+[ext_resource type="PackedScene" path="res://world/props/ponyville/rnl_scenery_defaults.tscn" id="13_rnl"]
+[ext_resource type="Script" path="res://world/props/ponyville_kit/kit_dressing.gd" id="14_kit"]
+[ext_resource type="Script" path="res://world/shop/market_stalls.gd" id="16_x1164"]
+
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/background/house_b_bg.scn" id="100_town"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/background/house_c_bg.scn" id="101_town"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/background/house_e_bg.scn" id="102_town"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/background/house_a_bg.scn" id="103_town"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/background/house_h_bg.scn" id="104_town"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/background/house_g_bg.scn" id="105_town"]
+[ext_resource type="PackedScene" path="res://world/towns/ponyville/background/house_f_bg.scn" id="106_town"]
+[node name="PonyvilleTown" type="Node3D" groups=["town_roots"]]
+metadata/placement_seed = 20260921.0
+metadata/source_plot_count = 402.0
+metadata/residential_count = 96
+metadata/landmark_count = 2
+metadata/background_count = 164
+metadata/layout_source = "tools/town_planner/ponyville_planV27_high.json"
+
+[node name="sugarcube_corner" type="Node3D" parent="." instance=ExtResource("9_eikrv")]
+transform = Transform3D(0.000427, 0, -13.999999, 0, 13.999999, 0, 13.999999, 0, 0.000427, 15.79, -12, -142.74)
+metadata/opening_status = "front door: left hinge, inward grip drag"
+metadata/building_design = "sugarcube"
+metadata/landmark = "Sugarcube Corner"
+metadata/recommended_scale = 14.0
+metadata/source_sha256 = "94532fc5e94675200566e91f1e8f8798db8c251791de5a488181616883856ca7"
+metadata/rnl_source_steps_removed = 46
+metadata/lod_switch_metres = 250.0
+metadata/landmark_plot = "sugarcube_corner"
+metadata/reference_type = "Sugarcube Corner"
+
+[node name="town_hall" type="Node3D" parent="." instance=ExtResource("10_5ura6")]
+transform = Transform3D(-8.705062, 0, -24.499426, 0, 26, 0, 24.499426, 0, -8.705062, 135.5, -12.04, -175.89)
+metadata/building_design = "town_hall"
+metadata/landmark_plot = "town_hall"
+metadata/source_sha256 = "b4f6560bc9a0b3d3e625c8e0b6ed968a340a6d270ab732077302e98bd357ca68"
+metadata/recommended_scale = 26.0
+metadata/interior_status = "source hall and front entrance; town services pending"
+metadata/reference_type = "Town Hall"
+
+[node name="PonyvilleKit" type="Node3D" parent="."]
+script = ExtResource("14_kit")
+
+[node name="OutdoorProps" type="Node3D" parent="." instance=ExtResource("11_outdoor")]
+script = ExtResource("13_epx6v")
+
+[node name="TownTrees" type="Node3D" parent="." instance=ExtResource("12_trees")]
+
+[node name="RNLScenery" type="Node3D" parent="." instance=ExtResource("13_rnl")]
+script = ExtResource("16_x1164")
+metadata/source = "tools/rnl_scenery/plan.py + build.gd"
+
+[node name="BackgroundHouses" type="Node3D" parent="."]
+
+[node name="plot_001" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(0.119941, 0, 11.451072, 0, 11.4517, 0, -11.451072, 0, 0.119941, 92.9, -12, -177.02)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_001"
+metadata/reserved_for = "vinyl_scratch"
+metadata/planned_residents = ["vinyl_scratch", "octavia_melody"]
+metadata/planned_name = "Vinyl Scratch & Octavia Melody"
+
+[node name="plot_002" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(11.09754, 0, 2.054976, 0, 11.2862, 0, -2.054976, 0, 11.09754, 28.39, -12, -187.78)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_002"
+metadata/vacant = true
+
+[node name="plot_003" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-7.961392, 0, 4.593263, 0, 9.1914, 0, -4.593263, 0, -7.961392, 62.75, -12, -207.31)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_003"
+metadata/vacant = true
+
+[node name="plot_004" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(8.02757, 0, -4.4766, 0, 9.1914, 0, 4.4766, 0, 8.02757, 75.24, -12, -217.78)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_004"
+metadata/reserved_for = "shoeshine"
+metadata/planned_residents = ["shoeshine"]
+metadata/planned_name = "Linky"
+
+[node name="plot_005" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(9.581148, 0, -5.158568, 0, 10.8816, 0, 5.158568, 0, 9.581148, 45.56, -12, -238.87)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_005"
+metadata/reserved_for = "amethyst_star"
+metadata/planned_residents = ["amethyst_star"]
+metadata/planned_name = "Amethyst Star"
+
+[node name="plot_006" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(-5.340942, 0, 10.129945, 0, 11.4517, 0, -10.129945, 0, -5.340942, 87.14, -12, -219.41)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_006"
+metadata/vacant = true
+
+[node name="plot_007" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(-6.871043, 0, 9.161342, 0, 11.4517, 0, -9.161342, 0, -6.871043, 66.36, -12, -253.44)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_007"
+metadata/vacant = true
+
+[node name="plot_008" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(-7.319665, 0, 8.051815, 0, 10.8816, 0, -8.051815, 0, -7.319665, 55.27, -12, -264.31)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_008"
+metadata/reserved_for = "nurse_redheart"
+metadata/planned_residents = ["nurse_redheart"]
+metadata/planned_name = "Nurse Redheart"
+
+[node name="plot_009" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(5.121855, 0, -10.242462, 0, 11.4517, 0, 10.242462, 0, 5.121855, 104.41, -12, -221.41)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_009"
+metadata/reserved_for = "aloe"
+metadata/planned_residents = ["aloe"]
+metadata/planned_name = "Aloe"
+
+[node name="plot_010" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-0.81058, 0, 9.155588, 0, 9.1914, 0, -9.155588, 0, -0.81058, 114.66, -12, -225.87)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_010"
+metadata/reserved_for = "lotus_blossom"
+metadata/planned_residents = ["lotus_blossom"]
+metadata/planned_name = "Lotus Blossom"
+
+[node name="plot_011" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(0.255654, 0, 10.878596, 0, 10.8816, 0, -10.878596, 0, 0.255654, 41.16, -12, -198.82)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_011"
+metadata/reserved_for = "lemon_hearts"
+metadata/planned_residents = ["lemon_hearts"]
+metadata/planned_name = "Lemon Hearts"
+
+[node name="plot_012" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(8.435729, 0, 7.497786, 0, 11.2862, 0, -7.497786, 0, 8.435729, 63.29, -12, -239.93)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_012"
+metadata/reserved_for = "derpy_hooves"
+metadata/planned_residents = ["derpy_hooves", "dinky_doo"]
+metadata/planned_name = "Derpy Hooves & Dinky Doo"
+
+[node name="plot_013" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-8.877513, 0, -2.381513, 0, 9.1914, 0, 2.381513, 0, -8.877513, 103.25, -12, -243.25)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_013"
+metadata/reserved_for = "caramel"
+metadata/planned_residents = ["caramel"]
+metadata/planned_name = "Caramel"
+
+[node name="plot_014" parent="." instance=ExtResource("3_r7nyf")]
+transform = Transform3D(8.042624, 0, 7.676335, 0, 11.118, 0, -7.676335, 0, 8.042624, 29.01, -12, -265.12)
+metadata/building_design = "e"
+metadata/residential_plot = "plot_014"
+metadata/vacant = true
+
+[node name="plot_015" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(8.534022, 0, 3.413546, 0, 9.1914, 0, -3.413546, 0, 8.534022, 66.22, -12, -288.84)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_015"
+metadata/reserved_for = "flitter"
+metadata/planned_residents = ["flitter"]
+metadata/planned_name = "Flitter"
+
+[node name="plot_016" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-0.962444, 0, -9.140872, 0, 9.1914, 0, 9.140872, 0, -0.962444, 14.56, -12, -203.46)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_016"
+metadata/reserved_for = "strawberry_sunrise"
+metadata/planned_residents = ["strawberry_sunrise"]
+metadata/planned_name = "Strawberry Sunrise"
+
+[node name="plot_017" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(1.235615, 0, -10.81122, 0, 10.8816, 0, 10.81122, 0, 1.235615, -28.93, -12, -221.4)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_017"
+metadata/reserved_for = "minuette"
+metadata/planned_residents = ["minuette"]
+metadata/planned_name = "Minuette"
+
+[node name="plot_018" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(0.24351, 0, -9.188174, 0, 9.1914, 0, 9.188174, 0, 0.24351, -25.4, -12, -164.37)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_018"
+metadata/vacant = true
+
+[node name="plot_019" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(-0.00004, 0, 10.8816, 0, 10.8816, 0, -10.8816, 0, -0.00004, -53.88, -12, -294.75)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_019"
+metadata/vacant = true
+
+[node name="plot_020" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-0.636488, 0, 9.169336, 0, 9.1914, 0, -9.169336, 0, -0.636488, -51.55, -12, -266.12)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_020"
+metadata/reserved_for = "cherry_berry"
+metadata/planned_residents = ["cherry_berry"]
+metadata/planned_name = "Cherry Berry"
+
+[node name="plot_021" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-0.907582, 0, 9.146482, 0, 9.1914, 0, -9.146482, 0, -0.907582, -42.58, -12, -193.34)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_021"
+metadata/reserved_for = "noteworthy"
+metadata/planned_residents = ["noteworthy"]
+metadata/planned_name = "Noteworthy"
+
+[node name="plot_022" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-0.000034, 0, 9.1914, 0, 9.1914, 0, -9.1914, 0, -0.000034, -40.63, -12, -154.37)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_022"
+metadata/reserved_for = "comet_tail"
+metadata/planned_residents = ["comet_tail", "archer"]
+metadata/planned_name = "Comet Tail & Archer"
+
+[node name="plot_023" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(-5.046899, 0, 10.094906, 0, 11.2862, 0, -10.094906, 0, -5.046899, -34.75, -12, -125.17)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_023"
+metadata/vacant = true
+
+[node name="plot_024" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(-10.599199, 0, -4.335713, 0, 11.4517, 0, 4.335713, 0, -10.599199, 16.59, -12, -276.34)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_024"
+metadata/vacant = true
+
+[node name="plot_025" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(-5.341801, 0, 9.48021, 0, 10.8816, 0, -9.48021, 0, -5.341801, 90, -12, -149.2)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_025"
+metadata/reserved_for = "mayor_mare"
+metadata/planned_residents = ["mayor_mare"]
+metadata/planned_name = "Mayor Mare"
+
+[node name="plot_026" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(-10.875351, 0, -0.368736, 0, 10.8816, 0, 0.368736, 0, -10.875351, 47.89, -12, -146.37)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_026"
+metadata/vacant = true
+
+[node name="plot_027" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-0.705206, 0, 9.164307, 0, 9.1914, 0, -9.164307, 0, -0.705206, 92.82, -12, -165.56)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_027"
+metadata/vacant = true
+
+[node name="plot_028" parent="." instance=ExtResource("3_r7nyf")]
+transform = Transform3D(-11.111839, 0, -0.370079, 0, 11.118, 0, 0.370079, 0, -11.111839, 75.55, -12, -123.38)
+metadata/building_design = "e"
+metadata/residential_plot = "plot_028"
+metadata/reserved_for = "cheerilee"
+metadata/planned_residents = ["cheerilee"]
+metadata/planned_name = "Cheerilee"
+
+[node name="plot_029" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(-11.4517, 0, 0.000084, 0, 11.4517, 0, -0.000084, 0, -11.4517, 45.58, -12, -123.1)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_029"
+metadata/vacant = true
+
+[node name="plot_030" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-9.188223, 0, 0.241638, 0, 9.1914, 0, -0.241638, 0, -9.188223, 22.1, -12, -123.97)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_030"
+metadata/reserved_for = "sweetie_drops"
+metadata/planned_residents = ["sweetie_drops"]
+metadata/planned_name = "Bon Bon"
+
+[node name="plot_031" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(-10.860427, 0, 0.678491, 0, 10.8816, 0, -0.678491, 0, -10.860427, 11.6, -12, -123.15)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_031"
+metadata/reserved_for = "pinkie_pie"
+metadata/planned_residents = ["pinkie_pie"]
+metadata/planned_name = "Pinkie Pie"
+
+[node name="plot_032" parent="." instance=ExtResource("4_hn17d")]
+transform = Transform3D(9.241374, 0, 0.307852, 0, 9.2465, 0, -0.307852, 0, 9.241374, 75.65, -12, -138.84)
+metadata/building_design = "b"
+metadata/residential_plot = "plot_032"
+metadata/reserved_for = "scootaloo"
+metadata/planned_residents = ["scootaloo"]
+metadata/planned_name = "Scootaloo"
+
+[node name="plot_033" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(11.450006, 0, -0.19696, 0, 11.4517, 0, 0.19696, 0, 11.450006, 32.04, -12, -139.04)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_033"
+metadata/reserved_for = "lyra_heartstrings"
+metadata/planned_residents = ["lyra_heartstrings"]
+metadata/planned_name = "Lyra Heartstrings"
+
+[node name="plot_034" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(9.17391, 0, 0.56675, 0, 9.1914, 0, -0.56675, 0, 9.17391, 77.51, -12, -113.91)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_034"
+metadata/vacant = true
+
+[node name="plot_035" parent="." instance=ExtResource("7_deixy")]
+transform = Transform3D(9.3153, 0, 0, 0, 9.3153, 0, 0, 0, 9.3153, 164.6, -12, -267.49)
+metadata/building_design = "d"
+metadata/residential_plot = "plot_035"
+metadata/vacant = true
+
+[node name="plot_036" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(-10.8816, 0, -0.00008, 0, 10.8816, 0, 0.00008, 0, -10.8816, 137.75, -12, -247.12)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_036"
+metadata/reserved_for = "lily_valley"
+metadata/planned_residents = ["lily_valley"]
+metadata/planned_name = "Lily Valley"
+
+[node name="plot_037" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(-10.8816, 0, -0.00008, 0, 10.8816, 0, 0.00008, 0, -10.8816, 149.34, -12, -247.11)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_037"
+metadata/reserved_for = "roseluck"
+metadata/planned_residents = ["roseluck"]
+metadata/planned_name = "Roseluck"
+
+[node name="plot_038" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-9.1914, 0, -0.000068, 0, 9.1914, 0, 0.000068, 0, -9.1914, 160.79, -12, -248.37)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_038"
+metadata/reserved_for = "daisy"
+metadata/planned_residents = ["daisy"]
+metadata/planned_name = "Daisy"
+
+[node name="plot_039" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(0.381826, 0, 10.874899, 0, 10.8816, 0, -10.874899, 0, 0.381826, 141.45, -12, -317.46)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_039"
+metadata/reserved_for = "berry_punch"
+metadata/planned_residents = ["berry_punch", "ruby_pinch"]
+metadata/planned_name = "Berry Punch & Ruby Pinch"
+
+[node name="plot_040" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-0.000034, 0, -9.1914, 0, 9.1914, 0, 9.1914, 0, -0.000034, 157.63, -12, -280.37)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_040"
+metadata/vacant = true
+
+[node name="plot_041" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(0.381826, 0, 10.874899, 0, 10.8816, 0, -10.874899, 0, 0.381826, 169.82, -12, -320.55)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_041"
+metadata/reserved_for = "starlight_glimmer"
+metadata/planned_residents = ["starlight_glimmer"]
+metadata/planned_name = "Starlight Glimmer"
+
+[node name="plot_042" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(-0.193026, 0, -11.284549, 0, 11.2862, 0, 11.284549, 0, -0.193026, 186.24, -12, -310.05)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_042"
+metadata/vacant = true
+
+[node name="plot_043" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(0.091376, 0, 11.28583, 0, 11.2862, 0, -11.28583, 0, 0.091376, 197.59, -12, -295.06)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_043"
+metadata/vacant = true
+
+[node name="plot_044" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(0.732662, 0, 9.162153, 0, 9.1914, 0, -9.162153, 0, 0.732662, 200.08, -12, -333.53)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_044"
+metadata/reserved_for = "silver_spoon"
+metadata/planned_residents = ["silver_spoon"]
+metadata/planned_name = "Silver Spoon"
+
+[node name="plot_045" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(9.088465, 0, -1.371728, 0, 9.1914, 0, 1.371728, 0, 9.088465, 200.22, -12, -349.81)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_045"
+metadata/reserved_for = "drwhooves"
+metadata/planned_residents = ["drwhooves"]
+metadata/planned_name = "Dr. Hooves"
+
+[node name="plot_046" parent="." instance=ExtResource("7_deixy")]
+transform = Transform3D(8.480443, 0, -3.854465, 0, 9.3153, 0, 3.854465, 0, 8.480443, 221.65, -12, -348.68)
+metadata/building_design = "d"
+metadata/residential_plot = "plot_046"
+metadata/reserved_for = "diamond_tiara"
+metadata/planned_residents = ["diamond_tiara"]
+metadata/planned_name = "Diamond Tiara"
+
+[node name="plot_047" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(6.722735, 0, 6.267908, 0, 9.1914, 0, -6.267908, 0, 6.722735, 183.87, -12, -240.27)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_047"
+metadata/vacant = true
+
+[node name="plot_048" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(9.091866, 0, 1.349003, 0, 9.1914, 0, -1.349003, 0, 9.091866, 192.24, -11.989864, -190.23)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_048"
+metadata/vacant = true
+
+[node name="plot_049" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(5.320835, 0, -9.953242, 0, 11.2862, 0, 9.953242, 0, 5.320835, 165.15, -11.993433, -115.53)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_049"
+metadata/vacant = true
+
+[node name="plot_050" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-8.637188, 0, -3.143375, 0, 9.1914, 0, 3.143375, 0, -8.637188, 56.32, -11.855996, -19.2)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_050"
+metadata/vacant = true
+
+[node name="plot_051" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-8.764722, 0, 2.76794, 0, 9.1914, 0, -2.76794, 0, -8.764722, 252.45, -11.688568, -66.08)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_051"
+metadata/reserved_for = "dr_caballeron"
+metadata/planned_residents = ["dr_caballeron"]
+metadata/planned_name = "Dr. Caballeron"
+
+[node name="plot_052" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(7.694439, 0, 7.694467, 0, 10.8816, 0, -7.694467, 0, 7.694439, -222.75, -11.899529, -157.07)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_052"
+metadata/vacant = true
+
+[node name="plot_053" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(-0.00004, 0, -10.8816, 0, 10.8816, 0, 10.8816, 0, -0.00004, 268.04, -11.997362, -294.62)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_053"
+metadata/reserved_for = "golden_harvest"
+metadata/planned_residents = ["golden_harvest", "noi"]
+metadata/planned_name = "Golden Harvest & Noi"
+
+[node name="plot_054" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(9.506124, 0, 6.083742, 0, 11.2862, 0, -6.083742, 0, 9.506124, 425.04, -10.910814, -57.96)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_054"
+metadata/vacant = true
+
+[node name="plot_055" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(-0.00004, 0, -10.8816, 0, 10.8816, 0, 10.8816, 0, -0.00004, -1.4, -10.542489, 51.52)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_055"
+metadata/reserved_for = "applejack"
+metadata/planned_residents = ["applejack", "big_mcintosh", "apple_bloom"]
+metadata/planned_name = "Applejack & Big McIntosh & Apple Bloom"
+
+[node name="plot_056" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(-11.336612, 0, -1.619465, 0, 11.4517, 0, 1.619465, 0, -11.336612, 57.3, -12, -174.66)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_056"
+metadata/vacant = true
+
+[node name="bg_001" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-8.644931, 0, -1.41457, 0, 8.7599, 0, 1.41457, 0, -8.644931, 45.53, -12, -174)
+lean = Vector2(0.0067, 0.0157)
+
+[node name="plot_057" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(-11.28156, 0, -1.966681, 0, 11.4517, 0, 1.966681, 0, -11.28156, 34.74, -12, -171.04)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_057"
+metadata/reserved_for = "sunshower_raindrops"
+metadata/planned_residents = ["sunshower_raindrops"]
+metadata/planned_name = "Sunshower Raindrops"
+
+[node name="bg_002" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-8.657321, 0, -1.581565, 0, 8.8006, 0, 1.581565, 0, -8.657321, 20.26, -12, -170.12)
+lean = Vector2(-0.0111, 0.0138)
+
+[node name="plot_058" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-9.127816, 0, -1.079265, 0, 9.1914, 0, 1.079265, 0, -9.127816, -0.74, -12, -165.35)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_058"
+metadata/reserved_for = "pokey_pierce"
+metadata/planned_residents = ["pokey_pierce"]
+metadata/planned_name = "Pokey Pierce"
+
+[node name="bg_003" parent="BackgroundHouses" instance=ExtResource("102_town")]
+transform = Transform3D(-10.53232, 0, -0.110516, 0, 10.5329, 0, 0.110516, 0, -10.53232, -12.83, -12, -163.88)
+lean = Vector2(-0.0345, 0.0193)
+
+[node name="plot_059" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(-11.402751, 0, 1.057689, 0, 11.4517, 0, -1.057689, 0, -11.402751, -42.15, -12, -165.52)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_059"
+metadata/vacant = true
+
+[node name="bg_004" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(0.091683, 0, 8.75942, 0, 8.7599, 0, -8.75942, 0, 0.091683, 92.28, -12, -193.33)
+lean = Vector2(0.0062, -0.0321)
+
+[node name="bg_005" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(8.669176, 0, 0.818186, 0, 8.7077, 0, -0.818186, 0, 8.669176, 79.32, -12, -193.64)
+lean = Vector2(0.0132, 0.0159)
+
+[node name="plot_060" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(9.13514, 0, 1.015411, 0, 9.1914, 0, -1.015411, 0, 9.13514, 67.43, -12, -192.47)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_060"
+metadata/vacant = true
+
+[node name="bg_006" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.6589, 0, 1.326384, 0, 8.7599, 0, -1.326384, 0, 8.6589, 45.21, -12, -188.81)
+lean = Vector2(-0.0156, -0.0085)
+
+[node name="bg_007" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.644921, 0, 1.414634, 0, 8.7599, 0, -1.414634, 0, 8.644921, 38.22, -12, -187.67)
+lean = Vector2(-0.0445, 0.0047)
+
+[node name="bg_008" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.747785, 0, -0.460558, 0, 8.7599, 0, 0.460558, 0, 8.747785, -25.53, -12, -180.11)
+lean = Vector2(-0.0083, -0.0101)
+
+[node name="bg_009" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(8.670474, 0, -0.804314, 0, 8.7077, 0, 0.804314, 0, 8.670474, -42.14, -12, -181.86)
+lean = Vector2(-0.0337, -0.0251)
+
+[node name="bg_010" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-7.686285, 0, 4.286208, 0, 8.8006, 0, -4.286208, 0, -7.686285, 71.59, -12, -203.43)
+lean = Vector2(-0.0363, 0.0069)
+
+[node name="bg_011" parent="BackgroundHouses" instance=ExtResource("102_town")]
+transform = Transform3D(-8.970224, 0, 5.520604, 0, 10.5329, 0, -5.520604, 0, -8.970224, 45.63, -12, -217.1)
+lean = Vector2(-0.0185, 0.0135)
+
+[node name="bg_012" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-7.748877, 0, 4.171985, 0, 8.8006, 0, -4.171985, 0, -7.748877, 37.1, -12, -223.49)
+lean = Vector2(0.0139, 0.0335)
+
+[node name="plot_061" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(-10.397751, 0, 4.798771, 0, 11.4517, 0, -4.798771, 0, -10.397751, 23.01, -12, -228)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_061"
+metadata/vacant = true
+
+[node name="plot_062" parent="." instance=ExtResource("4_hn17d")]
+transform = Transform3D(6.903617, 0, 6.151247, 0, 9.2465, 0, -6.151247, 0, 6.903617, 94.46, -12, -206.95)
+metadata/building_design = "b"
+metadata/residential_plot = "plot_062"
+metadata/vacant = true
+
+[node name="bg_013" parent="BackgroundHouses" instance=ExtResource("104_town")]
+transform = Transform3D(9.105849, 0, -5.604164, 0, 10.6922, 0, 5.604164, 0, 9.105849, 54.21, -12, -231.05)
+lean = Vector2(0.0104, 0.0271)
+
+[node name="bg_014" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(7.788589, 0, -3.893831, 0, 8.7077, 0, 3.893831, 0, 7.788589, 35.12, -12, -240.32)
+lean = Vector2(-0.023, 0.0049)
+
+[node name="bg_015" parent="BackgroundHouses" instance=ExtResource("102_town")]
+transform = Transform3D(9.948418, 0, -3.459908, 0, 10.5329, 0, 3.459908, 0, 9.948418, 14.63, -12, -249.55)
+lean = Vector2(0.0284, -0.0111)
+
+[node name="plot_063" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(9.012901, 0, -1.802622, 0, 9.1914, 0, 1.802622, 0, 9.012901, 2.37, -12, -251.89)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_063"
+metadata/vacant = true
+
+[node name="bg_016" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-4.422401, 0, 7.561628, 0, 8.7599, 0, -7.561628, 0, -4.422401, 81.25, -12, -232.92)
+lean = Vector2(-0.0089, -0.0414)
+
+[node name="bg_017" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-4.925975, 0, 7.24366, 0, 8.7599, 0, -7.24366, 0, -4.925975, 73.99, -12, -244.93)
+lean = Vector2(0.0337, 0.0088)
+
+[node name="bg_018" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(-7.148243, 0, 4.972591, 0, 8.7077, 0, -4.972591, 0, -7.148243, 43.39, -12, -277.37)
+lean = Vector2(-0.0172, -0.0015)
+
+[node name="bg_019" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-7.566536, 0, 4.413998, 0, 8.7599, 0, -4.413998, 0, -7.566536, 36.53, -12, -282.28)
+lean = Vector2(-0.0186, -0.0041)
+
+[node name="plot_064" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(10.877526, 0, 0.297727, 0, 10.8816, 0, -0.297727, 0, 10.877526, 113.08, -12, -209.52)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_064"
+metadata/vacant = true
+
+[node name="bg_020" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(4.273932, 0, -7.693118, 0, 8.8006, 0, 7.693118, 0, 4.273932, 96.89, -12, -232.63)
+lean = Vector2(-0.0133, 0.0057)
+
+[node name="bg_021" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(4.423102, 0, -7.561218, 0, 8.7599, 0, 7.561218, 0, 4.423102, 92.8, -12, -240.25)
+lean = Vector2(0.0159, -0.0346)
+
+[node name="bg_022" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(4.948809, 0, -7.277352, 0, 8.8006, 0, 7.277352, 0, 4.948809, 84.88, -12, -252.94)
+lean = Vector2(-0.0002, 0.0194)
+
+[node name="bg_023" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(5.280326, 0, -7.040505, 0, 8.8006, 0, 7.040505, 0, 5.280326, 78.94, -12, -261.36)
+lean = Vector2(0.0129, -0.0294)
+
+[node name="bg_024" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(5.546107, 0, -6.713027, 0, 8.7077, 0, 6.713027, 0, 5.546107, 73.4, -12, -269.5)
+lean = Vector2(-0.0029, -0.0045)
+
+[node name="plot_065" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(9.264913, 0, -6.44513, 0, 11.2862, 0, 6.44513, 0, 9.264913, 51.6, -12, -290.92)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_065"
+metadata/reserved_for = "cloudchaser"
+metadata/planned_residents = ["cloudchaser"]
+metadata/planned_name = "Cloudchaser"
+
+[node name="bg_025" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(7.927297, 0, -3.603054, 0, 8.7077, 0, 3.603054, 0, 7.927297, 41.26, -12, -295.84)
+lean = Vector2(0.0109, -0.01)
+
+[node name="bg_026" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-1.136483, 0, 8.685865, 0, 8.7599, 0, -8.685865, 0, -1.136483, 113.9, -12, -239.46)
+lean = Vector2(0.0125, 0.0022)
+
+[node name="plot_066" parent="." instance=ExtResource("4_hn17d")]
+transform = Transform3D(-1.40558, 0, 9.139043, 0, 9.2465, 0, -9.139043, 0, -1.40558, 112.82, -12, -246.72)
+metadata/building_design = "b"
+metadata/residential_plot = "plot_066"
+metadata/vacant = true
+
+[node name="bg_027" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-1.718027, 0, 8.589775, 0, 8.7599, 0, -8.589775, 0, -1.718027, 110.59, -12, -258.71)
+lean = Vector2(0.0154, -0.0109)
+
+[node name="plot_067" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-2.3203, 0, 8.893708, 0, 9.1914, 0, -8.893708, 0, -2.3203, 107.37, -12, -269.97)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_067"
+metadata/vacant = true
+
+[node name="bg_028" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-2.304473, 0, 8.451346, 0, 8.7599, 0, -8.451346, 0, -2.304473, 106.41, -12, -279.52)
+lean = Vector2(0.0035, -0.0001)
+
+[node name="bg_029" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(6.605909, 0, -5.75307, 0, 8.7599, 0, 5.75307, 0, 6.605909, 139.69, -12, -225.65)
+lean = Vector2(-0.0072, -0.0325)
+
+[node name="bg_030" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(0.950295, 0, -8.708202, 0, 8.7599, 0, 8.708202, 0, 0.950295, 128.41, -12, -233.64)
+lean = Vector2(-0.0059, -0.0228)
+
+[node name="bg_031" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(1.136419, 0, -8.685874, 0, 8.7599, 0, 8.685874, 0, 1.136419, 127.53, -12, -240.73)
+lean = Vector2(0.0101, 0.0383)
+
+[node name="bg_032" parent="BackgroundHouses" instance=ExtResource("102_town")]
+transform = Transform3D(3.027005, 0, -10.088569, 0, 10.5329, 0, 10.088569, 0, 3.027005, 115.55, -12, -298.12)
+lean = Vector2(0.0219, -0.0087)
+
+[node name="plot_068" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(10.706853, 0, 3.569539, 0, 11.2862, 0, -3.569539, 0, 10.706853, 96.08, -12, -257.32)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_068"
+metadata/reserved_for = "thunderlane"
+metadata/planned_residents = ["thunderlane"]
+metadata/planned_name = "Thunderlane"
+
+[node name="bg_033" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-0.205871, 0, -8.757481, 0, 8.7599, 0, 8.757481, 0, -0.205871, 57.39, -12, -198.79)
+lean = Vector2(0.0418, -0.0103)
+
+[node name="bg_034" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(0.149755, 0, 8.75862, 0, 8.7599, 0, -8.75862, 0, 0.149755, 0.27, -12, -200.07)
+lean = Vector2(0.0296, 0.0168)
+
+[node name="bg_035" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(0.917197, 0, 8.711751, 0, 8.7599, 0, -8.711751, 0, 0.917197, 0.94, -12, -207.61)
+lean = Vector2(0.0099, 0.0367)
+
+[node name="bg_036" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(2.500493, 0, 8.437896, 0, 8.8006, 0, -8.437896, 0, 2.500493, 2.89, -12, -217.1)
+lean = Vector2(0.0128, 0.0017)
+
+[node name="plot_069" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(4.018018, 0, 10.546746, 0, 11.2862, 0, -10.546746, 0, 4.018018, 5.18, -12, -229.57)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_069"
+metadata/vacant = true
+
+[node name="bg_037" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(5.366286, 0, 6.857625, 0, 8.7077, 0, -6.857625, 0, 5.366286, 21.91, -12, -255.91)
+lean = Vector2(-0.0175, 0.0226)
+
+[node name="bg_038" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.324528, 0, 2.727284, 0, 8.7599, 0, -2.727284, 0, 8.324528, 74.42, -12, -290.98)
+lean = Vector2(0.0146, -0.0111)
+
+[node name="bg_039" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.498306, 0, 2.124769, 0, 8.7599, 0, -2.124769, 0, 8.498306, 81.59, -12, -293.06)
+lean = Vector2(-0.0125, -0.0305)
+
+[node name="plot_070" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(11.132729, 0, 1.854898, 0, 11.2862, 0, -1.854898, 0, 11.132729, 92.14, -12, -297.09)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_070"
+metadata/vacant = true
+
+[node name="bg_040" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-0.948063, 0, -8.749385, 0, 8.8006, 0, 8.749385, 0, -0.948063, 14.44, -12, -194.54)
+lean = Vector2(0.0037, 0.0038)
+
+[node name="bg_041" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-1.703422, 0, -8.592683, 0, 8.7599, 0, 8.592683, 0, -1.703422, 15.2, -12, -212.53)
+lean = Vector2(-0.0059, 0.022)
+
+[node name="bg_042" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-2.48899, 0, -8.398856, 0, 8.7599, 0, 8.398856, 0, -2.48899, 17.21, -12, -219.64)
+lean = Vector2(0.0063, 0.0235)
+
+[node name="bg_043" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-5.892473, 0, -6.481868, 0, 8.7599, 0, 6.481868, 0, -5.892473, 35.34, -12, -250.49)
+lean = Vector2(-0.0109, -0.0152)
+
+[node name="bg_044" parent="BackgroundHouses" instance=ExtResource("105_town")]
+transform = Transform3D(-7.456672, 0, -7.118389, 0, 10.3089, 0, 7.118389, 0, -7.456672, 42.02, -12, -255.3)
+lean = Vector2(0.0033, 0.0155)
+
+[node name="bg_045" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-8.363226, 0, -2.739894, 0, 8.8006, 0, 2.739894, 0, -8.363226, 79.14, -12, -278.08)
+lean = Vector2(0.0021, 0.001)
+
+[node name="bg_046" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(-8.589159, 0, -1.431915, 0, 8.7077, 0, 1.431915, 0, -8.589159, 87.9, -12, -280.62)
+lean = Vector2(-0.0021, 0.0012)
+
+[node name="bg_047" parent="BackgroundHouses" instance=ExtResource("105_town")]
+transform = Transform3D(-0.000038, 0, -10.3089, 0, 10.3089, 0, 10.3089, 0, -0.000038, -36.42, -12, -307.5)
+lean = Vector2(0.0162, -0.0328)
+
+[node name="bg_048" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(-0.000032, 0, -8.7077, 0, 8.7077, 0, 8.7077, 0, -0.000032, -37.61, -12, -298)
+lean = Vector2(0.0118, 0.017)
+
+[node name="bg_049" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(0.288117, 0, -8.755161, 0, 8.7599, 0, 8.755161, 0, 0.288117, -38, -12, -282.23)
+lean = Vector2(-0.0062, -0.0283)
+
+[node name="bg_050" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(0.606543, 0, -8.738876, 0, 8.7599, 0, 8.738876, 0, 0.606543, -37.66, -12, -274.99)
+lean = Vector2(-0.0166, 0.0144)
+
+[node name="plot_071" parent="." instance=ExtResource("3_r7nyf")]
+transform = Transform3D(1.219369, 0, -11.05093, 0, 11.118, 0, 11.05093, 0, 1.219369, -35.7, -12, -265.93)
+metadata/building_design = "e"
+metadata/residential_plot = "plot_071"
+metadata/vacant = true
+
+[node name="plot_072" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(1.172731, 0, -11.225106, 0, 11.2862, 0, 11.225106, 0, 1.172731, -27.68, -12, -206.61)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_072"
+metadata/vacant = true
+
+[node name="bg_051" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-0.285843, 0, -8.755235, 0, 8.7599, 0, 8.755235, 0, -0.285843, -24.98, -12, -149.69)
+
+[node name="plot_073" parent="." instance=ExtResource("3_r7nyf")]
+transform = Transform3D(9.944478, 0, -4.971647, 0, 11.118, 0, 4.971647, 0, 9.944478, -8.74, -12, -122.48)
+metadata/building_design = "e"
+metadata/residential_plot = "plot_073"
+metadata/vacant = true
+
+[node name="bg_052" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-0.000032, 0, 8.8006, 0, 8.8006, 0, -8.8006, 0, -0.000032, -51.67, -12, -306)
+lean = Vector2(-0.028, -0.0143)
+
+[node name="bg_053" parent="BackgroundHouses" instance=ExtResource("105_town")]
+transform = Transform3D(-0.339139, 0, 10.30332, 0, 10.3089, 0, -10.30332, 0, -0.339139, -53.49, -12, -284.22)
+lean = Vector2(-0.0057, -0.039)
+
+[node name="bg_054" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-0.606607, 0, 8.738872, 0, 8.7599, 0, -8.738872, 0, -0.606607, -51.4, -12, -275.54)
+lean = Vector2(0.012, 0.001)
+
+[node name="bg_055" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-0.99938, 0, 8.743672, 0, 8.8006, 0, -8.743672, 0, -0.99938, -44.73, -12, -222.67)
+lean = Vector2(0.0141, 0.0353)
+
+[node name="bg_056" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-0.958274, 0, 8.748272, 0, 8.8006, 0, -8.748272, 0, -0.958274, -43.62, -12, -212.76)
+lean = Vector2(-0.0221, 0.0229)
+
+[node name="bg_057" parent="BackgroundHouses" instance=ExtResource("105_town")]
+transform = Transform3D(-1.071257, 0, 10.253089, 0, 10.3089, 0, -10.253089, 0, -1.071257, -44.52, -12, -203.15)
+lean = Vector2(0.0205, -0.0186)
+
+[node name="bg_058" parent="BackgroundHouses" instance=ExtResource("105_town")]
+transform = Transform3D(-2.270866, 0, 10.055674, 0, 10.3089, 0, -10.055674, 0, -2.270866, -38.88, -12, -136.48)
+lean = Vector2(-0.0208, -0.0184)
+
+[node name="bg_059" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-6.348328, 0, 6.036106, 0, 8.7599, 0, -6.036106, 0, -6.348328, -26.78, -12, -117.23)
+lean = Vector2(0.0236, 0.0168)
+
+[node name="bg_060" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-8.65798, 0, 1.332381, 0, 8.7599, 0, -1.332381, 0, -8.65798, 3.25, -12, -103.35)
+lean = Vector2(-0.0011, 0.0177)
+
+[node name="bg_061" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(-8.606387, 0, 1.324441, 0, 8.7077, 0, -1.324441, 0, -8.606387, 11.07, -12, -101.59)
+lean = Vector2(-0.0245, 0.0348)
+
+[node name="bg_062" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(8.613659, 0, -1.276288, 0, 8.7077, 0, 1.276288, 0, 8.613659, -28.13, -12, -294.72)
+lean = Vector2(-0.0043, -0.015)
+
+[node name="plot_074" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(11.104059, 0, -2.019453, 0, 11.2862, 0, 2.019453, 0, 11.104059, -16.37, -12, -293.79)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_074"
+metadata/vacant = true
+
+[node name="bg_063" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.565439, 0, -1.835511, 0, 8.7599, 0, 1.835511, 0, 8.565439, -3.21, -12, -289.57)
+lean = Vector2(0.0242, 0.0036)
+
+[node name="bg_064" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.753442, 0, -0.336297, 0, 8.7599, 0, 0.336297, 0, 8.753442, 4.57, -12, -288.65)
+lean = Vector2(-0.0005, -0.0187)
+
+[node name="plot_075" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-9.068532, 0, 1.497854, 0, 9.1914, 0, -1.497854, 0, -9.068532, -26.6, -12, -279.97)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_075"
+metadata/vacant = true
+
+[node name="plot_076" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-9.184627, 0, 0.352796, 0, 9.1914, 0, -0.352796, 0, -9.184627, 4.04, -12, -274.93)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_076"
+metadata/vacant = true
+
+[node name="bg_065" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-7.209901, 0, -5.046573, 0, 8.8006, 0, 5.046573, 0, -7.209901, 25.92, -12, -283.31)
+lean = Vector2(0.0138, -0.0236)
+
+[node name="bg_066" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(-8.702875, 0, -0.289849, 0, 8.7077, 0, 0.289849, 0, -8.702875, 57.83, -12, -148.2)
+lean = Vector2(-0.0146, -0.0158)
+
+[node name="bg_067" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-8.795182, 0, -0.308773, 0, 8.8006, 0, 0.308773, 0, -8.795182, 36.83, -12, -148.21)
+lean = Vector2(-0.0117, 0.0415)
+
+[node name="bg_068" parent="BackgroundHouses" instance=ExtResource("106_town")]
+transform = Transform3D(-10.831937, 0, 0.60823, 0, 10.849, 0, -0.60823, 0, -10.831937, -4.19, -12, -147.55)
+lean = Vector2(0.0171, 0.0069)
+
+[node name="bg_069" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-8.740484, 0, 0.582914, 0, 8.7599, 0, -0.582914, 0, -8.740484, -14.76, -12, -148.85)
+lean = Vector2(-0.0002, -0.0046)
+
+[node name="bg_070" parent="BackgroundHouses" instance=ExtResource("105_town")]
+transform = Transform3D(10.287331, 0, 0.666521, 0, 10.3089, 0, -0.666521, 0, 10.287331, 74, -12, -164.97)
+lean = Vector2(0.0159, 0.0209)
+
+[node name="bg_071" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(8.699613, 0, 0.375186, 0, 8.7077, 0, -0.375186, 0, 8.699613, 58.76, -12, -163.02)
+lean = Vector2(0.001, -0.032)
+
+[node name="bg_072" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.754867, 0, 0.296904, 0, 8.7599, 0, -0.296904, 0, 8.754867, 50.85, -12, -162.2)
+lean = Vector2(-0.0355, 0.0047)
+
+[node name="bg_073" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-7.856424, 0, 3.874591, 0, 8.7599, 0, -3.874591, 0, -7.856424, 113.51, -12.037791, -131.49)
+lean = Vector2(-0.0192, -0.0073)
+
+[node name="bg_074" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-8.784609, 0, -0.53029, 0, 8.8006, 0, 0.53029, 0, -8.784609, 86.66, -12, -125.55)
+lean = Vector2(0.0245, -0.0127)
+
+[node name="bg_075" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-8.759599, 0, -0.072642, 0, 8.7599, 0, 0.072642, 0, -8.759599, 56.84, -12, -124.46)
+lean = Vector2(-0.0162, 0.0223)
+
+[node name="bg_076" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(-8.706413, 0, 0.149701, 0, 8.7077, 0, -0.149701, 0, -8.706413, 31.67, -12, -124)
+lean = Vector2(-0.0238, 0.0183)
+
+[node name="bg_077" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-0.574565, 0, 8.781824, 0, 8.8006, 0, -8.781824, 0, -0.574565, 105.76, -12, -143.05)
+lean = Vector2(-0.0165, 0.0391)
+
+[node name="plot_077" parent="." instance=ExtResource("3_r7nyf")]
+transform = Transform3D(11.117983, 0, 0.019273, 0, 11.118, 0, -0.019273, 0, 11.117983, 86.89, -12, -139.44)
+metadata/building_design = "e"
+metadata/residential_plot = "plot_077"
+metadata/vacant = true
+
+[node name="bg_078" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.758679, 0, 0.146284, 0, 8.7599, 0, -0.146284, 0, 8.758679, 58.18, -12, -137.65)
+lean = Vector2(0.0248, 0.0129)
+
+[node name="bg_079" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(8.70174, 0, -0.322111, 0, 8.7077, 0, 0.322111, 0, 8.70174, 33.75, -12, -114.56)
+lean = Vector2(-0.0044, 0.0235)
+
+[node name="plot_078" parent="." instance=ExtResource("4_hn17d")]
+transform = Transform3D(9.240509, 0, -0.332802, 0, 9.2465, 0, 0.332802, 0, 9.240509, 41.72, -12, -113.72)
+metadata/building_design = "b"
+metadata/residential_plot = "plot_078"
+metadata/vacant = true
+
+[node name="bg_080" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(8.795454, 0, -0.300922, 0, 8.8006, 0, 0.300922, 0, 8.795454, 52.2, -12, -113.19)
+lean = Vector2(-0.0115, 0.0143)
+
+[node name="bg_081" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.759521, 0, -0.081466, 0, 8.7599, 0, 0.081466, 0, 8.759521, 69.03, -12, -112.91)
+lean = Vector2(-0.0205, -0.0153)
+
+[node name="bg_082" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.699909, 0, 1.023442, 0, 8.7599, 0, -1.023442, 0, 8.699909, 85.66, -12, -113.89)
+lean = Vector2(-0.0184, 0.0188)
+
+[node name="plot_079" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-9.185112, 0, 0.339937, 0, 9.1914, 0, -0.339937, 0, -9.185112, 23.23, -12, -100.66)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_079"
+metadata/vacant = true
+
+[node name="bg_083" parent="BackgroundHouses" instance=ExtResource("106_town")]
+transform = Transform3D(-10.841578, 0, 0.401242, 0, 10.849, 0, -0.401242, 0, -10.841578, 33.71, -12, -99.78)
+lean = Vector2(-0.0007, -0.0166)
+
+[node name="plot_080" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(-11.445354, 0, 0.381187, 0, 11.4517, 0, -0.381187, 0, -11.445354, 61.22, -12, -98.82)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_080"
+metadata/vacant = true
+
+[node name="bg_084" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-8.757914, 0, -0.186507, 0, 8.7599, 0, 0.186507, 0, -8.757914, 71.11, -12, -99.74)
+lean = Vector2(-0.0092, 0.0337)
+
+[node name="bg_085" parent="BackgroundHouses" instance=ExtResource("104_town")]
+transform = Transform3D(-10.618985, 0, -1.249119, 0, 10.6922, 0, 1.249119, 0, -10.618985, 82.9, -12, -98.78)
+lean = Vector2(-0.0095, -0.0158)
+
+[node name="bg_086" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-0.830099, 0, -8.720481, 0, 8.7599, 0, 8.720481, 0, -0.830099, 13.37, -12, -161.93)
+lean = Vector2(0.0267, -0.0014)
+
+[node name="plot_081" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-1.608476, 0, -9.049566, 0, 9.1914, 0, 9.049566, 0, -1.608476, 102.13, -12, -125.15)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_081"
+metadata/vacant = true
+
+[node name="bg_087" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-1.446419, 0, -8.680923, 0, 8.8006, 0, 8.680923, 0, -1.446419, 99.84, -12, -115.98)
+lean = Vector2(0.0069, 0.0154)
+
+[node name="bg_088" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.758041, 0, -0.180441, 0, 8.7599, 0, 0.180441, 0, 8.758041, 184.14, -12, -262.77)
+lean = Vector2(0.0197, 0.0283)
+
+[node name="bg_089" parent="BackgroundHouses" instance=ExtResource("104_town")]
+transform = Transform3D(10.669062, 0, -0.703039, 0, 10.6922, 0, 0.703039, 0, 10.669062, 193.54, -12, -263.92)
+lean = Vector2(-0.0029, 0.0297)
+
+[node name="bg_090" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-8.8006, 0, -0.000065, 0, 8.8006, 0, 0.000065, 0, -8.8006, 127.5, -12, -249.33)
+lean = Vector2(-0.0246, 0.0071)
+
+[node name="bg_091" parent="BackgroundHouses" instance=ExtResource("106_town")]
+transform = Transform3D(-10.849, 0, -0.00008, 0, 10.849, 0, 0.00008, 0, -10.849, 172, -12, -248.12)
+lean = Vector2(0.0051, -0.0173)
+
+[node name="bg_092" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-8.751993, 0, 0.372119, 0, 8.7599, 0, -0.372119, 0, -8.751993, 191.2, -12, -248.84)
+lean = Vector2(0.0137, -0.0083)
+
+[node name="bg_093" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(0.149755, 0, 8.75862, 0, 8.7599, 0, -8.75862, 0, 0.149755, 143.22, -12, -307.12)
+lean = Vector2(0.0136, 0.0008)
+
+[node name="bg_094" parent="BackgroundHouses" instance=ExtResource("105_town")]
+transform = Transform3D(0.761097, 0, 10.280766, 0, 10.3089, 0, -10.280766, 0, 0.761097, 142.52, -12, -330.11)
+lean = Vector2(-0.0115, -0.0294)
+
+[node name="plot_082" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(-0.000041, 0, -11.2862, 0, 11.2862, 0, 11.2862, 0, -0.000041, 158.48, -12, -306.98)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_082"
+metadata/vacant = true
+
+[node name="bg_095" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-0.150515, 0, -8.799313, 0, 8.8006, 0, 8.799313, 0, -0.150515, 157.44, -12, -319.28)
+lean = Vector2(-0.0022, -0.0134)
+
+[node name="plot_083" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(-0.845553, 0, -11.420441, 0, 11.4517, 0, 11.420441, 0, -0.845553, 159.1, -12, -330.27)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_083"
+metadata/vacant = true
+
+[node name="bg_096" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-0.000032, 0, 8.7599, 0, 8.7599, 0, -8.7599, 0, -0.000032, 171.6, -12, -278.16)
+lean = Vector2(-0.0059, -0.0167)
+
+[node name="bg_097" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-0.000032, 0, 8.7599, 0, 8.7599, 0, -8.7599, 0, -0.000032, 171.74, -12, -284.97)
+lean = Vector2(0.0134, 0.0136)
+
+[node name="plot_084" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(-0.000042, 0, 11.4517, 0, 11.4517, 0, -11.4517, 0, -0.000042, 171.54, -12, -294.15)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_084"
+metadata/vacant = true
+
+[node name="bg_098" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-0.000032, 0, 8.7599, 0, 8.7599, 0, -8.7599, 0, -0.000032, 171.54, -12, -303.33)
+lean = Vector2(-0.0178, 0.0027)
+
+[node name="bg_099" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(0.149755, 0, 8.75862, 0, 8.7599, 0, -8.75862, 0, 0.149755, 171.64, -12, -309.93)
+lean = Vector2(0.0179, -0.002)
+
+[node name="plot_085" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(-0.000041, 0, -11.2862, 0, 11.2862, 0, 11.2862, 0, -0.000041, 186.18, -12, -280)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_085"
+metadata/vacant = true
+
+[node name="bg_100" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-0.000032, 0, -8.7599, 0, 8.7599, 0, 8.7599, 0, -0.000032, 184.59, -12, -290.5)
+lean = Vector2(-0.0045, -0.0155)
+
+[node name="bg_101" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-0.000032, 0, -8.8006, 0, 8.8006, 0, 8.8006, 0, -0.000032, 184.42, -12, -299)
+lean = Vector2(-0.0083, -0.0412)
+
+[node name="bg_102" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-0.475034, 0, -8.78777, 0, 8.8006, 0, 8.78777, 0, -0.475034, 184.94, -12, -320.64)
+lean = Vector2(-0.0255, -0.0013)
+
+[node name="bg_103" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(-0.642945, 0, -8.683931, 0, 8.7077, 0, 8.683931, 0, -0.642945, 186.27, -12, -329.94)
+lean = Vector2(-0.0172, 0.0077)
+
+[node name="bg_104" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(0.205003, 0, 8.798212, 0, 8.8006, 0, -8.798212, 0, 0.205003, 199.24, -12, -274.14)
+lean = Vector2(0.0066, 0.0203)
+
+[node name="bg_105" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(0.138415, 0, 8.7066, 0, 8.7077, 0, -8.7066, 0, 0.138415, 198.72, -12, -283.6)
+lean = Vector2(0.0256, 0.0064)
+
+[node name="bg_106" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(0.152382, 0, 8.758575, 0, 8.7599, 0, -8.758575, 0, 0.152382, 199.53, -12, -310.6)
+lean = Vector2(-0.0013, 0.015)
+
+[node name="plot_086" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(0.416708, 0, 11.444116, 0, 11.4517, 0, -11.444116, 0, 0.416708, 198.81, -12, -321.37)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_086"
+metadata/vacant = true
+
+[node name="plot_087" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(-0.213255, 0, -9.188926, 0, 9.1914, 0, 9.188926, 0, -0.213255, 213.37, -12, -280.07)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_087"
+metadata/reserved_for = "white_lightning"
+metadata/planned_residents = ["white_lightning"]
+metadata/planned_name = "White Lightning"
+
+[node name="bg_107" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(-0.316052, 0, -8.701962, 0, 8.7077, 0, 8.701962, 0, -0.316052, 213.44, -12, -315.72)
+lean = Vector2(0.0127, 0.0153)
+
+[node name="plot_088" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(-0.912918, 0, -11.415254, 0, 11.4517, 0, 11.415254, 0, -0.912918, 214.7, -12, -327.13)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_088"
+metadata/vacant = true
+
+[node name="bg_108" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(8.685576, 0, 0.620333, 0, 8.7077, 0, -0.620333, 0, 8.685576, 162.96, -12.074309, -349.94)
+lean = Vector2(-0.0197, 0.0017)
+
+[node name="bg_109" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.754318, 0, 0.312662, 0, 8.7599, 0, -0.312662, 0, 8.754318, 171.22, -12, -349.9)
+lean = Vector2(-0.0036, 0.0283)
+
+[node name="plot_089" parent="." instance=ExtResource("2_ksg8m")]
+transform = Transform3D(9.1914, 0, 0, 0, 9.1914, 0, 0, 0, 9.1914, 179.45, -12, -350.79)
+metadata/building_design = "a"
+metadata/residential_plot = "plot_089"
+metadata/vacant = true
+
+[node name="bg_110" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(8.702152, 0, -0.310799, 0, 8.7077, 0, 0.310799, 0, 8.702152, 188.7, -12, -350.46)
+lean = Vector2(-0.0135, 0.0182)
+
+[node name="bg_111" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-8.754321, 0, -0.312598, 0, 8.7599, 0, 0.312598, 0, -8.754321, 173.19, -12, -336.79)
+lean = Vector2(0.0397, -0.0164)
+
+[node name="bg_112" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-0.546295, 0, -8.742849, 0, 8.7599, 0, 8.742849, 0, -0.546295, 236.07, -12, -304.1)
+lean = Vector2(0.0148, -0.0147)
+
+[node name="bg_113" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-0.56641, 0, -8.782354, 0, 8.8006, 0, 8.782354, 0, -0.56641, 159.96, -12, -202.04)
+lean = Vector2(0.0153, -0.0168)
+
+[node name="plot_090" parent="." instance=ExtResource("4_hn17d")]
+transform = Transform3D(-0.000034, 0, 9.2465, 0, 9.2465, 0, -9.2465, 0, -0.000034, 223.41, -12, -319.5)
+metadata/building_design = "b"
+metadata/residential_plot = "plot_090"
+metadata/vacant = true
+
+[node name="plot_091" parent="." instance=ExtResource("8_wp87s")]
+transform = Transform3D(1.114731, 0, 11.397316, 0, 11.4517, 0, -11.397316, 0, 1.114731, 221.58, -12, -300.23)
+metadata/building_design = "f"
+metadata/residential_plot = "plot_091"
+metadata/vacant = true
+
+[node name="bg_114" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-4.224666, 0, 7.720282, 0, 8.8006, 0, -7.720282, 0, -4.224666, 138.12, -11.999582, -118.59)
+lean = Vector2(0.0023, -0.0326)
+
+[node name="bg_115" parent="BackgroundHouses" instance=ExtResource("105_town")]
+transform = Transform3D(-9.945544, 0, 2.712855, 0, 10.3089, 0, -2.712855, 0, -9.945544, -82.71, -11.977474, -271.08)
+lean = Vector2(-0.0344, -0.0156)
+
+[node name="bg_116" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(6.916098, 0, 5.442256, 0, 8.8006, 0, -5.442256, 0, 6.916098, 413.84, -10.924268, -47.85)
+lean = Vector2(0.0133, 0.0094)
+
+[node name="bg_117" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(8.088999, 0, 3.466793, 0, 8.8006, 0, -3.466793, 0, 8.088999, 447.18, -11.092533, -66.75)
+lean = Vector2(0.0258, -0.0183)
+
+[node name="bg_118" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-8.26987, 0, -3.009952, 0, 8.8006, 0, 3.009952, 0, -8.26987, 263.12, -11.99735, -304.82)
+lean = Vector2(-0.011, -0.0082)
+
+[node name="bg_119" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-8.498322, 0, 2.124707, 0, 8.7599, 0, -2.124707, 0, -8.498322, 232.26, -12.072885, -72.62)
+lean = Vector2(-0.0262, 0.0138)
+
+[node name="bg_120" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(8.8006, 0, 0, 0, 8.8006, 0, 0, 0, 8.8006, -84.46, -11.999727, -167.27)
+lean = Vector2(-0.0004, 0.0434)
+
+[node name="bg_121" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(0.866688, 0, 8.664461, 0, 8.7077, 0, -8.664461, 0, 0.866688, -87.09, -11.975833, -229.25)
+lean = Vector2(0.0374, -0.0061)
+
+[node name="plot_092" parent="." instance=ExtResource("1_6mkxx")]
+transform = Transform3D(-5.046899, 0, -10.094906, 0, 11.2862, 0, 10.094906, 0, -5.046899, 270.6, -11.995828, -317.3)
+metadata/building_design = "h"
+metadata/residential_plot = "plot_092"
+metadata/vacant = true
+
+[node name="bg_122" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-5.656904, 0, -6.741661, 0, 8.8006, 0, 6.741661, 0, -5.656904, 236.99, -12, -329.36)
+lean = Vector2(-0.0009, 0.0205)
+
+[node name="bg_123" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(5.024695, 0, -7.175534, 0, 8.7599, 0, 7.175534, 0, 5.024695, 161.45, -11.99633, -135.75)
+lean = Vector2(-0.002, 0.0269)
+
+[node name="bg_124" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-6.194219, 0, -6.194151, 0, 8.7599, 0, 6.194151, 0, -6.194219, -199.25, -12.065858, -172.45)
+lean = Vector2(-0.0317, -0.0064)
+
+[node name="bg_125" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-8.171197, 0, -3.268349, 0, 8.8006, 0, 3.268349, 0, -8.171197, 438.25, -11.589386, -44.3)
+lean = Vector2(0.0242, 0.0102)
+
+[node name="bg_126" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(3.936131, 0, -7.871304, 0, 8.8006, 0, 7.871304, 0, 3.936131, 74.61, -12, -90.38)
+lean = Vector2(0.0155, -0.0101)
+
+[node name="bg_127" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-5.171487, 0, 7.070472, 0, 8.7599, 0, -7.070472, 0, -5.171487, 144.59, -11.999483, -111.45)
+lean = Vector2(-0.002, 0.0126)
+
+[node name="bg_128" parent="BackgroundHouses" instance=ExtResource("102_town")]
+transform = Transform3D(9.59214, 0, 4.351188, 0, 10.5329, 0, -4.351188, 0, 9.59214, -236.62, -11.202513, -146.81)
+lean = Vector2(-0.0125, -0.0374)
+
+[node name="bg_129" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-5.377785, 0, -6.914859, 0, 8.7599, 0, 6.914859, 0, -5.377785, -170.7, -12.204274, -185.78)
+lean = Vector2(-0.004, 0.024)
+
+[node name="bg_130" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(8.8006, 0, 0, 0, 8.8006, 0, 0, 0, 8.8006, -89.91, -11.974447, -245.65)
+lean = Vector2(-0.03, 0.0224)
+
+[node name="bg_131" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.422853, 0, 2.406532, 0, 8.7599, 0, -2.406532, 0, 8.422853, -75.84, -11.980138, -260.34)
+lean = Vector2(0.0104, 0.0179)
+
+[node name="bg_132" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(4.625124, 0, -7.43936, 0, 8.7599, 0, 7.43936, 0, 4.625124, 153.87, -11.996977, -123.51)
+lean = Vector2(0.0006, -0.0284)
+
+[node name="bg_133" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(2.502469, 0, 8.340365, 0, 8.7077, 0, -8.340365, 0, 2.502469, -91.49, -11.972654, -257.66)
+lean = Vector2(0.006, -0.0364)
+
+[node name="bg_134" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-8.8006, 0, 0.000065, 0, 8.8006, 0, -0.000065, 0, -8.8006, -72.82, -11.999813, -167.15)
+lean = Vector2(0.0131, 0.0341)
+
+[node name="bg_135" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-7.128004, 0, 5.091896, 0, 8.7599, 0, -5.091896, 0, -7.128004, 272.39, -11.995026, -328.88)
+lean = Vector2(-0.0019, 0.015)
+
+[node name="bg_136" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(8.500725, 0, -2.277768, 0, 8.8006, 0, 2.277768, 0, 8.500725, 181.17, -11.99382, -185.72)
+lean = Vector2(0.0055, -0.0303)
+
+[node name="bg_137" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(3.917928, 0, -7.834902, 0, 8.7599, 0, 7.834902, 0, 3.917928, 79.96, -12, -83.26)
+lean = Vector2(-0.0371, 0.0186)
+
+[node name="bg_138" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-8.712155, 0, -1.244554, 0, 8.8006, 0, 1.244554, 0, -8.712155, -75.9, -11.999815, -157.92)
+lean = Vector2(-0.024, -0.0089)
+
+[node name="bg_139" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.133384, 0, 3.253293, 0, 8.7599, 0, -3.253293, 0, 8.133384, 437.44, -10.89737, -62.54)
+lean = Vector2(0.0071, 0.0166)
+
+[node name="bg_140" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-5.433978, 0, -6.922604, 0, 8.8006, 0, 6.922604, 0, -5.433978, 168.81, -11.996038, -130.91)
+lean = Vector2(-0.0109, 0.0428)
+
+[node name="bg_141" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(6.222953, 0, 6.222975, 0, 8.8006, 0, -6.222975, 0, 6.222953, -174.95, -12.207594, -177.55)
+lean = Vector2(-0.0237, -0.0064)
+
+[node name="bg_142" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-5.255958, 0, -7.007907, 0, 8.7599, 0, 7.007907, 0, -5.255958, -211.39, -12.432412, -142.55)
+lean = Vector2(0.0038, -0.0367)
+
+[node name="bg_143" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-0.000032, 0, 8.7599, 0, 8.7599, 0, -8.7599, 0, -0.000032, -89.58, -11.974519, -238.17)
+lean = Vector2(0.0293, 0.0248)
+
+[node name="bg_144" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-0.000032, 0, -8.7599, 0, 8.7599, 0, 8.7599, 0, -0.000032, -100.68, -11.987121, -155.28)
+lean = Vector2(-0.0026, 0.0271)
+
+[node name="plot_093" parent="." instance=ExtResource("3_r7nyf")]
+transform = Transform3D(0.968998, 0, -11.075693, 0, 11.118, 0, 11.075693, 0, 0.968998, 129.9, -12, -223.99)
+metadata/building_design = "e"
+metadata/residential_plot = "plot_093"
+metadata/vacant = true
+
+[node name="plot_094" parent="." instance=ExtResource("5_ge1vi")]
+transform = Transform3D(8.335789, 0, 6.994558, 0, 10.8816, 0, -6.994558, 0, 8.335789, 173.26, -12, -232.82)
+metadata/building_design = "g"
+metadata/residential_plot = "plot_094"
+metadata/vacant = true
+
+[node name="bg_145" parent="BackgroundHouses" instance=ExtResource("103_town")]
+transform = Transform3D(6.670485, 0, 5.597202, 0, 8.7077, 0, -5.597202, 0, 6.670485, 162.75, -12, -224.23)
+lean = Vector2(-0.0164, 0.0205)
+
+[node name="bg_146" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(5.047817, 0, 7.209029, 0, 8.8006, 0, -7.209029, 0, 5.047817, 35.87, -12, -211.96)
+lean = Vector2(-0.0048, -0.0139)
+
+[node name="bg_147" parent="BackgroundHouses" instance=ExtResource("102_town")]
+transform = Transform3D(10.492819, 0, -0.918003, 0, 10.5329, 0, 0.918003, 0, 10.492819, 40.81, -12, -162.53)
+lean = Vector2(-0.0107, 0.007)
+
+[node name="plot_095" parent="." instance=ExtResource("6_5w0v8")]
+transform = Transform3D(7.11617, 0, -5.971176, 0, 9.2895, 0, 5.971176, 0, 7.11617, 26.64, -12, -161.21)
+metadata/building_design = "c"
+metadata/residential_plot = "plot_095"
+metadata/vacant = true
+
+[node name="bg_148" parent="BackgroundHouses" instance=ExtResource("102_town")]
+transform = Transform3D(-10.5329, 0, 0, 0, 10.5329, 0, 0, 0, -10.5329, 78.22, -12, -176.66)
+lean = Vector2(-0.0336, -0.0116)
+
+[node name="bg_149" parent="BackgroundHouses" instance=ExtResource("102_town")]
+transform = Transform3D(10.492819, 0, -0.918003, 0, 10.5329, 0, 0.918003, 0, 10.492819, 23.34, -12, -115.27)
+lean = Vector2(0.0351, 0.0024)
+
+[node name="bg_150" parent="BackgroundHouses" instance=ExtResource("102_town")]
+transform = Transform3D(0.918003, 0, -10.492819, 0, 10.5329, 0, 10.492819, 0, 0.918003, -26.35, -12, -192.67)
+lean = Vector2(0.0253, 0.0064)
+
+[node name="plot_096" parent="." instance=ExtResource("3_r7nyf")]
+transform = Transform3D(-0.968998, 0, -11.075693, 0, 11.118, 0, 11.075693, 0, -0.968998, 98.54, -12, -280.4)
+metadata/building_design = "e"
+metadata/residential_plot = "plot_096"
+metadata/vacant = true
+
+[node name="bg_151" parent="BackgroundHouses" instance=ExtResource("102_town")]
+transform = Transform3D(10.49701, 0, -0.86877, 0, 10.5329, 0, 0.86877, 0, 10.49701, -10.4, -12, -140.85)
+lean = Vector2(0.0153, 0.0112)
+
+[node name="bg_152" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-8.7599, 0, 0, 0, 8.7599, 0, 0, 0, -8.7599, 80.34, -12, -149.65)
+
+[node name="bg_153" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-8.767111, 0, -0.767023, 0, 8.8006, 0, 0.767023, 0, -8.767111, 72.5, -12, -148.84)
+lean = Vector2(0.0023, -0.002)
+
+[node name="bg_154" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(8.726566, 0, 0.763476, 0, 8.7599, 0, -0.763476, 0, 8.726566, 83.54, -12, -164.81)
+lean = Vector2(-0.0169, -0.0156)
+
+[node name="bg_155" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(0, 0, 8.7599, 0, 8.7599, 0, -8.7599, 0, 0, 27.4, -12, -148.32)
+lean = Vector2(-0.0178, 0.0172)
+
+[node name="bg_156" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(0, 0, 8.7599, 0, 8.7599, 0, -8.7599, 0, 0, 46.47, -12, -137.65)
+lean = Vector2(-0.0012, -0.0003)
+
+[node name="bg_157" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-4.37995, 0, -7.586296, 0, 8.7599, 0, 7.586296, 0, -4.37995, -17.68, -12, -128.72)
+lean = Vector2(-0.0172, -0.035)
+
+[node name="bg_158" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-0.767023, 0, -8.767111, 0, 8.8006, 0, 8.767111, 0, -0.767023, -22.13, -12, -142.74)
+
+[node name="bg_159" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-7.209029, 0, 5.047817, 0, 8.8006, 0, -5.047817, 0, -7.209029, -16.52, -12, -223.91)
+lean = Vector2(0.023, 0.0113)
+
+[node name="bg_160" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(-2.267229, 0, -8.461414, 0, 8.7599, 0, 8.461414, 0, -2.267229, -1.99, -12, -238.3)
+lean = Vector2(0.0003, -0.0017)
+
+[node name="bg_161" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(0, 0, -8.7599, 0, 8.7599, 0, 8.7599, 0, 0, 157.45, -12, -292.53)
+lean = Vector2(0.0126, 0.0222)
+
+[node name="bg_162" parent="BackgroundHouses" instance=ExtResource("101_town")]
+transform = Transform3D(-8.8006, 0, 0, 0, 8.8006, 0, 0, 0, -8.8006, 212.24, -12, -301.91)
+lean = Vector2(-0.0143, 0.0381)
+
+[node name="bg_163" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(7.17569, 0, -5.024472, 0, 8.7599, 0, 5.024472, 0, 7.17569, 15.44, -12, -185.02)
+lean = Vector2(-0.0031, -0.0044)
+
+[node name="bg_164" parent="BackgroundHouses" instance=ExtResource("100_town")]
+transform = Transform3D(6.194185, 0, -6.194185, 0, 8.7599, 0, 6.194185, 0, 6.194185, 232.29, -12, -340.92)
+lean = Vector2(0.0139, 0.0051)

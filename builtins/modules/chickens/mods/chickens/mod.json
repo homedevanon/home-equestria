@@ -1,0 +1,9 @@
+{
+	"id": "chickens",
+	"name": "Chickens",
+	"version": "0.1.0",
+	"author": "mitty",
+	"description": "The chicken coops at Sweet Apple Acres and by Fluttershy's cottage finally have chickens: a small flock pecks and wanders in front of each one.",
+	"game_version": "0.3.2-maredev",
+	"entry": "res://mods/chickens/main.gd"
+}

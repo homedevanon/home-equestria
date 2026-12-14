@@ -153,19 +153,21 @@ func _process_step(delta: float) -> void:
 		# Ancestry is broken (not the pose); never feed Jolt a NaN capsule.
 		velocity = Vector3.ZERO
 		return
-	if knockdown.step(self,delta,%XRControllerRight.is_button_pressed(jump_action)):
-		%HeadCollider.global_transform=cam.global_transform
-		return
-
-	# Head collider rides on the camera (kept from xr-kit).
-	%HeadCollider.global_transform = cam.global_transform
+	var down: bool = knockdown.step(self,delta,%XRControllerRight.is_button_pressed(jump_action))
+	# Sample after knockdown moves the rig. Avoid re-sending an identical
+	# shape transform while tracking is stationary or held at a finite pose.
+	var head := %HeadCollider as CollisionShape3D
+	if head.global_transform != cam.global_transform: head.global_transform = cam.global_transform
+	if down: return
 
 	# The body capsule stands under the headset. Camera position is expressed
 	# in Body space so room-scale walking moves the capsule, not just the view.
 	var cam_local: Vector3 = to_local(cam.global_position)
 	var head_h: float = clampf(cam_local.y, 0.6, 2.2)
-	_capsule.height = head_h
-	%BodyCollider.position = Vector3(cam_local.x, head_h * 0.5, cam_local.z)
+	var body_collider := %BodyCollider as CollisionShape3D
+	var center := Vector3(cam_local.x, head_h * 0.5, cam_local.z)
+	if _capsule.height != head_h: _capsule.height = head_h
+	if body_collider.position != center: body_collider.position = center
 
 	if seat != null:
 		# Seated, the turn stick still turns the view about the head (dev 2026-09-28: "can't turn

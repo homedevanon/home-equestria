@@ -261,6 +261,8 @@ func load_saved(working:=true,only:Array=[])->void:
 			else:map=_baseline(loc,rec).duplicate()
 			var merged_coverage:Image=rec.coverage.duplicate() if root_dir==working_dir else Image.create(REGION_SIZE,REGION_SIZE,false,Image.FORMAT_L8)
 			if not preload("res://world/terrain/terrain_overlay.gd").apply(map, bytes, coverage, bounds, merged_coverage): continue
+			if root_dir == PUBLISHED:
+				preload("res://world/terrain/stream_ground.gd").published(map, loc, "height")
 			var region:Object=terrain.data.get_region(loc);region.set_height_map(map);region.set_modified(true);region.set_edited(true);rec.coverage=merged_coverage
 			rec.bounds=rec.bounds.merge(bounds) if root_dir==working_dir and rec.bounds.size!=Vector2i.ZERO else bounds
 			rec.source="working" if root_dir==working_dir else "published";touched[loc]=true

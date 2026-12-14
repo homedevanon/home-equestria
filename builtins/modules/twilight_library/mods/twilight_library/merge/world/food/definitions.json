@@ -1,0 +1,402 @@
+{
+	"twilight-book-adventure-blue": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's adventure books (a circle on its spine). It goes on the Adventure shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_adventure_blue",
+		"name": "Adventure Book",
+		"price_bits": 0,
+		"size_m": [
+			0.046,
+			0.276,
+			0.192
+		],
+		"stack": 1
+	},
+	"twilight-book-adventure-brown": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's adventure books (a circle on its spine). It goes on the Adventure shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_adventure_brown",
+		"name": "Adventure Book",
+		"price_bits": 0,
+		"size_m": [
+			0.042,
+			0.274,
+			0.188
+		],
+		"stack": 1
+	},
+	"twilight-book-adventure-green": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's adventure books (a circle on its spine). It goes on the Adventure shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_adventure_green",
+		"name": "Adventure Book",
+		"price_bits": 0,
+		"size_m": [
+			0.052,
+			0.261,
+			0.192
+		],
+		"stack": 1
+	},
+	"twilight-book-adventure-purple": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's adventure books (a circle on its spine). It goes on the Adventure shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_adventure_purple",
+		"name": "Adventure Book",
+		"price_bits": 0,
+		"size_m": [
+			0.042,
+			0.285,
+			0.208
+		],
+		"stack": 1
+	},
+	"twilight-book-adventure-red": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's adventure books (a circle on its spine). It goes on the Adventure shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_adventure_red",
+		"name": "Adventure Book",
+		"price_bits": 0,
+		"size_m": [
+			0.049,
+			0.31,
+			0.228
+		],
+		"stack": 1
+	},
+	"twilight-book-history-blue": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's history books (a square on its spine). It goes on the History shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_history_blue",
+		"name": "History Book",
+		"price_bits": 0,
+		"size_m": [
+			0.053,
+			0.281,
+			0.204
+		],
+		"stack": 1
+	},
+	"twilight-book-history-brown": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's history books (a square on its spine). It goes on the History shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_history_brown",
+		"name": "History Book",
+		"price_bits": 0,
+		"size_m": [
+			0.033,
+			0.305,
+			0.208
+		],
+		"stack": 1
+	},
+	"twilight-book-history-green": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's history books (a square on its spine). It goes on the History shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_history_green",
+		"name": "History Book",
+		"price_bits": 0,
+		"size_m": [
+			0.033,
+			0.276,
+			0.191
+		],
+		"stack": 1
+	},
+	"twilight-book-history-purple": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's history books (a square on its spine). It goes on the History shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_history_purple",
+		"name": "History Book",
+		"price_bits": 0,
+		"size_m": [
+			0.041,
+			0.279,
+			0.185
+		],
+		"stack": 1
+	},
+	"twilight-book-history-red": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's history books (a square on its spine). It goes on the History shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_history_red",
+		"name": "History Book",
+		"price_bits": 0,
+		"size_m": [
+			0.044,
+			0.31,
+			0.227
+		],
+		"stack": 1
+	},
+	"twilight-book-magic-blue": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's magic books (a star on its spine). It goes on the Magic shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_magic_blue",
+		"name": "Magic Book",
+		"price_bits": 0,
+		"size_m": [
+			0.04,
+			0.274,
+			0.184
+		],
+		"stack": 1
+	},
+	"twilight-book-magic-brown": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's magic books (a star on its spine). It goes on the Magic shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_magic_brown",
+		"name": "Magic Book",
+		"price_bits": 0,
+		"size_m": [
+			0.059,
+			0.314,
+			0.226
+		],
+		"stack": 1
+	},
+	"twilight-book-magic-green": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's magic books (a star on its spine). It goes on the Magic shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_magic_green",
+		"name": "Magic Book",
+		"price_bits": 0,
+		"size_m": [
+			0.055,
+			0.303,
+			0.213
+		],
+		"stack": 1
+	},
+	"twilight-book-magic-purple": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's magic books (a star on its spine). It goes on the Magic shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_magic_purple",
+		"name": "Magic Book",
+		"price_bits": 0,
+		"size_m": [
+			0.053,
+			0.262,
+			0.191
+		],
+		"stack": 1
+	},
+	"twilight-book-magic-red": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's magic books (a star on its spine). It goes on the Magic shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_magic_red",
+		"name": "Magic Book",
+		"price_bits": 0,
+		"size_m": [
+			0.048,
+			0.267,
+			0.187
+		],
+		"stack": 1
+	},
+	"twilight-book-nature-blue": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's nature books (a heart on its spine). It goes on the Nature shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_nature_blue",
+		"name": "Nature Book",
+		"price_bits": 0,
+		"size_m": [
+			0.032,
+			0.305,
+			0.201
+		],
+		"stack": 1
+	},
+	"twilight-book-nature-brown": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's nature books (a heart on its spine). It goes on the Nature shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_nature_brown",
+		"name": "Nature Book",
+		"price_bits": 0,
+		"size_m": [
+			0.033,
+			0.299,
+			0.211
+		],
+		"stack": 1
+	},
+	"twilight-book-nature-green": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's nature books (a heart on its spine). It goes on the Nature shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_nature_green",
+		"name": "Nature Book",
+		"price_bits": 0,
+		"size_m": [
+			0.051,
+			0.264,
+			0.193
+		],
+		"stack": 1
+	},
+	"twilight-book-nature-purple": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's nature books (a heart on its spine). It goes on the Nature shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_nature_purple",
+		"name": "Nature Book",
+		"price_bits": 0,
+		"size_m": [
+			0.037,
+			0.288,
+			0.212
+		],
+		"stack": 1
+	},
+	"twilight-book-nature-red": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's nature books (a heart on its spine). It goes on the Nature shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_nature_red",
+		"name": "Nature Book",
+		"price_bits": 0,
+		"size_m": [
+			0.042,
+			0.296,
+			0.219
+		],
+		"stack": 1
+	},
+	"twilight-book-science-blue": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's science books (a triangle on its spine). It goes on the Science shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_science_blue",
+		"name": "Science Book",
+		"price_bits": 0,
+		"size_m": [
+			0.046,
+			0.265,
+			0.195
+		],
+		"stack": 1
+	},
+	"twilight-book-science-brown": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's science books (a triangle on its spine). It goes on the Science shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_science_brown",
+		"name": "Science Book",
+		"price_bits": 0,
+		"size_m": [
+			0.052,
+			0.329,
+			0.229
+		],
+		"stack": 1
+	},
+	"twilight-book-science-green": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's science books (a triangle on its spine). It goes on the Science shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_science_green",
+		"name": "Science Book",
+		"price_bits": 0,
+		"size_m": [
+			0.038,
+			0.319,
+			0.233
+		],
+		"stack": 1
+	},
+	"twilight-book-science-purple": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's science books (a triangle on its spine). It goes on the Science shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_science_purple",
+		"name": "Science Book",
+		"price_bits": 0,
+		"size_m": [
+			0.054,
+			0.261,
+			0.19
+		],
+		"stack": 1
+	},
+	"twilight-book-science-red": {
+		"category": "tools",
+		"consume": false,
+		"description": "One of Twilight's science books (a triangle on its spine). It goes on the Science shelf in the Golden Oak Library.",
+		"drink": false,
+		"mass": 0.6,
+		"model": "../../../mods/twilight_library/models/book_science_red",
+		"name": "Science Book",
+		"price_bits": 0,
+		"size_m": [
+			0.037,
+			0.313,
+			0.22
+		],
+		"stack": 1
+	}
+}
