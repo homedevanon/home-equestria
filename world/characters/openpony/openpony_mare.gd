@@ -40,6 +40,7 @@ var _eye_rest_from_pose := Transform3D.IDENTITY
 var _eye_details := Vector3(1.0, 0.0, 0.0)
 const CLIPS := "res://world/characters/openpony/openpony_anims.glb"
 const FLANK_MARK := "res://world/characters/blue_fast/blue_fast_RD_FlankMark.png"
+static var _imported_mark_material := preload("res://world/names/id_alias.gd").legacy_id("flank_mark").replace("_", "")
 ## Painted by tools/paint_openpony_lashes.py from the devkit UV guide (local-only).
 const LASHES := "res://world/characters/openpony/lashes.png"
 
@@ -375,7 +376,7 @@ func _material_for(mesh_name: String, material_name: String) -> Material:
 	var mat := StandardMaterial3D.new()
 	mat.roughness = 1.0
 	mat.cull_mode = BaseMaterial3D.CULL_BACK
-	if "flankmark" in material_name:
+	if "flankmark" in material_name or _imported_mark_material in material_name:
 		mat.albedo_texture = load(FLANK_MARK)
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		mat.alpha_scissor_threshold = 0.5

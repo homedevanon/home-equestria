@@ -1,6 +1,6 @@
 # Home: Equestria
 
-Home: Equestria is a life sim for desktop and VR. The current version is [**0.4.0-maredev**](https://github.com/homedevanon/home-equestria/releases/tag/0.4.0-maredev).
+Home: Equestria is a life sim for desktop and VR. The current version is [**0.4.0.1-maredev**](https://github.com/homedevanon/home-equestria/releases/tag/0.4.0.1-maredev).
 
 ### Install the game
 
@@ -20,7 +20,7 @@ On desktop builds from 0.3.2-maredev onward, choose **Update** on the title scre
 
 ### Run from source
 
-Clone `main` and download all three `source-data` ZIP files from the [0.4.0-maredev release](https://github.com/homedevanon/home-equestria/releases/tag/0.4.0-maredev). Extract all three beside `project.godot` to supply the terrain, foliage and other game data. Open the project in Godot 4.5.
+Clone `main` and download all three `source-data` ZIP files from the [0.4.0.1-maredev release](https://github.com/homedevanon/home-equestria/releases/tag/0.4.0.1-maredev). Extract all three beside `project.godot` to supply the terrain, foliage and other game data. Open the project in Godot 4.5.
 
 The [dev branch](https://github.com/homedevanon/home-equestria/tree/dev) may require newer data. For nightly builds, select **Settings → Updates → Builds → Nightly**. The matching source is on the [nightly branch](https://github.com/homedevanon/home-equestria/tree/nightly).
 

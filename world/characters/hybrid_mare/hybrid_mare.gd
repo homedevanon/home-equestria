@@ -87,6 +87,7 @@ var _lip_tone := 0.0
 ## ".L/.R" suffixes as "_L/_R", so match on the prefix).
 const WING_PREFIX := "wing folded"
 const MARK_PREFIX := "Flank mark"
+const IMPORT_IDS := preload("res://world/names/id_alias.gd")
 ## OpenPony's devkit head occlusion bake (Left_Head_Mixed_AO), the head's counterpart of BODY_AO.
 const HEAD_AO := preload("res://world/characters/openpony/native/body_ao.png")
 ## Coat colour the head must match; identity.coat_fill when an identity is set.
@@ -268,8 +269,11 @@ func _ready() -> void:
 	_adult_head_transform = model_root.transform * Transform3D(Basis.from_scale(head_scale), head_offset)
 	head.transform = _adult_head_transform * (FILLY_FIT.head_frame() if identity.filly else Transform3D.IDENTITY)
 	var head_model: Node = head.get("model")
+	# The head comes from a complete second rig. Its spare mark must never
+	# follow the neck or get baked into either of the combined body meshes.
+	var imported_mark := IMPORT_IDS.legacy_id("Flank Mark")
 	for node in head_model.find_children("*", "MeshInstance3D", true, false):
-		if String(node.name) in HIDDEN_HEAD_MESHES:
+		if String(node.name) in HIDDEN_HEAD_MESHES or node.name == imported_mark:
 			(node as MeshInstance3D).visible = false
 		if node.name == "Unicorn Horn":
 			(node as MeshInstance3D).visible = identity.has_horn()
@@ -278,6 +282,14 @@ func _ready() -> void:
 				magic.name = "UnicornMagic"
 				add_child(magic)
 				magic.setup(node, UNICORN_MAGIC.color_for(identity))
+	# Packed body scenes retain their original node labels. Normalize only
+	# the two instances before background, outfit and touch code find them.
+	var imported_prefix := IMPORT_IDS.legacy_id(MARK_PREFIX)
+	if imported_prefix != MARK_PREFIX:
+		for patch: MeshInstance3D in _model.find_children(imported_prefix + "_?", "MeshInstance3D", true, false):
+			var side := String(patch.name).right(2)
+			if side in ["_L", "_R"]:
+				patch.name = MARK_PREFIX + side
 	_dress_body_for_race()
 	var head_skeleton: Skeleton3D = head.get("skeleton")
 	if head_skeleton == null:

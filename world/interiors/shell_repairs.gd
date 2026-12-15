@@ -10,7 +10,13 @@ static func triangle_key(a: Vector3,b: Vector3,c: Vector3) -> String:
 	points.sort()
 	return "|".join(points)
 static func apply(house: Node3D) -> void:
+	# Packed cottages can still carry the pre-migration metadata key. Recover
+	# the design before any shell repairs, lining, floor or furniture decisions.
 	if house.has_meta("horseville_cottage"): return
+	var previous := preload("res://world/names/id_alias.gd").legacy_id("horseville") + "_cottage"
+	if house.has_meta(previous):
+		house.set_meta("horseville_cottage", house.get_meta(previous))
+		return
 	var design: String = house.scene_file_path.get_file().get_basename().trim_prefix("house_")
 	if design == "a":
 		preload("res://world/interiors/shell_repairs/a_inner_wall.gd").apply(house)
