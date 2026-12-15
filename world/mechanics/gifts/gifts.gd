@@ -13,8 +13,9 @@ const HAND_OVER := preload("res://world/mechanics/hand_over.gd")
 const SFX := preload("res://world/audio/interaction_sounds.gd")
 const AWARENESS := preload("res://world/ai/pony_awareness.gd")
 const STORE := preload("res://world/inventory/inventory_store.gd")
+const MEMORY := preload("res://world/mechanics/gifts/gift_memory.gd")
 const TASTES_PATH := "res://world/mechanics/data/tastes.json"
-const LOG_KEY := "gift_log"               # {pony_id: {"day": int, "count": int}}
+const LOG_KEY := "gift_log"               # {pony_id: {"day": int, "count": int, "recent": [...] }}
 const SIGNATURE_KEY := "signature_given"  # {pony_id: day}
 const DIMINISH := [1.0, 0.5, 0.25]        # 1st, 2nd, 3rd gift to her today; 4th+ = 0
 const MAX_POINTS := 5
@@ -67,7 +68,9 @@ static func tastes() -> Dictionary:
 
 static func taste(pony_id: String) -> Dictionary:
 	var table := tastes()
-	return table.get(pony_id, table.default)
+	if pony_id.is_empty(): return table.default
+	if not table.has(pony_id): table[pony_id] = MEMORY.personal(table.default, pony_id)
+	return table[pony_id]
 
 ## -1 dislike, 0 neutral, 1 like, 2 love (love beats dislike beats like).
 static func liking(pony_id: String, item_id: String) -> int:
@@ -151,7 +154,7 @@ func received(pony: Node3D, pony_id: String, item_id: String, ref := "gift") -> 
 		if not gift_log is Dictionary:
 			gift_log = {}
 			context.state[LOG_KEY] = gift_log
-		(gift_log as Dictionary)[pony_id] = {"day": day, "count": n + 1}
+		MEMORY.remember(gift_log, pony_id, item_id, day, n+1, like, taste(pony_id))
 		context._changed()
 		var impressions: Variant = context.get("impressions")
 		if worth > 0 and is_instance_valid(impressions):
@@ -176,7 +179,7 @@ func declined(pony: Node3D, pony_id: String, item_id: String, why: String) -> vo
 
 ## "Anon held out a red scarf for you to wear. You cannot wear it: ... You did not take it; tell him kindly."
 static func decline_note(item_id: String, why: String) -> String:
-	return "Anon offered you %s to wear, which you can't. %s You didn't take it, so turn him down kindly." % [phrase(item_id), why.strip_edges()]
+	return "Anon held out %s for you to wear. You cannot wear it: %s You did not take it; tell him kindly." % [phrase(item_id), why.strip_edges()]
 
 ## Her one observed line: "Anon gave you a tea set (home good, worth 25 bits). You like that kind of thing."
 static func note(pony: Node3D, item_id: String, like: int) -> String:
@@ -311,6 +314,8 @@ func give_to_anon(pony_id: String, pony: Node3D, item_id: String) -> Dictionary:
 	elif context.has_method("record"):
 		context.record("gift", text, [pony_id, "player"], [pony_id, "player"])
 	if is_instance_valid(pony): SFX.play_purchase(pony)
-	LEDGER.say(inventory, "%s gave you %s." % [name, what])
+	var receiver := get_tree().get_first_node_in_group("hand_feeding") if is_inside_tree() else null
+	if receiver == null or not receiver.has_method("incoming") or not receiver.incoming(pony, item_id, where):
+		LEDGER.say(inventory, "%s gave you %s." % [name, what])
 	var label := str(ITEM_CATALOG.definition(item_id).get("name", item_id)).to_lower()
 	return {"status": "completed", "reason": "Anon now has the %s in his %s" % [label, "hand" if where == "hand" else "briefcase"]}

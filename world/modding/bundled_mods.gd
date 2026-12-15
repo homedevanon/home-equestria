@@ -1,6 +1,7 @@
 extends RefCounted
-## Bundled mods (dev 2026-11-08, M-MOD-08): the install carries authors' own .pck files unchanged in
-## a mods/bundled/ folder with bundled_mods.json (staged by the private tools/bundled_mods/stage.py):
+## Integrated mods are built from builtins/modules and ship inside the game data pack.
+## Each directory in gameplay.bin starts at the offset in the catalog. External
+## --bundled-dir fixtures and old installs retain individual file paths.
 ##   {"format": 1, "mods": [{"id", "title", "author", "version", "file", "sha256", "default_on",
 ##     "source_url", "update_url" (optional, https), "patches": {"<mod id>": "<exact version>"}
 ##     (devanon patch packs only), "debug_only" (optional: mounted and listed only with the developer
@@ -10,6 +11,8 @@ extends RefCounted
 ## downloaded updates (world/update/mod_updates.gd writes user://mods/bundled_updates/ and its
 ## index.json; the install folder is never written). Nothing here runs per frame.
 
+const INTERNAL := "res://builtins/runtime"
+const LIBRARY := "gameplay.bin"
 const INDEX := "bundled_mods.json"
 const UPDATES := "user://mods/bundled_updates"
 const SETTINGS := "user://mods/mods.cfg"
@@ -23,6 +26,7 @@ static func dir() -> String:
 	for i in args.size():
 		if args[i] == "--bundled-dir" and i + 1 < args.size(): return args[i + 1]
 		if args[i].begins_with("--bundled-dir="): return args[i].substr(14)
+	if FileAccess.file_exists(INTERNAL.path_join(INDEX)): return INTERNAL
 	if not OS.has_feature("template"): return ""
 	if OS.has_feature("android"):
 		var packs: GDScript = load("res://tools/build/packs.gd")
@@ -47,6 +51,15 @@ static func entries(folder: String) -> Array[Dictionary]:
 	var doc: Dictionary = json.data
 	if int(doc.get("format", 0)) != 1 or not doc.get("mods") is Array:
 		push_warning("[mods] %s: unknown format" % folder.path_join(INDEX)); return out
+	var internal := folder == INTERNAL
+	var library := INTERNAL.path_join(LIBRARY)
+	var length := 0
+	if internal:
+		var data := FileAccess.open(library, FileAccess.READ)
+		if data == null or data.get_length() != int(doc.get("library_bytes", 0)) or data.get_buffer(14).get_string_from_ascii() != "HOME_MODULES_1":
+			push_error("[mods] The game's built-in data and catalog do not match.")
+			return out
+		length = data.get_length()
 	var id_check := RegEx.create_from_string(ID_PATTERN)
 	var seen := {}
 	for raw: Variant in doc.mods:
@@ -64,13 +77,17 @@ static func entries(folder: String) -> Array[Dictionary]:
 		var update_url := str(item.get("update_url", ""))
 		# Installs keep packs flat (mods/bundled/<file>); the source-run staging folder keeps
 		# each one in <folder>/<file> (private tools/bundled_mods/stage.py).
-		var path := folder.path_join(file)
-		if not FileAccess.file_exists(path):
+		var path := library if internal else folder.path_join(file)
+		var offset := int(item.get("offset", 0)) if internal else 0
+		if internal and (offset < 32 or offset > length - 128 or offset % 32 != 0):
+			push_error("[mods] Invalid built-in directory for %s" % id)
+			continue
+		if not internal and not FileAccess.file_exists(path):
 			for sub: String in DirAccess.get_directories_at(folder):
 				if FileAccess.file_exists(folder.path_join(sub).path_join(file)):
 					path = folder.path_join(sub).path_join(file); break
 		out.append({"id": id, "title": str(item.get("title", id)), "author": str(item.get("author", "")),
-			"version": str(item.get("version", "")).strip_edges(), "file": file, "path": path,
+			"version": str(item.get("version", "")).strip_edges(), "file": file, "path": path, "offset": offset,
 			"sha256": str(item.get("sha256", "")).to_lower(), "default_on": item.get("default_on", true) == true,
 			"source_url": str(item.get("source_url", "")), "update_url": update_url if update_url.begins_with("https://") else "",
 			"patches": patches, "order": int(item.get("order", 0)) if (item.get("order") is int or item.get("order") is float) else 0,

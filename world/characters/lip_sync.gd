@@ -113,7 +113,7 @@ static func analyse_async(wav_path: String, dialog: String, on_done: Callable) -
 	var finish := func(cues: Array) -> void:
 		if thread.is_started(): thread.wait_to_finish()
 		_threads.erase(thread)
-		# The speaker may be gone by now (Twilight despawns at the opening's teleport).
+		# The speaker may be gone by now (Purple Smart despawns at the opening's teleport).
 		if on_done.is_valid(): on_done.call(cues)
 	thread.start(func() -> void:
 		var cues := analyse(wav_path, dialog)

@@ -14,7 +14,7 @@ extends RefCounted
 const MANIFEST := "res://world/audio/ponese/v2/manifest.json"
 const STYLE_SETTING := "voice/ponese_style"
 const STYLES := ["syllables", "letters"]
-const MANE_SIX := ["applejack", "fluttershy", "pinkie_pie", "rainbow_dash", "rarity", "twilight_sparkle"]
+const MANE_SIX := ["applesack", "flustershy", "ponka_po", "blue_fast", "charity", "purple_smart"]
 ## Base pitch per kind of pony; ponese sits a little above the speaking voice.
 const KIND_PITCH := {"mare": 1.12, "filly": 1.14, "stallion": 1.02, "colt": 1.1}
 ## Rhubarb mouth shapes for grain vowels and letter names.
@@ -61,7 +61,7 @@ static func pony_kind(profile: Dictionary) -> String:
 ## Stable per-pony voice: bank, base pitch, intonation range, pace and tone.
 static func identity_voice(profile: Dictionary) -> Dictionary:
 	var id := str(profile.get("id", "background"))
-	var seed_value := stable_hash(id)
+	var seed_value := stable_hash(preload("res://world/names/id_alias.gd").legacy_id(id))
 	var data := manifest()
 	var banks: Dictionary = data.get("banks", {})
 	var kind := pony_kind(profile)

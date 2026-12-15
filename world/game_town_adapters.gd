@@ -1,5 +1,5 @@
 extends RefCounted
-## Building attachments on the streamed Ponyville town: two-sided triangle colliders, Trixie's
+## Building attachments on the streamed Horseville town: two-sided triangle colliders, Trixie's
 ## wagon, the farm, the walk-in Hayburger, the special homes, the balloon and the render budget.
 ## Split out of game.gd's _ready (2026-10-13), same order, before navigation and the player load.
 
@@ -11,7 +11,7 @@ static func attach(game: Node3D, town: Node) -> void:
 		if holder.shape is ConcavePolygonShape3D:(holder.shape as ConcavePolygonShape3D).backface_collision=true
 	# Props that stood on ground the building pads raised come up with it (tools/terrain/
 	# pad_lifts.gd writes the list; the kit dressing applies its own rows).
-	var lifts_path := "res://world/towns/ponyville/pad_lifts.json"
+	var lifts_path := "res://world/towns/horseville/pad_lifts.json"
 	if FileAccess.file_exists(lifts_path):
 		var lifts: Variant = JSON.parse_string(FileAccess.get_file_as_string(lifts_path))
 		if lifts is Dictionary:
@@ -23,7 +23,7 @@ static func attach(game: Node3D, town: Node) -> void:
 	# Trixie's wagon is her home: its own house space, bed and doorway.
 	town.add_child(preload("res://world/buildings/trixie_wagon.gd").new())
 	# Sweet Apple Acres fences and orchard, on the north outskirts (farm_layout.json).
-	town.add_child(preload("res://world/props/ponyville/farm_dressing.gd").new())
+	town.add_child(preload("res://world/props/horseville/farm_dressing.gd").new())
 	# A walk-in Hayburger replaces its former filled scenery collider before
 	# navigation/player loading. Customer visits start once population is ready.
 	game.hayburger = preload("res://world/buildings/hayburger/hayburger_runtime.gd").new()
@@ -31,9 +31,9 @@ static func attach(game: Node3D, town: Node) -> void:
 	var zecora_hut:Node3D=town.get_node_or_null("RNLScenery/Everfree/Zecora/zecorahut_2_01") as Node3D
 	if zecora_hut!=null:
 		preload("res://world/buildings/zecora/zecora_hut.gd").attach(zecora_hut)
-	var cottage: Node3D = town.get_node_or_null("RNLScenery/Everfree/Fluttershy/snazzys_fluttershy_cottage_01") as Node3D
+	var cottage: Node3D = town.get_node_or_null("RNLScenery/Everfree/Flustershy/snazzys_fluttershy_cottage_01") as Node3D
 	if cottage != null:
-		preload("res://world/buildings/fluttershy/cottage.gd").attach(cottage)
+		preload("res://world/buildings/flustershy/cottage.gd").attach(cottage)
 	var library: Node3D = town.get_node_or_null("RNLScenery/West/Library/goldenoaklibrary_01") as Node3D
 	if library != null:
 		preload("res://world/buildings/golden_oak/golden_oak.gd").attach(library)
@@ -41,7 +41,7 @@ static func attach(game: Node3D, town: Node) -> void:
 	var boutique_home: Script = load("res://world/buildings/boutique/boutique.gd") as Script
 	if boutique != null and boutique_home != null and boutique_home.can_instantiate():
 		boutique_home.call("attach", boutique)
-	# Rainbow Dash's walk-in Cloudominium (dev 2026-09-28). Loaded, not preloaded: a broken
+	# Blue Fast's walk-in Cloudominium (dev 2026-09-28). Loaded, not preloaded: a broken
 	# interior script must not stop the whole game from starting.
 	var cloudominium: Node3D = town.get_node_or_null("RNLScenery/East/Sky/cloudominium_01") as Node3D
 	var cloud_home: Script = load("res://world/buildings/cloudominium/cloudominium.gd") as Script
@@ -57,7 +57,14 @@ static func attach(game: Node3D, town: Node) -> void:
 	# preloaded: it costs a static prop until someone paints, and a broken script cannot stop boot.
 	var painting: Script = load("res://world/painting/station_install.gd") as Script
 	if painting != null and painting.can_instantiate(): painting.call("attach", town)
+	# The new timber apron shares the existing waiting room. Fit it before batching scenery.
+	preload("res://world/express/concourse.gd").attach(town)
 	game.balloon=preload("res://world/vehicles/balloon/balloon.gd").attach(town)
 	# Small parts stop casting shadows; houses become occluders (world/performance/).
 	var budget: Node = preload("res://world/performance/town_render_budget.gd").new()
 	budget.name = "RenderBudget"; town.add_child(budget); budget.setup(town)
+	# Summer tree crowns cast their sun shadow from solid hulls once the budget has merged the
+	# tree casters (dev 2026-12-13; --try=no_crown_hulls keeps the leaf cards for one launch).
+	preload("res://world/performance/crown_hull_shadows.gd").attach(town)
+	preload("res://world/performance/house_impostors.gd").attach(town)
+	preload("res://world/performance/town_scenery_lod.gd").attach(town)

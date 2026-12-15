@@ -15,6 +15,8 @@ const APP_FILES := preload("res://tools/build/packs.gd")
 const KEY_NAMES := ["api_key.txt", "api_key.txt.txt"]
 var panel: Node  # spatial_menu_panel: send_key(InputEventKey), refresh()
 var status: Label
+var _hint: Label
+var _load_button: Button
 var _shift := false
 var _letters: Array[Button] = []
 
@@ -26,6 +28,7 @@ func setup(surface: Node, width: float, font: int) -> void:
 	hint.add_theme_font_size_override("font_size", font - 4); hint.theme_type_variation = "Muted"
 	hint.text = "Typing into the field above. Or put the key in api_key.txt (next to the game; on a headset in the app's files folder, Android/data/.../files) and press Load key file."
 	add_child(hint)
+	_hint = hint
 	# The bottom row is 13.1 keys and 5 gaps wide, the letter rows 12 and 11: both fit `width`.
 	var key_width := minf((width - 4.0 * 11.0) / 12.0, (width - 4.0 * 5.0) / 13.1)
 	for row: String in ROWS:
@@ -42,8 +45,17 @@ func setup(surface: Node, width: float, font: int) -> void:
 	var enter := _key(bottom, "Enter", key_width * 1.4, font); enter.pressed.connect(func(): _send(KEY_ENTER, 0))
 	var clear := _key(bottom, "Clear", key_width * 1.4, font); clear.pressed.connect(_clear)
 	var file := _key(bottom, "Load key file", key_width * 2.6, font); file.pressed.connect(_load_file)
+	_load_button = file
 	status = Label.new(); status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_font_size_override("font_size", font - 4); add_child(status)
+
+## The credential-file shortcut is only for the provider page.
+func set_provider_mode(enabled: bool) -> void:
+	if _load_button.visible == enabled: return
+	_hint.visible = enabled
+	_load_button.visible = enabled
+	status.text = ""
+
 
 func _key(parent: Node, text: String, width: float, font: int) -> Button:
 	var b := Button.new(); b.text = text; b.focus_mode = Control.FOCUS_NONE
@@ -93,6 +105,7 @@ static func file_candidates(android: bool, exported: bool, user_data: String, ex
 	return candidates
 
 func _load_file(candidates: Array[String] = []) -> void:
+	if _load_button != null and not _load_button.visible: return
 	var edit := _focused_edit() as LineEdit
 	if edit == null: status.text = "Tap a key field first, then load the file into it."; return
 	if candidates.is_empty():

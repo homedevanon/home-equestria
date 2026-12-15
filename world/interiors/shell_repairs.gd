@@ -10,6 +10,7 @@ static func triangle_key(a: Vector3,b: Vector3,c: Vector3) -> String:
 	points.sort()
 	return "|".join(points)
 static func apply(house: Node3D) -> void:
+	if house.has_meta("horseville_cottage"): return
 	var design: String = house.scene_file_path.get_file().get_basename().trim_prefix("house_")
 	if design == "a":
 		preload("res://world/interiors/shell_repairs/a_inner_wall.gd").apply(house)

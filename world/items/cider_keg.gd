@@ -14,7 +14,7 @@ const SERVINGS := 8
 const MUG_FULL := "food:sweet-apple-acres-cider"
 const MUG_EMPTY := "food-empty:sweet-apple-acres-cider"
 const BUCKET := "res://world/props/household/fishing-bucket.scn"
-const KEG := "res://world/props/ponyville_kit/barrel.glb"
+const KEG := "res://world/props/horseville_kit/barrel.glb"
 
 static func is_keg(id: String) -> bool:
 	if id == ID: return true

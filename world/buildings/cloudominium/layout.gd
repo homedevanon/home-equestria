@@ -1,5 +1,5 @@
 extends RefCounted
-## Rainbow Dash's Cloudominium interior: the one shared room frame (dev 2026-09-28).
+## Blue Fast's Cloudominium interior: the one shared room frame (dev 2026-09-28).
 ## References: art/references/cloudominium-2026-09-28/ (sources.json).
 ##
 ## Frame: origin on the tower axis at the hall floor, which is the cloud top at the door; +Y up;

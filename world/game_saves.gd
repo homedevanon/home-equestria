@@ -28,7 +28,7 @@ const CATALOGUE := preload("res://world/saves/save_catalogue.gd")
 const PREVIEW := preload("res://world/saves/save_preview.gd")
 ## Names, tags and stars travel with a checkpoint when it is archived or deleted (world/saves/save_shelf.gd).
 const SHELF := preload("res://world/saves/save_shelf.gd")
-const COTTAGE_RESUME := preload("res://world/buildings/fluttershy/cottage_checkpoint_resume.gd")
+const COTTAGE_RESUME := preload("res://world/buildings/flustershy/cottage_checkpoint_resume.gd")
 ## Scenario mods (world/modding/scenario.gd, M-MOD-10): checkpoints carry their world's scenario
 ## stamp (additive "scenario": {id, name}, no format bump; also in the menu header), and a scenario
 ## save loads only while that scenario mod runs, a vanilla one only while none does. Title
@@ -188,7 +188,7 @@ static func _from_4(doc: Dictionary) -> Dictionary:
 	doc.books = {}; doc.format = 5
 	return doc
 
-## Wardrobe migration (dev 2026-10-14): Anon's human clothes are bought at Rarity's Boutique and
+## Wardrobe migration (dev 2026-10-14): Anon's human clothes are bought at Charity's Boutique and
 ## kept in his wardrobe, not carried. A checkpoint without clothes.owned is from before: its
 ## bought outfits and wing sandals leave the briefcase (hands and ground too) for clothes.owned,
 ## and every colour and pattern he was wearing stays his (world/customization/clothing_profile.gd
@@ -271,7 +271,7 @@ static func invalid_reason(doc:Variant,world_id:String)->String:
 	if not doc is Dictionary or format_of(doc)!=FORMAT or doc.get("world_id")!=world_id:return "header"
 	if not CLOCK.valid_state(doc.get("clock")):return "clock"
 	if not doc.get("life") is Dictionary or not doc.get("population") is Dictionary:return "life/population shape"
-	if not doc.life.is_empty() and not LIFE.valid(doc.life,world_id):return "life"
+	if not doc.life.is_empty() and not LIFE.valid(doc.life,world_id):return "life (%s)"%LIFE_CHECKPOINT.last_reason
 	if not doc.population.is_empty() and not POPULATION.new().apply_data(doc.population):return "population roster"
 	if not valid_vector(doc.get("position")):return "player position"
 	if not CONTEXT._valid_state(doc.get("context"),world_id):return "world context"
@@ -455,11 +455,14 @@ func snapshot()->Dictionary:
 	# remains eligible next load; ordinary movement or successful repair stamps it.
 	if not pending_cottage_feet.is_finite() or at.distance_to(pending_cottage_feet) > .001:
 		result["cottage_layout_revision"] = COTTAGE_RESUME.REVISION
+	if "express" in host and is_instance_valid(host.express):host.express.checkpoint.save(host.express,result)
 	if "balloon" in host and is_instance_valid(host.balloon):result["balloon"]=host.balloon.checkpoint()
 	if "food_world" in host and is_instance_valid(host.food_world): result["food"] = host.food_world.snapshot()
 	if "shop_world" in host and is_instance_valid(host.shop_world): result["shops"] = host.shop_world.snapshot()
 	if "needs" in host and is_instance_valid(host.needs): result["needs"] = host.needs.snapshot()
 	if "wing_flight" in body: result["wing_flight"] = body.wing_flight.snapshot()
+	var homes:=get_tree().get_first_node_in_group("cantertown_homes")
+	if homes!=null:result["cantertown_homes"]=homes.snapshot()
 	if "apple_bucking" in host and is_instance_valid(host.apple_bucking): result["harvest"] = host.apple_bucking.snapshot()
 	# Each resident's place in today's day card (world/life/day/day_runner.gd). Additive, like the
 	# residents' "live"/"state": older saves lack them and load as before.
@@ -485,7 +488,7 @@ func snapshot()->Dictionary:
 ## set down where they were.
 func _resident_state(id:String,actor:Node3D)->Dictionary:
 	var nav:Node=actor.get_node_or_null("Navigator")
-	if nav==null or actor.get("sleeping")==true or actor.has_meta("balloon_passenger"):return {}
+	if nav==null or actor.get("sleeping")==true or actor.has_meta("balloon_passenger") or actor.has_meta("express_passenger"):return {}
 	var movement:Dictionary={}
 	var director:Node=host.get("director")
 	if is_instance_valid(director) and director.get("actions")!=null:
@@ -607,7 +610,7 @@ static func _plan_mech(mech:Dictionary)->Dictionary:
 		out[key]=clean
 	return out
 
-## "Your home, Ponyville", "Near Sugarcube Corner, Ponyville", "Near Everfree Forest".
+## "Your home, Horseville", "Near Sugarcube Corner, Horseville", "Near Everfree Forest".
 func _place_text(at:Vector3)->String:
 	var region:Dictionary=preload("res://world/ai/pony_awareness.gd").place_at(at)
 	var region_name:=str(region.get("name",""))
@@ -628,7 +631,7 @@ func _place_text(at:Vector3)->String:
 	if region_name.is_empty():return ""
 	return region_name if bool(region.get("inside",false)) else "Near "+region_name
 
-## Where the player stands now, as a save would name it ("Golden Oak Library, Ponyville").
+## Where the player stands now, as a save would name it ("Golden Oak Library, Horseville").
 func place_now()->String:
 	if not is_instance_valid(host) or not host.get("player") is Node3D:return ""
 	var camera:Node3D=host._find_camera(host.player)
@@ -688,16 +691,16 @@ func commit_harvest(receipt:String,amount:int,proposed:Dictionary)->bool:
 	# One pay path (world/mechanics/ledger.gd): the same checkpointed credit, plus a receipt, a
 	# "paid" fact and the "harvested" fact (counters only; shared_activity owns the memory), all
 	# staged into doc.context so the one checkpoint holds them. The town pays until the jobs core
-	# moves the basket wage to Applejack (WP5).
-	var harvested:Dictionary={"actor":"player","target":"applejack","item":"apple","count":1,"ref":receipt,"key":"harvested:"+receipt}
+	# moves the basket wage to Applesack (WP5).
+	var harvested:Dictionary={"actor":"player","target":"applesack","item":"apple","count":1,"ref":receipt,"key":"harvested:"+receipt}
 	var opts:Dictionary={"persist":persist,"receipt":receipt,"checkpoint":doc.context,"facts":[["harvested",harvested]]}
 	var jobs:Node=JOBS.of(host.get_tree()) if host.is_inside_tree() else null
 	if jobs!=null and jobs.get("context")!=host.world_context:jobs=null
 	if not LEGACY.old_jobs():
-		# Jobs core (row "orchard_bucking"): Applejack pays the basket from her purse, then Big
+		# Jobs core (row "orchard_bucking"): Applesack pays the basket from her purse, then Big
 		# Mac, then the town; the "worked" fact rides in the same checkpoint. `-- --old-jobs`: the town.
-		opts["payers"]=JOBS.payers_for(jobs.spec("orchard_bucking").get("payers") if jobs!=null else ["applejack","big_mcintosh","town"],"")
-		opts["facts"].append(["worked",{"actor":"player","target":"applejack","item":"apple","count":1,"ref":"orchard_bucking","key":"worked:"+receipt}])
+		opts["payers"]=JOBS.payers_for(jobs.spec("orchard_bucking").get("payers") if jobs!=null else ["applesack","big_mcintosh","town"],"")
+		opts["facts"].append(["worked",{"actor":"player","target":"applesack","item":"apple","count":1,"ref":"orchard_bucking","key":"worked:"+receipt}])
 	var paid:bool=LEDGER.transfer(host,"town","player",amount,"harvest",opts).is_empty()
 	busy=false
 	if paid and jobs!=null and not LEGACY.old_jobs():jobs.count_unit("orchard_bucking","player")
@@ -809,6 +812,14 @@ func _save_task(path:String,doc:Dictionary,world_id:String,frame:Variant=null,jo
 
 func _write_checkpoint(path:String,doc:Dictionary,world_id:String,frame:Variant,journal_path:String)->void:
 	_invalid_reason=invalid_reason(doc,world_id)
+	# A broken daily-life plan refused the whole save ("state could not be saved: invalid life", thread
+	# 2026-12-09). Save without it: an empty plan is valid, and the load lets the ponies plan their day
+	# again, as it does for a plan it cannot restore ("Pony plans were reset"). A shallow copy: the
+	# snapshot may still be read on the main thread.
+	if _invalid_reason.begins_with("life ("):
+		push_warning("[saves] pony plans left out of the save: invalid %s"%_invalid_reason)
+		doc=doc.duplicate();doc.life={}
+		_invalid_reason=invalid_reason(doc,world_id)
 	_invalid=_invalid_reason!=""
 	if _invalid:return
 	# Never replace a file a newer build wrote; the player may go back to that build.
@@ -984,8 +995,6 @@ func _restore(doc:Dictionary)->bool:
 		if not host.food_world.restore_state(doc.get("food",{})):return false
 	if "shop_world" in host and is_instance_valid(host.shop_world) and doc.has("shops"):
 		if not host.shop_world.restore_state(doc.shops):return false
-	if "needs" in host and is_instance_valid(host.needs) and doc.has("needs"):
-		host.needs.restore(doc.needs)
 	if "apple_bucking" in host and is_instance_valid(host.apple_bucking) and doc.has("harvest"):
 		if not host.apple_bucking.restore(doc.harvest):return false
 	var inv:RefCounted=host.inventory.inventory
@@ -999,6 +1008,9 @@ func _restore(doc:Dictionary)->bool:
 	if not REGISTRY.restore(doc.get("paintings", {})):return false
 	var clock:=get_node("/root/TimeOfDay")
 	clock.restore_state(doc.clock)
+	# Meal durations are relative to this saved clock. Apply lift before restoring a flying rig.
+	if "needs" in host and is_instance_valid(host.needs):
+		host.needs.restore(doc.get("needs",{}))
 	if not doc.life.is_empty() and "life" in host and is_instance_valid(host.life):
 		if not host.life.restore(doc.life):notes.append("Pony plans were reset.")
 	if doc.get("balloon") is Dictionary and "balloon" in host and is_instance_valid(host.balloon):
@@ -1007,6 +1019,10 @@ func _restore(doc:Dictionary)->bool:
 	if "wing_flight" in body: body.wing_flight.restore(doc.get("wing_flight", {"charge": 8.0}))
 	var camera:Node3D=host._find_camera(host.player)
 	var destination := unvector(doc.position)
+	if "express" in host and is_instance_valid(host.express) and doc.has("express"):
+		destination=host.express.checkpoint.restore(host.express,doc.express,destination,doc.residents)
+	var homes:=get_tree().get_first_node_in_group("cantertown_homes")
+	if homes!=null:homes.restore(doc.get("cantertown_homes",{}),destination,host.inventory)
 	if preload("res://world/life/luna_dream.gd").is_moon_position(destination):
 		# The old dream scene is not rebuilt on load. Use the normal supported spawn;
 		# preserve the inventory, clock and story instead of rejecting the checkpoint.

@@ -1,5 +1,5 @@
 extends "res://world/props/lamps/lamp.gd"
-## Ponyville lamp kit (dev 2026-10-14: "add lamps to every house and recreate these lamps"), built
+## Horseville lamp kit (dev 2026-10-14: "add lamps to every house and recreate these lamps"), built
 ## with the Blender MCP in art-source/lamps-2026-10-14 and exported to world/props/lamps/kit:
 ## yellow glass with dark swirl lines, wrought iron, brass, an aubergine or blue vase base.
 ## Each lamp has one small shadowless light. At night the sky's lamp budget (the "night_lights"

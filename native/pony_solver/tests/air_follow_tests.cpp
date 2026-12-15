@@ -572,7 +572,7 @@ void test_unknown_ahead() {
 
 void test_dash_horizon() {
 	section("350 m/s capped by the known-safe horizon");
-	const AirFlightProfile prof = AirFlightProfile::rainbow_dash();
+	const AirFlightProfile prof = AirFlightProfile::blue_fast();
 	for (int limited = 0; limited <= 1; ++limited) {
 		TestAirSpace s;
 		open_space(s, box(-32, -32, -32, 4128, 64, 64));

@@ -109,13 +109,13 @@ func _release(id: String) -> void:
 
 ## Showing the player the way is a promise kept until they arrive or he walks off (the executor
 ## ends the lead then). A quiet walk, a long chat or the late hour must not end it in a goodbye:
-## Twilight's tour after the intro, the longest chat of a new game, turned back halfway.
+## Purple Smart's tour after the intro, the longest chat of a new game, turned back halfway.
 func _leading_player(id: String) -> bool:
 	if not is_instance_valid(host.actions): return false
 	var executor: Variant = host.actions.executors.get(id)
 	if not is_instance_valid(executor): return false
 	var movement: Dictionary = executor.movement
-	# Following him is the same promise: Dash agreed "you lead the way", and the chat-length goodbye
+	# Following him is the same promise: Blue Fast agreed "you lead the way", and the chat-length goodbye
 	# fired seconds later and sent her back to her day, flying off (dev 2026-10-29).
 	return str(movement.get("type", "")) in ["lead", "follow"] and str(movement.get("target_id", "")) == "player"
 

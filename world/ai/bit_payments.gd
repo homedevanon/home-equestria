@@ -54,4 +54,4 @@ static func _say(inventory: Node, text: String) -> void:
 
 ## Her purse in her prompt's situation block.
 static func situation_line(context: Node, id: String) -> String:
-	return "- Your purse holds %d bits (Ponyville's money)." % balance(context, id)
+	return "- Your purse holds %d bits (Horseville's money)." % balance(context, id)

@@ -1,5 +1,5 @@
 extends SceneTree
-## Actual final prefab + Pinkie hybrid/controller + Navigator + HouseTravel.
+## Actual final prefab + Ponka Po hybrid/controller + Navigator + HouseTravel.
 ## Only initial actor placement is fixture setup; every route leg uses normal go_to.
 const ACTOR := preload("res://world/characters/hybrid_mare/hybrid_mare.tscn")
 const NAV := preload("res://world/characters/navigation/pony_navigator.gd")
@@ -87,9 +87,9 @@ func bed_cycle() -> bool:
 	var rest := preload("res://world/life/night_rest.gd").new(); world.add_child(rest)
 	rest.population = population; rest.set_physics_process(false)
 	var entry := {"actor":pony,"phase":"going","shared_bed":false}
-	rest._state["pinkie_pie"] = entry
-	pony.set_meta("living_world",true); nav.command_owner = "sleep:pinkie_pie"
-	rest._climb("pinkie_pie",entry,pony,tower)
+	rest._state["ponka_po"] = entry
+	pony.set_meta("living_world",true); nav.command_owner = "sleep:ponka_po"
+	rest._climb("ponka_po",entry,pony,tower)
 	var deadline := Time.get_ticks_msec()+12000
 	var settled_at := 0
 	var retry_at := 0
@@ -104,7 +104,7 @@ func bed_cycle() -> bool:
 	check(sleeping,"actual NightRest climb reaches settled sleep on assigned mattress")
 	print("TOWER_PONY_SLEEP style=",pony.sleep_style," phase=",entry.phase," position=",pony.global_position)
 	if not sleeping: return false
-	check(rest.wake_up("pinkie_pie"),"existing wake_up accepts actual sleeping entry")
+	check(rest.wake_up("ponka_po"),"existing wake_up accepts actual sleeping entry")
 	deadline = Time.get_ticks_msec()+8000
 	var woke := false
 	while Time.get_ticks_msec() < deadline:
@@ -119,7 +119,7 @@ func bed_cycle() -> bool:
 func run() -> void:
 	if not OS.get_environment("XDG_DATA_HOME").contains("handoff-review-tower"):
 		print("TOWER_PONY_FAIL isolated fixture directory required"); quit(2); return
-	var path := "res://world/towns/ponyville/sugarcube.scn"
+	var path := "res://world/towns/horseville/sugarcube.scn"
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--prefab="): path = arg.trim_prefix("--prefab=")
 		if arg.begins_with("--pony-size="): size_preset = arg.trim_prefix("--pony-size=")
@@ -157,7 +157,7 @@ func run() -> void:
 	for i in 3: await tick()
 	var service: WalkGridService = WalkGridService.bake(world, {"id":"sugarcube-tower-pony-fixture"})
 	pony = ACTOR.instantiate()
-	pony.identity = load("res://world/characters/mane6/pinkie_pie.tres")
+	pony.identity = load("res://world/characters/mane6/ponka_po.tres")
 	pony.position = bakery.inside() + Vector3.UP * .05
 	world.add_child(pony)
 	# Match Game._wire_mare: scale the actual model, profile and collision before navigation.
@@ -169,7 +169,7 @@ func run() -> void:
 		" clearance=", pony.profile.clearance, " step_height=", pony.profile.step_height, " native=", nav.native_follow)
 	check(is_equal_approx(pony.body_scale, actor_scale), "actual selected production body scale applied")
 	check(nav.native_follow, "actual native follower available")
-	if not ground_only: check(tower.fits(pony.profile), "unchanged Pinkie profile fits authored route")
+	if not ground_only: check(tower.fits(pony.profile), "unchanged Ponka Po profile fits authored route")
 	check(HOUSE.at(self, pony.global_position) == bakery, "initial actor settles on actual bakery floor")
 	if ground_only:
 		if failures.is_empty() and await route("ground-to-stair-foot", tower.to_global(tower.stair_path[-1])):
@@ -187,7 +187,7 @@ func run() -> void:
 			check(HOUSE.at(self,pony.global_position) == tower,"actual lower stair arrival belongs to tower")
 			await route("lower-stairs-descent",bakery.inside())
 		await finish(); return
-	check(tower.ensure_bed("pinkie_pie") != null, "actual tower bed linked")
+	check(tower.ensure_bed("ponka_po") != null, "actual tower bed linked")
 	var stair_ownership_checks := 0
 	for point: Vector3 in tower.stair_path:
 		if point.y <= tower.floor_y + .15 or point.y >= tower.room_floor - .15: continue
@@ -197,7 +197,7 @@ func run() -> void:
 	check(stair_ownership_checks > 0, "actual prefab exposes intermediate stair ownership samples")
 	print("TOWER_PONY_STAIR_OWNERSHIP samples=", stair_ownership_checks)
 	if failures.is_empty():
-		var bed_side: Vector3 = tower.bed_side("pinkie_pie")
+		var bed_side: Vector3 = tower.bed_side("ponka_po")
 		if await route("ascent-to-bed", bed_side):
 			check(HOUSE.at(self, pony.global_position) == tower, "arrived approach belongs to upstairs home")
 			check(tower.contains(bed_side), "bed approach is on usable bedroom floor")

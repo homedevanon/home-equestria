@@ -2,7 +2,7 @@ extends "res://world/life/day/day_action.gd"
 ## Seating owns support, hop and posture. This handler owns only the outing and its cup.
 ## Tea requires a measured TeaRest marker, positioned for the authored cup origin.
 const CARRY := preload("res://world/life/day/pony_snack.gd")
-const CUP_PATH := "res://world/props/ponyville_kit/activity/tea_cup.scn"
+const CUP_PATH := "res://world/props/horseville_kit/activity/tea_cup.scn"
 var _cup_scene: PackedScene
 const MAGIC := preload("res://world/characters/magic/unicorn_magic.gd")
 var _point := Vector3.INF

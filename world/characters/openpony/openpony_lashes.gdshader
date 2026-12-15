@@ -20,7 +20,7 @@ uniform bool show_lash_tips = true;
 uniform float tip_curl : hint_range(0.0, 1.0) = 0.0;
 // Expression lash fan; its bases remain on the same morphed ring.
 uniform float sculpt_amount = 0.0;
-// Rarity's light-blue lid; alpha 0 = none. Drawn as a band above the lash rim.
+// Charity's light-blue lid; alpha 0 = none. Drawn as a band above the lash rim.
 uniform vec4 eyeshadow_color : source_color = vec4(0.72, 0.88, 0.94, 0.0);
 // Show lids drawn on the eye (dev 2026-11-02, show_lid.gd): the ring's outline above the drawn upper
 // lid and below the drawn lower lid gives way to it, all of it once the lid is half in; the lash tips

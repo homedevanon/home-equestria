@@ -6,7 +6,7 @@ const MOVED_SQUARED := 1.25*1.25
 const PLACEMENT := preload("res://world/navigation/roster_placement.gd")
 const HOUSE := preload("res://world/buildings/house_interior.gd")
 const VIEW := preload("res://world/player_view.gd")
-## No progress toward a goal (tester 2026-10-20: Twilight wedged between her bed's foot and the
+## No progress toward a goal (tester 2026-10-20: Purple Smart wedged between her bed's foot and the
 ## loft rail, unable to route out or follow him). House travel's short swept departure needs
 ## full-radius standing room within 0.8 m and gives up after 15 s, its retry starts from the same
 ## spot, and the day rule above waits a whole day and then puts her beside her bed, the same aisle.
@@ -163,7 +163,7 @@ func _placeable(actor: CharacterBody3D) -> bool:
 	return thrown == null or not thrown.active()
 
 ## The deck of the bridge right over her, or INF. A pony that slips under a deck (player report
-## 2026-10-30: Rainbow Dash lost on the way back from fishing) has no route anywhere and nothing
+## 2026-10-30: Blue Fast lost on the way back from fishing) has no route anywhere and nothing
 ## else brings her back. PLACEMENT.support refuses any sloped deck (its upright body volume cuts into
 ## the slope), so the search goes on along the deck to its flat middle, measuring the height at each
 ## spot; like the stall rescue, she never appears where the player is looking.

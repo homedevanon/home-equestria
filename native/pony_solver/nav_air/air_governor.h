@@ -9,7 +9,7 @@
 // touched fine voxel is FREE (supercover; UNKNOWN and SOLID both end it). The speed limit is the
 // highest speed whose required distance fits. A corridor that is certified all the way to a
 // terminal stop does not limit speed (arrival braking stops on that certified point); a partial
-// corridor end, UNKNOWN or SOLID does. The authored top speed (capability, e.g. Rainbow Dash's
+// corridor end, UNKNOWN or SOLID does. The authored top speed (capability, e.g. Blue Fast's
 // 350 m/s) is reported unchanged: the horizon limits where it may be used, never what it is.
 //
 // Stalls. Same model as the ground ProgressMonitor (src/navigation_progress.h), ported for air:

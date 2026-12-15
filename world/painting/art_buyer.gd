@@ -1,7 +1,7 @@
 extends Node
 ## Selling Anon's finished paintings at a shop counter (M-ACT-03, docs/PAINTING_STATION_2026_10_22.md
 ## section 13 "selling art"). A shopkeeper listed in world/mechanics/data/shops.json "art_buyers"
-## (Rarity at her boutique) who stands within `radius` m of her shop's landmark, with Anon beside
+## (Charity at her boutique) who stands within `radius` m of her shop's landmark, with Anon beside
 ## her (market.gd BUY_RANGE + 1 m) holding one of his paintings, offers to buy it: the market's
 ## own [buy] offer (market.gd buy_offer: two minutes, her purse must cover it) and one line on the
 ## wrist/HUD message line. Handing the painting to her (the ordinary hand-over, hand_feeding.gd)

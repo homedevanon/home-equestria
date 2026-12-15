@@ -1,6 +1,6 @@
 // eldskald's godot4-cel-shader outline (addons/cel-shader/outline.gdshader,
 // MIT) with the two global uniforms turned into per-material uniforms, so a
-// character can carry a coloured line (Rainbow Dash: coat #6BABDA, mane and
+// character can carry a coloured line (Blue Fast: coat #6BABDA, mane and
 // tail #1B98D1 per kefkafloyd's colour guide) next to Anon's black one.
 // The line is a hull grown by `outline_width` METRES along the normal, so it
 // stays the same size in the world: the original's screen-pixel width made

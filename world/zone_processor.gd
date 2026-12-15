@@ -16,7 +16,6 @@ extends RefCounted
 const NIGHT_LIGHT_GROUP := "night_lights"
 const CEL_SHADER := "res://addons/cel-shader/cel-shader-base.gdshader"
 const CEL_CUTOUT_SHADER := "res://addons/cel-shader/cel-shader-cutout.gdshader"
-const TOON_WATER_SHADER := "res://addons/godotshaders/toon_water.gdshader"
 const VEGETATION_SCALE := preload("res://world/foliage/vegetation_scale.gd")
 const TERRAIN_OWNERSHIP := preload("res://world/terrain/terrain_ownership.gd")
 
@@ -102,12 +101,12 @@ static func process(root: Node, config: Dictionary) -> Dictionary:
 		_add_trimesh_collision(mi, root)
 		stats["collided"] += 1
 
-	# Look: the CC0 toon water on the river, and eldskald's cel shader on every
+	# Look: the shared inland water on the river, and eldskald's cel shader on every
 	# Keep the physical water tag even when a quality preset skips its shader.
 	for entry in all:
 		if entry[0] is MeshInstance3D and _matches(entry[1],config.get("toon_water",[])):
 			entry[0].add_to_group("navigation_water")
-	# Look: the CC0 toon water on the river, and eldskald's cel shader on every
+	# Look: the shared inland water on the river, and eldskald's cel shader on every
 	# opaque or alpha-cut surface so the town shades in the same bands as the
 	# ponies. Alpha-blended and double-sided materials keep their originals;
 	# the cel base shader is single-sided and opaque.
@@ -176,17 +175,7 @@ static func _has_vegetation_ancestor(node: Node) -> bool:
 static func _apply_toon_water(all: Array, patterns: Array) -> int:
 	if patterns.is_empty():
 		return 0
-	var shader: Shader = load(TOON_WATER_SHADER)
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	# A river, not the open sea: small ripples, dense pattern, soft foam.
-	material.set_shader_parameter("wave_amplitude", 0.03)
-	material.set_shader_parameter("wave_frequency", 0.9)
-	material.set_shader_parameter("tile", Vector2(18.0, 18.0))
-	material.set_shader_parameter("distortion_speed", 1.2)
-	material.set_shader_parameter("water_transparency", 0.75)
-	material.set_shader_parameter("water_depth_factor", 0.35)
-	material.set_shader_parameter("foam_width", 0.35)
+	var material := WorldWater.zone_river()
 	var count := 0
 	for entry in all:
 		var node: Node = entry[0]
@@ -331,7 +320,7 @@ static func _same_materials(a: MeshInstance3D, b: MeshInstance3D) -> bool:
 	return not first.is_empty() and first == second
 
 
-## Ponyville ships 98 lamp posts and 35 candle lanterns as ordinary props with no
+## Horseville ships 98 lamp posts and 35 candle lanterns as ordinary props with no
 ## lights attached -- the source project lit them some other way. Attaching an omni light to
 ## each is the cheapest possible route to a village that reads as inhabited
 ## after dark, which is most of what "cozy" means here.
@@ -394,7 +383,7 @@ static func _add_night_lights(root: Node, cfg: Dictionary) -> int:
 ## - meshes above _SPLIT_ABOVE_TRIS (Unity "Dynamic LOD" batches of 50-90k tris cook in
 ##   25-40 ms) become several bodies, split along the longest axis into ~_SPLIT_TARGET_TRIS
 ##   chunks;
-## - props authored in millimetres under a node scale of 80-500 (Canterlot petals and ropes,
+## - props authored in millimetres under a node scale of 80-500 (Cantertown petals and ropes,
 ##   Appleloosa kitchenware) get the scale baked into the shape data and an inverse-scaled
 ##   body, because Jolt validates the *unscaled* triangles and rejects them as degenerate
 ##   ("Need triangles to create a mesh shape!"). Uniform scale is exact; these cases are.

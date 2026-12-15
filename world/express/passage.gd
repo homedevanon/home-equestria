@@ -1,0 +1,215 @@
+extends Node
+## A physical bell calls the trains. A brass ticket in each coach can
+## shorten the trip. Under a scene change the tracked view fades before
+## any movement, and the same spot on the same coach returns in view.
+const WAY := preload("res://world/express/diagram.gd")
+const KIT := preload("res://world/express/workshop.gd")
+const CLOCK := preload("res://world/express/timetable.gd")
+const SUPPORT := preload("res://world/express/rider.gd")
+const SHUTDOWN := preload("res://world/shutdown_waits.gd")
+const COVER := preload("res://world/ui/sleep_cover.gd")
+const AUDIO := preload("res://world/audio/interaction_sounds.gd")
+var line:Node
+var game:Node
+var rider:SUPPORT
+var sheet:CLOCK
+var curtain:Node
+var locked_before:=false
+var resting:=false
+
+func setup(service:Node,host:Node,support:SUPPORT) -> void:
+	name="Tickets"
+	line=service
+	game=host
+	rider=support
+	sheet=service.sheet
+
+func _available() -> bool:
+	return is_instance_valid(rider.body) and not line.cut and not line.halted \
+		and not game.player_sleeping and rider.body.get("controls_locked")!=true
+
+func board_prompt(upper:bool) -> String:
+	if not _available():return ""
+	if sheet.open():return "Board for "+KIT.station(not upper)
+	if sheet.seconds<.0:return "Hold the doors"
+	if sheet.seconds<WAY.RUN-CLOCK.SUMMON:return "Call the next train · 1:00"
+	return "Train arriving · "+preload("res://world/express/departures.gd").clock_text(ceili(WAY.RUN-sheet.seconds))
+
+func _docked(upper:bool) -> int:
+	return int(sheet.swapped!=upper)
+
+func book(upper:bool) -> bool:
+	if not _available():return false
+	var id:=_docked(upper)
+	if sheet.seconds>=.0:
+		if rider.train>=0:return false
+		if sheet.summon():
+			line.refresh(rider.feet(),true,.0)
+			line.effect(1-id,"call")
+			line.blow(1-id)
+			return true
+		return false
+	if not sheet.open():
+		# A last-minute passenger gets time to step aboard. The timetable
+		# can only extend a station stop before either train moves.
+		sheet.seconds=-11.
+		line.refresh(rider.feet(),true,.0)
+		line.ring(id)
+		return true
+	return board(id,2)
+
+func board(id:int,coach:int) -> bool:
+	if not sheet.open() or not _available():return false
+	var train:Node3D=line.trains[id]
+	if not train.close or rider.body.get("flying")==true:return false
+	var car:Node3D=train.cars[coach]
+	var landing:Vector3=car.free_spot()
+	if rider.feet().distance_to(landing)>67.:return false
+	var origin:=rider.feet()
+	if not rider.place(landing,-car.global_basis.z):return false
+	rider.board(id,car,rider.feet())
+	line.party.meet(origin)
+	line.effect(id,"ticket",car)
+	sheet.seconds=minf(sheet.seconds,-12.)
+	line.probe=.0
+	return true
+
+func step_off(id:int,coach:int=-1) -> bool:
+	if not sheet.open() or not _available():return false
+	var train:Node3D=line.trains[id]
+	var car:Node3D=train.cars[coach] if coach>=2 else train.nearest_door(rider.feet())
+	if not rider.place(car.platform(2.969),car.global_basis.x):return false
+	if line.party.which==id:line.party.at_stop()
+	line.effect(id,"ticket",car)
+	return true
+
+func hint(id:int,coach:int,kind:String) -> String:
+	if not _available():return ""
+	var aboard:=rider.train==id
+	var road:WAY=line.trains[id].road
+	if kind=="Door" and sheet.open():
+		return "Step onto the platform" if aboard else "Board for "+KIT.station(road.up)
+	if not aboard:return ""
+	var destination:=KIT.station(road.up)
+	if sheet.seconds<.0 and not sheet.open():
+		if kind in ["Arrive","Door"]:return "Step off at "+KIT.station(not road.up)
+		if kind in ["Next","Route","Regulator"]:return "Hold the doors"
+	match kind:
+		"Whistle":return "Sound the whistle"
+		"Bell":return "Ring bell and depart" if sheet.open() else "Ring the bell"
+		"Regulator":
+			if sheet.open():return "Depart for "+destination
+			return "Resume cruising speed" if sheet.brake or sheet.slow else "Take it slowly"
+		"Brake":return "Release brake" if sheet.brake else "Apply brake"
+		"Berth":return "Sleep until "+destination
+		"Arrive","Door":
+			if sheet.open():return "Step off at "+KIT.station(not road.up)
+			return "Ride through to "+destination
+		"Route","Next":
+			if sheet.open():return "Signal departure"
+			if sheet.brake:return "Release brake"
+			var stop:=road.next_view(sheet.seconds)
+			return "Approach "+destination if stop.id=="dock" else "Skip to "+str(stop.title)
+	return ""
+
+func interact(id:int,coach:int,kind:String,at:Vector3) -> bool:
+	if not _available() or id<0 or id>1 or coach<0 or coach>=WAY.UNITS or not at.is_finite():return false
+	rider.hitch(line.trains)
+	if hint(id,coach,kind).is_empty():return false
+	if kind=="Door" and sheet.open() and rider.train<0:return board(id,coach)
+	if rider.train!=id:return false
+	if sheet.seconds<.0 and not sheet.open() and kind in ["Arrive","Door","Next","Route","Regulator"]:
+		sheet.seconds=-12.
+		line.refresh(rider.feet(),true,.0)
+		line.ring(id)
+		if kind in ["Arrive","Door"]:return step_off(id,coach)
+		return true
+	match kind:
+		"Whistle":line.blow(id)
+		"Bell":
+			if sheet.open():sheet.leave()
+			line.ring(id)
+		"Regulator":
+			if sheet.open():sheet.leave()
+			elif sheet.brake:sheet.regulate(false,false)
+			else:sheet.regulate(not sheet.slow,false)
+			line.effect(id,"lever")
+		"Brake":
+			sheet.brake=not sheet.brake
+			line.effect(id,"brake" if sheet.brake else "lever")
+		"Arrive","Door":
+			if sheet.open():return step_off(id,coach)
+			change_view(id,WAY.RUN,false)
+		"Berth":change_view(id,WAY.RUN,true)
+		"Next","Route":
+			if sheet.open():
+				if sheet.leave():line.ring(id)
+			elif sheet.brake:
+				sheet.regulate(false,false)
+				line.effect(id,"lever")
+			else:
+				var road:WAY=line.trains[id].road
+				var next:=road.next_view(sheet.seconds)
+				change_view(id,WAY.RUN-8. if next.id=="dock" and sheet.seconds<WAY.RUN-9. else next.time,false)
+		_: return false
+	line.probe=.0
+	return true
+
+func _elapsed_time(seconds:float) -> void:
+	var day:Node=line.clock
+	if not day or day.paused:return
+	var before:float=day.day*24.+day.hours
+	day.advance(seconds)
+	var gap:float=day.day*24.+day.hours-before
+	if gap>1. and is_instance_valid(game.needs):game.needs.pass_time(gap)
+
+func change_view(id:int,target:float,nap:bool) -> void:
+	if line.cut or rider.train!=id or target<=sheet.seconds:return
+	var destination:=KIT.station(line.trains[id].road.up)
+	line.cut=true
+	locked_before=rider.body.controls_locked
+	rider.body.controls_locked=true
+	resting=nap
+	if nap:
+		game.player_sleeping=true
+		AUDIO.play_at(rider.body,"prop_blanket")
+	curtain=COVER.new()
+	curtain.name="RailwayFade"
+	add_child(curtain)
+	curtain.setup(game)
+	if nap:curtain.show_text("Wake me in "+destination)
+	await curtain._fade(1.,1.063 if nap else .29)
+	if not _alive():_finish();return
+	rider.hitch(line.trains)
+	if rider.train!=id:_finish();return
+	var elapsed:=target-sheet.seconds
+	if nap:_elapsed_time(elapsed)
+	line.advance_to(target)
+	if not await SHUTDOWN.physics_frame(self):_finish();return
+	var loader:=get_node_or_null("/root/ZoneManager")
+	if loader:await loader.wait_until_idle()
+	if not _alive():_finish();return
+	# Wait until the nearer sections carry their sleepers and clips.
+	var until:=Time.get_ticks_msec()+3080
+	while not line.track.pending.is_empty() and Time.get_ticks_msec()<until:
+		line.track.collect()
+		if not await SHUTDOWN.frame(self):_finish();return
+	if nap:
+		if not await SHUTDOWN.seconds(self,.586):_finish();return
+	await curtain.open_eyes(.847 if nap else .426)
+	_finish()
+
+func _alive() -> bool:
+	return not SHUTDOWN.active and is_inside_tree() and not is_queued_for_deletion() \
+		and is_instance_valid(line) and is_instance_valid(rider.body) and is_instance_valid(curtain)
+
+func _finish() -> void:
+	if is_instance_valid(curtain):curtain.queue_free()
+	curtain=null
+	if is_instance_valid(line):line.cut=false
+	if resting and is_instance_valid(game):game.player_sleeping=false
+	if is_instance_valid(rider.body):rider.body.controls_locked=locked_before
+	resting=false
+
+func _exit_tree() -> void:
+	if is_instance_valid(curtain):_finish()

@@ -4,16 +4,16 @@ extends RefCounted
 const WIDTH := .094977
 const HEIGHT := .141091
 const LIMIT := Vector2(.088,.126)
-## Sheets whose artwork faces the other way: its X runs back to front on both flanks. Fluttershy's
+## Sheets whose artwork faces the other way: its X runs back to front on both flanks. Flustershy's
 ## three butterflies climbed toward her head instead of her tail (player bug board #30, 2026-10-28,
 ## a screenshot against the show).
-const MIRRORED := ["fluttershy"]
+const MIRRORED := ["flustershy"]
 static var cache := {}
 static var dash_right_cache := {}
 static var sheet_cache := {}
 
 static func apply(mi: MeshInstance3D, texture: Texture2D, id: String) -> void:
-	if id == "rainbow_dash":
+	if id == "blue_fast":
 		_fix_dash_right(mi)
 		return
 	if texture == null: return
@@ -59,7 +59,7 @@ static func apply(mi: MeshInstance3D, texture: Texture2D, id: String) -> void:
 	mi.mesh=mesh
 
 static func _fix_dash_right(mi: MeshInstance3D) -> void:
-	# Native Dash artwork is upright already. Only the right patch reverses its
+	# Native Blue Fast artwork is upright already. Only the right patch reverses its
 	# front/back U axis: reflected left/right vertices have U_L + U_R == 1.
 	# Match the left patch anatomically; do not use the other sheets' transpose/fit.
 	if not (String(mi.name).ends_with("_R") or String(mi.name).ends_with(".R")):return

@@ -1,6 +1,6 @@
 extends "res://world/life/day/day_action.gd"
 ## Visit another pony. In town: walk up to her wherever she is and spend a while with her (they
-## count as company afterwards, so they may go on together). On her cloud home (Rainbow Dash on the
+## count as company afterwards, so they may go on together). On her cloud home (Blue Fast on the
 ## Cloudominium): a pegasus flies up, lands on a free spot of the cloud near her, sits a while
 ## and flies back down. Fails if she is not about, or on a cloud and the visitor has no wings.
 

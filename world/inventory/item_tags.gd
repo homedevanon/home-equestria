@@ -107,7 +107,7 @@ static func _is_letter(id: String) -> bool:
 
 ## Books, paintings and letters are made at runtime; their tags are never cached or enumerated.
 static func _dynamic(id: String) -> bool:
-	return _is_book(id) or PAINTINGS.is_art(id) or _is_letter(id)
+	return _is_book(id) or PAINTINGS.is_art(id) or _is_letter(id) or id.begins_with("vase:")
 
 ## Canonical id's tags (derived plus explicit); empty when the catalogue does not know the id.
 static func tags(id: String) -> PackedStringArray:
@@ -146,6 +146,7 @@ static func tags(id: String) -> PackedStringArray:
 		if kind in COZY_WEAR: found["cozy"] = true
 	if SHOP.wardrobe_only(id): found["wardrobe"] = true
 	if _is_book(id): found["book"] = true
+	if id.begins_with("vase:"): found["collectible"] = true
 	if PAINTINGS.is_art(id) or id == "goods:picture": found["art"] = true
 	if PAINTINGS.is_art(id):
 		found["photo" if PAINTINGS.is_photo(PAINTINGS.art_id(id)) else "painting"] = true

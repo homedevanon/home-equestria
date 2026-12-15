@@ -536,7 +536,7 @@ func _name(id: String) -> String:
 	if profile is Dictionary and (profile as Dictionary).get("name") is String: return str(profile.name)
 	return id.replace("_", " ").capitalize()
 
-## Pony display names, for "fetch Fluttershy" in the notebook.
+## Pony display names, for "fetch Flustershy" in the notebook.
 func _labels() -> Dictionary:
 	var labels := {}
 	for id: Variant in _characters(): labels[str(id)] = _name(str(id))

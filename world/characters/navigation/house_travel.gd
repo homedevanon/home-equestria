@@ -17,19 +17,19 @@ static var WAYPOINT_MEMO:=true
 static var DEPARTURE_SWEEP_MEMO:=true
 ## 2026-11-19 (board "Ponies stall leaving upstairs rooms"): _departure judged each recovery spot by
 ## a search of that spot's own floor toward the goal, so for a pony upstairs with a ground-floor
-## goal no spot ever had a route (Sweetie Belle beside her bedroom door post froze for 15 s, then
+## goal no spot ever had a route (Squeaky Belle beside her bedroom door post froze for 15 s, then
 ## gave up). Homes with stairs answer departure_waypoint() through their staircase instead.
 ## Rollback: STAIR_AWARE_DEPARTURE = false. (Static vars so fixtures can switch them off.)
 static var STAIR_AWARE_DEPARTURE:=true
 ## 2026-11-19 (same card, the library): the door's passage queue admits in queueing order, and a
 ## leaving pony queued the moment her trip began, upstairs. The first to set off owned the door for
 ## her whole walk down the stairs while one already downstairs stood beside the doorway (Spike, 40 s
-## behind Twilight). Leaving ponies now queue once they are on the door's floor. Town houses have
+## behind Purple Smart). Leaving ponies now queue once they are on the door's floor. Town houses have
 ## one floor, so nothing changes there. Rollback: QUEUE_ON_DOOR_FLOOR = false.
 static var QUEUE_ON_DOOR_FLOOR:=true
 ## 2026-11-19 (same card, the boutique): the approach's "last metres straight to the door point"
 ## step (meant for the end of an outdoor grid route) also took a leaving pony upstairs whose spot
-## lay within 3 m of the door's inside point across the floor: Sweetie Belle's bedroom is above
+## lay within 3 m of the door's inside point across the floor: Squeaky Belle's bedroom is above
 ## the entrance. Every tick it replaced her room route and her recovery step with a straight line
 ## through the floor, so she never moved. level() now also asks for the same storey when leaving
 ## (town houses have one storey). Rollback: STOREY_AWARE_APPROACH = false.
@@ -43,7 +43,7 @@ const STALL_SECONDS:=3.0
 ## boutique stair foot the native steering turns her round toward the door by a stepping turn and
 ## keeps the side it chose for the whole reversal; the motor refused that side (a hoof over the
 ## bottom stair or the body against the shelf: nav_refusal TURN_SUPPORT) while the other side was
-## free, so she stood there until the trip failed (Rarity turning left at (3.07, 0, 1.02), Sweetie
+## free, so she stood there until the trip failed (Charity turning left at (3.07, 0, 1.02), Squeaky Belle
 ## Belle turning right at (4.24, 0, 1.09)). The recovery step of STALLED_STEP_ASIDE lay behind her
 ## and needed the same turn. A pony whose turn is refused now steps first to a swept spot ahead of
 ## her, on the side she can turn to (TURN_FREE_STEPS per trip); her route resumes from there.
@@ -62,14 +62,14 @@ static var ELAPSED_TICK_TIME:=true
 ## in its way to move. peer_passage.gd (the outdoor courtesy step) watched only routes outside, and
 ## indoor_peer_yield.gd only room routes, so a pony who had just come out and stood on the door's
 ## approach waiting for her own outdoor route (a cold walk grid takes many seconds) held the next
-## pony in the crossing until the stuck-pony rescue moved her (Twilight Sparkle at the library door,
+## pony in the crossing until the stuck-pony rescue moved her (Purple Smart at the library door,
 ## Aloe at the spa). The crossing now runs the same requester half of peer_passage.gd as an outdoor
 ## route: a standing or waiting pony on the line takes a courtesy step aside on her own motor.
 ## Rollback: DOORWAY_PEER_PASSAGE = false.
 static var DOORWAY_PEER_PASSAGE:=true
 ## 2026-11-21 (navigation lane, card 404; tools/profile/nav_upstairs_tier.gd --house=library --single
 ## --path-trace): a room route that passes a pony standing in the aisle (Spike beside the library's
-## reading cushions, 0.5 m from Twilight Sparkle's corridor round the trunk) made the native follower
+## reading cushions, 0.5 m from Purple Smart's corridor round the trunk) made the native follower
 ## start a pass round him; the loft ring is too narrow for one, so she turned on the spot, backed off,
 ## came back and turned again, and each of those moves reset blocked_seconds, so house travel never
 ## asked him to step aside (indoor_peer_yield.gd waits for 0.35 s without progress). She circled until
@@ -140,7 +140,9 @@ static func houses(tree:SceneTree) -> Array:
 	return _houses
 ## house_interior.gd at() over the shared list (keep the two in step).
 static func house_at(tree:SceneTree,point:Vector3) -> Node3D:
-	for house:Node3D in houses(tree):
+	return _first_containing(houses(tree),point)
+static func _first_containing(candidates:Array,point:Vector3) -> Node3D:
+	for house:Node3D in candidates:
 		if (house.global_position-point).length_squared()>house._reach_squared():continue
 		if house.contains(point):return house
 	return null
@@ -153,8 +155,15 @@ var _here_clear:=0.0
 var _here_generation:=-1
 var _here_near:Array=[]
 func here(pony:Node3D) -> Node3D:
-	var list:Array=houses(pony.get_tree())
-	var at:=pony.global_position
+	return _nearby(houses(pony.get_tree()),pony.global_position)
+## A close follow target can use the same reach test as the pony. If the
+## target has crossed the safe radius, rebuild around that point immediately.
+## The next query checks its own distance to that new centre.
+func same_house(pony:Node3D,leader:Node3D) -> bool:
+	var list:=houses(pony.get_tree())
+	var from:=_nearby(list,pony.global_position)
+	return from==_nearby(list,leader.global_position)
+func _nearby(list:Array,at:Vector3) -> Node3D:
 	if _here_generation!=_houses_generation or not (at.distance_squared_to(_here_at)<_here_clear*_here_clear):
 		_here_near.clear()
 		var clear:=INF
@@ -164,20 +173,21 @@ func here(pony:Node3D) -> Node3D:
 			else:clear=minf(clear,gap)
 		# A centimetre short of the true margin covers rounding in the square roots.
 		_here_at=at;_here_clear=clear-.01;_here_generation=_houses_generation
-	for house:Node3D in _here_near:
-		if (house.global_position-at).length_squared()>house._reach_squared():continue
-		if house.contains(at):return house
-	return null
+	return _first_containing(_here_near,at)
 ## Goal points (live goal, journey goal) keep their house until the point or the houses change.
 var _goal_houses:={}
 var _goal_generation:=-1
 func house_of(tree:SceneTree,point:Vector3) -> Node3D:
-	houses(tree)
+	return _goal_in(houses(tree),point)
+func _goal_in(list:Array,point:Vector3) -> Node3D:
 	if _goal_generation!=_houses_generation or _goal_houses.size()>8:
 		_goal_houses.clear();_goal_generation=_houses_generation
 	var known:Variant=_goal_houses.get(point,false)
 	if typeof(known)!=TYPE_BOOL:return known as Node3D
-	var found:=house_at(tree,point)
+	# A new point inside the same radius still gets a fresh contains()
+	# test. Far destinations leave the pony's nearby list intact.
+	var near:=_here_generation==_houses_generation and point.distance_squared_to(_here_at)<_here_clear*_here_clear
+	var found:=_first_containing(_here_near if near else list,point)
 	_goal_houses[point]=found
 	return found
 ## A failed route releases its passage/visit claim immediately. Actual indoor support still
@@ -188,14 +198,19 @@ func abandon(pony:Node) -> void:
 func update(nav:Node) -> bool:
 	_memo_frame=-1
 	var pony:Node3D=nav.pony
-	var from:Node3D=here(pony)
-	var to:Node3D=house_of(pony.get_tree(),nav._live_goal)
+	# Resolve both points against the same ordered roster before any
+	# door request, visit callback or travel action can change the scene.
+	var list:=houses(pony.get_tree())
+	var from:=_nearby(list,pony.global_position)
+	var to:=_goal_in(list,nav._live_goal)
 	if from==null and (not active() or (entering and phase==Phase.APPROACH)):
 		var journey:bool=nav._journey_goal.is_finite()
 		if sky_trip(nav,to):pony.set_meta(&"house_navigation",false);return true
 		if journey and not nav._journey_goal.is_finite():to=house_of(pony.get_tree(),nav._live_goal)
 	# The outdoor approach is an ordinary grid route; only the doorway and the inside pin her HERO.
 	pony.set_meta(&"house_navigation",from!=null or (active() and phase!=Phase.APPROACH))
+	var on_loft_route := from!=null and (from.has_meta(&"cottage_stairs") or from.is_in_group(&"capital_addresses"))
+	if on_loft_route!=pony.get_meta(&"loft_route",false): pony.set_meta(&"loft_route",on_loft_route)
 	if active() and entering and to!=home and phase!=Phase.CROSS:clear(pony)
 	if not active():
 		# Distinct indoor addresses can share an authored internal connection (the
@@ -322,6 +337,29 @@ func walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.INF,line
 	else:blocked_seconds+=tick_time(nav)
 	if blocked_seconds>15:
 		clear(pony);nav._fail("House passage obstructed; waiting for a clear route");return
+	if house!=null and final.is_finite() and house.get_meta("flight_loft",false) and house.has_meta("cottage_paths"):
+		var paths: RefCounted = house.get_meta("cottage_paths")
+		var takeoff: Vector3 = paths.launch(pony.global_position,final)
+		if takeoff.is_finite():
+			if pony.has_method("_ensure_flight"): pony._ensure_flight()
+			var flight: RefCounted = pony.get("flight")
+			if flight==null or pony.identity==null or not pony.identity.has_wings() or not pony.identity.can_fly:
+				clear(pony)
+				nav._fail("This loft is reached by flight")
+				return
+			if pony.global_position.distance_to(takeoff)<.31:
+				nav._halt()
+				if flight.request_loft(paths.flight(takeoff)):
+					nav.path.clear()
+					nav._needs_path = true
+					nav.state = nav.State.MOVING
+					nav.reason = "Flying between floors"
+				else:
+					nav.state = nav.State.WAITING
+					nav.reason = "Waiting for a clear landing"
+				return
+			final = takeoff
+			destination = _room_waypoint(house,pony,pony.global_position,final)
 	# Guarded: test Navigator stubs (tools/boutique/test_door_travel.gd) have no native_follow.
 	if nav.get("native_follow") == true:
 		native_walk(nav,destination,house,final,line_from);return
@@ -524,7 +562,7 @@ static func horizontal(a:Vector3,b:Vector3) -> float:return Vector2(a.x-b.x,a.z-
 static func crossed_target(position:Vector3,from:Vector3,to:Vector3) -> bool:
 	var line:=Vector2(to.x-from.x,to.z-from.z)
 	return line.length_squared()>.001 and Vector2(position.x-to.x,position.z-to.z).dot(line)>=0.0 and absf(position.y-to.y)<.3
-## Rainbow Dash's Cloudominium stands on a cloud (dev 2026-09-28): no grid route reaches its door.
+## Blue Fast's Cloudominium stands on a cloud (dev 2026-09-28): no grid route reaches its door.
 ## On the cloud a pony walks the last metres straight to it, and stacked floors (her bedroom over
 ## the entrance) mean a pony overhead is not at the door point below her.
 const SKY_WALK:=8.0

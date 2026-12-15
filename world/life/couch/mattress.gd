@@ -32,7 +32,7 @@ static func visible_top(bed: Node3D, points: Array[Vector3], fallback: float) ->
 		for node: Node in meshes:
 			var drawn := node as MeshInstance3D
 			if drawn.mesh == null or not drawn.is_visible_in_tree(): continue
-			# Thin decals laid over the blanket (Twilight's stars) are drawn on it, not bedding.
+			# Thin decals laid over the blanket (Purple Smart's stars) are drawn on it, not bedding.
 			if drawn.mesh.get_aabb().size.y < 0.02: continue
 			var grid: Dictionary = _grid(drawn.mesh)
 			var local: Vector3 = drawn.global_transform.affine_inverse() * point

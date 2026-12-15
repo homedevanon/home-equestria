@@ -32,7 +32,7 @@
 			"samples": 51,
 			"source": "res://world/characters/background/amethyst_star_hair.scn"
 		},
-		"applejack": {
+		"applesack": {
 			"anchor": [
 				0.000759851187467575073,
 				0.600262641906738281,
@@ -46,7 +46,7 @@
 			],
 			"mtime": 1788895668,
 			"samples": 621,
-			"source": "res://world/characters/mane6/applejack_devkit_hair.glb"
+			"source": "res://world/characters/mane6/applesack_devkit_hair.glb"
 		},
 		"beauty_brass": {
 			"anchor": [
@@ -208,7 +208,7 @@
 			"samples": 5,
 			"source": "res://world/characters/background/flitter_hair.scn"
 		},
-		"fluttershy": {
+		"flustershy": {
 			"anchor": [
 				0.00294706225395202637,
 				0.62639850378036499,
@@ -222,7 +222,7 @@
 			],
 			"mtime": 1788897244,
 			"samples": 31,
-			"source": "res://world/characters/mane6/fluttershy_devkit_hair.glb"
+			"source": "res://world/characters/mane6/flustershy_devkit_hair.glb"
 		},
 		"golden_harvest": {
 			"anchor": [
@@ -480,7 +480,7 @@
 			"samples": 16,
 			"source": "res://world/characters/background/photo_finish_hair.scn"
 		},
-		"pinkie_pie": {
+		"ponka_po": {
 			"anchor": [
 				0.00557529833167791367,
 				0.602135419845581055,
@@ -494,9 +494,9 @@
 			],
 			"mtime": 1788895647,
 			"samples": 238,
-			"source": "res://world/characters/mane6/pinkie_pie_devkit_hair.glb"
+			"source": "res://world/characters/mane6/ponka_po_devkit_hair.glb"
 		},
-		"rainbow_dash": {
+		"blue_fast": {
 			"anchor": [
 				0.0017838762141764164,
 				0.594591379165649414,
@@ -512,7 +512,7 @@
 			"samples": 1237,
 			"source": "res://world/characters/hybrid_mare/dash_devkit_hair.glb"
 		},
-		"rarity": {
+		"charity": {
 			"anchor": [
 				0.00727913016453385353,
 				0.602623939514160156,
@@ -526,7 +526,7 @@
 			],
 			"mtime": 1788895591,
 			"samples": 76,
-			"source": "res://world/characters/mane6/rarity_devkit_hair.glb"
+			"source": "res://world/characters/mane6/charity_devkit_hair.glb"
 		},
 		"roseluck": {
 			"anchor": [
@@ -672,7 +672,7 @@
 			"samples": 42,
 			"source": "res://world/characters/background/trixie_hair.scn"
 		},
-		"twilight_sparkle": {
+		"purple_smart": {
 			"anchor": [
 				0.00117747858166694641,
 				0.60830080509185791,
@@ -686,7 +686,7 @@
 			],
 			"mtime": 1788897209,
 			"samples": 928,
-			"source": "res://world/characters/mane6/twilight_sparkle_devkit_hair.glb"
+			"source": "res://world/characters/mane6/purple_smart_devkit_hair.glb"
 		},
 		"twilight_velvet": {
 			"anchor": [
@@ -758,6 +758,6 @@
 		0.594591379165649414,
 		0.272471755743026733
 	],
-	"reference_id": "rainbow_dash",
+	"reference_id": "blue_fast",
 	"version": 1
 }

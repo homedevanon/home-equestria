@@ -1,0 +1,143 @@
+extends RefCounted
+## The catalogue contains IDs, not baked-in story art. Print only the editions
+## seen in this session, once each, and release them with the last visible copy.
+## One shared material per sheet lets MultiMesh draw several titles in one call.
+const LIBRARY := preload("res://world/books/book_library.gd")
+const COVER := preload("res://world/books/jacket_art.gd")
+const INK := preload("res://world/books/binding.gdshader")
+const SHUTDOWN := preload("res://world/shutdown_waits.gd")
+const SHELF_SIZE := Vector2i(192,320)
+const HAND_SIZE := Vector2i(768,864)
+const SET_SIZE := 16
+const SPINE_SIZE := Vector2i(40,320)
+const SPINES_PER_SET := 64
+const PRINT_RUN := 12
+static var _queue: Array[Dictionary] = []
+static var _running := false
+static var _pool := {}
+static var _packs := {}
+static var _next := {}
+static var _painted := 0
+
+static func _paper(size: Vector2i, color: Color) -> Image:
+	var img := Image.create(size.x,size.y,false,Image.FORMAT_RGBA8)
+	img.fill(color)
+	img.generate_mipmaps()
+	return img
+
+static func _sheet(size: Vector2i, layers: int) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = INK
+	if DisplayServer.get_name() != "headless":
+		var pages: Array[Image] = []
+		pages.resize(layers)
+		pages.fill(_paper(size,Color("573350")))
+		var atlas := Texture2DArray.new()
+		var error := atlas.create_from_images(pages)
+		assert(error == OK)
+		material.set_shader_parameter("sheets",atlas)
+	return material
+
+static func binding(which: Variant, shelf: bool, tree: SceneTree, upright := false) -> ShaderMaterial:
+	var id := LIBRARY.id_of(str(which)) if which is String else int(which)
+	var meta := LIBRARY.book(id)
+	var strip := shelf and upright and LIBRARY.expanded()
+	var key := "%d:%d:%d:%d" % [LIBRARY.revision,id,int(shelf),int(strip)]
+	if _pool.has(key):
+		var existing := _pool[key].get_ref() as ShaderMaterial
+		if existing != null: return existing
+	var batch: ShaderMaterial
+	var index := 0
+	var size := SPINE_SIZE if strip else (SHELF_SIZE if shelf else HAND_SIZE)
+	if shelf:
+		var count := SPINES_PER_SET if strip else SET_SIZE
+		index = _next.get(strip,count)
+		if index >= count:
+			_packs[strip] = _sheet(size,count)
+			_packs[strip].set_shader_parameter("spine_only",strip)
+			index = 0
+			for old: String in _pool.keys():
+				if _pool[old].get_ref() == null: _pool.erase(old)
+		batch = _packs[strip]
+		_next[strip] = index + 1
+	else:
+		batch = _sheet(size,1)
+	var material := ShaderMaterial.new()
+	material.shader = INK
+	material.set_shader_parameter("plate",float(index))
+	material.set_shader_parameter("spine_only",strip)
+	material.set_meta("press",batch)
+	material.set_meta("title",str(meta.get("title","Missing story")))
+	_pool[key] = weakref(material)
+	if DisplayServer.get_name() == "headless": return material
+	var sheets: Texture2DArray = batch.get_shader_parameter("sheets")
+	material.set_shader_parameter("sheets",sheets)
+	var color := LIBRARY.cover_color(id)
+	sheets.update_layer(_paper(size,color),index)
+	var job := {"target":weakref(material), "id":id, "meta":meta, "color":color,
+		"pitch":size, "index":index, "shelf":shelf, "strip":strip}
+	if shelf: _queue.append(job)
+	else: _queue.push_front(job)
+	if not _running:
+		_running = true
+		tree.process_frame.connect(_print_next.bind(tree), CONNECT_ONE_SHOT)
+	return material
+
+static func pending() -> bool:
+	return _running or not _queue.is_empty()
+
+static func _print_next(tree: SceneTree) -> void:
+	while not _queue.is_empty():
+		var job: Dictionary = _queue.pop_front()
+		if job.target.get_ref() == null: continue
+		# One small readback for a row of spines. Covers and held books stay
+		# separate so a player opening a book jumps ahead of the shelves.
+		var jobs: Array[Dictionary] = [job]
+		while job.strip and jobs.size() < PRINT_RUN and not _queue.is_empty() and _queue[0].strip:
+			var other: Dictionary = _queue.pop_front()
+			if other.target.get_ref() != null: jobs.append(other)
+		var vp := SubViewport.new()
+		vp.name = "BookPress"
+		var pitch: Vector2i = job.pitch
+		vp.size = Vector2i(pitch.x * jobs.size(),pitch.y)
+		vp.disable_3d = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		for index in jobs.size():
+			var source: Dictionary = jobs[index]
+			var art := COVER.new()
+			art.meta = source.meta
+			art.color = source.color
+			if source.strip:
+				art.spine_only = true
+				art.scale = Vector2(pitch) / Vector2(146,1024)
+				art.position.x = index * pitch.x - 878. * art.scale.x
+			else:
+				art.picture = LIBRARY.shelf_cover_texture(source.id) if source.shelf else LIBRARY.cover_texture(source.id)
+				art.scale = Vector2(pitch) / 1024.0
+			vp.add_child(art)
+		tree.root.add_child(vp)
+		if not await SHUTDOWN.rendered_frame(vp):
+			_running = false
+			_queue.clear()
+			if is_instance_valid(vp): vp.queue_free()
+			return
+		var image := vp.get_texture().get_image()
+		vp.queue_free()
+		if image != null and not image.is_empty():
+			if image.get_format() != Image.FORMAT_RGBA8: image.convert(Image.FORMAT_RGBA8)
+			for index in jobs.size():
+				var piece: Dictionary = jobs[index]
+				var material := piece.target.get_ref() as ShaderMaterial
+				if material == null: continue
+				var layer := image if jobs.size() == 1 else image.get_region(Rect2i(Vector2i(index * pitch.x,0),pitch))
+				layer.generate_mipmaps()
+				var sheets: Texture2DArray = material.get_shader_parameter("sheets")
+				sheets.update_layer(layer,piece.index)
+				material.set_meta("printed",true)
+				_painted += 1
+
+		if not _queue.is_empty():
+			tree.process_frame.connect(_print_next.bind(tree), CONNECT_ONE_SHOT)
+			return
+		break
+	_running = false

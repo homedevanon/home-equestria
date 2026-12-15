@@ -17,13 +17,13 @@ const SPOT_GAP := 1.15            # metres between two watchers
 const FAN_NEAR := 3.5             # metres in front of the stage edge
 const FAN_FAR := 15.0
 const FAN_HALF_ANGLE := deg_to_rad(55.0)
-const RECRUIT_RANGE := 350.0      # ponies further away do not hear about it (most of Ponyville)
+const RECRUIT_RANGE := 350.0      # ponies further away do not hear about it (most of Horseville)
 ## Personal interest in a Trixie show, 0..1; everypony else rolls BASE_INTEREST (foals more).
 ## Raised 2026-10-17 (dev: "three is really sad lol! up the chances a pony wants to come").
 const BASE_INTEREST := 0.8
 const FOAL_INTEREST := 0.95
-const INTEREST := {"twilight_sparkle": 0.6, "starlight_glimmer": 0.9, "pinkie_pie": 0.95, "snips": 1.0,
-	"snails": 1.0, "rarity": 0.65, "applejack": 0.6, "rainbow_dash": 0.65, "fluttershy": 0.75}
+const INTEREST := {"purple_smart": 0.6, "starlight_glimmer": 0.9, "ponka_po": 0.95, "snips": 1.0,
+	"snails": 1.0, "charity": 0.65, "applesack": 0.6, "blue_fast": 0.65, "flustershy": 0.75}
 
 var tree: SceneTree
 var stage_front := Vector3.ZERO   # ground point at the middle of the stage's front edge

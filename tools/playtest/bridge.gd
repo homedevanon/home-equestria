@@ -299,7 +299,7 @@ func cmd_look(r: Dictionary) -> Dictionary:
 	return {"yaw_deg": rad_to_deg(body.rotation.y)}
 
 ## Walk with the real move keys toward a point or a pony, steering each frame:
-## {"to":[x,z]} or {"pony":"Rarity"}, "run":false, "stop_at":1.2, "timeout":30
+## {"to":[x,z]} or {"pony":"Charity"}, "run":false, "stop_at":1.2, "timeout":30
 func cmd_walk_to(r: Dictionary) -> Dictionary:
 	_ensure_captured()
 	var body := player(); var run := bool(r.get("run", false))
@@ -490,7 +490,7 @@ func cmd_wait_for(r: Dictionary) -> Dictionary:
 
 ## Watch one pony for a while and flag what looks wrong: stuck while "moving", state flapping,
 ## sudden jumps, floating or sinking, owner fights. Returns only the changes, not every sample.
-## {"name":"Rarity", "seconds":30, "every":0.25}
+## {"name":"Charity", "seconds":30, "every":0.25}
 func cmd_watch(r: Dictionary) -> Dictionary:
 	var pony := _find_pony(str(r.get("name", "")))
 	if pony == null: return {"ok": false, "error": "no pony named %s" % r.get("name")}

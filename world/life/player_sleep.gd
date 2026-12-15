@@ -1,6 +1,6 @@
 extends Node
 ## Anon sleeps (dev 2026-09-29: "sleep mechanic", "sleeping in other ponys beds").
-## Lying on any bed or couch, hold A (VR) or Space (desktop) for SLEEP_HOLD seconds: the eyes grow
+## Use a bed, or tap A (VR) or Space (desktop) while resting on a couch: the eyes grow
 ## heavy and he picks when to wake (world/life/wake_picker.gd), then the screen fades out and back
 ## in within five seconds.
 ## Residents' nights run on (night_rest.gd
@@ -15,7 +15,6 @@ const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const PICKER := preload("res://world/life/wake_picker.gd")
 const COVER := preload("res://world/ui/sleep_cover.gd")
 const HOUSE := preload("res://world/buildings/house_interior.gd")
-const SLEEP_HOLD := 1.5
 const FAINT_WAKE := 7.0
 const SLEEP_HOURS := 9.0
 const TRANSITION_SECONDS := 5.0
@@ -43,7 +42,7 @@ func _after_hours(day: int, hours: float, duration: float) -> Array:
 	var later := hours + duration
 	return [day + floori(later / 24.0), fposmod(later, 24.0)]
 
-## Held A / Space while lying down (xr_grounded_body.gd, desktop_player.gd). Never inside a Luna
+## A single A / Space press at rest (xr_grounded_body.gd, desktop_player.gd). Never inside a Luna
 ## dream: that dream is already this night's sleep. (The arrival story's old "overnight" wake at
 ## 08:00 is gone: that stage is never entered any more, so the guest bed picks like any other.)
 func sleep() -> void:

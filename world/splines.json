@@ -3,7 +3,7 @@
  "_comment": "Control polylines (world metres, +X east, -Z north) for roads, rails and rivers; Catmull-Rom smoothed by the generator. Seeded from world_layout.json links; edited by the world editor.",
  "splines": [
   {
-   "id": "road_ponyville_sweet_apple_acres",
+   "id": "road_horseville_sweet_apple_acres",
    "kind": "road",
    "width": 6.0,
    "points": [
@@ -20,7 +20,7 @@
    ]
   },
   {
-   "id": "road_ponyville_everfree",
+   "id": "road_horseville_everfree",
    "kind": "road",
    "width": 4.0,
    "points": [
@@ -54,7 +54,7 @@
    ]
   },
   {
-   "id": "road_ponyville_whitetail",
+   "id": "road_horseville_whitetail",
    "kind": "road",
    "width": 5.0,
    "points": [
@@ -76,7 +76,7 @@
    ]
   },
   {
-   "id": "road_ponyville_canterlot",
+   "id": "road_horseville_cantertown",
    "kind": "road",
    "width": 6.0,
    "points": [
@@ -98,7 +98,7 @@
    ]
   },
   {
-   "id": "road_ponyville_heartland",
+   "id": "road_horseville_heartland",
    "kind": "road",
    "width": 5.0,
    "points": [
@@ -115,7 +115,7 @@
    ]
   },
   {
-   "id": "road_canterlot_baltimare",
+   "id": "road_cantertown_baltimare",
    "kind": "road",
    "width": 6.0,
    "points": [
@@ -194,7 +194,7 @@
    "depth": 3.0
   },
   {
-   "id": "river_saddle_ponyville",
+   "id": "river_saddle_horseville",
    "kind": "river",
    "width": 14.0,
    "points": [
@@ -212,7 +212,7 @@
    "depth": 2.5
   },
   {
-   "id": "river_ponyville_sea",
+   "id": "river_horseville_sea",
    "kind": "river",
    "width": 22.0,
    "points": [

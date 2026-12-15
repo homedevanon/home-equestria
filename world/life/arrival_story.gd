@@ -3,10 +3,10 @@ extends Node
 ## world starts with Anon waking on the floor of the deep Everfree (world/life/arrival_wake.gd).
 ## The opening is the tutorial (world/life/arrival_tutorial.gd): in a small gap among the trees,
 ## held in by thorns and a fallen log (world/life/arrival_pocket.gd), he learns to walk, pick up,
-## use his briefcase, eat and change clothes. Then Twilight Sparkle finds him: she lifts the log
+## use his briefcase, eat and change clothes. Then Purple Smart finds him: she lifts the log
 ## aside with her magic, walks up slowly, talks, he learns to see how a pony feels about him; a
 ## timberwolf howls and she teleports them both straight inside Golden Oak Library, where she
-## offers its guest bed. That is the whole opening (dev 2026-10-14: "remove the celestia bit
+## offers its guest bed. That is the whole opening (dev 2026-10-14: "remove the celeste bit
 ## altogether... twilight finds you and you can sleep in the guest bed if you want and thats it";
 ## landing inside also means he cannot wander off on the walk through town). Then he is free.
 ##
@@ -26,14 +26,14 @@ const EXECUTOR := preload("res://world/ai/pony_action_executor.gd")
 const HOUSE := preload("res://world/buildings/house_interior.gd")
 const MAGIC := preload("res://world/characters/magic/unicorn_magic.gd")
 const PLACES := preload("res://world/navigation/place_directory.gd")
-const TWILIGHT := "twilight_sparkle"
+const TWILIGHT := "purple_smart"
 ## The middle of the Everfree, deep among the trees and over 300 m from every trail (dev
 ## 2026-10-01: "the MIDDLE of the everfree forest not on a path"; "no clearing, a dense everfree").
 ## The exact spot is the best natural gap among the streamed trees near here.
 const WAKE := Vector3(380.0, 0.0, 1080.0)
-## Conversation range from which Twilight may offer the teleport before her close approach.
+## Conversation range from which Purple Smart may offer the teleport before her close approach.
 const TELEPORT_TALK_RANGE := 12.0
-## Twilight's teleport lands in Ponyville itself, on open level ground 50 m north of Town Hall
+## Purple Smart's teleport lands in Horseville itself, on open level ground 50 m north of Town Hall
 ## (dev 2026-10-02: from the Everfree's edge at (60, 312) it was "like a 5 minute walk", and her lead
 ## got stuck at a river bridge). Probed clear of buildings and water: tools/life/probe_landing_spots.gd.
 const FOREST_EDGE := Vector3(95.8, 0.0, -161.2)
@@ -44,7 +44,7 @@ const PLAYER_FORM := preload("res://world/life/player_form.gd")
 const PONY_FORM := preload("res://player/pony_form.gd")
 const CREATOR := preload("res://world/life/pony_creator.gd")
 const FOREST_STAGES := ["wake", "tutorial", "found"]
-## The tutorial waits for him, but never forever: Twilight comes after this long regardless.
+## The tutorial waits for him, but never forever: Purple Smart comes after this long regardless.
 const TUTORIAL_PATIENCE := 90.0
 const LIBRARY := "house:golden_oak_library"
 const RESCUE := "arrival_rescue"
@@ -56,14 +56,14 @@ const BASKET := ["food:red-apple", "food:red-apple", "food:red-apple", "food:red
 ## Factual purposes for AI generation. None is dialogue to recite.
 const LINES := {
 	"found":"Coming around a log in the dangerous Everfree, you suddenly find an unfamiliar thinking creature all alone. Speak softly and slowly, as you would to someone scared. You're startled and concerned; ask if they're okay or hurt. You have never met a creature like this, and your bookish curiosity might show, but stay kind and talk to them like a person rather than a specimen. Unless they tell you themselves, you don't know the word \"human\" for what they are, even if the body notes use it. Give your name only if it fits naturally, without starting with a formal introduction or grilling them on their memories. Don't diagnose injuries or amnesia, invent details about how they look, or answer for them.",
-	"settle":"You've sat down a step away from the stranger you just found so you don't loom over them. Gently give your name and explain that they're in the Everfree Forest on the edge of Ponyville, with night falling soon. Ask kindly, without pushing, for their name or how they got here, then wait for an answer. Keep it to two or three short, warm sentences.",
+	"settle":"You've sat down a step away from the stranger you just found so you don't loom over them. Gently give your name and explain that they're in the Everfree Forest on the edge of Horseville, with night falling soon. Ask kindly, without pushing, for their name or how they got here, then wait for an answer. Keep it to two or three short, warm sentences.",
 	"wolves":"A timberwolf just howled in the trees. Your ears shot up and you flinched, but keep your voice low and steady for the stranger. In a hushed tone, explain that timberwolves are wolves of wood and branches that prowl these woods at dusk, and it isn't safe here after dark. Don't offer to leave yet. Two short sentences.",
-	"teleport":"Another howl sounds, closer this time. Gently ask if the stranger will let you take them to a warm guest bed in your home, the Golden Oak Library, safe in Ponyville. Explain that you can teleport the two of you there, that the spell only tingles for a second, and that they should stay close. Keep it to two or three short, kind sentences. You haven't cast the spell yet.",
-	"edge":"You have both just teleported to Ponyville. In one short sentence, invite the newcomer to follow you to your nearby treehouse, Golden Oak Library, without describing the scene.",
-	"shelter":"Your teleport has brought you and the newcomer safely out of the forest into your treehouse, Golden Oak Library. Gently let them know they can stay as long as they need, that the guest bed downstairs is theirs, and that Ponyville is right outside whenever they feel like looking around. Speak in two or three short, warm sentences.",
-	"welcome":"Twilight brought this newcomer from the Everfree. Welcome them to Equestria and explain their safety and the permanent, freely given Ponyville house, with nothing owed. Ask Twilight to escort them home.",
+	"teleport":"Another howl sounds, closer this time. Gently ask if the stranger will let you take them to a warm guest bed in your home, the Golden Oak Library, safe in Horseville. Explain that you can teleport the two of you there, that the spell only tingles for a second, and that they should stay close. Keep it to two or three short, kind sentences. You haven't cast the spell yet.",
+	"edge":"You have both just teleported to Horseville. In one short sentence, invite the newcomer to follow you to your nearby treehouse, Golden Oak Library, without describing the scene.",
+	"shelter":"Your teleport has brought you and the newcomer safely out of the forest into your treehouse, Golden Oak Library. Gently let them know they can stay as long as they need, that the guest bed downstairs is theirs, and that Horseville is right outside whenever they feel like looking around. Speak in two or three short, warm sentences.",
+	"welcome":"Purple Smart brought this newcomer from the Everfree. Welcome them to Equestria and explain their safety and the permanent, freely given Horseville house, with nothing owed. Ask Purple Smart to escort them home.",
 	"home":"You've brought the newcomer to their new home. Welcome them and explain that it's theirs for free, with nothing owed. Ponies don't use keys or lock their doors, so they can walk right in.",
-	"done":"The home and furnishing are confirmed. Explain the bed, furniture, welcome food and 50 bits already provided, and leave them free to choose their next activity. Briefly offer one optional outing: the library, paid counter work at Hayburger (8 am–10 pm), the market's produce or general-goods tent, or outfits at Rarity's Boutique. Work is optional; their home is already secure. Do not turn the welcome into a list of chores.",
+	"done":"The home and furnishing are confirmed. Explain the bed, furniture, welcome food and 50 bits already provided, and leave them free to choose their next activity. Briefly offer one optional outing: the library, paid counter work at Hayburger (8 am–10 pm), the market's produce or general-goods tent, or outfits at Charity's Boutique. Work is optional; their home is already secure. Do not turn the welcome into a list of chores.",
 }
 const LINES_PONY := {
 	"found":"Out of nowhere, you stumble across an unfamiliar pony alone in the dangerous Everfree. You're startled and worried for them right away; ask if they're alright or hurt. They are a pony, not an alien or human, so read their species from the body details you're given. Keep your curiosity kind, and only react with surprise to rare features if those details actually mention them. Don't open with a formal introduction or quiz them about their memory, though you can give your name if it comes up naturally. Don't diagnose injuries or amnesia, make up how they look, invent a shared past, or speak for them.",
@@ -97,7 +97,7 @@ func _migrate_key_handoff() -> void:
 	if not encounters.get(WELCOME) is Dictionary: return
 	var row: Dictionary = encounters[WELCOME]
 	if row.get("commitment") is Dictionary and row.commitment.has(TWILIGHT):
-		row.commitment[TWILIGHT] = "Help Celestia welcome the newcomer, then show them their freely given home. Ponies do not use house keys or locks."
+		row.commitment[TWILIGHT] = "Help Celeste welcome the newcomer, then show them their freely given home. Ponies do not use house keys or locks."
 	if row.get("beats") is Array:
 		for beat: Variant in row.beats:
 			if beat is Dictionary and str(beat.get("id", "")) == "home":
@@ -117,7 +117,7 @@ func prepare(host: Node, resumed: Dictionary) -> void:
 	else:
 		data = {"stage": "done", "skipped": "world older than the arrival story"}
 	_migrate_key_handoff()
-	# The Celestia morning and the walk home are gone (dev 2026-10-14): a save waiting for them
+	# The Celeste morning and the walk home are gone (dev 2026-10-14): a save waiting for them
 	# is simply done; the guest bed stays offered.
 	if stage() in ["overnight", "welcome", "to_home", "home", "key"]: data.stage = "done"
 	# The saved encounter owns dialogue purposes and pony reservations separately
@@ -241,7 +241,7 @@ func _physics_process(delta: float) -> void:
 		_home_reserved()
 		_permit_tick()
 	if stage() == "done" or game == null or game.get("title_active") == true: return
-	# Twilight belongs to the story until it ends: the population does not spawn her elsewhere.
+	# Purple Smart belongs to the story until it ends: the population does not spawn her elsewhere.
 	if is_instance_valid(game.get("population")) and not game.population.visiting.has(TWILIGHT): game.population.visiting[TWILIGHT] = true
 	if game.get_node_or_null("LoadingCover") != null: return
 	if _opening_held and stage() in FOREST_STAGES: return
@@ -257,7 +257,7 @@ func _physics_process(delta: float) -> void:
 	if stage() == "to_library": _to_library()
 
 # ---------------------------------------------------------------- the forest opening
-## Wake, tutorial and Twilight's arrival run as one sequence. Each stage is saved, so a reload
+## Wake, tutorial and Purple Smart's arrival run as one sequence. Each stage is saved, so a reload
 ## resumes at the start of the stage it was in; the pocket keeps the same place.
 func _forest() -> void:
 	_forest_running = true
@@ -344,7 +344,7 @@ func _breathe(seconds: float) -> bool:
 		if waited >= seconds and not talking: return true
 	return true
 
-## Twilight finds him: a snapped twig and rustling past the log, her voice, the log lifted aside
+## Purple Smart finds him: a snapped twig and rustling past the log, her voice, the log lifted aside
 ## by her magic, then she walks up slowly and stays while she talks (dev 2026-10-01: she ran up
 ## and walked away straight after).
 func _encounter() -> void:
@@ -359,7 +359,7 @@ func _encounter() -> void:
 		if not await _wait(1.0): return
 		if not _spawning and not is_instance_valid(_twilight): tries += 1
 	if not is_instance_valid(_twilight):
-		print("[arrival] Twilight could not reach the forest: ", game.get("spawn_failure"))
+		print("[arrival] Purple Smart could not reach the forest: ", game.get("spawn_failure"))
 		# Keep the unfinished rescue pending, rather than silently skipping it without her.
 		if await _wait(3.0): _encounter()
 		return
@@ -413,7 +413,7 @@ func _encounter() -> void:
 	# fifteen-second pause afterward. An opened profile still gets reading time.
 	tutorial.twilight = _twilight
 	tutorial.start("inspect")
-	# M-ARR-05 (threads 43664204, 43665023: "I press J, click Twilight... nothing happens"). With AI
+	# M-ARR-05 (threads 43664204, 43665023: "I press J, click Purple Smart... nothing happens"). With AI
 	# usage off there is no director: no pony can speak, and every line below waited forever.
 	# Then she still takes him out of the forest, once he has looked at her (or after 20 s).
 	if not _dialogue_available():
@@ -422,8 +422,8 @@ func _encounter() -> void:
 			if not await _wait(0.25) or not _found_ongoing(): return
 			waited += 0.25
 		tutorial.stop()
-		print("[arrival] no AI dialogue: Twilight takes the newcomer to safety without talking")
-		if _found_ongoing() and is_instance_valid(_twilight): request_teleport_to_ponyville(TWILIGHT, _twilight, _context_epoch)
+		print("[arrival] no AI dialogue: Purple Smart takes the newcomer to safety without talking")
+		if _found_ongoing() and is_instance_valid(_twilight): request_teleport_to_horseville(TWILIGHT, _twilight, _context_epoch)
 		return
 	# With dialogue, the opening now waits for him to answer her: say how, once he has looked.
 	var talk_hint := func(id: String) -> void:
@@ -459,7 +459,7 @@ func _encounter() -> void:
 	if not await _wait(1.0) or not _found_ongoing(): return
 	if not await _line("teleport") or stage() != "found" or bool(data.get("transport_requested", false)): return
 	if not _alive(): return
-	request_teleport_to_ponyville(TWILIGHT, _twilight, _context_epoch)
+	request_teleport_to_horseville(TWILIGHT, _twilight, _context_epoch)
 
 ## Required generated speech stays pending through provider failure or absence.
 func _line(key: String) -> bool:
@@ -484,7 +484,7 @@ func _line(key: String) -> bool:
 	if not await _wait(0.15): return false
 	return int(context.epoch) == epoch and not (key in ["found", "settle", "wolves", "teleport"] and bool(data.get("transport_requested", false)))
 
-## Twilight lifts the fallen log out of the way with her magic.
+## Purple Smart lifts the fallen log out of the way with her magic.
 func _lift_log() -> void:
 	if not is_instance_valid(pocket) or not is_instance_valid(pocket.log_node): return
 	var log_node: Node3D = pocket.log_node
@@ -513,21 +513,21 @@ func _lift_log() -> void:
 	if lifting: await _wait(0.5)
 
 ## Intent remains available throughout the local rescue. Casting still requires
-## Twilight to physically rejoin the newcomer at the original close distance.
+## Purple Smart to physically rejoin the newcomer at the original close distance.
 var _transport_running := false
 var _transport_started := false
 var _transport_queued := false
 var _transport_retry := 0.0
 var _transport_restoring_path := false
-func can_teleport_to_ponyville(id: String, actor: Node3D) -> bool:
+func can_teleport_to_horseville(id: String, actor: Node3D) -> bool:
 	return teleport_block_reason(id, actor).is_empty()
 
-## Why Twilight cannot offer the teleport right now; empty when she can. Logged when a
+## Why Purple Smart cannot offer the teleport right now; empty when she can. Logged when a
 ## spoken teleport is refused, so a failure in play names its cause.
 func teleport_block_reason(id: String, actor: Node3D) -> String:
 	if not _alive(): return "arrival story not running"
-	if id != TWILIGHT: return "only Twilight teleports"
-	if not is_instance_valid(actor) or actor != _twilight: return "speaker is not the story's Twilight"
+	if id != TWILIGHT: return "only Purple Smart teleports"
+	if not is_instance_valid(actor) or actor != _twilight: return "speaker is not the story's Purple Smart"
 	if stage() != "found": return "stage is " + stage()
 	if _transport_running: return "teleport already running"
 	if bool(data.get("teleported", false)): return "already teleported"
@@ -535,7 +535,7 @@ func teleport_block_reason(id: String, actor: Node3D) -> String:
 	# Meeting is her close approach, or talking with the newcomer from conversation range:
 	# the cast itself still waits until she regroups beside them (_transport_ready).
 	if not bool(data.get("forest_met", false)) and not (feet.is_finite() and _flat(actor.global_position, feet) <= TELEPORT_TALK_RANGE):
-		return "Twilight has not reached the newcomer"
+		return "Purple Smart has not reached the newcomer"
 	var runtime := _encounters()
 	if runtime == null or not runtime.active(RESCUE): return "rescue encounter not active"
 	var origin := WAKE
@@ -546,7 +546,7 @@ func teleport_block_reason(id: String, actor: Node3D) -> String:
 	if _flat(feet, origin) > 100.0 or _flat(actor.global_position, origin) > 100.0: return "too far from the forest pocket"
 	return ""
 
-## The forest intro keeps Twilight on her script until the teleport lands in Ponyville; every
+## The forest intro keeps Purple Smart on her script until the teleport lands in Horseville; every
 ## later scene lets the model send her places, follow or lead (dev 2026-10-15).
 func holds_actions() -> bool:
 	return _alive() and not bool(data.get("teleported", false))
@@ -556,10 +556,10 @@ func teleport_pending() -> bool:
 	return bool(data.get("transport_requested", false)) or _transport_running or bool(data.get("teleported", false)) or stage() == "teleport"
 
 func _transport_ready() -> bool:
-	return can_teleport_to_ponyville(TWILIGHT, _twilight) and _flat(_feet(), _twilight.global_position) <= 2.3 and _feet().distance_to(_twilight.global_position) <= 3.0
+	return can_teleport_to_horseville(TWILIGHT, _twilight) and _flat(_feet(), _twilight.global_position) <= 2.3 and _feet().distance_to(_twilight.global_position) <= 3.0
 
-func request_teleport_to_ponyville(id: String, actor: Node3D, epoch: int) -> bool:
-	if not can_teleport_to_ponyville(id, actor) or int(game.world_context.epoch) != epoch: return false
+func request_teleport_to_horseville(id: String, actor: Node3D, epoch: int) -> bool:
+	if not can_teleport_to_horseville(id, actor) or int(game.world_context.epoch) != epoch: return false
 	if bool(data.get("transport_requested", false)): return true
 	# This durable action receipt never claims that interrupted speech finished.
 	data.transport_requested = true
@@ -575,14 +575,14 @@ func _cancel_forest_speech() -> void:
 		for key: String in ["arrival_found", "arrival_teleport"]: director.cancel_authored_line(key)
 
 ## Serviced even while the original encounter coroutine is waiting on speech.
-## Missing Twilight on a found-stage reload waits for _encounter to restore her.
+## Missing Purple Smart on a found-stage reload waits for _encounter to restore her.
 func _tick_transport_request(delta: float) -> void:
 	if not bool(data.get("transport_requested", false)) or _transport_running or bool(data.get("teleported", false)): return
 	if not _alive() or stage() != "found" or _transport_restoring_path: return
 	var runtime := _encounters()
 	if runtime == null or not runtime.active(RESCUE): return
 	if not is_instance_valid(_twilight): return
-	if not can_teleport_to_ponyville(TWILIGHT, _twilight): return
+	if not can_teleport_to_horseville(TWILIGHT, _twilight): return
 	if _transport_ready():
 		if not _transport_queued:
 			_transport_queued = true
@@ -606,7 +606,7 @@ func _begin_transport() -> void:
 	_set_stage("teleport")
 	_teleport()
 
-## The flash of her teleport: both of them into Ponyville, then inside Golden Oak Library.
+## The flash of her teleport: both of them into Horseville, then inside Golden Oak Library.
 func _teleport() -> void:
 	if not _alive() or _transport_started or (stage() != "found" and stage() != "teleport") or bool(data.get("teleported", false)): return
 	_transport_started = true
@@ -639,7 +639,7 @@ func _teleport() -> void:
 	_place_player(FOREST_EDGE, Vector3(0.0, 0.0, -1.0))
 	await ZoneManager.wait_until_idle()
 	if not await _wait(0.6): return
-	# Once Ponyville is streamed, land just outside the actual library entrance under
+	# Once Horseville is streamed, land just outside the actual library entrance under
 	# the same flash. Its authored exterior approach avoids a long Town Hall detour.
 	# Land inside the library itself: no walk through town to wander off from.
 	var library := _library()
@@ -663,7 +663,7 @@ func _teleport() -> void:
 
 ## Settings → World → Opening "skip" (dev 2026-10-23: "skip the intro every time and just have
 ## it in the ai context"): after choosing who he is, he wakes inside Golden Oak Library, and the
-## world remembers the same arrival the forest opening leaves behind (Twilight found him in the
+## world remembers the same arrival the forest opening leaves behind (Purple Smart found him in the
 ## Everfree and offered her guest bed). No forest, tutorial or teleport scene.
 func _skip_opening_wanted() -> bool:
 	var settings: Node = get_node_or_null("/root/Settings")
@@ -672,7 +672,7 @@ func _skip_opening_wanted() -> bool:
 func _skip_opening() -> void:
 	if not await place_at_golden_oak(): return
 	data.opening_skipped = true; data.teleported = true; data.shelter_explained = true
-	game.world_context.record("arrival", "Twilight found the newcomer in the Everfree, teleported them to Golden Oak Library and offered her guest bed for as long as they need.", [TWILIGHT], [TWILIGHT])
+	game.world_context.record("arrival", "Purple Smart found the newcomer in the Everfree, teleported them to Golden Oak Library and offered her guest bed for as long as they need.", [TWILIGHT], [TWILIGHT])
 	_finish()
 	print("[arrival] opening skipped; the newcomer starts in Golden Oak Library")
 	if is_instance_valid(_wake_node):
@@ -684,8 +684,8 @@ func _skip_opening() -> void:
 ## so a mod never copies this story. end_opening() and hold_opening() belong before the opening
 ## starts (a start node's prepare()); the placement helpers work at any time after that.
 
-## The opening is over without being played: no forest, tutorial, form choice or Twilight scene;
-## the stage is "done" (saved), Twilight goes back to her day, the player stays where he is.
+## The opening is over without being played: no forest, tutorial, form choice or Purple Smart scene;
+## the stage is "done" (saved), Purple Smart goes back to her day, the player stays where he is.
 ## A scenario with "skip_opening" gets this on its new world before its start node's prepare().
 func end_opening(note := "") -> void:
 	if stage() == "done": return
@@ -711,7 +711,7 @@ func place_player(at: Vector3, facing: Vector3) -> void:
 	_place_player(at, facing)
 
 ## Inside Golden Oak Library, facing in, as the "skip the opening" setting does. `via_town`: first
-## stand in Ponyville and let the streaming settle (needed when he is far away). Returns false
+## stand in Horseville and let the streaming settle (needed when he is far away). Returns false
 ## when the world is being left. A coroutine: await it.
 func place_at_golden_oak(via_town := true) -> bool:
 	if via_town or _library() == null:
@@ -725,7 +725,7 @@ func place_at_golden_oak(via_town := true) -> bool:
 	return _alive()
 
 ## The whole "skip the opening" start: he wakes in Golden Oak Library, the world remembers that
-## Twilight found him and offered her guest bed, and the story is done. A coroutine.
+## Purple Smart found him and offered her guest bed, and the story is done. A coroutine.
 func skip_to_free_home() -> void:
 	if stage() == "done": return
 	if is_instance_valid(tutorial): tutorial.stop()
@@ -777,7 +777,7 @@ func _howl() -> void:
 	sound.global_position = _feet() + away.rotated(Vector3.UP, 0.6) * 45.0 + Vector3.UP * 2.0
 	sound.play(); sound.finished.connect(sound.queue_free)
 
-## Twilight is out of the town for this: she walks in from the trees near the player.
+## Purple Smart is out of the town for this: she walks in from the trees near the player.
 func _bring_twilight(at: Vector3) -> void:
 	_spawning = true
 	var live: Dictionary = game.population.live.get(TWILIGHT, {})
@@ -791,13 +791,13 @@ func _bring_twilight(at: Vector3) -> void:
 	if not _alive(): _spawning = false; return
 	var packed := ResourceLoader.load_threaded_get(path) as PackedScene
 	var actor: Node3D = null
-	for region: String in ["everfree", "ponyville"]:
-		if actor == null and packed != null: actor = await game._spawn_resident(TWILIGHT, "ponyville", at, packed, region)
+	for region: String in ["everfree", "horseville"]:
+		if actor == null and packed != null: actor = await game._spawn_resident(TWILIGHT, "horseville", at, packed, region)
 		if not _alive():
 			if is_instance_valid(actor): game._despawn_resident(TWILIGHT, actor)
 			_spawning = false; return
 	if actor == null:
-		print("[arrival] Twilight could not arrive yet: ", game.get("spawn_failure"))
+		print("[arrival] Purple Smart could not arrive yet: ", game.get("spawn_failure"))
 		_timer = 3.0; _spawning = false; return
 	_adopt(actor)
 	_spawning = false
@@ -833,7 +833,7 @@ func _command(actions: Array) -> void:
 	_turn = int(director.get("_turn_id")) if director != null and not _own_executor else _turn + 1
 	# The executor drops a repeat of the same id within one turn as a replay. Sharing the
 	# director's turn, every re-issued lead ("asking again") was dropped while the AI was quiet
-	# (dev 2026-10-01: Twilight never led him to Ponyville with the AI on), so each submission
+	# (dev 2026-10-01: Purple Smart never led him to Horseville with the AI on), so each submission
 	# gets its own id.
 	_sent += 1
 	var stamped: Array = []
@@ -861,7 +861,7 @@ func _library() -> Node3D:
 		if home.has_method("place_id") and home.place_id() == LIBRARY: return home as Node3D
 	return null
 
-## A resumed indoor story brings Twilight to the real entrance, not an offset through a wall.
+## A resumed indoor story brings Purple Smart to the real entrance, not an offset through a wall.
 func _twilight_spawn_hint(offset: Vector3) -> Vector3:
 	var feet := _feet()
 	var home := HOUSE.at(get_tree(), feet)
@@ -913,7 +913,7 @@ func _to_library() -> void:
 			and not home.contains(_twilight.global_position):
 		if not bool(data.get("shelter_explained", false)):
 			data.shelter_explained = true
-			game.world_context.record("arrival", "Twilight teleported the newcomer out of the Everfree to Ponyville and offered her guest bed at Golden Oak Library for as long as they need. They chose to look around on their own first; the bed is theirs whenever they want it.", [TWILIGHT], [TWILIGHT])
+			game.world_context.record("arrival", "Purple Smart teleported the newcomer out of the Everfree to Horseville and offered her guest bed at Golden Oak Library for as long as they need. They chose to look around on their own first; the bed is theirs whenever they want it.", [TWILIGHT], [TWILIGHT])
 			_save()
 		if _encounters() != null: _encounters().complete(RESCUE)
 		_finish()
@@ -940,11 +940,11 @@ func _to_library() -> void:
 func _shelter_delivered() -> void:
 	if not _alive() or bool(data.get("shelter_explained", false)): return
 	data.shelter_explained = true
-	game.world_context.record("arrival", "Twilight found the newcomer in the Everfree, teleported them to Golden Oak Library and offered her guest bed for as long as they need.", [TWILIGHT], [TWILIGHT])
+	game.world_context.record("arrival", "Purple Smart found the newcomer in the Everfree, teleported them to Golden Oak Library and offered her guest bed for as long as they need.", [TWILIGHT], [TWILIGHT])
 	_save()
 
 # ---------------------------------------------------------------- leading on foot
-## The retired Celestia welcome's encounter id: old saves still carry its row, which prepare()
+## The retired Celeste welcome's encounter id: old saves still carry its row, which prepare()
 ## cancels or migrates (the welcome, overnight and walk-home stages were retired on 2026-10-14;
 ## their code is in archive/arrival-legacy-routing-2026-11-08/).
 const WELCOME := "arrival_welcome"
@@ -965,7 +965,7 @@ func _dialogue_available() -> bool:
 	return game != null and game.get("director") != null
 
 # ---------------------------------------------------------------- the house
-## The Ponyville plot house with the fewest residents, nearest `near` among equals (only the
+## The Horseville plot house with the fewest residents, nearest `near` among equals (only the
 ## house `only` when one is named).
 func _free_house(near: Vector3, only := "") -> Node3D:
 	var population: Node = game.get("population") if game != null else null
@@ -977,7 +977,7 @@ func _free_house(near: Vector3, only := "") -> Node3D:
 	for id: String in population.houses: counts[population.houses[id]] = int(counts.get(population.houses[id], 0)) + 1
 	for node: Node in get_tree().get_nodes_in_group("house_interiors"):
 		var candidate := node as Node3D
-		if candidate == null or candidate.has_meta("reserved_for") or not str(candidate.get_path()).contains("PonyvilleTown/plot"): continue
+		if candidate == null or candidate.has_meta("reserved_for") or not str(candidate.get_path()).contains("HorsevilleTown/plot"): continue
 		if not only.is_empty() and candidate.place_id() != only: continue
 		var score := float(counts.get(candidate.place_id(), 0)) * 1000.0 + candidate.global_position.distance_to(near)
 		if score < best_score: best = candidate; best_score = score
@@ -989,14 +989,14 @@ func can_grant_home() -> bool:
 
 ## Thread fix 2026-11-19 (docs/THREAD_FIX_RESIDENCY_2026_11_19.md; posts 43713804, 43713828,
 ## 43716602): his home is decided by where he and the granter actually are, never by a guess. A
-## grant gives an empty Ponyville house at once only when he is in it or at its door (and, to move
+## grant gives an empty Horseville house at once only when he is in it or at its door (and, to move
 ## an existing home, the granter is there with him). Otherwise it is a permit (`home_permit`) he
 ## spends by reaching the house she led him to, by standing at an empty house with her, or by
 ## claiming one at the board beside its door (world/housing/home_boards.gd). Asking again later
 ## gives a permit to move. Rollback: FACT_GRANTS = false (nearest free house, first grant only).
 const FACT_GRANTS := true
 
-## The Mayor or Celestia may offer [give_house]: a first home, or (FACT_GRANTS) a move.
+## The Mayor or Celeste may offer [give_house]: a first home, or (FACT_GRANTS) a move.
 func can_offer_home() -> bool:
 	return can_grant_home() or (FACT_GRANTS and _alive())
 
@@ -1006,7 +1006,7 @@ func can_claim(house: Node3D) -> bool:
 
 ## The board claim (home_boards.gd): spends the permit on this empty house. "" or why not.
 func claim_home(house: Node3D) -> String:
-	if not data.get("home_permit") is Dictionary: return "Ask the Mayor or Princess Celestia for a house first"
+	if not data.get("home_permit") is Dictionary: return "Ask the Mayor or Princess Celeste for a house first"
 	if not _empty(house): return "Somepony lives here"
 	_give(house, str((data.home_permit as Dictionary).get("by", "")))
 	return ""
@@ -1058,8 +1058,8 @@ func _give(house: Node3D, by: String) -> void:
 	var context: Node = game.get("world_context")
 	if context == null or by.is_empty(): return
 	var giver := by.replace("_", " ").capitalize()
-	if moved: context.record("home", "%s let Anon move his Ponyville home to %s; he no longer lives at %s." % [giver, house.label(), old.label()], [by], [by])
-	else: context.record("home", "%s officially gave Anon %s as his own Ponyville home, freely and for good." % [giver, house.label()], [by], [by])
+	if moved: context.record("home", "%s let Anon move his Horseville home to %s; he no longer lives at %s." % [giver, house.label(), old.label()], [by], [by])
+	else: context.record("home", "%s officially gave Anon %s as his own Horseville home, freely and for good." % [giver, house.label()], [by], [by])
 
 func _empty(house: Node3D) -> bool:
 	var population: Node = game.get("population") if game != null else null
@@ -1123,7 +1123,7 @@ func grant_home(by: String, place := "") -> Node3D:
 	print("[arrival] home ", data.home, " given by ", by)
 	var context: Node = game.get("world_context")
 	if context != null:
-		context.record("home", "%s officially gave Anon %s as his own Ponyville home, freely and for good." % [by.replace("_", " ").capitalize(), house.label()], [by], [by])
+		context.record("home", "%s officially gave Anon %s as his own Horseville home, freely and for good." % [by.replace("_", " ").capitalize(), house.label()], [by], [by])
 	return house
 
 func _home_house() -> Node3D:
@@ -1286,7 +1286,7 @@ func _finish() -> void:
 		if population != null:
 			population.visiting.erase(TWILIGHT)
 			if not population.live.has(TWILIGHT):
-				population.live[TWILIGHT] = {"actor": _twilight, "region": "ponyville"}
+				population.live[TWILIGHT] = {"actor": _twilight, "region": "horseville"}
 				if is_instance_valid(game.get("life")): game.life.attach(TWILIGHT, _twilight)
 		var nav: Node = _twilight.get_node_or_null("Navigator")
 		if nav != null: nav.wander_enabled = true; nav.set("face_point", Vector3.INF)

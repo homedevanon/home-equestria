@@ -100,6 +100,16 @@ func deposit(ui: Node, side: String) -> bool:
 	refresh()
 	return true
 
+func book_available(ui: Node) -> bool:
+	bind(ui)
+	return not heat and _ingredients.is_empty()
+
+func recipe_heat(on: bool) -> void:
+	# Album cooking never alters the checkpoint of a physical recipe.
+	if heat: return
+	if is_instance_valid(heat_visual): heat_visual.visible = on
+	if is_instance_valid(knob_visual): knob_visual.rotation.z = -.8 if on else .8
+
 func can_heat(ui: Node) -> bool:
 	bind(ui)
 	return not _recipe.is_empty()
@@ -195,7 +205,7 @@ func _sync_heat_audio() -> void:
 	var at := pan.global_position if is_instance_valid(pan) else global_position
 	if camera != null and camera.global_position.distance_squared_to(at) > 100.0:
 		_stop_heat_audio(); return
-	var event := "prop_simmer_loop" if str(_recipe.get("id", "")) == "vegetable_noodles" else "prop_sizzle_loop"
+	var event := "prop_simmer_loop" if str(_recipe.get("id", "")) in ["vegetable_noodles","pear_porridge"] else "prop_sizzle_loop"
 	if _heat_event != event:
 		_stop_heat_audio(); _heat_event = event
 	if _heat_sound == 0: _heat_sound = SFX.start_loop(self, event, {"intensity": .65})

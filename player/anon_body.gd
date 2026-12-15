@@ -256,6 +256,30 @@ func reset_desktop_pose() -> void:
 	for foot: Dictionary in _feet: foot.planted = Vector3.INF
 
 
+## Move the existing planted feet by the same rigid displacement as the
+## rider. Both the native and script step solvers then see just the walk
+## on the deck. A seat has no stride, even during head or couch motion.
+func carry_footing(before: Vector3, after: Vector3, turn: Basis, course: float, fixed: bool) -> void:
+	if fixed:
+		_last_hip = Vector3.INF
+		_hip_speed = 0.0
+		_glide_travel = 0.0
+	elif _last_hip.is_finite():
+		_last_hip = after + turn * (_last_hip - before)
+	for foot: Dictionary in _feet:
+		if fixed:
+			foot.planted = Vector3.INF
+			foot.progress = 1.0
+			continue
+		if Vector3(foot.planted).is_finite():
+			foot.planted = after + turn * (Vector3(foot.planted) - before)
+		if foot.progress < 1.0:
+			foot.from = after + turn * (Vector3(foot.from) - before)
+			foot.to = after + turn * (Vector3(foot.to) - before)
+		foot.yaw = wrapf(float(foot.yaw) + course, -PI, PI)
+	if _motion != null: _motion.carry_locks(before, after, turn, fixed)
+
+
 ## Diagnostic only, not called: swaps the eldskald cel material and its hull
 ## outline for Godot's toon StandardMaterial3D. Tried for the look-down lag
 ## (dev, 2026-09-06, headset round 3); it changed nothing, the lag was shadow
@@ -795,8 +819,12 @@ func _apply_desktop_motion(delta: float, hip_flat: Vector3, yaw_angle: float, bo
 	var amount: float = _motion.amount
 	_hip_target.global_transform = _blend_frame(_hip_target.global_transform, _motion.target("Hips", _motion_frame, body_scale), amount)
 	var feet: float = _motion.feet_amount
-	_left_foot.global_transform = _blend_frame(_left_foot.global_transform, _motion.foot_target(0, _motion_frame, body_scale, delta), feet)
-	_right_foot.global_transform = _blend_frame(_right_foot.global_transform, _motion.foot_target(1, _motion_frame, body_scale, delta), feet)
+	# The ordinary step pass has just placed both feet. With zero blend
+	# there is no clip contribution and no new lock can form. Finish any
+	# releases from the previous stride before dropping the extra work.
+	if feet != 0.0 or _motion.get_script() != MOTION or _motion.has_foot_offsets():
+		_left_foot.global_transform = _blend_frame(_left_foot.global_transform, _motion.foot_target(0, _motion_frame, body_scale, delta), feet)
+		_right_foot.global_transform = _blend_frame(_right_foot.global_transform, _motion.foot_target(1, _motion_frame, body_scale, delta), feet)
 	var animated_legs := feet > .5
 	_body_ik.knee_hints = {"left": _motion.point("LeftLowerLeg", _motion_frame, body_scale),
 		"right": _motion.point("RightLowerLeg", _motion_frame, body_scale)} if animated_legs else {}

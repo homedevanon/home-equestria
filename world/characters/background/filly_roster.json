@@ -26,19 +26,19 @@
 			"forehead_compression": 0.0
 		},
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
-		"id": "sweetie_belle",
-		"display_name": "Sweetie Belle",
+		"id": "squeaky_belle",
+		"display_name": "Squeaky Belle",
 		"race": "unicorn",
 		"entry": "redacted",
 		"manes": [
-			"sweetiebelle_Mane"
+			"squeakybelle_Mane"
 		],
 		"tails": [
-			"sweetiebelle_Tail"
+			"squeakybelle_Tail"
 		],
 		"triangles": 4992,
 		"runner_ups": [],
@@ -54,19 +54,19 @@
 			"tail_fit_scale": 1.4
 		},
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
-		"id": "scootaloo",
-		"display_name": "Scootaloo",
+		"id": "skataloo",
+		"display_name": "Skataloo",
 		"race": "pegasus",
 		"entry": "redacted",
 		"manes": [
-			"scootaloo_Mane"
+			"skataloo_Mane"
 		],
 		"tails": [
-			"scootaloo_Tail"
+			"skataloo_Tail"
 		],
 		"triangles": 3830,
 		"runner_ups": [],
@@ -82,7 +82,7 @@
 			"tail_fit_scale": 1.4
 		},
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
@@ -103,7 +103,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": null,
-			"svg": "/cg/cutiemark/161.svg",
+			"svg": "/cg/flankmark/161.svg",
 			"source": "http://fav.me/dauj5bo",
 			"contributor": "redacted"
 		},
@@ -113,7 +113,7 @@
 			"tail_fit_scale": 1.4
 		},
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
@@ -134,7 +134,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/165.svg",
+			"svg": "/cg/flankmark/165.svg",
 			"source": "http://fav.me/dawapki",
 			"contributor": "redacted"
 		},
@@ -145,7 +145,7 @@
 		},
 		"dropped_primitives": 1,
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
@@ -174,7 +174,7 @@
 			"_why": "1.4 failed the tail floor test (-117 mm); bounded retry"
 		},
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
@@ -204,7 +204,7 @@
 		"recolour_of": "redacted",
 		"recolour_reason": "wiki: shares her design with Dinky Doo",
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
@@ -213,10 +213,10 @@
 		"race": "earth",
 		"entry": "redacted",
 		"manes": [
-			"scootaloo_Mane"
+			"skataloo_Mane"
 		],
 		"tails": [
-			"scootaloo_Tail"
+			"skataloo_Tail"
 		],
 		"triangles": 3830,
 		"runner_ups": [],
@@ -232,9 +232,9 @@
 			"tail_fit_scale": 1.4
 		},
 		"recolour_of": "redacted",
-		"recolour_reason": "wiki: shares Scootaloo's character design without the wings",
+		"recolour_reason": "wiki: shares Skataloo's character design without the wings",
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
@@ -262,7 +262,7 @@
 		"recolour_of": "redacted",
 		"recolour_reason": "by eye: straight shoulder-length mane with a side-swept fringe and a straight tail (Noi ID S1E12)",
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	}
 ]

@@ -21,12 +21,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/81.svg",
+			"svg": "/cg/flankmark/81.svg",
 			"source": "http://fav.me/da27cuh",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "a36b7d1cbc2ef48cdc390846d38f1fd654b3a5f62a2fb81a832c13c3a3fe5790"
 	},
@@ -51,12 +51,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/82.svg",
+			"svg": "/cg/flankmark/82.svg",
 			"source": "http://fav.me/da97br3",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "70ab5503d8eb70c0ad4cee23a5a8cdc1b9c0d444181ed5a08165fefcfb6f4d73"
 	},
@@ -82,11 +82,11 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/129.svg",
+			"svg": "/cg/flankmark/129.svg",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "f4038516f91389e5d01dece4a7534952f42567347b9cca65cf2bb1ce0472e51a"
 	},
@@ -112,12 +112,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/164.svg",
+			"svg": "/cg/flankmark/164.svg",
 			"source": "http://fav.me/daumpuo",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "e41360e6f6c52a8636b7827b39350dc88fd3a530dafe34e8677f9bfd1a5ac950"
 	},
@@ -143,12 +143,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/116.svg",
+			"svg": "/cg/flankmark/116.svg",
 			"source": "http://fav.me/d9zhh0l",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "5a96e40bad2894356b01982ee418d30b06764ae29959683e815b7228d0314721"
 	},
@@ -174,7 +174,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/91.svg",
+			"svg": "/cg/flankmark/91.svg",
 			"source": "http://fav.me/d9bxest",
 			"contributor": "redacted"
 		},
@@ -206,7 +206,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/89.svg",
+			"svg": "/cg/flankmark/89.svg",
 			"source": "http://fav.me/d8old4s",
 			"contributor": "redacted"
 		},
@@ -234,12 +234,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/80.svg",
+			"svg": "/cg/flankmark/80.svg",
 			"source": "http://fav.me/da9hno4",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.9
 		},
@@ -265,12 +265,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/90.svg",
+			"svg": "/cg/flankmark/90.svg",
 			"source": "http://fav.me/dafcpik",
 			"contributor": "redacted"
 		},
 		"status": "blocked: rig validation failed after bounded fitting; see validation.json",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
 		},
@@ -293,22 +293,22 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/83.svg",
+			"svg": "/cg/flankmark/83.svg",
 			"source": "http://fav.me/d6t4847",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "f334afd9dfbdeae71df12d687eec4ae3248d48168449cffac937078be7c54f10"
 	},
 	{
-		"id": "cheerilee",
-		"display_name": "Cheerilee",
+		"id": "teacherlee",
+		"display_name": "Teacherlee",
 		"race": "earth",
 		"entry": "redacted",
 		"manes": [
-			"cheerilee_Mane"
+			"teacherlee_Mane"
 		],
 		"tails": [
 			"nurseredheart_Tail"
@@ -317,9 +317,9 @@
 		"triangles": 11234,
 		"runner_ups": [
 			"redacted",
-			"src_poninnahka_overhaul/cheerilee",
-			"src_revamped_sourcefile_factory_2_0_sfw/cheerilee",
-			"src_stenovhouse_enhanced/cheerilee"
+			"src_poninnahka_overhaul/teacherlee",
+			"src_revamped_sourcefile_factory_2_0_sfw/teacherlee",
+			"src_stenovhouse_enhanced/teacherlee"
 		],
 		"guide": "https://mlpvector.club/cg/pony/v/79",
 		"palette_method": "show colour guide",
@@ -400,7 +400,7 @@
 			]
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "0a323c3d9d7f7308b01028c8f59feedd9a73e3a89a3d6f3d1d58548d934d7d02"
 	},
@@ -449,7 +449,7 @@
 			]
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "49e18bb8f5abcecd9b0f4e874347e9dd4df9f5743067ff6609ce4bd0d9d9b12d"
 	},
@@ -475,12 +475,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/125.svg",
+			"svg": "/cg/flankmark/125.svg",
 			"source": "http://fav.me/da7y90w",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "13abd76cb8367696d71f80dace1c3ffaf8297843fc5b5721788d9f9d59c1604a"
 	},
@@ -530,7 +530,7 @@
 			]
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "ddc358ea0ebc3baa4bb7ecdaf0ae4722ae237d8eeefdd784072c7e88a87c82a4"
 	},
@@ -556,12 +556,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/103.svg",
+			"svg": "/cg/flankmark/103.svg",
 			"source": "http://fav.me/d9fl30m",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "5c3588f965df9f74e06d1402b5c365587f1785190811a399130fd26c6ade1aa6"
 	},
@@ -587,7 +587,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/102.svg",
+			"svg": "/cg/flankmark/102.svg",
 			"source": "http://fav.me/d5nzngs",
 			"contributor": "redacted"
 		},
@@ -613,12 +613,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/84.svg",
+			"svg": "/cg/flankmark/84.svg",
 			"source": "http://fav.me/d97x7vd",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "01923e2bfe6d40d8a2e88ddcef6378ce2c455d77a4665c6bf6e31f11028d7670"
 	},
@@ -641,12 +641,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/232.svg",
+			"svg": "/cg/flankmark/232.svg",
 			"source": "http://fav.me/der632r",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "81c9ef3d01ce95a4a4c837ad7dbddf822de087637019a23f16a1b01fbf1e541e"
 	},
@@ -669,12 +669,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/122.svg",
+			"svg": "/cg/flankmark/122.svg",
 			"source": "http://fav.me/d9zhguu",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "171cc5f83d3f002137cc44029c65e0bed2e0fdf824a5e7a50e4dd053865ca6cb"
 	},
@@ -698,12 +698,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/147.svg",
+			"svg": "/cg/flankmark/147.svg",
 			"source": "http://fav.me/dab62ik",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "8fcea0bfe1432ce1cf0938934da7b551f1160ac7f918ceeaa3c80d965dd7fde0"
 	},
@@ -726,12 +726,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/146.svg",
+			"svg": "/cg/flankmark/146.svg",
 			"source": "http://fav.me/da8l1xp",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "79e2752e2cb7a4e01c139f46cfbae8e35668818f48c1f36a7a98142f0b40497e"
 	},
@@ -756,12 +756,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/137.svg",
+			"svg": "/cg/flankmark/137.svg",
 			"source": "http://fav.me/da4gv05",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "de6da5b195bebfcc842c9671d12030cac09e7a35c9c5da2ab3d4e01eaac97859"
 	},
@@ -785,12 +785,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/138.svg",
+			"svg": "/cg/flankmark/138.svg",
 			"source": "http://fav.me/da4gvw5",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "a0e3323431c9d9c84dd072e310ded882f0fccb6c0b8f00e6aa75915a6785b5e0"
 	},
@@ -816,12 +816,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/172.svg",
+			"svg": "/cg/flankmark/172.svg",
 			"source": "http://fav.me/db6usyy",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "1a7655465f7d25983a888fee0e117917de9ae14d88f753ae4b5ec774ccc9f51a"
 	},
@@ -867,7 +867,7 @@
 			]
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "93a97d432d9f14c30a62551e0a85dc8f17c3fca2c2db3dc453c598d07e961979"
 	},
@@ -913,7 +913,7 @@
 			]
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "a5388b2769ee959720de0a0cf2fb9424cad8acfc01de6e7cc5ee315edd9c1270"
 	},
@@ -934,12 +934,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/94.svg",
+			"svg": "/cg/flankmark/94.svg",
 			"source": "http://fav.me/d9vcpeu",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "22ecb2d7dd44c5bc05c15bae202ceed73c4ea5639d6b8b5fd7099f14d8d033ff"
 	},
@@ -983,7 +983,7 @@
 			]
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "5398ba2d47ea2a072cb617723daf59ea42917f2814111c41c4bb86b081703518"
 	},
@@ -1006,7 +1006,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/101.svg",
+			"svg": "/cg/flankmark/101.svg",
 			"source": "http://fav.me/d7apvq4",
 			"contributor": "redacted"
 		},
@@ -1035,12 +1035,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/99.svg",
+			"svg": "/cg/flankmark/99.svg",
 			"source": "http://fav.me/dbky1u6",
 			"contributor": "redacted"
 		},
 		"status": "blocked: rig validation failed after bounded fitting; see validation.json",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
 		},
@@ -1067,12 +1067,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/100.svg",
+			"svg": "/cg/flankmark/100.svg",
 			"source": "http://fav.me/dbl5pd1",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "11297b3712579c4f3962c96d77d4a0e7e8cf8bde0ed685a711e8219d14e1b7f6"
 	},
@@ -1116,7 +1116,7 @@
 			]
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "b0ed0bde23c7442260d154b0c483a7c27c821efd877124290317c3c316cb570b"
 	},
@@ -1160,7 +1160,7 @@
 			]
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "6c2ef9cb8752d703ff7a54cd50fcba4b0d311eaf921aece675749bd7de1f0550"
 	},
@@ -1181,12 +1181,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/87.svg",
+			"svg": "/cg/flankmark/87.svg",
 			"source": "http://fav.me/d8oovxh",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "cb3a3ad6f301e4164b7fcab05b78ba5bbda5b73ee741ab291de1023d2f845a3a"
 	},
@@ -1209,12 +1209,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/104.svg",
+			"svg": "/cg/flankmark/104.svg",
 			"source": "http://fav.me/dbl0kwr",
 			"contributor": "redacted"
 		},
 		"status": "blocked: rig validation failed after bounded fitting; see validation.json",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
 		},
@@ -1260,7 +1260,7 @@
 			]
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "8701287e111f8f9763ccc858636b20fbe48a502e0a70503a75657e537374a14c"
 	},
@@ -1286,12 +1286,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/105.svg",
+			"svg": "/cg/flankmark/105.svg",
 			"source": "http://fav.me/d9hm2yd",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "4408d76a25c1a68c489fd0fbef20e0f0e35abf90fc47bb4ffc0a1dcbb58177e1"
 	},
@@ -1335,7 +1335,7 @@
 			]
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "d7cfd6bed6550855f6a66db1e24e716ed570dec1a5ea319ac35b2a497444e43e"
 	},
@@ -1356,12 +1356,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/175.svg",
+			"svg": "/cg/flankmark/175.svg",
 			"source": "http://fav.me/db9yq7l",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "e0873953320fa883c9d0d905d212d0e0a4737c43dd381de372b4b3aa180e7fc4"
 	},
@@ -1382,12 +1382,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/143.svg",
+			"svg": "/cg/flankmark/143.svg",
 			"source": "http://fav.me/da62xsm",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_geometry_chain": true
 		},
@@ -1411,11 +1411,11 @@
 		"palette_method": "wiki HSL; hair recoloured from tempest_shadow",
 		"mark_source": {
 			"booru_id": 2680985,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "tempest_shadow",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
 		}
@@ -1438,11 +1438,11 @@
 		"palette_method": "wiki HSL; hair recoloured from somnambula",
 		"mark_source": {
 			"booru_id": 2466654,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "somnambula",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -1463,11 +1463,11 @@
 		"palette_method": "wiki HSL; hair recoloured from ms_harshwhinny",
 		"mark_source": {
 			"booru_id": 1299646,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "ms_harshwhinny",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
 		}
@@ -1475,7 +1475,7 @@
 	{
 		"id": "fleur_dis_lee",
 		"display_name": "Fleur Dis Lee",
-		"status": "blocked: Source cutie mark needs a verified UV layout",
+		"status": "blocked: Source flank mark needs a verified UV layout",
 		"fingerprint": "fb734858b26140f395d8c092b74ecfd41ca3cfd5d0efd72fd55cd25caf2dc076",
 		"runner_ups": [
 			"src_revamped_sourcefile_factory_2_0_sfw/fleur"
@@ -1493,7 +1493,7 @@
 	{
 		"id": "sassy_saddles",
 		"display_name": "Sassy Saddles",
-		"status": "blocked: Source cutie mark needs a verified UV layout",
+		"status": "blocked: Source flank mark needs a verified UV layout",
 		"fingerprint": "0dee5f02650262a1ad111e7a5d8ba347ad869c3c2e30d6eecbec29fc7b7013b3",
 		"runner_ups": [
 			"src_revamped_sourcefile_factory_2_0_sfw/sassy"
@@ -1511,7 +1511,7 @@
 	{
 		"id": "peachbottom",
 		"display_name": "Ms. Peachbottom",
-		"status": "blocked: Source cutie mark needs a verified UV layout",
+		"status": "blocked: Source flank mark needs a verified UV layout",
 		"fingerprint": "6dae9d684f7f70810b3f533a9bd13e3d2f37873c4ef86391c1fdaf99479e51a0",
 		"runner_ups": [
 			"src_revamped_sourcefile_factory_2_0_sfw/peachbottom"
@@ -1558,11 +1558,11 @@
 		"palette_method": "wiki HSL; hair recoloured from misty_fly",
 		"mark_source": {
 			"booru_id": 2943267,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "misty_fly",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -1584,12 +1584,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/148.svg",
+			"svg": "/cg/flankmark/148.svg",
 			"source": "http://fav.me/daaeeju",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "da60b97eba72c4c6aaad7ce403c1f948fb6e43aaedc7720f00f5113fcd8c5377"
 	},
@@ -1635,7 +1635,7 @@
 			]
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "3999391bc013f36686d0f34136fc2e42df77ca26c2533aada55adb2bf83ffb40"
 	},
@@ -1656,12 +1656,12 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/135.svg",
+			"svg": "/cg/flankmark/135.svg",
 			"source": "http://fav.me/da5vt5m",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "ed74f913f6ac6f51899a3ea40b3f50d1dca525181792cc2dfaaca1bf3fb56a99"
 	},
@@ -1705,7 +1705,7 @@
 			]
 		},
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"fingerprint": "425792c38a588a05c8d7ff6cd28ab00c7263586d22722844ddaf975005abf30e"
 	},
@@ -1727,11 +1727,11 @@
 		"palette_method": "wiki HSL; hair recoloured from berry_punch",
 		"mark_source": {
 			"booru_id": 2515697,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "berry_punch",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -1752,11 +1752,11 @@
 		"palette_method": "wiki HSL; hair recoloured from prim_hemline",
 		"mark_source": {
 			"booru_id": 3429272,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "prim_hemline",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
 		}
@@ -1779,11 +1779,11 @@
 		"palette_method": "wiki HSL; hair recoloured from sunflower_spectacle",
 		"mark_source": {
 			"booru_id": 3690244,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "sunflower_spectacle",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -1804,11 +1804,11 @@
 		"palette_method": "wiki HSL; hair recoloured from suri_polomare",
 		"mark_source": {
 			"booru_id": 1698716,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "suri_polomare",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.9
 		}
@@ -1844,7 +1844,7 @@
 		},
 		"recolour_of": "twilight_velvet",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -1854,7 +1854,7 @@
 		"entry": "redacted",
 		"tail_entry": "redacted",
 		"manes": [
-			"cheerilee_Mane"
+			"teacherlee_Mane"
 		],
 		"tails": [
 			"nurseredheart_Tail"
@@ -1862,14 +1862,14 @@
 		"triangles": 11234,
 		"runner_ups": [],
 		"guide": "wiki list of ponies colour cells",
-		"palette_method": "wiki HSL; hair recoloured from cheerilee",
+		"palette_method": "wiki HSL; hair recoloured from teacherlee",
 		"mark_source": {
 			"booru_id": 712003,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
-		"recolour_of": "cheerilee",
+		"recolour_of": "teacherlee",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
 		}
@@ -1892,11 +1892,11 @@
 		"palette_method": "wiki HSL; hair recoloured from coloratura",
 		"mark_source": {
 			"booru_id": 253697,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "coloratura",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -1916,12 +1916,12 @@
 		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from twilight_velvet",
 		"mark_source": {
-			"svg": "/cg/cutiemark/115.svg",
+			"svg": "/cg/flankmark/115.svg",
 			"method": "MLP Vector Club colour guide"
 		},
 		"recolour_of": "twilight_velvet",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -1941,12 +1941,12 @@
 		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from cloudy_quartz",
 		"mark_source": {
-			"svg": "/cg/cutiemark/168.svg",
+			"svg": "/cg/flankmark/168.svg",
 			"method": "MLP Vector Club colour guide"
 		},
 		"recolour_of": "cloudy_quartz",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -1980,7 +1980,7 @@
 		},
 		"recolour_of": "golden_harvest",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2001,11 +2001,11 @@
 		"palette_method": "wiki HSL; hair recoloured from berry_punch",
 		"mark_source": {
 			"booru_id": 2563967,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "berry_punch",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2039,7 +2039,7 @@
 		},
 		"recolour_of": "sunshower_raindrops",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2059,12 +2059,12 @@
 		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from fleur_dis_lee",
 		"mark_source": {
-			"svg": "/cg/cutiemark/213.svg",
+			"svg": "/cg/flankmark/213.svg",
 			"method": "MLP Vector Club colour guide"
 		},
 		"recolour_of": "fleur_dis_lee",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2098,7 +2098,7 @@
 		},
 		"recolour_of": "sunflower_spectacle",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2126,7 +2126,7 @@
 		},
 		"recolour_of": "lemon_hearts",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2136,7 +2136,7 @@
 		"entry": "redacted",
 		"tail_entry": "redacted",
 		"manes": [
-			"cheerilee_Mane"
+			"teacherlee_Mane"
 		],
 		"tails": [
 			"nurseredheart_Tail"
@@ -2144,14 +2144,14 @@
 		"triangles": 11234,
 		"runner_ups": [],
 		"guide": "wiki list of ponies colour cells",
-		"palette_method": "wiki HSL; hair recoloured from cheerilee",
+		"palette_method": "wiki HSL; hair recoloured from teacherlee",
 		"mark_source": {
 			"booru_id": 1273834,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
-		"recolour_of": "cheerilee",
+		"recolour_of": "teacherlee",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
 		}
@@ -2174,11 +2174,11 @@
 		"palette_method": "wiki HSL; hair recoloured from octavia_melody",
 		"mark_source": {
 			"booru_id": 1074908,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "octavia_melody",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2199,11 +2199,11 @@
 		"palette_method": "wiki HSL; hair recoloured from twinkleshine",
 		"mark_source": {
 			"booru_id": 2028318,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "twinkleshine",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2224,11 +2224,11 @@
 		"palette_method": "wiki HSL; hair recoloured from sunflower_spectacle",
 		"mark_source": {
 			"booru_id": 2369401,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "sunflower_spectacle",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2248,12 +2248,12 @@
 		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from prim_hemline",
 		"mark_source": {
-			"svg": "/cg/cutiemark/214.svg",
+			"svg": "/cg/flankmark/214.svg",
 			"method": "MLP Vector Club colour guide"
 		},
 		"recolour_of": "prim_hemline",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
 		}
@@ -2283,7 +2283,7 @@
 		},
 		"recolour_of": "lemon_hearts",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2304,11 +2304,11 @@
 		"palette_method": "wiki HSL; hair recoloured from fleur_dis_lee",
 		"mark_source": {
 			"booru_id": 2114576,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "fleur_dis_lee",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2329,11 +2329,11 @@
 		"palette_method": "wiki HSL; hair recoloured from sweetie_drops",
 		"mark_source": {
 			"booru_id": 807682,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "sweetie_drops",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2367,7 +2367,7 @@
 		},
 		"recolour_of": "fleur_dis_lee",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2387,12 +2387,12 @@
 		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from sunset_shimmer",
 		"mark_source": {
-			"svg": "/cg/cutiemark/225.svg",
+			"svg": "/cg/flankmark/225.svg",
 			"method": "MLP Vector Club colour guide"
 		},
 		"recolour_of": "sunset_shimmer",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2420,7 +2420,7 @@
 		},
 		"recolour_of": "lemon_hearts",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2440,12 +2440,12 @@
 		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from twilight_velvet",
 		"mark_source": {
-			"svg": "/cg/cutiemark/114.svg",
+			"svg": "/cg/flankmark/114.svg",
 			"method": "MLP Vector Club colour guide"
 		},
 		"recolour_of": "twilight_velvet",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2466,11 +2466,11 @@
 		"palette_method": "wiki HSL; hair recoloured from sunshower_raindrops",
 		"mark_source": {
 			"booru_id": 3690244,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "sunshower_raindrops",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2490,12 +2490,12 @@
 		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from twinkleshine",
 		"mark_source": {
-			"svg": "/cg/cutiemark/145.svg",
+			"svg": "/cg/flankmark/145.svg",
 			"method": "MLP Vector Club colour guide"
 		},
 		"recolour_of": "twinkleshine",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2516,11 +2516,11 @@
 		"palette_method": "wiki HSL; hair recoloured from twilight_velvet",
 		"mark_source": {
 			"booru_id": 1888887,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "twilight_velvet",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2541,11 +2541,11 @@
 		"palette_method": "wiki HSL; hair recoloured from twinkleshine",
 		"mark_source": {
 			"booru_id": 709181,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "twinkleshine",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2566,11 +2566,11 @@
 		"palette_method": "wiki HSL; hair recoloured from lemon_hearts",
 		"mark_source": {
 			"booru_id": 3060367,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "lemon_hearts",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2580,7 +2580,7 @@
 		"entry": "redacted",
 		"tail_entry": "redacted",
 		"manes": [
-			"cheerilee_Mane"
+			"teacherlee_Mane"
 		],
 		"tails": [
 			"nurseredheart_Tail"
@@ -2588,14 +2588,14 @@
 		"triangles": 11234,
 		"runner_ups": [],
 		"guide": "wiki list of ponies colour cells",
-		"palette_method": "wiki HSL; hair recoloured from cheerilee",
+		"palette_method": "wiki HSL; hair recoloured from teacherlee",
 		"mark_source": {
 			"booru_id": 3593591,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
-		"recolour_of": "cheerilee",
+		"recolour_of": "teacherlee",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
 		}
@@ -2617,12 +2617,12 @@
 		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from moon_dancer",
 		"mark_source": {
-			"svg": "/cg/cutiemark/134.svg",
+			"svg": "/cg/flankmark/134.svg",
 			"method": "MLP Vector Club colour guide"
 		},
 		"recolour_of": "moon_dancer",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2643,11 +2643,11 @@
 		"palette_method": "wiki HSL; hair recoloured from sunflower_spectacle",
 		"mark_source": {
 			"booru_id": 2218544,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "sunflower_spectacle",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2668,11 +2668,11 @@
 		"palette_method": "wiki HSL; hair recoloured from twinkleshine",
 		"mark_source": {
 			"booru_id": 3593593,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "twinkleshine",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2706,7 +2706,7 @@
 		},
 		"recolour_of": "sunflower_spectacle",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2727,11 +2727,11 @@
 		"palette_method": "wiki HSL; hair recoloured from lemon_hearts",
 		"mark_source": {
 			"booru_id": 1434687,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "lemon_hearts",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2752,11 +2752,11 @@
 		"palette_method": "wiki HSL; hair recoloured from lightning_dust",
 		"mark_source": {
 			"booru_id": 2114576,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "lightning_dust",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2777,11 +2777,11 @@
 		"palette_method": "wiki HSL; hair recoloured from golden_harvest",
 		"mark_source": {
 			"booru_id": 807682,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "golden_harvest",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {},
 		"aliases": [
 			"Linky",
@@ -2806,11 +2806,11 @@
 		"palette_method": "wiki HSL; hair recoloured from sunshower_raindrops",
 		"mark_source": {
 			"booru_id": 3623469,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "sunshower_raindrops",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2830,12 +2830,12 @@
 		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from cloudchaser",
 		"mark_source": {
-			"svg": "/cg/cutiemark/155.svg",
+			"svg": "/cg/flankmark/155.svg",
 			"method": "MLP Vector Club colour guide"
 		},
 		"recolour_of": "cloudchaser",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2857,11 +2857,11 @@
 		"palette_method": "wiki HSL; hair recoloured from coco_pommel",
 		"mark_source": {
 			"booru_id": 3198064,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "coco_pommel",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82,
 			"tail_geometry_chain": true
@@ -2874,7 +2874,7 @@
 		"entry": "redacted",
 		"tail_entry": "redacted",
 		"manes": [
-			"cheerilee_Mane"
+			"teacherlee_Mane"
 		],
 		"tails": [
 			"nurseredheart_Tail"
@@ -2882,14 +2882,14 @@
 		"triangles": 11234,
 		"runner_ups": [],
 		"guide": "wiki list of ponies colour cells",
-		"palette_method": "wiki HSL; hair recoloured from cheerilee",
+		"palette_method": "wiki HSL; hair recoloured from teacherlee",
 		"mark_source": {
-			"svg": "/cg/cutiemark/197.svg",
+			"svg": "/cg/flankmark/197.svg",
 			"method": "MLP Vector Club colour guide"
 		},
-		"recolour_of": "cheerilee",
+		"recolour_of": "teacherlee",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
 		}
@@ -2925,7 +2925,7 @@
 		},
 		"recolour_of": "twilight_velvet",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2946,11 +2946,11 @@
 		"palette_method": "wiki HSL; hair recoloured from lemon_hearts",
 		"mark_source": {
 			"booru_id": 2375056,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
 		"recolour_of": "lemon_hearts",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2970,12 +2970,12 @@
 		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from fleur_dis_lee",
 		"mark_source": {
-			"svg": "/cg/cutiemark/154.svg",
+			"svg": "/cg/flankmark/154.svg",
 			"method": "MLP Vector Club colour guide"
 		},
 		"recolour_of": "fleur_dis_lee",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {}
 	},
 	{
@@ -2985,7 +2985,7 @@
 		"entry": "redacted",
 		"tail_entry": "redacted",
 		"manes": [
-			"cheerilee_Mane"
+			"teacherlee_Mane"
 		],
 		"tails": [
 			"nurseredheart_Tail"
@@ -2993,14 +2993,14 @@
 		"triangles": 11234,
 		"runner_ups": [],
 		"guide": "wiki list of ponies colour cells",
-		"palette_method": "wiki HSL; hair recoloured from cheerilee",
+		"palette_method": "wiki HSL; hair recoloured from teacherlee",
 		"mark_source": {
 			"booru_id": 139456,
-			"method": "derpibooru cutie mark only"
+			"method": "derpibooru flank mark only"
 		},
-		"recolour_of": "cheerilee",
+		"recolour_of": "teacherlee",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
 		}
@@ -3036,7 +3036,7 @@
 		},
 		"recolour_of": "marble_pie",
 		"status": "built; rig PASS; dev visual review pending",
-		"voice_status": "temporary shared Cheerilee voice",
+		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82,
 			"tail_geometry_chain": true
@@ -3061,7 +3061,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/93.svg",
+			"svg": "/cg/flankmark/93.svg",
 			"source": "http://fav.me/d9zhgk0",
 			"contributor": "redacted"
 		},
@@ -3071,7 +3071,7 @@
 			"tail_fit_scale": 0.75
 		},
 		"validation": "captures/stallions-all/validation-final.json",
-		"home": "ponyville"
+		"home": "horseville"
 	},
 	{
 		"id": "shining_armor",
@@ -3093,14 +3093,14 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/96.svg",
+			"svg": "/cg/flankmark/96.svg",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
 		"fit_overrides": {},
 		"validation": "captures/stallions-all/validation-final.json",
-		"home": "canterlot"
+		"home": "cantertown"
 	},
 	{
 		"id": "braeburn",
@@ -3119,7 +3119,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/130.svg",
+			"svg": "/cg/flankmark/130.svg",
 			"source": "http://fav.me/d9zls6n",
 			"contributor": "redacted"
 		},
@@ -3151,14 +3151,14 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/121.svg",
+			"svg": "/cg/flankmark/121.svg",
 			"source": "http://fav.me/da9gbnl",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
 		"fit_overrides": {},
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "captures/stallions-all/validation-final.json"
 	},
 	{
@@ -3182,7 +3182,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/131.svg",
+			"svg": "/cg/flankmark/131.svg",
 			"source": "http://fav.me/d72vipj",
 			"contributor": "redacted"
 		},
@@ -3211,7 +3211,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/126.svg",
+			"svg": "/cg/flankmark/126.svg",
 			"source": "http://fav.me/da82bww",
 			"contributor": "redacted"
 		},
@@ -3242,14 +3242,14 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/139.svg",
+			"svg": "/cg/flankmark/139.svg",
 			"source": "http://fav.me/da4h4c6",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
 		"fit_overrides": {},
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "captures/stallions-all/validation-final.json"
 	},
 	{
@@ -3298,7 +3298,7 @@
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
 		"fit_overrides": {},
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "captures/stallions-all/validation-final.json"
 	},
 	{
@@ -3325,7 +3325,7 @@
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
 		"fit_overrides": {},
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "captures/stallions-all/validation-final.json"
 	},
 	{
@@ -3373,7 +3373,7 @@
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
 		"fit_overrides": {},
-		"home": "canterlot",
+		"home": "cantertown",
 		"validation": "captures/stallions-all/validation-final.json"
 	},
 	{
@@ -3395,7 +3395,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/113.svg",
+			"svg": "/cg/flankmark/113.svg",
 			"source": "http://fav.me/d9iyv1r",
 			"contributor": "redacted"
 		},
@@ -3422,7 +3422,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/88.svg",
+			"svg": "/cg/flankmark/88.svg",
 			"source": "http://fav.me/da8pwr4",
 			"contributor": "redacted"
 		},
@@ -3568,7 +3568,7 @@
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
 		"fit_overrides": {},
-		"home": "canterlot",
+		"home": "cantertown",
 		"validation": "captures/stallions-all/validation-final.json"
 	},
 	{
@@ -3680,14 +3680,14 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "left",
-			"svg": "/cg/cutiemark/149.svg",
+			"svg": "/cg/flankmark/149.svg",
 			"source": "http://fav.me/dabxlg3",
 			"contributor": "redacted"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
 		"fit_overrides": {},
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "captures/stallions-all/validation-final.json"
 	},
 	{
@@ -3732,7 +3732,7 @@
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
 		"fit_overrides": {},
-		"home": "canterlot",
+		"home": "cantertown",
 		"validation": "captures/stallions-all/validation-final.json"
 	},
 	{
@@ -3799,7 +3799,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"blank": true,
-			"reason": "No cutie mark in colour guide or character design; no substitute emblem."
+			"reason": "No flank mark in colour guide or character design; no substitute emblem."
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
@@ -3836,19 +3836,19 @@
 			"tail_fit_scale": 1.4
 		},
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
-		"id": "sweetie_belle",
-		"display_name": "Sweetie Belle",
+		"id": "squeaky_belle",
+		"display_name": "Squeaky Belle",
 		"race": "unicorn",
 		"entry": "redacted",
 		"manes": [
-			"sweetiebelle_Mane"
+			"squeakybelle_Mane"
 		],
 		"tails": [
-			"sweetiebelle_Tail"
+			"squeakybelle_Tail"
 		],
 		"triangles": 4992,
 		"runner_ups": [],
@@ -3864,19 +3864,19 @@
 			"tail_fit_scale": 1.4
 		},
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
-		"id": "scootaloo",
-		"display_name": "Scootaloo",
+		"id": "skataloo",
+		"display_name": "Skataloo",
 		"race": "pegasus",
 		"entry": "redacted",
 		"manes": [
-			"scootaloo_Mane"
+			"skataloo_Mane"
 		],
 		"tails": [
-			"scootaloo_Tail"
+			"skataloo_Tail"
 		],
 		"triangles": 3830,
 		"runner_ups": [],
@@ -3892,7 +3892,7 @@
 			"tail_fit_scale": 1.4
 		},
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
@@ -3913,7 +3913,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": null,
-			"svg": "/cg/cutiemark/161.svg",
+			"svg": "/cg/flankmark/161.svg",
 			"source": "http://fav.me/dauj5bo",
 			"contributor": "redacted"
 		},
@@ -3923,7 +3923,7 @@
 			"tail_fit_scale": 1.4
 		},
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
@@ -3944,7 +3944,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/165.svg",
+			"svg": "/cg/flankmark/165.svg",
 			"source": "http://fav.me/dawapki",
 			"contributor": "redacted"
 		},
@@ -3955,7 +3955,7 @@
 		},
 		"dropped_primitives": 1,
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
@@ -3984,7 +3984,7 @@
 			"_why": "1.4 failed the tail floor test (-117 mm); bounded retry"
 		},
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
@@ -4014,7 +4014,7 @@
 		"recolour_of": "redacted",
 		"recolour_reason": "wiki: shares her design with Dinky Doo",
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
@@ -4023,10 +4023,10 @@
 		"race": "earth",
 		"entry": "redacted",
 		"manes": [
-			"scootaloo_Mane"
+			"skataloo_Mane"
 		],
 		"tails": [
-			"scootaloo_Tail"
+			"skataloo_Tail"
 		],
 		"triangles": 3830,
 		"runner_ups": [],
@@ -4042,9 +4042,9 @@
 			"tail_fit_scale": 1.4
 		},
 		"recolour_of": "redacted",
-		"recolour_reason": "wiki: shares Scootaloo's character design without the wings",
+		"recolour_reason": "wiki: shares Skataloo's character design without the wings",
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
@@ -4072,7 +4072,7 @@
 		"recolour_of": "redacted",
 		"recolour_reason": "by eye: straight shoulder-length mane with a side-swept fringe and a straight tail (Noi ID S1E12)",
 		"filly": true,
-		"home": "ponyville",
+		"home": "horseville",
 		"validation": "redacted"
 	},
 	{
@@ -4096,7 +4096,7 @@
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"facing": "right",
-			"svg": "/cg/cutiemark/196.svg",
+			"svg": "/cg/flankmark/196.svg",
 			"source": "http://fav.me/dcefv8e",
 			"contributor": "redacted"
 		},

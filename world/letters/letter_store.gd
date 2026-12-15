@@ -1,6 +1,6 @@
 extends RefCounted
 ## Every letter Anon writes and every reply or note a pony writes back, kept in the world save
-## (world_context.state.letters = {"serial", "rows": {id: row}}) beside celestia_replies, so every
+## (world_context.state.letters = {"serial", "rows": {id: row}}) beside celeste_replies, so every
 ## save slot carries its own post. Rows are never deleted: inventory "letter:<id>" items point at
 ## them. Past MAX_ROWS rows the oldest delivered or read letters from Anon lose their text and keep
 ## their one-line gist. Row fields: docs/LETTERS_PLAN_2026_10_29.md section 3.2.

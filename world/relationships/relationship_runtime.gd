@@ -69,9 +69,9 @@ func setup(host: Node) -> void:
 	add_to_group("player_relationships")
 	host.world_context.event_recorded.connect(_event)
 	bonds.boundary.connect(_boundary)
-	# Princess Celestia's replies to Spike's letters (player thread report 2026-10-29).
-	var replies := preload("res://world/ai/celestia_reply.gd").new()
-	replies.name = "CelestiaReply"; add_child(replies); replies.setup(host)
+	# Princess Celeste's replies to Spike's letters (player thread report 2026-10-29).
+	var replies := preload("res://world/ai/celeste_reply.gd").new()
+	replies.name = "CelesteReply"; add_child(replies); replies.setup(host)
 	# Letters, Derpy's mail and appointments (docs/LETTERS_PLAN_2026_10_29.md).
 	for row: Array in [["LetterPost", "res://world/letters/letter_post.gd"], ["LetterPaper", "res://world/letters/paper/letter_paper.gd"],
 			["LetterCourier", "res://world/letters/courier/letter_courier.gd"], ["Appointments", "res://world/life/appointments/appointments.gd"]]:
@@ -242,7 +242,7 @@ func _home_for_offer(id: String) -> String:
 	var house: Node3D = game.population.home_house(id)
 	if house != null: return house.place_id()
 	# Cloud homes use their stable authored building name.
-	return "cloudominium_01" if id=="rainbow_dash" else ""
+	return "cloudominium_01" if id=="blue_fast" else ""
 
 func stage(id: String, action: Dictionary, turn: int, executor: Node = null) -> void:
 	if BOND.DYNAMIC:
@@ -810,6 +810,7 @@ func _apply_household(id: String) -> void:
 		if str(old_house.get_meta("player_partner",""))==id:
 			old_house.remove_meta("shared_player_home")
 			old_house.remove_meta("player_partner")
+			old_house.remove_meta("player_flies_home")
 			old_house.set_sleepers(game.population.residents_of(previous.id))
 			var old_bed:=old_house.get_node_or_null("PlayerRest")
 			if old_bed!=null:
@@ -832,6 +833,10 @@ func _apply_household(id: String) -> void:
 		if "player" not in residents:residents.append("player")
 		house.set_meta("shared_player_home",true)
 		house.set_meta("player_partner",id)
+		# The household supplies the current ability, including when a saved
+		# pony world is played as a human in room-scale VR.
+		var form := PLAYER_FORM.active(get_tree())
+		house.set_meta("player_flies_home",PLAYER_FORM.is_pony(form) and form.get("race")=="pegasus")
 		house.set_sleepers(residents)
 		# A shared bed left by an earlier holder (she moved out or is gone) goes first: two under one
 		# house left the old one running, and the new one, renamed by the engine, was never found

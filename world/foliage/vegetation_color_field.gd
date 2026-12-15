@@ -67,7 +67,7 @@ func bind(world: WorldTerrain) -> void:
 				image = baked.duplicate(); stats.cache_hit = true
 	if not stats.cache_hit:
 		var camera:=preload("res://world/player_view.gd").camera(world)
-		var center:=Vector2(camera.global_position.x,camera.global_position.z) if camera else WorldLayout.spawn("ponyville")
+		var center:=Vector2(camera.global_position.x,camera.global_position.z) if camera else WorldLayout.spawn("horseville")
 		locations.sort_custom(func(a,b):return (Vector2(a)*1024-center).length_squared()<(Vector2(b)*1024-center).length_squared())
 		_load_partial(size)
 		# Queue in the sorted order (nearest first), skipping regions a previous session finished.
@@ -164,7 +164,7 @@ static func _fingerprint(revision: String) -> String:
 	for path in ["res://world/foliage/terrain_surface_color.gd",
 			"res://world/terrain/gaea_material.gd","res://world/terrain/grass_palette.json",WorldTerrain.TEXTURES,
 			"res://world/world_layout.json","res://world/terrain/gaea/materials.f32","res://world/terrain/gaea/surfaces.res",
-			"res://world/biomes/authored/surface_index.json"]:
+			"res://world/terrain/streams/index.json", "res://world/biomes/authored/surface_index.json"]:
 		keys.append(FileAccess.get_md5(path) if FileAccess.file_exists(path) else "missing")
 	keys.append("gaea-off" if "--gaea-materials-off" in preload("res://world/dev_tools.gd").user_args() else "gaea-on")
 	return str(keys).sha256_text()

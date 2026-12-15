@@ -22,7 +22,7 @@ func _apply_show_shading(model: Node) -> void:
 				material.set_shader_parameter("texture_palette_a", Color("db9e44"))
 				material.set_shader_parameter("texture_palette_b", Color("e3cc6f"))
 
-## Cheerilee's borrowed painted bands survive the generic HSL recolour as pink.
+## Teacherlee's borrowed painted bands survive the generic HSL recolour as pink.
 ## Strawberry's full hair palette is one existing dark red; keep cel light/shadow and ink.
 ## Per-surface copies isolate other identities sharing this source hair.
 func _solid_strawberry_hair(model: Node) -> void:
@@ -53,7 +53,7 @@ func _solid_strawberry_hair(model: Node) -> void:
 			mesh.set_surface_override_material(surface, material)
 
 func _dress_body_for_race() -> void:
-	for patch in _model.find_children("Cutie mark*", "MeshInstance3D", true, false):
+	for patch in _model.find_children("Flank mark*", "MeshInstance3D", true, false):
 		var variant := "stallion/" if identity != null and identity.stallion else ""
 		var path := "res://world/characters/background/support/"+variant+String(patch.name)+".res"
 		if ResourceLoader.exists(path): patch.mesh = load(path)

@@ -1,5 +1,5 @@
 extends Node
-## Choosing when to wake (player_sleep.gd). After the sleep hold the eyes grow heavy and Anon
+## Choosing when to wake (player_sleep.gd). On opening the picker the eyes grow heavy and Anon
 ## thinks when he will get up; the time moves in half hours.
 ##   Desktop: scroll wheel or the move forward/back keys (W/S, arrows) change it, tap Jump (Space)
 ##   sleeps, "Get up / stay awake" (Q) stays awake; all follow Settings → Controls.
@@ -26,7 +26,7 @@ var _cover: Node
 var _start := 0.0          # absolute hours (day * 24 + hours) when the picker opened
 var _wake := 0.0           # absolute hours of the chosen wake time
 var _night := false
-var _armed := false        # the hold that opened the picker has been released
+var _armed := false        # the control that opened the picker has been released
 var _held := 0.0
 var _steps := 0            # wheel / key steps since the last frame
 var _stick_wait := 0.0

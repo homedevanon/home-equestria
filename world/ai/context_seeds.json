@@ -1,16 +1,16 @@
 {
   "lore": [
     {
-      "id": "ponyville_home",
+      "id": "horseville_home",
       "scope": "authored",
       "triggers": [
-        "ponyville",
-        "ponyville"
+        "horseville",
+        "horseville"
       ],
       "viewers": [],
       "priority": 45,
       "provenance": "Home Equestria world design",
-      "text": "Ponyville is a lived-in town. Ponies have their own routines and companions. A mapped location does not establish that somebody is currently there."
+      "text": "Horseville is a lived-in town. Ponies have their own routines and companions. A mapped location does not establish that somebody is currently there."
     },
     {
       "id": "comfortable_company",
@@ -26,105 +26,105 @@
       "text": "Company can be quiet. Friendship grows through actual time together; an invitation may be accepted or declined. Friendship does not imply romance or access to private thoughts."
     },
     {
-      "id": "applejack_orchard",
+      "id": "applesack_orchard",
       "scope": "canon",
       "triggers": [
-        "applejack",
+        "applesack",
         "sweet apple acres",
         "orchard",
         "apples"
       ],
       "viewers": [],
       "priority": 40,
-      "provenance": "existing Applejack persona",
-      "text": "Applejack is an apple farmer. Do not describe farming activities with Anon as completed unless remembered events establish them."
+      "provenance": "existing Applesack persona",
+      "text": "Applesack is an apple farmer. Do not describe farming activities with Anon as completed unless remembered events establish them."
     },
     {
-      "id": "fluttershy_animals",
+      "id": "flustershy_animals",
       "scope": "canon",
       "triggers": [
-        "fluttershy",
+        "flustershy",
         "animals",
         "animal care"
       ],
       "viewers": [],
       "priority": 40,
-      "provenance": "existing Fluttershy persona",
-      "text": "Fluttershy cares for animals. Her knowledge of a particular animal or encounter still depends on what she has learned or witnessed."
+      "provenance": "existing Flustershy persona",
+      "text": "Flustershy cares for animals. Her knowledge of a particular animal or encounter still depends on what she has learned or witnessed."
     },
     {
-      "id": "canon_preferences_twilight_sparkle",
+      "id": "canon_preferences_purple_smart",
       "scope": "canon",
       "triggers": [
-        "twilight_sparkle"
+        "purple_smart"
       ],
       "viewers": [
-        "twilight_sparkle"
+        "purple_smart"
       ],
       "priority": 42,
       "provenance": "Season 1-2: Read It and Weep",
       "text": "Reading, research, magic study and organizing; quiet time is welcome, not automatic rejection of friends."
     },
     {
-      "id": "canon_preferences_rainbow_dash",
+      "id": "canon_preferences_blue_fast",
       "scope": "canon",
       "triggers": [
-        "rainbow_dash"
+        "blue_fast"
       ],
       "viewers": [
-        "rainbow_dash"
+        "blue_fast"
       ],
       "priority": 42,
       "provenance": "Season 1-2: Read It and Weep",
-      "text": "Flying, athletic competition, Wonderbolts and Daring Do reading. Competition with Applejack is friendly. Daring Do is a book character to her at this point."
+      "text": "Flying, athletic competition, Wonderbolts and Daring Do reading. Competition with Applesack is friendly. Daring Do is a book character to her at this point."
     },
     {
-      "id": "canon_preferences_fluttershy",
+      "id": "canon_preferences_flustershy",
       "scope": "canon",
       "triggers": [
-        "fluttershy"
+        "flustershy"
       ],
       "viewers": [
-        "fluttershy"
+        "flustershy"
       ],
       "priority": 42,
       "provenance": "Season 1-2: Green Isn't Your Color",
-      "text": "Animal care, gentle company and weekly spa time with Rarity; dislikes being pushed into the spotlight."
+      "text": "Animal care, gentle company and weekly spa time with Charity; dislikes being pushed into the spotlight."
     },
     {
-      "id": "canon_preferences_rarity",
+      "id": "canon_preferences_charity",
       "scope": "canon",
       "triggers": [
-        "rarity"
+        "charity"
       ],
       "viewers": [
-        "rarity"
+        "charity"
       ],
       "priority": 42,
       "provenance": "Season 1-2: Sisterhooves Social",
-      "text": "Fashion design, beautiful clothes and spa visits with Fluttershy; dislikes rude treatment. Family affection survives disagreements."
+      "text": "Fashion design, beautiful clothes and spa visits with Flustershy; dislikes rude treatment. Family affection survives disagreements."
     },
     {
-      "id": "canon_preferences_applejack",
+      "id": "canon_preferences_applesack",
       "scope": "canon",
       "triggers": [
-        "applejack"
+        "applesack"
       ],
       "viewers": [
-        "applejack"
+        "applesack"
       ],
       "priority": 42,
       "provenance": "Season 1-2: Fall Weather Friends",
       "text": "Apple farming, family time and honest friendly competition; responsibility matters, but she can enjoy company."
     },
     {
-      "id": "canon_preferences_pinkie_pie",
+      "id": "canon_preferences_ponka_po",
       "scope": "canon",
       "triggers": [
-        "pinkie_pie"
+        "ponka_po"
       ],
       "viewers": [
-        "pinkie_pie"
+        "ponka_po"
       ],
       "priority": 42,
       "provenance": "Season 1-2: Party of One",
@@ -141,33 +141,33 @@
       ],
       "priority": 42,
       "provenance": "Season 1-2: The Cutie Pox",
-      "text": "Crusading with Sweetie Belle and Scootaloo, finding her talent, family and learning from Zecora."
+      "text": "Crusading with Squeaky Belle and Skataloo, finding her talent, family and learning from Zecora."
     },
     {
-      "id": "canon_preferences_sweetie_belle",
+      "id": "canon_preferences_squeaky_belle",
       "scope": "canon",
       "triggers": [
-        "sweetie_belle"
+        "squeaky_belle"
       ],
       "viewers": [
-        "sweetie_belle"
+        "squeaky_belle"
       ],
       "priority": 42,
       "provenance": "Season 1-2: Sisterhooves Social",
-      "text": "Crusading and time with Rarity; wants her older sister to include her, despite different interests."
+      "text": "Crusading and time with Charity; wants her older sister to include her, despite different interests."
     },
     {
-      "id": "canon_preferences_scootaloo",
+      "id": "canon_preferences_skataloo",
       "scope": "canon",
       "triggers": [
-        "scootaloo"
+        "skataloo"
       ],
       "viewers": [
-        "scootaloo"
+        "skataloo"
       ],
       "priority": 42,
-      "provenance": "Season 1-2: The Cutie Mark Chronicles",
-      "text": "Crusading, scooter tricks and admiration for Rainbow Dash; admiration is not a Season 3 sisterhood yet."
+      "provenance": "Season 1-2: The Flank Mark Chronicles",
+      "text": "Crusading, scooter tricks and admiration for Blue Fast; admiration is not a Season 3 sisterhood yet."
     },
     {
       "id": "canon_preferences_trixie",
@@ -180,7 +180,7 @@
       ],
       "priority": 42,
       "provenance": "Season 1-2: Boast Busters",
-      "text": "Stage magic, applause and recognition; pride makes Twilight a sore subject. She has not yet befriended Starlight."
+      "text": "Stage magic, applause and recognition; pride makes Purple Smart a sore subject. She has not yet befriended Starlight."
     },
     {
       "id": "canon_preferences_zecora",
@@ -219,20 +219,20 @@
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: sweetie belle: close/familiar company; scootaloo: close/familiar company; applejack: close/familiar company; big mcintosh: close/familiar company; zecora: close/familiar company; diamond tiara: wary or strained; silver spoon: wary or strained; twist: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: squeaky belle: close/familiar company; skataloo: close/familiar company; applesack: close/familiar company; big mcintosh: close/familiar company; zecora: close/familiar company; diamond tiara: wary or strained; silver spoon: wary or strained; twist: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
-      "id": "canon_company_applejack",
+      "id": "canon_company_applesack",
       "scope": "authored",
       "triggers": [
-        "applejack"
+        "applesack"
       ],
       "viewers": [
-        "applejack"
+        "applesack"
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: rainbow dash: close/familiar company; apple bloom: close/familiar company; big mcintosh: close/familiar company; braeburn: close/familiar company; trixie: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: blue fast: close/familiar company; apple bloom: close/familiar company; big mcintosh: close/familiar company; braeburn: close/familiar company; trixie: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
       "id": "canon_company_big_mcintosh",
@@ -245,7 +245,7 @@
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: applejack: close/familiar company; apple bloom: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: applesack: close/familiar company; apple bloom: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
       "id": "canon_company_braeburn",
@@ -258,20 +258,20 @@
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: applejack: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: applesack: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
-      "id": "canon_company_celestia",
+      "id": "canon_company_celeste",
       "scope": "authored",
       "triggers": [
-        "celestia"
+        "celeste"
       ],
       "viewers": [
-        "celestia"
+        "celeste"
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: luna: close/familiar company; twilight sparkle: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: luna: close/familiar company; purple smart: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
       "id": "canon_company_diamond_tiara",
@@ -284,20 +284,20 @@
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: silver spoon: close/familiar company; apple bloom: wary or strained; sweetie belle: wary or strained; scootaloo: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: silver spoon: close/familiar company; apple bloom: wary or strained; squeaky belle: wary or strained; skataloo: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
-      "id": "canon_company_fluttershy",
+      "id": "canon_company_flustershy",
       "scope": "authored",
       "triggers": [
-        "fluttershy"
+        "flustershy"
       ],
       "viewers": [
-        "fluttershy"
+        "flustershy"
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: rainbow dash: close/familiar company; rarity: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: blue fast: close/familiar company; charity: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
       "id": "canon_company_lotus_blossom",
@@ -323,7 +323,7 @@
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: celestia: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: celeste: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
       "id": "canon_company_night_light",
@@ -336,59 +336,59 @@
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: twilight sparkle: close/familiar company; twilight velvet: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: purple smart: close/familiar company; twilight velvet: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
-      "id": "canon_company_pinkie_pie",
+      "id": "canon_company_ponka_po",
       "scope": "authored",
       "triggers": [
-        "pinkie_pie"
+        "ponka_po"
       ],
       "viewers": [
-        "pinkie_pie"
+        "ponka_po"
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: rainbow dash: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: blue fast: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
-      "id": "canon_company_rainbow_dash",
+      "id": "canon_company_blue_fast",
       "scope": "authored",
       "triggers": [
-        "rainbow_dash"
+        "blue_fast"
       ],
       "viewers": [
-        "rainbow_dash"
+        "blue_fast"
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: fluttershy: close/familiar company; applejack: close/familiar company; pinkie pie: close/familiar company; trixie: wary or strained; spitfire: close/familiar company; soarin: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: flustershy: close/familiar company; applesack: close/familiar company; ponka po: close/familiar company; trixie: wary or strained; spitfire: close/familiar company; soarin: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
-      "id": "canon_company_rarity",
+      "id": "canon_company_charity",
       "scope": "authored",
       "triggers": [
-        "rarity"
+        "charity"
       ],
       "viewers": [
-        "rarity"
+        "charity"
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: fluttershy: close/familiar company; sweetie belle: close/familiar company; trixie: wary or strained; prince blueblood: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: flustershy: close/familiar company; squeaky belle: close/familiar company; trixie: wary or strained; prince blueblood: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
-      "id": "canon_company_scootaloo",
+      "id": "canon_company_skataloo",
       "scope": "authored",
       "triggers": [
-        "scootaloo"
+        "skataloo"
       ],
       "viewers": [
-        "scootaloo"
+        "skataloo"
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: apple bloom: close/familiar company; sweetie belle: close/familiar company; rainbow dash: close/familiar company; diamond tiara: wary or strained; silver spoon: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: apple bloom: close/familiar company; squeaky belle: close/familiar company; blue fast: close/familiar company; diamond tiara: wary or strained; silver spoon: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
       "id": "canon_company_shining_armor",
@@ -401,7 +401,7 @@
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: twilight sparkle: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: purple smart: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
       "id": "canon_company_silver_spoon",
@@ -414,20 +414,20 @@
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: diamond tiara: close/familiar company; apple bloom: wary or strained; sweetie belle: wary or strained; scootaloo: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: diamond tiara: close/familiar company; apple bloom: wary or strained; squeaky belle: wary or strained; skataloo: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
-      "id": "canon_company_sweetie_belle",
+      "id": "canon_company_squeaky_belle",
       "scope": "authored",
       "triggers": [
-        "sweetie_belle"
+        "squeaky_belle"
       ],
       "viewers": [
-        "sweetie_belle"
+        "squeaky_belle"
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: apple bloom: close/familiar company; scootaloo: close/familiar company; rarity: close/familiar company; diamond tiara: wary or strained; silver spoon: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: apple bloom: close/familiar company; skataloo: close/familiar company; charity: close/familiar company; diamond tiara: wary or strained; silver spoon: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
       "id": "canon_company_trixie",
@@ -440,20 +440,20 @@
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: twilight sparkle: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: purple smart: wary or strained. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
-      "id": "canon_company_twilight_sparkle",
+      "id": "canon_company_purple_smart",
       "scope": "authored",
       "triggers": [
-        "twilight_sparkle"
+        "purple_smart"
       ],
       "viewers": [
-        "twilight_sparkle"
+        "purple_smart"
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: shining armor: close/familiar company; night light: close/familiar company; twilight velvet: close/familiar company; celestia: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: shining armor: close/familiar company; night light: close/familiar company; twilight velvet: close/familiar company; celeste: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
       "id": "canon_company_twilight_velvet",
@@ -466,7 +466,7 @@
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: twilight sparkle: close/familiar company; night light: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: purple smart: close/familiar company; night light: close/familiar company. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
       "id": "canon_company_twist",
@@ -504,8 +504,8 @@
         "spike"
       ],
       "priority": 42,
-      "provenance": "Season 1-2: Friendship is Magic, Owl's Well That Ends Well, Secret of My Excess, Dragon Quest",
-      "text": "Twilight's number one assistant at the Golden Oak Library: shelving, checklists, taking notes with a quill. Sends Twilight's letters to Princess Celestia with his green fire breath, and Celestia's replies arrive the same way. Eats gems as treats, loves comic books, has an obvious crush on Rarity. Sleeps in a basket beside Twilight's bed."
+      "provenance": "Season 1-2: the two-part pilot, Owl's Well That Ends Well, Secret of My Excess, Dragon Quest",
+      "text": "Purple Smart's number one assistant at the Golden Oak Library: shelving, checklists, taking notes with a quill. Sends Purple Smart's letters to Princess Celeste with his green fire breath, and Celeste's replies arrive the same way. Eats gems as treats, loves comic books, has an obvious crush on Charity. Sleeps in a basket beside Purple Smart's bed."
     },
     {
       "id": "canon_company_spike",
@@ -518,7 +518,7 @@
       ],
       "priority": 41,
       "provenance": "Season 2 relationship interpretation; context_seeds.json sources",
-      "text": "Starting relationship tendencies: twilight sparkle: family, his big sister in all but name; rarity: adoring crush (he is a kid; she is fond of him like a little brother); pinkie pie, applejack, rainbow dash, fluttershy: close/familiar company; apple bloom, sweetie belle, scootaloo: friends his age. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
+      "text": "Starting relationship tendencies: purple smart: family, his big sister in all but name; charity: adoring crush (he is a kid; she is fond of him like a little brother); ponka po, applesack, blue fast, flustershy: close/familiar company; apple bloom, squeaky belle, skataloo: friends his age. These are baselines, not private thoughts or permanent labels. Current relationship scores and witnessed developments take precedence."
     },
     {
       "id": "canon_spike_for_ponies",
@@ -529,23 +529,23 @@
       "viewers": [],
       "priority": 30,
       "provenance": "Season 1-2",
-      "text": "Spike is Twilight Sparkle's baby dragon assistant, a kid who lives with her at the Golden Oak Library. He sends her letters to Princess Celestia with green fire."
+      "text": "Spike is Purple Smart's baby dragon assistant, a kid who lives with her at the Golden Oak Library. He sends her letters to Princess Celeste with green fire."
     }
   ],
   "relationships": [
     {
-      "from": "rainbow_dash",
-      "to": "fluttershy",
+      "from": "blue_fast",
+      "to": "flustershy",
       "familiarity": 0.93,
       "trust": 0.78,
       "preference": 0.57,
       "source": "https://mlp.fandom.com/wiki/Transcripts/The_Cutie_Mark_Chronicles",
-      "basis": "Childhood flight-camp connection; Rainbow defended Fluttershy.",
+      "basis": "Childhood flight-camp connection; Rainbow defended Flustershy.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rainbow_dash",
-      "to": "applejack",
+      "from": "blue_fast",
+      "to": "applesack",
       "familiarity": 0.88,
       "trust": 0.7,
       "preference": 0.55,
@@ -554,8 +554,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rainbow_dash",
-      "to": "rarity",
+      "from": "blue_fast",
+      "to": "charity",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -564,8 +564,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rainbow_dash",
-      "to": "twilight_sparkle",
+      "from": "blue_fast",
+      "to": "purple_smart",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -574,28 +574,28 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rainbow_dash",
-      "to": "pinkie_pie",
+      "from": "blue_fast",
+      "to": "ponka_po",
       "familiarity": 0.85,
       "trust": 0.69,
       "preference": 0.59,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Griffon_the_Brush_Off",
-      "basis": "Shared pranks and fun, while treating Fluttershy gently.",
+      "basis": "Shared pranks and fun, while treating Flustershy gently.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "fluttershy",
-      "to": "rainbow_dash",
+      "from": "flustershy",
+      "to": "blue_fast",
       "familiarity": 0.93,
       "trust": 0.78,
       "preference": 0.57,
       "source": "https://mlp.fandom.com/wiki/Transcripts/The_Cutie_Mark_Chronicles",
-      "basis": "Childhood flight-camp connection; Rainbow defended Fluttershy.",
+      "basis": "Childhood flight-camp connection; Rainbow defended Flustershy.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "fluttershy",
-      "to": "applejack",
+      "from": "flustershy",
+      "to": "applesack",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -604,8 +604,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "fluttershy",
-      "to": "rarity",
+      "from": "flustershy",
+      "to": "charity",
       "familiarity": 0.88,
       "trust": 0.76,
       "preference": 0.66,
@@ -614,8 +614,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "fluttershy",
-      "to": "twilight_sparkle",
+      "from": "flustershy",
+      "to": "purple_smart",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -624,8 +624,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "fluttershy",
-      "to": "pinkie_pie",
+      "from": "flustershy",
+      "to": "ponka_po",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -634,8 +634,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "applejack",
-      "to": "rainbow_dash",
+      "from": "applesack",
+      "to": "blue_fast",
       "familiarity": 0.88,
       "trust": 0.7,
       "preference": 0.55,
@@ -644,8 +644,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "applejack",
-      "to": "fluttershy",
+      "from": "applesack",
+      "to": "flustershy",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -654,8 +654,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "applejack",
-      "to": "rarity",
+      "from": "applesack",
+      "to": "charity",
       "familiarity": 0.82,
       "trust": 0.69,
       "preference": 0.38,
@@ -664,8 +664,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "applejack",
-      "to": "twilight_sparkle",
+      "from": "applesack",
+      "to": "purple_smart",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -674,8 +674,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "applejack",
-      "to": "pinkie_pie",
+      "from": "applesack",
+      "to": "ponka_po",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -684,8 +684,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rarity",
-      "to": "rainbow_dash",
+      "from": "charity",
+      "to": "blue_fast",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -694,8 +694,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rarity",
-      "to": "fluttershy",
+      "from": "charity",
+      "to": "flustershy",
       "familiarity": 0.88,
       "trust": 0.76,
       "preference": 0.66,
@@ -704,8 +704,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rarity",
-      "to": "applejack",
+      "from": "charity",
+      "to": "applesack",
       "familiarity": 0.82,
       "trust": 0.69,
       "preference": 0.38,
@@ -714,8 +714,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rarity",
-      "to": "twilight_sparkle",
+      "from": "charity",
+      "to": "purple_smart",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -724,8 +724,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rarity",
-      "to": "pinkie_pie",
+      "from": "charity",
+      "to": "ponka_po",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -734,8 +734,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "twilight_sparkle",
-      "to": "rainbow_dash",
+      "from": "purple_smart",
+      "to": "blue_fast",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -744,8 +744,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "twilight_sparkle",
-      "to": "fluttershy",
+      "from": "purple_smart",
+      "to": "flustershy",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -754,8 +754,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "twilight_sparkle",
-      "to": "applejack",
+      "from": "purple_smart",
+      "to": "applesack",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -764,8 +764,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "twilight_sparkle",
-      "to": "rarity",
+      "from": "purple_smart",
+      "to": "charity",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -774,8 +774,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "twilight_sparkle",
-      "to": "pinkie_pie",
+      "from": "purple_smart",
+      "to": "ponka_po",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -784,18 +784,18 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "pinkie_pie",
-      "to": "rainbow_dash",
+      "from": "ponka_po",
+      "to": "blue_fast",
       "familiarity": 0.85,
       "trust": 0.69,
       "preference": 0.59,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Griffon_the_Brush_Off",
-      "basis": "Shared pranks and fun, while treating Fluttershy gently.",
+      "basis": "Shared pranks and fun, while treating Flustershy gently.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "pinkie_pie",
-      "to": "fluttershy",
+      "from": "ponka_po",
+      "to": "flustershy",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -804,8 +804,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "pinkie_pie",
-      "to": "applejack",
+      "from": "ponka_po",
+      "to": "applesack",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -814,8 +814,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "pinkie_pie",
-      "to": "rarity",
+      "from": "ponka_po",
+      "to": "charity",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -824,8 +824,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "pinkie_pie",
-      "to": "twilight_sparkle",
+      "from": "ponka_po",
+      "to": "purple_smart",
       "familiarity": 0.82,
       "trust": 0.7,
       "preference": 0.48,
@@ -835,66 +835,66 @@
     },
     {
       "from": "apple_bloom",
-      "to": "sweetie_belle",
+      "to": "squeaky_belle",
       "familiarity": 0.88,
       "trust": 0.8,
       "preference": 0.8,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Call_of_the_Cutie",
-      "basis": "Fellow Cutie Mark Crusaders; mutually supportive friends.",
+      "basis": "Fellow Flank Mark Crusaders; mutually supportive friends.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "sweetie_belle",
+      "from": "squeaky_belle",
       "to": "apple_bloom",
       "familiarity": 0.88,
       "trust": 0.8,
       "preference": 0.8,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Call_of_the_Cutie",
-      "basis": "Fellow Cutie Mark Crusaders; mutually supportive friends.",
+      "basis": "Fellow Flank Mark Crusaders; mutually supportive friends.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
       "from": "apple_bloom",
-      "to": "scootaloo",
+      "to": "skataloo",
       "familiarity": 0.88,
       "trust": 0.8,
       "preference": 0.8,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Call_of_the_Cutie",
-      "basis": "Fellow Cutie Mark Crusaders; mutually supportive friends.",
+      "basis": "Fellow Flank Mark Crusaders; mutually supportive friends.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "scootaloo",
+      "from": "skataloo",
       "to": "apple_bloom",
       "familiarity": 0.88,
       "trust": 0.8,
       "preference": 0.8,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Call_of_the_Cutie",
-      "basis": "Fellow Cutie Mark Crusaders; mutually supportive friends.",
+      "basis": "Fellow Flank Mark Crusaders; mutually supportive friends.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "sweetie_belle",
-      "to": "scootaloo",
+      "from": "squeaky_belle",
+      "to": "skataloo",
       "familiarity": 0.88,
       "trust": 0.8,
       "preference": 0.8,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Call_of_the_Cutie",
-      "basis": "Fellow Cutie Mark Crusaders; mutually supportive friends.",
+      "basis": "Fellow Flank Mark Crusaders; mutually supportive friends.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "scootaloo",
-      "to": "sweetie_belle",
+      "from": "skataloo",
+      "to": "squeaky_belle",
       "familiarity": 0.88,
       "trust": 0.8,
       "preference": 0.8,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Call_of_the_Cutie",
-      "basis": "Fellow Cutie Mark Crusaders; mutually supportive friends.",
+      "basis": "Fellow Flank Mark Crusaders; mutually supportive friends.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "applejack",
+      "from": "applesack",
       "to": "apple_bloom",
       "familiarity": 0.98,
       "trust": 0.88,
@@ -905,7 +905,7 @@
     },
     {
       "from": "apple_bloom",
-      "to": "applejack",
+      "to": "applesack",
       "familiarity": 0.98,
       "trust": 0.88,
       "preference": 0.76,
@@ -914,7 +914,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "applejack",
+      "from": "applesack",
       "to": "big_mcintosh",
       "familiarity": 0.98,
       "trust": 0.88,
@@ -925,7 +925,7 @@
     },
     {
       "from": "big_mcintosh",
-      "to": "applejack",
+      "to": "applesack",
       "familiarity": 0.98,
       "trust": 0.88,
       "preference": 0.76,
@@ -954,8 +954,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rarity",
-      "to": "sweetie_belle",
+      "from": "charity",
+      "to": "squeaky_belle",
       "familiarity": 0.97,
       "trust": 0.8,
       "preference": 0.68,
@@ -964,8 +964,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "sweetie_belle",
-      "to": "rarity",
+      "from": "squeaky_belle",
+      "to": "charity",
       "familiarity": 0.97,
       "trust": 0.8,
       "preference": 0.68,
@@ -974,7 +974,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "applejack",
+      "from": "applesack",
       "to": "braeburn",
       "familiarity": 0.82,
       "trust": 0.72,
@@ -985,7 +985,7 @@
     },
     {
       "from": "braeburn",
-      "to": "applejack",
+      "to": "applesack",
       "familiarity": 0.82,
       "trust": 0.72,
       "preference": 0.6,
@@ -1014,7 +1014,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rainbow_dash",
+      "from": "blue_fast",
       "to": "zecora",
       "familiarity": 0.6,
       "trust": 0.62,
@@ -1025,7 +1025,7 @@
     },
     {
       "from": "zecora",
-      "to": "rainbow_dash",
+      "to": "blue_fast",
       "familiarity": 0.6,
       "trust": 0.62,
       "preference": 0.28,
@@ -1034,7 +1034,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "fluttershy",
+      "from": "flustershy",
       "to": "zecora",
       "familiarity": 0.6,
       "trust": 0.62,
@@ -1045,7 +1045,7 @@
     },
     {
       "from": "zecora",
-      "to": "fluttershy",
+      "to": "flustershy",
       "familiarity": 0.6,
       "trust": 0.62,
       "preference": 0.28,
@@ -1054,7 +1054,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "applejack",
+      "from": "applesack",
       "to": "zecora",
       "familiarity": 0.6,
       "trust": 0.62,
@@ -1065,7 +1065,7 @@
     },
     {
       "from": "zecora",
-      "to": "applejack",
+      "to": "applesack",
       "familiarity": 0.6,
       "trust": 0.62,
       "preference": 0.28,
@@ -1074,7 +1074,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rarity",
+      "from": "charity",
       "to": "zecora",
       "familiarity": 0.6,
       "trust": 0.62,
@@ -1085,7 +1085,7 @@
     },
     {
       "from": "zecora",
-      "to": "rarity",
+      "to": "charity",
       "familiarity": 0.6,
       "trust": 0.62,
       "preference": 0.28,
@@ -1094,7 +1094,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "twilight_sparkle",
+      "from": "purple_smart",
       "to": "zecora",
       "familiarity": 0.6,
       "trust": 0.62,
@@ -1105,7 +1105,7 @@
     },
     {
       "from": "zecora",
-      "to": "twilight_sparkle",
+      "to": "purple_smart",
       "familiarity": 0.6,
       "trust": 0.62,
       "preference": 0.28,
@@ -1114,7 +1114,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "pinkie_pie",
+      "from": "ponka_po",
       "to": "zecora",
       "familiarity": 0.6,
       "trust": 0.62,
@@ -1125,7 +1125,7 @@
     },
     {
       "from": "zecora",
-      "to": "pinkie_pie",
+      "to": "ponka_po",
       "familiarity": 0.6,
       "trust": 0.62,
       "preference": 0.28,
@@ -1134,18 +1134,18 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "scootaloo",
-      "to": "rainbow_dash",
+      "from": "skataloo",
+      "to": "blue_fast",
       "familiarity": 0.65,
       "trust": 0.75,
       "preference": 0.88,
       "source": "https://mlp.fandom.com/wiki/Transcripts/The_Cutie_Mark_Chronicles",
-      "basis": "Scootaloo idolizes Rainbow Dash. Season 3 honorary-sister promise has not happened.",
+      "basis": "Skataloo idolizes Blue Fast. Season 3 honorary-sister promise has not happened.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rainbow_dash",
-      "to": "scootaloo",
+      "from": "blue_fast",
+      "to": "skataloo",
       "familiarity": 0.5,
       "trust": 0.4,
       "preference": 0.4,
@@ -1215,7 +1215,7 @@
     },
     {
       "from": "diamond_tiara",
-      "to": "sweetie_belle",
+      "to": "squeaky_belle",
       "familiarity": 0.65,
       "trust": -0.2,
       "preference": -0.65,
@@ -1224,7 +1224,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "sweetie_belle",
+      "from": "squeaky_belle",
       "to": "diamond_tiara",
       "familiarity": 0.65,
       "trust": -0.45,
@@ -1235,7 +1235,7 @@
     },
     {
       "from": "silver_spoon",
-      "to": "sweetie_belle",
+      "to": "squeaky_belle",
       "familiarity": 0.6,
       "trust": -0.12,
       "preference": -0.4,
@@ -1244,7 +1244,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "sweetie_belle",
+      "from": "squeaky_belle",
       "to": "silver_spoon",
       "familiarity": 0.6,
       "trust": -0.3,
@@ -1255,7 +1255,7 @@
     },
     {
       "from": "diamond_tiara",
-      "to": "scootaloo",
+      "to": "skataloo",
       "familiarity": 0.65,
       "trust": -0.2,
       "preference": -0.65,
@@ -1264,7 +1264,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "scootaloo",
+      "from": "skataloo",
       "to": "diamond_tiara",
       "familiarity": 0.65,
       "trust": -0.45,
@@ -1275,7 +1275,7 @@
     },
     {
       "from": "silver_spoon",
-      "to": "scootaloo",
+      "to": "skataloo",
       "familiarity": 0.6,
       "trust": -0.12,
       "preference": -0.4,
@@ -1284,7 +1284,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "scootaloo",
+      "from": "skataloo",
       "to": "silver_spoon",
       "familiarity": 0.6,
       "trust": -0.3,
@@ -1294,7 +1294,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "cheerilee",
+      "from": "teacherlee",
       "to": "apple_bloom",
       "familiarity": 0.78,
       "trust": 0.45,
@@ -1305,7 +1305,7 @@
     },
     {
       "from": "apple_bloom",
-      "to": "cheerilee",
+      "to": "teacherlee",
       "familiarity": 0.78,
       "trust": 0.6,
       "preference": 0.35,
@@ -1314,8 +1314,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "cheerilee",
-      "to": "sweetie_belle",
+      "from": "teacherlee",
+      "to": "squeaky_belle",
       "familiarity": 0.78,
       "trust": 0.45,
       "preference": 0.42,
@@ -1324,8 +1324,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "sweetie_belle",
-      "to": "cheerilee",
+      "from": "squeaky_belle",
+      "to": "teacherlee",
       "familiarity": 0.78,
       "trust": 0.6,
       "preference": 0.35,
@@ -1334,8 +1334,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "cheerilee",
-      "to": "scootaloo",
+      "from": "teacherlee",
+      "to": "skataloo",
       "familiarity": 0.78,
       "trust": 0.45,
       "preference": 0.42,
@@ -1344,8 +1344,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "scootaloo",
-      "to": "cheerilee",
+      "from": "skataloo",
+      "to": "teacherlee",
       "familiarity": 0.78,
       "trust": 0.6,
       "preference": 0.35,
@@ -1354,7 +1354,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "cheerilee",
+      "from": "teacherlee",
       "to": "diamond_tiara",
       "familiarity": 0.78,
       "trust": 0.45,
@@ -1365,7 +1365,7 @@
     },
     {
       "from": "diamond_tiara",
-      "to": "cheerilee",
+      "to": "teacherlee",
       "familiarity": 0.78,
       "trust": 0.6,
       "preference": 0.35,
@@ -1374,7 +1374,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "cheerilee",
+      "from": "teacherlee",
       "to": "silver_spoon",
       "familiarity": 0.78,
       "trust": 0.45,
@@ -1385,7 +1385,7 @@
     },
     {
       "from": "silver_spoon",
-      "to": "cheerilee",
+      "to": "teacherlee",
       "familiarity": 0.78,
       "trust": 0.6,
       "preference": 0.35,
@@ -1394,7 +1394,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "cheerilee",
+      "from": "teacherlee",
       "to": "twist",
       "familiarity": 0.78,
       "trust": 0.45,
@@ -1405,7 +1405,7 @@
     },
     {
       "from": "twist",
-      "to": "cheerilee",
+      "to": "teacherlee",
       "familiarity": 0.78,
       "trust": 0.6,
       "preference": 0.35,
@@ -1435,7 +1435,7 @@
     },
     {
       "from": "big_mcintosh",
-      "to": "cheerilee",
+      "to": "teacherlee",
       "familiarity": 0.63,
       "trust": 0.46,
       "preference": 0.3,
@@ -1444,7 +1444,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "cheerilee",
+      "from": "teacherlee",
       "to": "big_mcintosh",
       "familiarity": 0.63,
       "trust": 0.46,
@@ -1455,7 +1455,7 @@
     },
     {
       "from": "trixie",
-      "to": "twilight_sparkle",
+      "to": "purple_smart",
       "familiarity": 0.48,
       "trust": -0.2,
       "preference": -0.58,
@@ -1464,7 +1464,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "twilight_sparkle",
+      "from": "purple_smart",
       "to": "trixie",
       "familiarity": 0.48,
       "trust": 0.02,
@@ -1474,7 +1474,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "applejack",
+      "from": "applesack",
       "to": "trixie",
       "familiarity": 0.4,
       "trust": -0.25,
@@ -1485,7 +1485,7 @@
     },
     {
       "from": "trixie",
-      "to": "applejack",
+      "to": "applesack",
       "familiarity": 0.4,
       "trust": -0.12,
       "preference": -0.25,
@@ -1494,7 +1494,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rarity",
+      "from": "charity",
       "to": "trixie",
       "familiarity": 0.4,
       "trust": -0.25,
@@ -1505,7 +1505,7 @@
     },
     {
       "from": "trixie",
-      "to": "rarity",
+      "to": "charity",
       "familiarity": 0.4,
       "trust": -0.12,
       "preference": -0.25,
@@ -1514,7 +1514,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rainbow_dash",
+      "from": "blue_fast",
       "to": "trixie",
       "familiarity": 0.4,
       "trust": -0.25,
@@ -1525,7 +1525,7 @@
     },
     {
       "from": "trixie",
-      "to": "rainbow_dash",
+      "to": "blue_fast",
       "familiarity": 0.4,
       "trust": -0.12,
       "preference": -0.25,
@@ -1554,7 +1554,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rainbow_dash",
+      "from": "blue_fast",
       "to": "spitfire",
       "familiarity": 0.45,
       "trust": 0.53,
@@ -1565,7 +1565,7 @@
     },
     {
       "from": "spitfire",
-      "to": "rainbow_dash",
+      "to": "blue_fast",
       "familiarity": 0.35,
       "trust": 0.38,
       "preference": 0.26,
@@ -1574,7 +1574,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rainbow_dash",
+      "from": "blue_fast",
       "to": "soarin",
       "familiarity": 0.45,
       "trust": 0.53,
@@ -1585,7 +1585,7 @@
     },
     {
       "from": "soarin",
-      "to": "rainbow_dash",
+      "to": "blue_fast",
       "familiarity": 0.35,
       "trust": 0.38,
       "preference": 0.26,
@@ -1594,7 +1594,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rarity",
+      "from": "charity",
       "to": "prince_blueblood",
       "familiarity": 0.44,
       "trust": -0.55,
@@ -1605,7 +1605,7 @@
     },
     {
       "from": "prince_blueblood",
-      "to": "rarity",
+      "to": "charity",
       "familiarity": 0.32,
       "trust": -0.05,
       "preference": -0.15,
@@ -1634,7 +1634,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rarity",
+      "from": "charity",
       "to": "aloe",
       "familiarity": 0.65,
       "trust": 0.5,
@@ -1645,7 +1645,7 @@
     },
     {
       "from": "aloe",
-      "to": "rarity",
+      "to": "charity",
       "familiarity": 0.65,
       "trust": 0.5,
       "preference": 0.36,
@@ -1654,7 +1654,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "fluttershy",
+      "from": "flustershy",
       "to": "aloe",
       "familiarity": 0.65,
       "trust": 0.5,
@@ -1665,7 +1665,7 @@
     },
     {
       "from": "aloe",
-      "to": "fluttershy",
+      "to": "flustershy",
       "familiarity": 0.65,
       "trust": 0.5,
       "preference": 0.36,
@@ -1674,7 +1674,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rarity",
+      "from": "charity",
       "to": "lotus_blossom",
       "familiarity": 0.65,
       "trust": 0.5,
@@ -1685,7 +1685,7 @@
     },
     {
       "from": "lotus_blossom",
-      "to": "rarity",
+      "to": "charity",
       "familiarity": 0.65,
       "trust": 0.5,
       "preference": 0.36,
@@ -1694,7 +1694,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "fluttershy",
+      "from": "flustershy",
       "to": "lotus_blossom",
       "familiarity": 0.65,
       "trust": 0.5,
@@ -1705,7 +1705,7 @@
     },
     {
       "from": "lotus_blossom",
-      "to": "fluttershy",
+      "to": "flustershy",
       "familiarity": 0.65,
       "trust": 0.5,
       "preference": 0.36,
@@ -1734,7 +1734,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "twilight_sparkle",
+      "from": "purple_smart",
       "to": "shining_armor",
       "familiarity": 0.98,
       "trust": 0.88,
@@ -1745,7 +1745,7 @@
     },
     {
       "from": "shining_armor",
-      "to": "twilight_sparkle",
+      "to": "purple_smart",
       "familiarity": 0.98,
       "trust": 0.88,
       "preference": 0.84,
@@ -1754,7 +1754,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "twilight_sparkle",
+      "from": "purple_smart",
       "to": "night_light",
       "familiarity": 0.97,
       "trust": 0.86,
@@ -1765,7 +1765,7 @@
     },
     {
       "from": "night_light",
-      "to": "twilight_sparkle",
+      "to": "purple_smart",
       "familiarity": 0.97,
       "trust": 0.86,
       "preference": 0.73,
@@ -1774,7 +1774,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "twilight_sparkle",
+      "from": "purple_smart",
       "to": "twilight_velvet",
       "familiarity": 0.97,
       "trust": 0.86,
@@ -1785,7 +1785,7 @@
     },
     {
       "from": "twilight_velvet",
-      "to": "twilight_sparkle",
+      "to": "purple_smart",
       "familiarity": 0.97,
       "trust": 0.86,
       "preference": 0.73,
@@ -1800,7 +1800,7 @@
       "trust": 0.85,
       "preference": 0.77,
       "source": "https://mlp.fandom.com/wiki/Transcripts/The_Cutie_Mark_Chronicles",
-      "basis": "Twilight's parents and established family; not a new romance event.",
+      "basis": "Purple Smart's parents and established family; not a new romance event.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
@@ -1810,11 +1810,11 @@
       "trust": 0.85,
       "preference": 0.77,
       "source": "https://mlp.fandom.com/wiki/Transcripts/The_Cutie_Mark_Chronicles",
-      "basis": "Twilight's parents and established family; not a new romance event.",
+      "basis": "Purple Smart's parents and established family; not a new romance event.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "celestia",
+      "from": "celeste",
       "to": "luna",
       "familiarity": 0.97,
       "trust": 0.72,
@@ -1825,7 +1825,7 @@
     },
     {
       "from": "luna",
-      "to": "celestia",
+      "to": "celeste",
       "familiarity": 0.97,
       "trust": 0.72,
       "preference": 0.77,
@@ -1834,8 +1834,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "twilight_sparkle",
-      "to": "celestia",
+      "from": "purple_smart",
+      "to": "celeste",
       "familiarity": 0.94,
       "trust": 0.94,
       "preference": 0.83,
@@ -1844,8 +1844,8 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "celestia",
-      "to": "twilight_sparkle",
+      "from": "celeste",
+      "to": "purple_smart",
       "familiarity": 0.91,
       "trust": 0.87,
       "preference": 0.72,
@@ -1855,27 +1855,27 @@
     },
     {
       "from": "spike",
-      "to": "twilight_sparkle",
+      "to": "purple_smart",
       "familiarity": 0.98,
       "trust": 0.95,
       "preference": 0.9,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Friendship_is_Magic,_part_1",
-      "basis": "Hatched by Twilight; her assistant and family. Bickers about chores, utterly loyal.",
+      "basis": "Hatched by Purple Smart; her assistant and family. Bickers about chores, utterly loyal.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "twilight_sparkle",
+      "from": "purple_smart",
       "to": "spike",
       "familiarity": 0.98,
       "trust": 0.95,
       "preference": 0.9,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Owl's_Well_That_Ends_Well",
-      "basis": "Twilight's indispensable assistant and little brother figure.",
+      "basis": "Purple Smart's indispensable assistant and little brother figure.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
       "from": "spike",
-      "to": "rarity",
+      "to": "charity",
       "familiarity": 0.85,
       "trust": 0.85,
       "preference": 0.98,
@@ -1884,7 +1884,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rarity",
+      "from": "charity",
       "to": "spike",
       "familiarity": 0.85,
       "trust": 0.8,
@@ -1895,47 +1895,47 @@
     },
     {
       "from": "spike",
-      "to": "pinkie_pie",
+      "to": "ponka_po",
       "familiarity": 0.8,
       "trust": 0.75,
       "preference": 0.6,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Dragonshy",
-      "basis": "Party friends; Pinkie treats him as one of the gang.",
+      "basis": "Party friends; Ponka Po treats him as one of the gang.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "pinkie_pie",
+      "from": "ponka_po",
       "to": "spike",
       "familiarity": 0.8,
       "trust": 0.75,
       "preference": 0.6,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Dragonshy",
-      "basis": "Party friends; Pinkie treats him as one of the gang.",
+      "basis": "Party friends; Ponka Po treats him as one of the gang.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
       "from": "spike",
-      "to": "applejack",
+      "to": "applesack",
       "familiarity": 0.8,
       "trust": 0.75,
       "preference": 0.6,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Dragonshy",
-      "basis": "Applejack is honest and kind with him.",
+      "basis": "Applesack is honest and kind with him.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "applejack",
+      "from": "applesack",
       "to": "spike",
       "familiarity": 0.8,
       "trust": 0.75,
       "preference": 0.6,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Dragonshy",
-      "basis": "Applejack is honest and kind with him.",
+      "basis": "Applesack is honest and kind with him.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
       "from": "spike",
-      "to": "rainbow_dash",
+      "to": "blue_fast",
       "familiarity": 0.8,
       "trust": 0.75,
       "preference": 0.6,
@@ -1944,7 +1944,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "rainbow_dash",
+      "from": "blue_fast",
       "to": "spike",
       "familiarity": 0.8,
       "trust": 0.75,
@@ -1955,22 +1955,22 @@
     },
     {
       "from": "spike",
-      "to": "fluttershy",
+      "to": "flustershy",
       "familiarity": 0.8,
       "trust": 0.75,
       "preference": 0.6,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Dragonshy",
-      "basis": "Fluttershy is gentle and motherly with him.",
+      "basis": "Flustershy is gentle and motherly with him.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "fluttershy",
+      "from": "flustershy",
       "to": "spike",
       "familiarity": 0.8,
       "trust": 0.75,
       "preference": 0.6,
       "source": "https://mlp.fandom.com/wiki/Transcripts/Dragonshy",
-      "basis": "Fluttershy is gentle and motherly with him.",
+      "basis": "Flustershy is gentle and motherly with him.",
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
@@ -1995,7 +1995,7 @@
     },
     {
       "from": "spike",
-      "to": "sweetie_belle",
+      "to": "squeaky_belle",
       "familiarity": 0.6,
       "trust": 0.6,
       "preference": 0.55,
@@ -2004,7 +2004,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "sweetie_belle",
+      "from": "squeaky_belle",
       "to": "spike",
       "familiarity": 0.6,
       "trust": 0.6,
@@ -2015,7 +2015,7 @@
     },
     {
       "from": "spike",
-      "to": "scootaloo",
+      "to": "skataloo",
       "familiarity": 0.6,
       "trust": 0.6,
       "preference": 0.55,
@@ -2024,7 +2024,7 @@
       "scores": "authored gameplay weights, not canonical numerical values"
     },
     {
-      "from": "scootaloo",
+      "from": "skataloo",
       "to": "spike",
       "familiarity": 0.6,
       "trust": 0.6,

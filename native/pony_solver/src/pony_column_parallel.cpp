@@ -1,4 +1,4 @@
-// Perf trial grid_parallel (2026-11-24): PonyColumnSampler::sample() on all cores, with the Ponyville
+// Perf trial grid_parallel (2026-11-24): PonyColumnSampler::sample() on all cores, with the Horseville
 // overhaul's per-column ground merge (_merge_terrain in the overhaul compat copy of
 // world/navigation/walk_grid_service.gd) done inside the same call. Off unless the script calls
 // set_parallel(true) / set_merge_terrain(true) (launch argument --try=grid_parallel).

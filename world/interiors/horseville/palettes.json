@@ -1,0 +1,82 @@
+{
+	"house_a": {
+		"name": "Willow",
+		"inks": {
+			"plaster": "83d5ad", "ceiling": "e4ddbb", "beam": "365751", "lightwood": "bb8246",
+			"panel": "518a76", "trim": "e8ce82", "floor": "9d8640", "frame": "674429",
+			"door": "b14d41", "inset": "77372e", "curtain": "f2c559", "pleat": "f8edb7", "lining": "c35f47",
+			"brass": "d6a155", "gold": "f3c069", "pom": "e28062", "honey": "bd8140",
+			"deep": "77372e", "glass": "a6c8cb"
+		}
+	},
+	"house_b": {
+		"name": "Wisteria",
+		"inks": {
+			"plaster": "f9efd6", "ceiling": "f1e6d5", "beam": "60506c", "lightwood": "ca874b",
+			"panel": "597d9a", "trim": "f8deb3", "floor": "c39778", "frame": "533850",
+			"door": "be516c", "inset": "853750", "curtain": "6365a3", "pleat": "8f91d2", "lining": "fff1ce",
+			"brass": "d6a155", "gold": "f3c069", "pom": "e28062", "honey": "bd8140",
+			"deep": "73394f", "glass": "a6c8cb"
+		}
+	},
+	"house_c": {
+		"name": "Dusty rose",
+		"inks": {
+			"plaster": "f498a9", "ceiling": "f2dac2", "beam": "69343e", "lightwood": "b55e4e",
+			"panel": "ac485d", "trim": "f4c57f", "floor": "b17148", "frame": "753644",
+			"door": "9f3d4d", "inset": "612339", "curtain": "f1cf8a", "pleat": "fff0c5", "lining": "b96053",
+			"brass": "d6a155", "gold": "f3c069", "pom": "e28062", "honey": "bd8140",
+			"deep": "612339", "glass": "a6c8cb"
+		}
+	},
+	"house_d": {
+		"name": "Apricot",
+		"inks": {
+			"plaster": "f9b677", "ceiling": "f3d5a5", "beam": "414c4e", "lightwood": "ad7742",
+			"panel": "c88a48", "trim": "f4d486", "floor": "bf883e", "frame": "634133",
+			"door": "b45a42", "inset": "713734", "curtain": "4c8583", "pleat": "93c1ac", "lining": "f5dba4",
+			"brass": "d6a155", "gold": "f3c069", "pom": "e28062", "honey": "bd8140",
+			"deep": "713734", "glass": "a6c8cb"
+		}
+	},
+	"house_e": {
+		"name": "Meadow sage",
+		"inks": {
+			"plaster": "b0ce71", "ceiling": "d0d8a8", "beam": "565434", "lightwood": "a66d3a",
+			"panel": "768e44", "trim": "f2d476", "floor": "b6944f", "frame": "6e492b",
+			"door": "47807b", "inset": "314d54", "curtain": "49809b", "pleat": "86bbcb", "lining": "fbdea4",
+			"brass": "d6a155", "gold": "f3c069", "pom": "e28062", "honey": "bd8140",
+			"deep": "314d54", "glass": "a6c8cb"
+		}
+	},
+	"house_f": {
+		"name": "Buttermilk",
+		"inks": {
+			"plaster": "ffe273", "ceiling": "f2cd8b", "beam": "823e28", "lightwood": "c18040",
+			"panel": "d59a55", "trim": "f6d493", "floor": "c6a566", "frame": "6c402e",
+			"door": "9e4645", "inset": "702e29", "curtain": "c24949", "pleat": "ef8a63", "lining": "f6d786",
+			"brass": "d6a155", "gold": "f3c069", "pom": "e28062", "honey": "bd8140",
+			"deep": "702e29", "glass": "a6c8cb"
+		}
+	},
+	"house_g": {
+		"name": "Duck egg",
+		"inks": {
+			"plaster": "81bfd8", "ceiling": "d1e0d7", "beam": "394360", "lightwood": "b27847",
+			"panel": "518298", "trim": "eec779", "floor": "ac7343", "frame": "4a465c",
+			"door": "b15361", "inset": "71364b", "curtain": "c15b72", "pleat": "e98a92", "lining": "f5d2a0",
+			"brass": "d6a155", "gold": "f3c069", "pom": "e28062", "honey": "bd8140",
+			"deep": "364563", "glass": "a6c8cb"
+		}
+	},
+	"house_h": {
+		"name": "Sandstone",
+		"inks": {
+			"plaster": "d88d6d", "ceiling": "eed099", "beam": "623520", "lightwood": "b6753c",
+			"panel": "a4523a", "trim": "f2c571", "floor": "bf8648", "frame": "653a25",
+			"door": "497a72", "inset": "315450", "curtain": "499292", "pleat": "91bdad", "lining": "f7da99",
+			"brass": "d6a155", "gold": "f3c069", "pom": "e28062", "honey": "bd8140",
+			"deep": "315450", "glass": "a6c8cb"
+		}
+	}
+}

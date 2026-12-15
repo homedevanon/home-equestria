@@ -34,7 +34,7 @@ const REGISTRY_PATH := "res://world/zones.json"
 const EVAL_INTERVAL := 0.5
 ## Bump when the bake output format or ZoneProcessor semantics change: stale bakes are ignored.
 const BAKE_VERSION := 2
-## Default residency budget; `--max-resident N` overrides (VRAM: Ponyville alone is 2.2 GB).
+## Default residency budget; `--max-resident N` overrides (VRAM: Horseville alone is 2.2 GB).
 const MAX_RESIDENT_DEFAULT := 3
 ## A queued zone evicts the farthest resident only when it is this much closer (metres past
 ## the edge), so two zones straddling the anchor do not swap every evaluation.
@@ -331,8 +331,8 @@ static func bake_input_md5(zone_dir: String) -> String:
 	# Processor delegates offline geometry/material changes; helper edits invalidate bakes too.
 	for helper in ["res://world/foliage/vegetation_scale.gd", "res://world/terrain/mountain_materials.gd", "res://world/terrain/terrain_ownership.gd"]:
 		b += ":" + FileAccess.get_md5(helper)
-	if zone_dir.ends_with("/canterlot"):
-		b += ":" + FileAccess.get_md5("res://world/terrain/canterlot_corridor.gd") + ":" + FileAccess.get_md5("res://world/terrain/canterlot_corridor.json")
+	if zone_dir.ends_with("/cantertown"):
+		b += ":" + FileAccess.get_md5("res://world/terrain/cantertown_corridor.gd") + ":" + FileAccess.get_md5("res://world/terrain/cantertown_corridor.json")
 	return a + ":" + b
 
 
@@ -544,8 +544,8 @@ func is_busy() -> bool:
 
 ## Everything tools/bake_zone.gd stores: prune/collide/look rules plus mesh-mode terrain.
 func process_content(content: Node, dir: String, cfg: Dictionary) -> Dictionary:
-	if cfg.get("lower_ponyville_corridor", false):
-		preload("res://world/terrain/canterlot_corridor.gd").apply(content)
+	if cfg.get("lower_horseville_corridor", false):
+		preload("res://world/terrain/cantertown_corridor.gd").apply(content)
 	var stats: Dictionary = ZONE_PROCESSOR.process(content, cfg)
 	_build_terrain(content, dir, cfg)
 	return stats

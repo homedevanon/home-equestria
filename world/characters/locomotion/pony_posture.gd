@@ -116,6 +116,25 @@ func impact_flop() -> void:
 	progress = 1.0
 	apply()
 func settled() -> bool: return (progress==1.0 and requested==kind) or (progress==0.0 and requested=="stand")
+
+# The outer probes of a large sitter can reach the ground beyond a narrow
+# seat. Only take the seat normal when the ray hits the actual occupied slab.
+func _on_seat_top(hit: Dictionary) -> bool:
+	if not pony.has_meta("seated") or hit.is_empty(): return false
+	var slab := hit.get("collider") as StaticBody3D
+	if slab == null: return false
+	for slot: Node in slab.get_children():
+		if not slot is Node3D or not slot.is_in_group("pony_seats") or slot.has_meta("floor_sit"): continue
+		if slot.has_meta("occupant") and slot.get_meta("occupant")==pony and absf(slot.global_position.y-hit.position.y)<.03:
+			return true
+	return false
+
+func _use_surface(normal: Vector3) -> bool:
+	var local := (pony.global_basis.inverse()*normal).normalized()
+	if not local.is_finite() or local.angle_to(Vector3.UP)>deg_to_rad(25.0): local=Vector3.UP
+	_slope=Basis(Quaternion(Vector3.UP,local))
+	return true
+
 func request(value: String) -> bool:
 	refusal=""
 	if not ready: refusal="Posture rig needs rebaking"; return false
@@ -151,17 +170,14 @@ func reset(retain_limits := false) -> void:
 		pony._collision.shape=_standing_shape; pony._collision.transform=_standing_transform
 func support() -> bool:
 	var center: Dictionary=pony._probe(pony.global_position)
+	if _on_seat_top(center): return _use_surface(center.normal)
 	var bed:Node3D=MATTRESS.bed_of(center.get("collider")) if not center.is_empty() else null
 	if bed!=null and (bed.has_meta("mattress_top") or bed.get_meta("shared_rest_support",false)):
 		# Wide ground probes can strike a headboard or miss the bed edge, pitching
 		# a body on a flat mattress. Use the actual tagged support under her centre.
 		var local_hit:Vector3=bed.to_local(center.position)
 		var distance:float=0.0 if bed.get_meta("shared_rest_support",false) else absf(local_hit.y-float(bed.get_meta("mattress_top")))*bed.global_basis.y.length()
-		if distance<=MATTRESS.TRUST:
-			var normal:Vector3=(pony.global_basis.inverse()*Vector3(center.normal)).normalized()
-			if not normal.is_finite() or normal.angle_to(Vector3.UP)>deg_to_rad(25.0):normal=Vector3.UP
-			_slope=Basis(Quaternion(Vector3.UP,normal))
-			return true
+		if distance<=MATTRESS.TRUST: return _use_surface(center.normal)
 	# Local slope from whatever the nine probes find; missing or uneven samples fall back
 	# to level. Never a refusal any more (dev: sit anywhere).
 	# A sample further above or below her centre than a 25 degree slope allows is a ledge (the

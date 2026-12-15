@@ -154,12 +154,17 @@ func _show_page(name: String, with_sound: bool = true) -> void:
 func _tend_keyboard() -> void:
 	if keyboard == null or provider == null: return
 	var prompts: Control = page.prompts if page != null else null
-	if not provider.is_visible_in_tree() and not (prompts != null and prompts.is_visible_in_tree()):
+	# Settings → Names has text fields too (world/ui/names_settings.gd).
+	var names: Variant = page.get("names_page") if page != null else null
+	var typing_page := provider.is_visible_in_tree() or (prompts != null and prompts.is_visible_in_tree()) \
+		or (names is Control and (names as Control).is_visible_in_tree())
+	if not typing_page:
 		if keyboard.visible:
 			keyboard.hide(); page.custom_minimum_size.y = _card_size.y - 56.0; page.size.y = page.custom_minimum_size.y; _refresh()
 		return
 	var owner: Control = panel.viewport.gui_get_focus_owner()
 	var wanted: bool = owner is LineEdit or owner is TextEdit
+	if wanted: keyboard.call("set_provider_mode", provider.is_visible_in_tree())
 	if wanted == keyboard.visible: return
 	keyboard.visible = wanted
 	page.custom_minimum_size.y = 470.0 if wanted else _card_size.y - 56.0

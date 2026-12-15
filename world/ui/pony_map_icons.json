@@ -146,8 +146,8 @@
         88
       ]
     },
-    "applejack": {
-      "name": "Applejack",
+    "applesack": {
+      "name": "Applesack",
       "coat": [
         0.980392,
         0.729412,
@@ -160,8 +160,8 @@
         96,
         96
       ],
-      "identity": "res://world/characters/mane6/applejack.tres",
-      "source": "res://world/characters/mane6/marks/applejack.png",
+      "identity": "res://world/characters/mane6/applesack.tres",
+      "source": "res://world/characters/mane6/marks/applesack.png",
       "blank": false,
       "source_sha256": "c0dc941809b5c8608cb072a46f088636fe26c25a7422ae38ca45e66784dede7c",
       "upright_bounds": [
@@ -465,8 +465,8 @@
         88
       ]
     },
-    "celestia": {
-      "name": "Princess Celestia",
+    "celeste": {
+      "name": "Princess Celeste",
       "coat": [
         0.9411764705882353,
         0.9764705882352941,
@@ -479,7 +479,7 @@
         96,
         96
       ],
-      "identity": "res://world/characters/princesses/celestia.tres",
+      "identity": "res://world/characters/princesses/celeste.tres",
       "source": null,
       "blank": true,
       "source_sha256": "",
@@ -1219,8 +1219,8 @@
         88
       ]
     },
-    "fluttershy": {
-      "name": "Fluttershy",
+    "flustershy": {
+      "name": "Flustershy",
       "coat": [
         0.980392,
         0.960784,
@@ -1233,8 +1233,8 @@
         96,
         96
       ],
-      "identity": "res://world/characters/mane6/fluttershy.tres",
-      "source": "res://world/characters/mane6/marks/fluttershy.png",
+      "identity": "res://world/characters/mane6/flustershy.tres",
+      "source": "res://world/characters/mane6/marks/flustershy.png",
       "blank": false,
       "source_sha256": "50648891a6f5bf1112b0e4fb6a5bfa117fbda967f1d693c8188022550ae14741",
       "upright_bounds": [
@@ -2379,8 +2379,8 @@
         88
       ]
     },
-    "pinkie_pie": {
-      "name": "Pinkie Pie",
+    "ponka_po": {
+      "name": "Ponka Po",
       "coat": [
         0.960784,
         0.717647,
@@ -2393,8 +2393,8 @@
         96,
         96
       ],
-      "identity": "res://world/characters/mane6/pinkie_pie.tres",
-      "source": "res://world/characters/mane6/marks/pinkie_pie.png",
+      "identity": "res://world/characters/mane6/ponka_po.tres",
+      "source": "res://world/characters/mane6/marks/ponka_po.png",
       "blank": false,
       "source_sha256": "2c0ec5a998040b0802627a1b276fad9d9a1fffd247b3d9595d4fc0538dcabd97",
       "upright_bounds": [
@@ -2524,8 +2524,8 @@
         88
       ]
     },
-    "rainbow_dash": {
-      "name": "Rainbow Dash",
+    "blue_fast": {
+      "name": "Blue Fast",
       "coat": [
         0.607843,
         0.858824,
@@ -2538,8 +2538,8 @@
         96,
         96
       ],
-      "identity": "res://world/characters/hybrid_mare/rainbow_dash.tres",
-      "source": "res://world/characters/hybrid_mare/body_rainbow_dash_RD_CutieMark.png",
+      "identity": "res://world/characters/hybrid_mare/blue_fast.tres",
+      "source": "res://world/characters/hybrid_mare/body_blue_fast_RD_FlankMark.png",
       "blank": false,
       "source_sha256": "4ea0302d32047692fb6eaef3f610683690a0a6ad3d5e666276455a1f96abc0e2",
       "upright_bounds": [
@@ -2582,8 +2582,8 @@
         54
       ]
     },
-    "rarity": {
-      "name": "Rarity",
+    "charity": {
+      "name": "Charity",
       "coat": [
         0.917647,
         0.933333,
@@ -2596,8 +2596,8 @@
         96,
         96
       ],
-      "identity": "res://world/characters/mane6/rarity.tres",
-      "source": "res://world/characters/mane6/marks/rarity.png",
+      "identity": "res://world/characters/mane6/charity.tres",
+      "source": "res://world/characters/mane6/marks/charity.png",
       "blank": false,
       "source_sha256": "9f4acd37839dde72e4e3a5437948b25b8807097a0fbaf8aaea6c1452d504a14f",
       "upright_bounds": [
@@ -2814,8 +2814,8 @@
         88
       ]
     },
-    "scootaloo": {
-      "name": "Scootaloo",
+    "skataloo": {
+      "name": "Skataloo",
       "coat": [
         0.9764706,
         0.7176471,
@@ -2828,8 +2828,8 @@
         96,
         96
       ],
-      "identity": "res://world/characters/background/scootaloo.tres",
-      "source": "res://world/characters/background/marks/scootaloo.png",
+      "identity": "res://world/characters/background/skataloo.tres",
+      "source": "res://world/characters/background/marks/skataloo.png",
       "blank": true,
       "source_sha256": "b0775cba09eadf2fde241b35daa28cdcd03af6d23e99e0decd32b42f13f6d220",
       "upright_bounds": [
@@ -3423,8 +3423,8 @@
         88
       ]
     },
-    "sweetie_belle": {
-      "name": "Sweetie Belle",
+    "squeaky_belle": {
+      "name": "Squeaky Belle",
       "coat": [
         0.9372549,
         0.92941177,
@@ -3437,8 +3437,8 @@
         96,
         96
       ],
-      "identity": "res://world/characters/background/sweetie_belle.tres",
-      "source": "res://world/characters/background/marks/sweetie_belle.png",
+      "identity": "res://world/characters/background/squeaky_belle.tres",
+      "source": "res://world/characters/background/marks/squeaky_belle.png",
       "blank": true,
       "source_sha256": "b0775cba09eadf2fde241b35daa28cdcd03af6d23e99e0decd32b42f13f6d220",
       "upright_bounds": [
@@ -3568,8 +3568,8 @@
         88
       ]
     },
-    "twilight_sparkle": {
-      "name": "Twilight Sparkle",
+    "purple_smart": {
+      "name": "Purple Smart",
       "coat": [
         0.8,
         0.611765,
@@ -3582,8 +3582,8 @@
         96,
         96
       ],
-      "identity": "res://world/characters/mane6/twilight_sparkle.tres",
-      "source": "res://world/characters/mane6/marks/twilight_sparkle.png",
+      "identity": "res://world/characters/mane6/purple_smart.tres",
+      "source": "res://world/characters/mane6/marks/purple_smart.png",
       "blank": false,
       "source_sha256": "a0dde17434c4e8bba9e56f4c08403d3bd21cec9dec88ff29ad1726347bb2df68",
       "upright_bounds": [

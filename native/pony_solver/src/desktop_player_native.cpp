@@ -119,10 +119,9 @@ bool DesktopPlayerNative::n_walking() {
 	static const StringName move_sprint("move_sprint");
 	Input *input = Input::get_singleton();
 	const bool down = !controls_locked && !typing_now && InputMap::get_singleton()->has_action(move_walk) && input->is_action_pressed(move_walk);
-	const double now = double(Time::get_singleton()->get_ticks_msec()) * .001;
 	if (down && !walk_key_down) {
-		walk_key_since = now;
-	} else if (!down && walk_key_down && now - walk_key_since < WALK_TAP) {
+		walk_key_since = double(Time::get_singleton()->get_ticks_msec()) * .001;
+	} else if (!down && walk_key_down && double(Time::get_singleton()->get_ticks_msec()) * .001 - walk_key_since < WALK_TAP) {
 		walk_toggled = !walk_toggled;
 		if (walk_toggled) {
 			sprint_toggled = false;
@@ -237,8 +236,9 @@ void DesktopPlayerNative::n_update_crouch(double p_delta) {
 		return;
 	}
 	const double target_h = stand_capsule_height * (crouching ? CROUCH_RATIO : 1.0);
-	const double height = lerpd(double(capsule->get_height()), target_h, Math::min(1.0, CROUCH_LERP * p_delta));
-	if (CAPSULE_SETTLED_SKIP && std::abs(height - double(capsule->get_height())) < 0.00001 && std::abs(double(col->get_position().y) - double(capsule->get_height()) * 0.5) < 0.00001) {
+	const double current_height = double(capsule->get_height());
+	const double height = lerpd(current_height, target_h, Math::min(1.0, CROUCH_LERP * p_delta));
+	if (CAPSULE_SETTLED_SKIP && std::abs(height - current_height) < 0.00001 && std::abs(double(col->get_position().y) - current_height * 0.5) < 0.00001) {
 		return;
 	}
 	capsule->set_height(height);
@@ -283,14 +283,20 @@ void DesktopPlayerNative::n_set_eye_y(double p_h) {
 			return;
 		}
 		Vector3 position = camera->get_position();
-		position.y = p_h - double(get_meta(lean_down, 0.0));
-		camera->set_position(position);
+		// Compare in the stored precision. A settled eye should not dirty
+		// the camera subtree, including the held item and the HUD.
+		const real_t y = real_t(p_h - double(get_meta(lean_down, 0.0)));
+		if (position.y != y) {
+			position.y = y;
+			camera->set_position(position);
+		}
 	} else if (!view_hold) {
 		const Variant origin_value = get(view_origin_name);
 		if (!is_null(origin_value)) {
 			Node3D *origin = Object::cast_to<Node3D>(valid_object(origin_value));
-			if (origin != nullptr) {
-				origin->set_position(Vector3(0.0, p_h, 0.0));
+			const Vector3 position(0.0, p_h, 0.0);
+			if (origin != nullptr && origin->get_position() != position) {
+				origin->set_position(position);
 			}
 		}
 	}
@@ -396,7 +402,10 @@ void DesktopPlayerNative::native_physics_process(double p_delta) {
 			call(stand_up_method);
 		} else {
 			if (valid_object(couch_rest) == nullptr && seat_node != nullptr) {
-				set_global_position(seat_node->get_global_position());
+				const Vector3 at = seat_node->get_global_position();
+				if (get_global_position() != at) {
+					set_global_position(at);
+				}
 			}
 			set_velocity(Vector3());
 			const bool rest_pressed = !typing_now && input_singleton->is_key_pressed(KEY_CTRL);
@@ -515,9 +524,10 @@ void DesktopPlayerNative::native_physics_process(double p_delta) {
 		return;
 	}
 
-	crouching = !_swim_active(swimming) && !controls_locked && !typing_now && input_singleton->is_key_pressed(KEY_CTRL);
+	const bool swimming_now = _swim_active(swimming);
+	crouching = !swimming_now && !controls_locked && !typing_now && input_singleton->is_key_pressed(KEY_CTRL);
 
-	if (_swim_active(swimming)) {
+	if (swimming_now) {
 		Vector3 velocity = get_velocity();
 		velocity.y = double(swimming->call(vertical_method, double(velocity.y), double(get_global_position().y), eye_height, !controls_locked && !typing_now && input_singleton->is_action_pressed(move_jump), p_delta));
 		set_velocity(velocity);
@@ -548,8 +558,6 @@ void DesktopPlayerNative::native_physics_process(double p_delta) {
 	} else {
 		Vector3 velocity = get_velocity();
 		velocity.x = move_toward_d(double(velocity.x), 0.0, speed * 4.0 * p_delta);
-		set_velocity(velocity);
-		velocity = get_velocity();
 		velocity.z = move_toward_d(double(velocity.z), 0.0, speed * 4.0 * p_delta);
 		set_velocity(velocity);
 	}

@@ -237,7 +237,7 @@ struct ProfileLayer {
 };
 
 // Clearance cache keyed by chunk, full movement-profile signature and neighbourhood revisions.
-// A filly's answer is never Celestia's: entries compare the whole profile, not only a hash.
+// A filly's answer is never Celeste's: entries compare the whole profile, not only a hash.
 class ClearanceCache {
 public:
 	explicit ClearanceCache(size_t limit = 1536);

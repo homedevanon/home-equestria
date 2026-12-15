@@ -303,8 +303,9 @@ func _choose(pose: Transform3D, aim: Transform3D) -> Dictionary:
 	if not is_instance_valid(hands) or hands.call("can_grab") != true: return {}
 	var handle: Node3D = DOOR_GRIP.reachable_in(get_tree(), pose.origin) as Node3D
 	if handle != null:
-		var outline: Node3D = handle.get_node_or_null("OutsidePullCollision") as Node3D
-		return {"target": handle, "kind": "door", "outline": outline, "text": "Grip · Open", "point": handle.call("grip_point", pose.origin)}
+		var outline: Node3D = handle.get_node_or_null("PullHandles" if handle.has_method("window_hint") else "OutsidePullCollision") as Node3D
+		var action: String = handle.call("window_hint") if handle.has_method("window_hint") else "Open"
+		return {"target": handle, "kind": "door", "outline": outline, "text": "Grip · "+action, "point": handle.call("grip_point", pose.origin)}
 	var pick := _pick(pose, aim)
 	if not pick.is_empty():
 		pick["text"] = "Grip · Take book" if str(pick.get("kind", "")) == "book" else "Grip · Pick up"

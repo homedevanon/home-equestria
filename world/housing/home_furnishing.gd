@@ -11,6 +11,10 @@ static func eligible(item: Node) -> bool:
 	return is_instance_valid(item) and RULES.has(str(item.get_meta("item_id", "")))
 
 static func home(tree: SceneTree, id: String = "") -> Node3D:
+	# A designated display surface can host a loan. It never becomes the player's cottage.
+	if not id.is_empty():
+		for space: Node3D in tree.get_nodes_in_group("furnished_spaces"):
+			if str(space.get("addr"))==id: return space
 	for candidate: Node in tree.get_nodes_in_group("house_interiors"):
 		if not candidate is Node3D or not candidate.has_method("place_id"): continue
 		if not id.is_empty():

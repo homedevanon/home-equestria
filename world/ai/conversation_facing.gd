@@ -1,6 +1,6 @@
 extends RefCounted
 ## Bodies turned to each other for a pony conversation (dev 2026-10-14: "they LOOK at each other and be
-## polite and make eye contact"; Twilight greeted Lemon Hearts while they faced opposite ways).
+## polite and make eye contact"; Purple Smart greeted Lemon Hearts while they faced opposite ways).
 ## Two ponies face each other; three or more face the circle centre. The navigator's face_point turns
 ## the body (it also holds her where she stands); the director's conversation targets keep heads and
 ## eyes on whoever is speaking. Seated, lying, held or walking-company ponies keep their posture and

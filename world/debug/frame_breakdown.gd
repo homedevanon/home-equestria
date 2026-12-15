@@ -2,8 +2,8 @@ extends RefCounted
 ## F4 "total breakdown" (dev 2026-10-14: "what % is walking, what % is buildings, trees, what percent
 ## is tris, what percent is draw calls and then what ARE each of those 3000 draw calls ... a TOTAL
 ## BREAKDOWN start to finish"). Four parts, all from where the player stands:
-##  1. The frame as 100%: physics steps, process (game logic + engine idle work), render submission
-##     on the CPU, and an unattributed remainder; the GPU's own time beside it.
+##  1. Wall time partitioned by phase, plus main-thread CPU time where available and GPU time
+##     alongside it. Each sample runs from one process_frame signal to the next.
 ##  2. CPU by category from the game's own timers (tools/crowd_cpu_profile.gd labels, sampled for
 ##     CPU_SECONDS). These inclusive scopes overlap and cannot be added to find an untimed total.
 ##  3. Per group (ponies, houses, kit props, foliage, terrain, sky...): visible and shadow draws,
@@ -25,7 +25,7 @@ const CATEGORIES := {
 		"relationship", "affection", "kisser", "arrival", "home", "eat", "gift", "dream", "heard_speech",
 		"missed_plan", "cancelled_plan", "shared_nap_surface", "shared_player_activity", "physical_contact"],
 	"Foliage, trees and grass": ["biome_foliage", "vegetation_color_field", "painted_tree_batches", "ground_grass"],
-	"Player (body, hands, inventory)": ["anon_body", "anon_ik", "head_guard", "inventory", "interaction_hints",
+	"Player (body, hands, inventory)": ["desktop_motion", "anon_body", "anon_ik", "head_guard", "inventory", "interaction_hints",
 		"interactor", "grabber", "vr_rig", "briefcase", "stash"],
 	"World services (zones)": ["zone_proxies"],
 	"UI and map": ["world_map_hud"],
@@ -34,7 +34,11 @@ const CATEGORIES := {
 static func _category(label: String) -> String:
 	for category: String in CATEGORIES:
 		if label in CATEGORIES[category]: return category
-	if label.begins_with("hybrid_physics"): return "Ponies: bodies and walking"
+	if label.begins_with("nav_") or label == "crowd_batch_navigators": return "Ponies: pathfinding"
+	if label.begins_with("day_"): return "Ponies: life, AI and plans"
+	if label in ["crowd_batch_bodies", "crowd_rank", "idle_body"]: return "Ponies: bodies and walking"
+	for prefix: String in ["hybrid_", "hero_", "loco_", "clip_", "tail_springs_"]:
+		if label.begins_with(prefix): return "Ponies: bodies and walking"
 	return "Other timed systems"
 
 ## Runs all four parts; returns {"text", "data"}. Hold still: groups flicker off for a few frames.
@@ -53,71 +57,75 @@ static func run(host: Node, camera: Camera3D, toast: Callable) -> Dictionary:
 	return {"text": _text(data), "data": data}
 
 # ------------------------------------------------------------------ 1 + 2: frame and CPU
-## Brackets every per-tick and per-frame callback: the first node to run starts the clock, the last
-## stops it (process_priority), so physics and process time are measured, not inferred.
-class Stopwatch extends Node:
-	var last := false
-	var partner: Node
-	var physics_start := 0
-	var process_start := 0
-	var physics_us := 0
-	var process_us := 0
-	var steps := 0
-	func _physics_process(_delta: float) -> void:
-		if not last: physics_start = Time.get_ticks_usec(); return
-		physics_us += Time.get_ticks_usec() - partner.physics_start
-		steps += 1
-	func _process(_delta: float) -> void:
-		if not last: process_start = Time.get_ticks_usec(); return
-		process_us += Time.get_ticks_usec() - partner.process_start
-
 static func _cpu(tree: SceneTree, vp: RID) -> Dictionary:
 	var was := CPU.enabled
-	var first := Stopwatch.new(); first.process_priority = -100000; first.process_physics_priority = -100000
-	var final := Stopwatch.new(); final.last = true; final.partner = first; final.process_priority = 100000; final.process_physics_priority = 100000
 	var phases := ENGINE_PHASES.new()
-	tree.root.add_child(first); tree.root.add_child(final); tree.root.add_child(phases)
-	# Performance TIME_* monitors publish the preceding second's maximum, not a frame average.
+	tree.root.add_child(phases)
+	# Start and stop at identical boundaries. One probe brackets both callback types.
 	await tree.create_timer(2.0).timeout
-	final.physics_us = 0; final.process_us = 0; final.steps = 0
-	phases.reset()
+	await tree.process_frame
 	CPU.enabled = true
 	CPU.reset()
 	var frames := 0; var wall := 0.0; var render_cpu := 0.0; var render_setup := 0.0; var gpu := 0.0
 	var physics_peak := 0.0; var process_peak := 0.0; var navigation_peak := 0.0
 	var frame_times: Array[float] = []
+	var pacing := {"over_60hz": 0, "over_90hz": 0, "max_ms": 0.0, "ticks_at_max": 0, "max_phases_ms": {}}
+	var previous := {}
 	var ticks_start := Engine.get_physics_frames()
-	var start := Time.get_ticks_usec(); var last := start
-	while Time.get_ticks_usec() - start < int(CPU_SECONDS * 1e6):
+	var ticks_last := ticks_start
+	phases.reset(true)
+	var cpu_previous := phases.last_thread_tick()
+	var start := phases.last_us
+	var last := start
+	while last - start < int(CPU_SECONDS * 1e6):
 		await tree.process_frame
-		var now := Time.get_ticks_usec()
+		var now := phases.last_us
+		var ticks := Engine.get_physics_frames()
 		frames += 1
 		var elapsed := (now - last) / 1000.0
 		wall += elapsed; frame_times.append(elapsed); last = now
+		if elapsed > 1000.0 / 60.0: pacing.over_60hz += 1
+		if elapsed > 1000.0 / 90.0: pacing.over_90hz += 1
+		if elapsed > pacing.max_ms:
+			pacing.max_ms = elapsed
+			pacing.ticks_at_max = ticks - ticks_last
+			if phases.last_thread_tick() >= 0:
+				pacing["max_interval_cpu_ms"] = (phases.last_thread_tick() - cpu_previous) / 1000.0
+			for key: String in phases.totals:
+				pacing.max_phases_ms[key] = (int(phases.totals[key]) - int(previous.get(key, 0))) / 1000.0
+		cpu_previous = phases.last_thread_tick()
+		previous = phases.totals.duplicate()
+		ticks_last = ticks
 		physics_peak = maxf(physics_peak, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
 		process_peak = maxf(process_peak, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
 		navigation_peak = maxf(navigation_peak, Performance.get_monitor(Performance.TIME_NAVIGATION_PROCESS) * 1000.0)
 		render_cpu += RenderingServer.viewport_get_measured_render_time_cpu(vp)
 		render_setup += RenderingServer.get_frame_setup_time_cpu()
 		gpu += RenderingServer.viewport_get_measured_render_time_gpu(vp)
-	var phase_report: Dictionary = phases.report(frames)
+	var thread := phases.thread_report(frames, wall / maxi(frames, 1))
+	if thread.is_empty(): pacing.erase("max_interval_cpu_ms")
+	var phase_report := phases.report(frames, false)
 	var monitors: Dictionary = phases.monitors()
 	var report := CPU.report()
 	CPU.enabled = was
 	var n := maxf(frames, 1.0)
-	var ticks_per_frame := float(Engine.get_physics_frames() - ticks_start) / n
-	var physics_callbacks := final.physics_us / 1000.0 / n
-	var process_callbacks := final.process_us / 1000.0 / n
-	var steps: int = maxi(final.steps, 1)
+	var steps := ticks_last - ticks_start
+	var ticks_per_frame := float(steps) / n
+	var physics_callbacks := float(phase_report.get("physics_callbacks", 0.0))
+	var process_callbacks := float(phase_report.get("process_callbacks", 0.0))
+	var physics_roots := {}
+	for label: String in CPU.physics_us:
+		physics_roots[label] = float(CPU.physics_us[label]) / (1000.0 * n)
 	frame_times.sort()
 	var frame := {"frames": frames, "fps": 1000.0 / maxf(wall / n, .001), "wall_ms": wall / n,
 		"slowest_5_percent_fps": 1000.0 / maxf(frame_times[int(frame_times.size() * .95)], .001),
-		"physics_ms": physics_callbacks, "physics_step_ms": final.physics_us / 1000.0 / steps, "steps_per_frame": ticks_per_frame,
+		"physics_roots_ms": physics_roots,
+		"physics_ms": physics_callbacks, "physics_step_ms": physics_callbacks * n / maxi(steps, 1), "steps_per_frame": ticks_per_frame,
 		"process_ms": process_callbacks, "render_cpu_ms": render_cpu / n, "render_setup_ms": render_setup / n, "gpu_ms": gpu / n,
 		"engine_physics_peak_ms": physics_peak, "engine_process_peak_ms": process_peak, "engine_navigation_peak_ms": navigation_peak,
-		"phases_ms": phase_report, "monitors": monitors,
+		"phases_ms": phase_report, "monitors": monitors, "main_thread": thread, "pacing": pacing,
 		"timing_note": "TIME_* are last-second peaks, never subtract from callback averages. Inclusive CPU labels overlap. Residual does not identify Jolt, audio, or presentation waiting."}
-	first.queue_free(); final.queue_free(); phases.queue_free()
+	phases.queue_free()
 	# This residual includes deferred skeleton/transform work, physics server, renderer setup,
 	# other viewports, and waits. Separate phase spans below narrow it without inventing a cause.
 	frame.unattributed_ms = frame.wall_ms - frame.physics_ms - frame.process_ms - frame.render_cpu_ms
@@ -128,12 +136,11 @@ static func _cpu(tree: SceneTree, vp: RID) -> Dictionary:
 		var ms: float = float(report[label].total_ms) / n
 		labels[label] = {"ms": ms, "calls_per_frame": float(report[label].calls) / n, "us_per_call": float(report[label].us_per_call), "category": _category(label)}
 		categories[_category(label)] = float(categories.get(_category(label), 0.0)) + ms
-	var cpu_main: float = frame.physics_ms + frame.process_ms + frame.render_cpu_ms
-	return {"frame": frame, "categories": categories, "labels": labels, "cpu_main_ms": cpu_main}
+	return {"frame": frame, "categories": categories, "labels": labels, "cpu_main_ms": thread.get("cpu_ms", null)}
 
 # ------------------------------------------------------------------ 3: draws by group (hide and measure)
 static func _sample(vp: RID, frames := 4) -> Dictionary:
-	var out := {"visible_draws": 0.0, "shadow_draws": 0.0, "triangles": 0.0, "gpu_ms": 0.0}
+	var out := {"visible_draws": 0.0, "shadow_draws": 0.0, "triangles": 0.0, "gpu_ms": 0.0, "viewport_cpu_ms": 0.0}
 	for i in 3: await RenderingServer.frame_post_draw
 	for i in frames:
 		await RenderingServer.frame_post_draw
@@ -142,6 +149,7 @@ static func _sample(vp: RID, frames := 4) -> Dictionary:
 		out.triangles += RenderingServer.viewport_get_render_info(vp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) \
 			+ RenderingServer.viewport_get_render_info(vp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME)
 		out.gpu_ms += RenderingServer.viewport_get_measured_render_time_gpu(vp)
+		out.viewport_cpu_ms += RenderingServer.viewport_get_measured_render_time_cpu(vp)
 	for key: String in out: out[key] = float(out[key]) / frames
 	return out
 
@@ -149,7 +157,7 @@ static func _sample(vp: RID, frames := 4) -> Dictionary:
 static func group_nodes(tree: SceneTree) -> Array:
 	var out := []
 	var houses: Array = []; var foundations: Array = []
-	for town in tree.root.find_children("PonyvilleTown", "", true, false):
+	for town in tree.root.find_children("HorsevilleTown", "", true, false):
 		for c in town.get_children():
 			if not (c is Node3D): continue
 			var n := str(c.name)
@@ -202,14 +210,17 @@ static func _groups_cost(host: Node, vp: RID) -> Dictionary:
 static func _draw_delta(label: String, before: Dictionary, without: Dictionary, after: Dictionary) -> Dictionary:
 	var row := {"group": label, "baseline_drift": {}, "unstable_metrics": [],
 		"before": before, "without": without, "after": after}
-	for key: String in ["visible_draws", "shadow_draws", "triangles", "gpu_ms"]:
+	var metrics := ["visible_draws", "shadow_draws", "triangles", "gpu_ms"]
+	if before.has("viewport_cpu_ms") and without.has("viewport_cpu_ms") and after.has("viewport_cpu_ms"):
+		metrics.append("viewport_cpu_ms")
+	for key: String in metrics:
 		var delta := (float(before[key]) + float(after[key])) * 0.5 - float(without[key])
 		var drift := absf(float(after[key]) - float(before[key]))
 		row[key] = delta
 		row.baseline_drift[key] = drift
 		# Heuristic warning, not a confidence interval. A transient confined to B
 		# can still evade it; a frozen diagnostic or GPU capture must confirm a hotspot.
-		var floor_noise := 0.1 if key == "gpu_ms" else 1.0
+		var floor_noise := 0.03 if key == "viewport_cpu_ms" else (0.1 if key == "gpu_ms" else 1.0)
 		if delta < 0.0 or drift > maxf(floor_noise, absf(delta) * 0.5):
 			(row.unstable_metrics as Array).append(key)
 	return row
@@ -224,10 +235,10 @@ static func _owner_group(node: Node, ponies: Dictionary) -> String:
 		var name := str(n.name)
 		if name.begins_with("plot_"): return "Houses"
 		if name.begins_with("Foundation_"): return "House foundations"
-		if name == "PonyvilleKit": return "Town: PonyvilleKit"
+		if name == "HorsevilleKit": return "Town: HorsevilleKit"
 		if n.is_in_group("world_terrain"): return "Terrain: " + str(below.name) if below != null else "Terrain3D ground"
 		if name in ["DistantZones", "Weather", "Player", "XRPlayer"]: return name
-		if n.get_parent() != null and str(n.get_parent().name) == "PonyvilleTown": return "Town: " + name
+		if n.get_parent() != null and str(n.get_parent().name) == "HorsevilleTown": return "Town: " + name
 		below = n
 		n = n.get_parent()
 	var path := str(node.get_path())
@@ -306,19 +317,41 @@ static func _text(data: Dictionary) -> String:
 	var lines := PackedStringArray()
 	var wall: float = maxf(float(f.wall_ms), 0.001)
 	lines.append("FRAME %.1f ms = %.0f FPS (slowest 5%% %.0f FPS, over %d frames)   ·   GPU %.1f ms per frame (runs alongside the CPU)" % [f.wall_ms, f.fps, f.slowest_5_percent_fps, int(f.frames), f.gpu_ms])
-	lines.append("  %5.1f%%  physics callbacks  %.1f ms  (%.2f steps per frame x %.1f ms per step)" % [100.0 * f.physics_ms / wall, f.physics_ms, f.steps_per_frame, f.physics_step_ms])
-	lines.append("  %5.1f%%  frame callbacks    %.1f ms  (every _process and per-frame engine node work)" % [100.0 * f.process_ms / wall, f.process_ms])
-	lines.append("  %5.1f%%  render submission  %.1f ms  (CPU preparing draw calls)" % [100.0 * f.render_cpu_ms / wall, f.render_cpu_ms])
-	lines.append("  %5.1f%%  unattributed       %.1f ms  (includes deferred work, physics server, render setup and waits; cause not inferred)" % [100.0 * f.unattributed_ms / wall, f.unattributed_ms])
+	var main: Dictionary = f.main_thread
+	if not main.is_empty():
+		lines.append("MAIN THREAD %.2f ms on CPU (%.1f%% of frame), %.2f ms blocked or descheduled. Polling counts as CPU. Excludes worker threads." % [main.cpu_ms, 100.0 * main.cpu_ms / wall, main.off_cpu_ms])
+	else:
+		lines.append("Main-thread CPU clock unavailable. These are elapsed times including any waits.")
+	var pace: Dictionary = f.pacing
+	lines.append("Intervals over 16.67 ms %d, over 11.11 ms %d. Longest %.2f ms with %d physics ticks." % [pace.over_60hz, pace.over_90hz, pace.max_ms, pace.ticks_at_max])
+	if pace.has("max_interval_cpu_ms"):
+		lines.append("Longest interval %.2f ms on CPU, %.2f ms blocked or descheduled." % [pace.max_interval_cpu_ms, maxf(0.0, pace.max_ms - pace.max_interval_cpu_ms)])
+	lines.append("Physics callbacks %.2f steps per frame x %.2f ms per step. Viewport render timer %.2f ms (overlaps phase spans)." % [f.steps_per_frame, f.physics_step_ms, f.render_cpu_ms])
 	lines.append("ENGINE PEAKS (last-second maxima observed; not additive): physics %.2f ms, process including render %.2f ms, navigation %.2f ms" % [f.engine_physics_peak_ms, f.engine_process_peak_ms, f.engine_navigation_peak_ms])
 	lines.append("Render scene/canvas setup %.2f ms/frame (inside render phase); physics active/pairs/islands %d/%d/%d" % [f.render_setup_ms, f.monitors.active_physics_objects, f.monitors.collision_pairs, f.monitors.physics_islands])
 	lines.append(str(f.monitors.physics_counter_note))
-	lines.append("PHASE SPANS (wall time between engine signals/callback boundaries):")
+	var fixed: Dictionary = f.get("physics_roots_ms", {})
+	if not fixed.is_empty():
+		lines.append("FIXED CALLBACKS   ms/frame   ms/tick   share of physics callbacks   selected top-level timers")
+		var names := fixed.keys()
+		names.sort_custom(func(a: String, b: String) -> bool: return fixed[a] > fixed[b])
+		for label: String in names:
+			var fixed_ms := float(fixed[label])
+			lines.append("  %7.3f   %7.3f  %6.1f%%  %s" % [fixed_ms, fixed_ms / maxf(.001, f.steps_per_frame),
+				100.0 * fixed_ms / maxf(.001, f.physics_ms), label])
+		lines.append("These rows recur in the inclusive list. Untimed scripts and engine work remain.")
+	lines.append("PHASE SPANS   frame share / mean elapsed / longest interval / phase")
+	var cpu_phases: Dictionary = main.get("phases_cpu_ms", {})
 	for phase: String in f.phases_ms:
-		lines.append("  %6.2f ms  %s" % [f.phases_ms[phase], phase])
+		var ms := float(f.phases_ms[phase])
+		var row := "  %5.1f%%  %6.2f ms  %6.2f ms  %s" % [100.0 * ms / wall, ms, pace.max_phases_ms.get(phase, 0.0), phase]
+		if cpu_phases.has(phase):
+			var cpu_ms := float(cpu_phases[phase])
+			row += "   (%.2f ms CPU, %.1f%% of thread CPU, %.2f ms off CPU)" % [cpu_ms, 100.0 * cpu_ms / maxf(main.cpu_ms, .001), maxf(0.0, ms - cpu_ms)]
+		lines.append(row)
 	lines.append("After-physics includes deferred skeletons/transforms, navigation, physics step and interpolation. Render includes all viewports and driver work; asynchronous render mode can cross frame boundaries.")
 	lines.append("")
-	lines.append("CPU INCLUSIVE SCOPES BY CATEGORY (ms per frame; nested scopes overlap, DO NOT ADD)")
+	lines.append("INCLUSIVE TIMERS BY CATEGORY (elapsed ms per frame, nested scopes overlap, DO NOT ADD)")
 	var cats: Array = []
 	for c: String in data.cpu: cats.append([float(data.cpu[c]), c])
 	cats.sort_custom(func(a, b): return a[0] > b[0])
@@ -330,19 +363,23 @@ static func _text(data: Dictionary) -> String:
 		subs.sort_custom(func(a, b): return a[0] > b[0])
 		for s: Array in subs.slice(0, 8):
 			if s[0] < 0.005: continue
-			lines.append("            %6.3f ms  %-26s %5.1f calls/frame  %6.0f us each" % [s[0], s[1], s[2].calls_per_frame, s[2].us_per_call])
+			var title: String = s[1]
+			if title == "tail_springs": title = "Tail motion (inclusive)"
+			elif title == "tail_springs_integrate": title = "Tail solve (script only)"
+			lines.append("            %6.3f ms  %-26s %5.1f calls/frame  %6.0f us each" % [s[0], title, s[2].calls_per_frame, s[2].us_per_call])
 	lines.append("")
 	var t: Dictionary = data.draw_total
 	lines.append("DRAWS %d (visible %d + shadow %d) · triangles %.2f M · GPU %.2f ms — by group (each hidden in turn)" % [t.visible_draws + t.shadow_draws, t.visible_draws, t.shadow_draws, t.triangles / 1e6, t.gpu_ms])
+	lines.append("View CPU measures elapsed viewport rendering. It overlaps the full render span and can include waits.")
 	lines.append("Live simulation; adjacent before/hidden/after samples. Signed estimates are not additive; UNSTABLE means baseline drift or a negative delta. Even unflagged rows need confirmation.")
 	for r: Dictionary in data.groups:
 		var drift: Dictionary = r.baseline_drift
 		var unstable: Array = r.unstable_metrics
-		lines.append("  %5d vis %5d shadow  %7.0f k tris  GPU %5.2f ms  %s%s" % [
-			r.visible_draws, r.shadow_draws, r.triangles / 1000.0, r.gpu_ms, r.group,
+		lines.append("  %5d vis %5d shadow  %7.0f k tris  GPU %5.2f ms  View CPU %6.3f ms  %s%s" % [
+			r.visible_draws, r.shadow_draws, r.triangles / 1000.0, r.gpu_ms, r.get("viewport_cpu_ms", NAN), r.group,
 			"  UNSTABLE: " + ", ".join(unstable) if not unstable.is_empty() else ""])
-		lines.append("       baseline drift: %.1f vis / %.1f shadow / %.0f tris / %.2f GPU ms" % [
-			drift.visible_draws, drift.shadow_draws, drift.triangles, drift.gpu_ms])
+		lines.append("       baseline drift: %.1f vis / %.1f shadow / %.0f tris / %.2f GPU ms / %.3f view CPU ms" % [
+			drift.visible_draws, drift.shadow_draws, drift.triangles, drift.gpu_ms, drift.get("viewport_cpu_ms", NAN)])
 	lines.append("")
 	lines.append("WHAT THE DRAWS ARE (meshes in view or casting shadows here, per group, biggest first)")
 	var groups: Array = []

@@ -20,8 +20,8 @@ const QUEUE_LIMIT: int = 3
 ## for a 10-bit burger on top of the wage made no sense).
 const REWARD_BITS: int = 3
 const CUSTOMER_NAMES: Array[String] = [
-	"Derpy", "Applejack", "Pinkie Pie", "Rainbow Dash", "Rarity", "Fluttershy",
-	"Lyra", "Bon Bon", "Minuette", "Twilight Sparkle",
+	"Derpy", "Applesack", "Ponka Po", "Blue Fast", "Charity", "Flustershy",
+	"Lyra", "Bon Bon", "Minuette", "Purple Smart",
 ]
 const MENU: Array[Dictionary] = [
 	{"title": "Classic Hayburger", "recipe": ["bun", "patty", "lid"]},
@@ -30,14 +30,14 @@ const MENU: Array[Dictionary] = [
 	{"title": "Crunchy Hayburger", "recipe": ["bun", "patty", "lettuce", "lid"]},
 	{"title": "Tomato Melt", "recipe": ["bun", "patty", "tomato", "cheese", "lid"]},
 	{"title": "The Works", "recipe": ["bun", "patty", "lettuce", "tomato", "cheese", "lid"]},
-	# Order variants (M-ACT-02; thread 2026-10-31: "Lyra asks for just hay, Rarity asks for only
-	# the vegetables, Fluttershy asks for bread", three patties, a nothingburger). Rolled after the
+	# Order variants (M-ACT-02; thread 2026-10-31: "Lyra asks for just hay, Charity asks for only
+	# the vegetables, Flustershy asks for bread", three patties, a nothingburger). Rolled after the
 	# base menu (VARIANT_CHANCE, or FAN_CHANCE for a pony in "fans", by customer id or display
 	# name), from their own seeded generator so the base tickets of a seed stay the same.
 	{"title": "Just Hay", "recipe": ["patty"], "variant": true, "fans": ["lyra", "lyra_heartstrings"]},
-	{"title": "Veggie Stack", "recipe": ["bun", "lettuce", "tomato", "lid"], "variant": true, "fans": ["rarity"]},
-	{"title": "Triple Hay Stack", "recipe": ["bun", "patty", "patty", "patty", "lid"], "variant": true, "fans": ["big_mcintosh", "rainbow_dash", "applejack"]},
-	{"title": "Nothingburger", "recipe": ["bun", "lid"], "variant": true, "fans": ["fluttershy", "derpy", "derpy_hooves"]},
+	{"title": "Veggie Stack", "recipe": ["bun", "lettuce", "tomato", "lid"], "variant": true, "fans": ["charity"]},
+	{"title": "Triple Hay Stack", "recipe": ["bun", "patty", "patty", "patty", "lid"], "variant": true, "fans": ["big_mcintosh", "blue_fast", "applesack"]},
+	{"title": "Nothingburger", "recipe": ["bun", "lid"], "variant": true, "fans": ["flustershy", "derpy", "derpy_hooves"]},
 ]
 ## The first BASE_MENU rows are the everyday menu the base roll picks from.
 const BASE_MENU: int = 6

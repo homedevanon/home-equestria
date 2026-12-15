@@ -428,7 +428,7 @@ func _reload() -> void:
 	var warned: PackedStringArray = choices.call("warnings")
 	var lines := PackedStringArray()
 	var homes := int(choices.call("free_homes"))
-	if homes >= 0: lines.append("Ponyville has %d free %s." % [homes, "home" if homes == 1 else "homes"])
+	if homes >= 0: lines.append("Horseville has %d free %s." % [homes, "home" if homes == 1 else "homes"])
 	lines.append_array(warned)
 	_warnings.text = "\n".join(lines)
 	_warnings.visible = not lines.is_empty()

@@ -2,8 +2,8 @@ extends SceneTree
 ## modChad's modManager 1.1.1 as the default Mods screen (2026-12-03, DESIGN 5.2 of
 ## docs/research/MODDING_OVERHAUL_2026_12_03). Checks: his pack is mounted with no error; the
 ## settings page is his extension (it has mm_view); the game's warning card shows on the Mods tab,
-## sits outside the Mods list, survives mm_rebuild and hides on Graphics; his Browse switches
-## (NSFW, u.pone.rs) start off with no settings.cfg; building the page starts no HTTP request.
+## sits outside the Mods list, survives mm_rebuild and hides on Graphics. Check the
+## permanent online filter, default download hosts, and no request on opening Mods.
 ## Then the loader boots again with his pack off, and the game's own Mods tab shows.
 ## Before staging: copy his .pck into <XDG_DATA_HOME>/home-equestria-public/mods/. After staging:
 ## pass --bundled-dir=<ROOT>/bundled_mods. The Settings autoload boots the mods before this runs.
@@ -111,7 +111,7 @@ func run() -> void:
 	check(not FileAccess.file_exists(cfg_path), "no browse settings.cfg in the fresh data folder")
 	browse.set("_settings_read", false)
 	browse.call("_read_settings")
-	check(browse.get("show_nsfw") == false, "NSFW listings start off")
+	check(browse.get("show_nsfw") == null, "online content filtering has no toggle")
 	check(browse.get("allow_pone") == false, "u.pone.rs downloads start off")
 	check(browse.get("fetching") == false and browse.get("cache_at") < 0.0, "building the page fetched nothing from mods.pones.top")
 	var http_nodes := http_requests()
@@ -134,6 +134,10 @@ func run() -> void:
 	var plain: Variant = build_page(base)
 	plain.show_tab("Mods")
 	check(not ("mm_view" in plain), "the fallback page is the game's own")
+	for button: Button in mods_list(plain).find_children("*", "Button", true, false):
+		if button.text == "User Mods":
+			button.pressed.emit()
+			break
 	check(has_button(mods_list(plain), "Open mods folder"), "the game's own Mods tab shows (\"Open mods folder\")")
 	check(plain.get("_mods_warning") != null and plain._mods_warning.is_visible_in_tree(), "the warning card shows without the manager too")
 	if bundled: preload("res://world/modding/bundled_mods.gd").set_on(ID, bool(row.default_on), true)

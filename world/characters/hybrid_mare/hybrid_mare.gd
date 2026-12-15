@@ -36,7 +36,7 @@ const NEAR_MESH := preload("res://world/characters/hybrid_mare/hybrid_near_mesh.
 const PINKIE_BOUNCE := preload("res://world/characters/hybrid_mare/pinkie_bounce.gd")
 const EXPRESSION_STANCE := preload("res://world/characters/hybrid_mare/expression_stance.gd")
 var expression_stance := EXPRESSION_STANCE.new()
-## Only Pinkie allocates this optional travel style; every other mare keeps the same gait path.
+## Only Ponka Po allocates this optional travel style; every other mare keeps the same gait path.
 var pinkie_bounce: RefCounted
 ## OpenPony model root relative to the native model root, rest to rest. Blender fit translation
 ## (0, -0.1302, -0.1105) in Z-up becomes (0, -0.1105, +0.1302) in Godot.
@@ -68,7 +68,7 @@ func set_body_scale(scale_factor: float) -> void:
 @export var tail_mount_offset := Vector3(0.0, 0.075, -0.025)
 ## OpenPony meshes that the native body replaces (the horn is shown again for unicorns).
 const HIDDEN_HEAD_MESHES := ["Torso", "Pelvis", "Left Front Leg", "Right Front Leg", "Left Back Leg",
-	"Right Back Leg", "Tail", "Tail Base and LOD", "Wings Pegasus", "Cutie Mark", "Unicorn Horn"]
+	"Right Back Leg", "Tail", "Tail Base and LOD", "Wings Pegasus", "Flank Mark", "Unicorn Horn"]
 const SHADED_HEAD_MESHES := ["Head", "Ears1", "InnerMouth", "Teeth", "Tongue", "Unicorn Horn"]
 ## The teeth's shade band: a warm off-white for every coat.
 const TEETH_SHADE := Color(0.88, 0.87, 0.84)
@@ -83,10 +83,10 @@ var _lip_open := false
 ## colour toward the snout's for the pursed "oo" (viseme review round 3); 0 restores it.
 var _lip_tones: Array = []
 var _lip_tone := 0.0
-## Native body nodes that only pegasi wear, and the cutie mark patches (Godot imports the
+## Native body nodes that only pegasi wear, and the flank mark patches (Godot imports the
 ## ".L/.R" suffixes as "_L/_R", so match on the prefix).
 const WING_PREFIX := "wing folded"
-const MARK_PREFIX := "Cutie mark"
+const MARK_PREFIX := "Flank mark"
 ## OpenPony's devkit head occlusion bake (Left_Head_Mixed_AO), the head's counterpart of BODY_AO.
 const HEAD_AO := preload("res://world/characters/openpony/native/body_ao.png")
 ## Coat colour the head must match; identity.coat_fill when an identity is set.
@@ -95,7 +95,7 @@ const HEAD_AO := preload("res://world/characters/openpony/native/body_ao.png")
 ## or the viewport's current camera is used, so the lab, desktop and XR rigs all work.
 @export var attention_target: Node3D
 ## Which AI persona speaks through her (world/ai/characters/*.json).
-@export var ai_profile := "res://world/ai/characters/rainbow_dash.json"
+@export var ai_profile := "res://world/ai/characters/blue_fast.json"
 ## Re-emitted from the OpenPony head when a spoken line ends.
 signal speech_finished
 signal speech_started
@@ -226,7 +226,7 @@ func _ready() -> void:
 		return
 	expression_stance.pony = self
 	var lod_clock := Timer.new(); lod_clock.name = "LodClock"; lod_clock.wait_time = 0.25
-	lod_clock.timeout.connect(_on_lod_clock)
+	lod_clock.timeout.connect(func() -> void: _lod_timer = 0.0)
 	add_child(lod_clock)
 	lod_clock.start(randf_range(0.02, 0.25))   # spread the ponies' passes over the quarter second
 	lod_clock.timeout.connect(func() -> void: lod_clock.wait_time = 0.25, CONNECT_ONE_SHOT)
@@ -248,7 +248,7 @@ func _ready() -> void:
 		set_body_scale(1.0)
 	if identity == null:
 		identity = IDENTITY.new()
-	if ai_profile == "res://world/ai/characters/rainbow_dash.json" and identity.ai_profile != "":
+	if ai_profile == "res://world/ai/characters/blue_fast.json" and identity.ai_profile != "":
 		ai_profile = identity.ai_profile
 	head = HEAD_SCENE.instantiate()
 	head.name = "OpenPonyHead"
@@ -347,7 +347,7 @@ func _ready() -> void:
 	flank.name="FlankTouch";add_child(flank);flank.setup(self)
 	_flank = flank
 	_exclude_world_ink()
-	if identity.character() == "pinkie_pie":
+	if identity.character() == "ponka_po":
 		pinkie_bounce = PINKIE_BOUNCE.new()
 		pinkie_bounce.bind(self)
 	# Lashes and brows draw at every distance (dev 2026-09-18): a mare whose eyes vanish at
@@ -401,7 +401,7 @@ func _dress_head() -> void:
 	if _lip_tone > 0.0: set_lip_tone(_lip_tone)
 	if head.face_sculpt != null:
 		# MLP Vector Club: black at 5–15% over coat for expressive lids, or the
-		# identity's explicit eyeshadow (Rarity, Luna, Maud, etc.).
+		# identity's explicit eyeshadow (Charity, Luna, Maud, etc.).
 		var lid_color: Color = identity.eyeshadow()
 		var makeup := lid_color.a > 0.0
 		head.face_sculpt.set_lid_color(lid_color if makeup else Color(0,0,0,.12), makeup)
@@ -463,25 +463,6 @@ func _coat_ao(mi: MeshInstance3D) -> Texture2D:
 ## Rollback: IMPOSTOR_ON_PHYSICS = false (animated in _process as before).
 const IMPOSTOR_ON_PHYSICS := true
 
-## LodClock's quarter-second distance pass, run at the timeout when nothing keeps _process on
-## (performance overhaul 2026-11-21, lane services): waking _process for one frame every 0.25 s
-## took 45 ponies out of the engine's frame and step lists and put them back about 360 times a
-## second, so the engine re-sorted both lists in every step and every frame (census:
-## tools/profile/services_probe.gd --svc-churn). With _process off, nothing animates and no mesh
-## waits (their setters switch _process on), so only the parking check and the pass remain.
-## Rollback: LOD_PASS_DIRECT = false (the Timer wakes _process as before).
-const LOD_PASS_DIRECT := true
-
-func _on_lod_clock() -> void:
-	if not LOD_PASS_DIRECT or is_processing():
-		_lod_timer = 0.0
-		return
-	if park_hidden_rig_meshes and _rig_watched.is_empty() and _tick >= 3:
-		set_rig_parking(true)
-	_lod_timer = 0.25
-	_lod_pass()
-
-
 func _unprofiled_process(delta: float) -> void:
 	var animate := _impostor_shown and not IMPOSTOR_ON_PHYSICS
 	if animate: _animate_impostor(delta)
@@ -496,11 +477,6 @@ func _unprofiled_process(delta: float) -> void:
 		return
 	_lod_timer = 0.25
 	if not (animate or _far_mesh_waiting or _near_waiting): set_process(false)
-	_lod_pass()
-
-
-## The distance pass (render detail by camera distance), from _process or LodClock.
-func _lod_pass() -> void:
 	var camera := preload("res://world/player_view.gd").camera(self)
 	if camera == null: return
 	var distance := global_position.distance_to(camera.global_position)
@@ -544,72 +520,23 @@ func _notification(what: int) -> void:
 	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		mi.mesh = null
 
-## FAR off-beat skip (pony_locomotion.gd TICK_SKIP): per-step work of her own that an asleep FAR pony must not
-## skip. A picture's flip-book counts every step while she moves; standing on its first frame with
-## its clock at zero it changes nothing.
-func _clock_extra_sleepable() -> bool:
-	if pinkie_bounce != null or expression_stance.amount > 0.0: return false
-	if _held or _carry_reaction.active or _carry_reaction.struggle.busy(): return false
-	if _impostor_shown and IMPOSTOR_ON_PHYSICS and (_impostor_pose != 0 or _impostor_clock != 0.0 \
-			or actual_speed / maxf(body_scale, 0.01) > 0.1):
-		return false
-	return true
-
-
 ## Physics time the clip tier's face logic has skipped since its last 20 Hz logic tick.
 var _face_delta := 0.0
 var _carry_reaction := preload("res://world/characters/locomotion/carry_reaction.gd").new()
 
-## Crowd batch (pony_locomotion.gd CROWD_BATCH): she is a member of the bodies batch, which steps her
-## (her own _physics_process is off), or she tried to join once.
-var _crowd_batched := false
-var _crowd_tried := false
-
-## The engine's call: a pony that is not in the crowd batch, or her first step (she joins, and the
-## batch steps her from the next step on). A member whose own processing something switched on
-## again leaves the batch and is stepped here, as before.
 func _physics_process(delta: float) -> void:
-	if _crowd_batched:
-		var batch: Node = _crowd_batches[0] if is_instance_valid(_crowd_batches[0]) else null
-		if batch == null or batch.is_node_ready(): _crowd_leave()
-	elif not _crowd_tried:
-		_crowd_join()
-	_crowd_full_step(delta)
-
-
-func _crowd_join() -> void:
-	_crowd_tried = true
-	if not crowd_batch_on or not crowd_batch_script(self): return
-	var batch: Node = crowd_batch(get_tree(), 0, {"impostor_on_physics": IMPOSTOR_ON_PHYSICS})
-	if batch != null and batch.add(self): _crowd_batched = true
-
-
-func _crowd_leave() -> void:
-	var batch: Node = _crowd_batches[0] if is_instance_valid(_crowd_batches[0]) else null
-	if batch != null: batch.remove(self)
-	_crowd_batched = false
-
-
-## One physics step (the old _physics_process body). The crowd batch calls it for every step it
-## does not run natively (pony_crowd_batch_native.cpp fast_body() repeats its off-beat paths).
-func _crowd_full_step(delta: float) -> void:
-	# FAR off-beat skip (pony_locomotion.gd TICK_SKIP): an asleep step only adds the step's time.
-	if _clock_asleep and _clock_skip(delta): return
 	if _impostor_shown and IMPOSTOR_ON_PHYSICS: _animate_impostor(delta)
 	if not CROWD_PROFILE.enabled:
 		_hybrid_physics(delta)
-		if _clock_gate and sim_tier == SimTier.FAR: _clock_after_step()
 		return
 	var started := Time.get_ticks_usec()
 	_hybrid_physics(delta)
-	if _clock_gate and sim_tier == SimTier.FAR: _clock_after_step()
 	CROWD_PROFILE.record("hybrid_physics_tier%d" % sim_tier, started)
 
 func _hybrid_physics(delta: float) -> void:
 	var started := Time.get_ticks_usec() if CROWD_PROFILE.enabled else 0
-	# Not held and already reset, update() would only reset it again. A pony who just struggled
-	# free of his arms (carry_struggle.gd) keeps it a few seconds more while she lands and steps away.
-	if _held or _carry_reaction.active or _carry_reaction.struggle.busy(): _carry_reaction.update(self, delta)
+	# Not held and already reset, update() would only reset it again.
+	if _held or _carry_reaction.active: _carry_reaction.update(self, delta)
 	if pinkie_bounce != null: pinkie_bounce.advance(delta)
 	# The stance is HERO only: on the clip tiers advance() would only keep a zero amount at zero.
 	if sim_tier == SimTier.HERO or expression_stance.amount > 0.0: expression_stance.advance(delta)
@@ -640,11 +567,6 @@ func _hybrid_physics(delta: float) -> void:
 		if sleeping:
 			expressions.touch("sleep", 0.0, 1.0)
 			expressions.advance(delta, true)
-		return
-	if HIDDEN_FACE_SKIP and _hidden_face_idle(conversing) and _hidden_face_clocks(delta):
-		# Only the eyes' head-turn lead stays current (the line near the end of this function).
-		var lead: Vector3 = secondary.gaze_velocity * 0.05
-		eye_motion.gaze = Vector2(lead.y, lead.x)
 		return
 	var resting: bool = velocity.length() < 0.12 and not head.is_speaking()
 	# Held: the carry pose owns her head and eyes; otherwise she watches the player when
@@ -700,54 +622,6 @@ func _hybrid_physics(delta: float) -> void:
 		else: _boop_eye = attention.eye_target
 		eye_motion.target_world = _boop_eye
 		eye_motion.target_weight = 0.0 if sleeping and not conversing else attention.interest
-
-## Hidden NEAR face skip (CPU port 2026-12-07, unit pony_face). While PonyCrowd hides her, nothing
-## of her draws and her rigs are parked (pony_locomotion.gd HIDDEN_RIG_PARK), yet her 20 Hz face beat
-## still ran attention, expressions and idle twitches. When nothing in her face is under way, the
-## beat now only counts down the helpers' clocks (next idle look, next smile, next ear flick and
-## tail swish) exactly as the full beat would, and keeps "movement does not bank a smile". Anything
-## in flight or due runs the full beat as before: the player inside notice_distance, a look at him
-## or an idle look, a clock that runs out this beat, a smile, a touch, a boop, fluster, a line face,
-## a hold, a carry, sleep or a conversation. Each output the skipped part writes is already at the
-## value it would write again (zero blush, zero target weight), except the eyes' head-turn lead,
-## which the skip keeps writing. Rollback: HIDDEN_FACE_SKIP = false.
-const HIDDEN_FACE_SKIP := true
-
-func _hidden_face_idle(conversing: bool) -> bool:
-	return sim_tier == SimTier.NEAR and has_meta(PonyCrowd.HIDDEN) and not conversing and not _held \
-		and not sleeping and not carry.active and _boop_asleep <= 0.0 and _fluster_seconds == 0.0 \
-		and not boop_node.finger_near and not hoof_hold.active() \
-		and not (pinkie_bounce != null and pinkie_bounce.active()) and expressions.blush_weight == 0.0 \
-		and attention.native_quiet() and expressions.native_quiet() and idle_twitches.settled()
-
-
-## The part of a skipped beat that still changes state: the countdowns attention, expressions and
-## idle_twitches would run, in the same arithmetic. False, with nothing changed, when the full beat
-## must run: the player inside notice_distance (she may turn to him even off screen, and her _yaw
-## tracks him for the behind-her clamp), or a clock that runs out this beat.
-func _hidden_face_clocks(delta: float) -> bool:
-	var target := _attention_target()
-	if target != null and is_instance_valid(target) \
-			and (target.global_position - listen_point()).length() < attention.notice_distance:
-		return false
-	# As the full beat computes them; head.is_speaking() is false (it makes `conversing`), and
-	# sleeping, _held and carry.active are false (_hidden_face_idle).
-	var resting: bool = velocity.length() < 0.12
-	var quiet: bool = resting and not has_meta("affection_active") and is_in_group("sim_ponies")
-	var face: bool = expressions.preview < 0   # a preview face stops advance() at its first line
-	if resting and (attention._idle_wait - delta <= 0.0 or (face and expressions._wait - delta <= 0.0)):
-		return false
-	if quiet and idle_twitches.due(delta):
-		return false
-	if resting: attention._idle_wait -= delta
-	if face:
-		expressions._eye_accent_age += delta
-		# Movement does not bank a smile (hybrid_expressions.gd _episode).
-		if resting: expressions._wait -= delta
-		else: expressions._wait = maxf(expressions._wait, 3.0)
-	if quiet: idle_twitches.count_down(delta)
-	return true
-
 
 ## A settled clip-tier sleep freezes the head and hair rigs with the body.
 func _rest_skeletons() -> Array[Skeleton3D]:
@@ -937,17 +811,11 @@ func _show_far_mesh(mesh: ArrayMesh, show: bool) -> void:
 
 
 ## Impostor past the hand-over distance, only over a shown far mesh and nothing holding her.
-## CPU port 2026-12-07 (unit pony_face): the settings read and the atlas lookup (an identity key
-## string per call) only run where they can change the answer: the distance setting only for a FAR
-## pony over a shown far mesh, and the atlas only while no picture shows (a shown picture's atlas
-## stays in the bank, so _set_impostor(true, ...) would return at once).
 func _update_impostor(distance: float) -> void:
+	var from := IMPOSTORS.distance()
 	var entry := {}
-	var want := sim_tier == SimTier.FAR and _far_mesh_shown and not _held
+	var want := sim_tier == SimTier.FAR and _far_mesh_shown and from > 0.0 and distance > from and not _held
 	if want:
-		var from := IMPOSTORS.distance()
-		want = from > 0.0 and distance > from
-	if want and not _impostor_shown:
 		entry = IMPOSTORS.bank(get_tree()).atlas_for(self)
 		want = not entry.is_empty()
 	_set_impostor(want, entry)
@@ -1288,7 +1156,7 @@ func set_flight_rider(nodes: Array) -> void:
 	flight.set_rider(nodes)
 
 func request_flight(destination: Vector3, hover_seconds := 0.0, long_range := false) -> bool:
-	if identity != null and not identity.can_fly: return false   # Scootaloo can't fly (yet)
+	if identity != null and not identity.can_fly: return false   # Skataloo can't fly (yet)
 	if _indoors(global_position) or _indoors(destination): return false
 	_ensure_flight()
 	return flight.request(destination,hover_seconds,long_range)
@@ -1300,7 +1168,7 @@ func request_fun_flight() -> bool:
 	_ensure_flight()
 	return flight.request_fun()
 
-## A trick on request (pegasi; "rainboom" only for Rainbow Dash): "loop", "barrel_roll", "circle"
+## A trick on request (pegasi; "rainboom" only for Blue Fast): "loop", "barrel_roll", "circle"
 ## (laps over `centre`, then a landing beside it) or "rainboom".
 func request_trick(kind: String, centre := Vector3.INF) -> bool:
 	if identity != null and not identity.can_fly: return false
@@ -1326,7 +1194,6 @@ func request_arrival(landing: Vector3) -> bool:
 	return flight.arrive(landing)
 
 func _ensure_flight() -> void:
-	_clock_wake()  # FAR off-beat skip: wake (TICK_SKIP)
 	if flight == null:
 		flight = preload("res://world/characters/locomotion/pony_flight.gd").new()
 		flight.bind(self)
@@ -1389,7 +1256,6 @@ func set_conversation_target(listener: Node3D, hold_position := true) -> void:
 
 ## Conversation hooks (world/ai/conversation_director.gd).
 func say(wav_path: String, text := "") -> void:
-	_clock_wake()  # FAR off-beat skip: wake (TICK_SKIP)
 	head.speak(wav_path, text)
 
 
@@ -1589,25 +1455,19 @@ func _dress_lashes(model: Node) -> void:
 			mi.set_surface_override_material(si, mat)
 
 
-## Wings only on pegasi; the identity's cutie mark on the native patches.
+## Wings only on pegasi; the identity's flank mark on the native patches.
 func _dress_body_for_race() -> void:
 	for mi in _model.find_children("*", "MeshInstance3D", true, false):
 		if String(mi.name).begins_with(WING_PREFIX):
 			mi.visible = identity.has_wings()
 		elif String(mi.name).begins_with(MARK_PREFIX):
-			preload("res://world/characters/hybrid_mare/hybrid_mark_fit.gd").apply(mi,identity.cutie_mark,identity.id)
-			# No mark: hide the patch, whose own texture is Rainbow Dash's mark (a modded blank flank
-			# showed it, 2026-12-03). The base game's blank ponies use an empty sheet instead.
-			# Dash herself has no cutie_mark because that native texture IS hers: keep it showing
-			# (dev 2026-12-06: "rainbow dash doesn't have a cutie mark anymore").
-			if identity.cutie_mark == null:
-				mi.visible = identity.id == "rainbow_dash"
-				continue
+			preload("res://world/characters/hybrid_mare/hybrid_mark_fit.gd").apply(mi,identity.flank_mark,identity.id)
+			if identity.flank_mark == null:continue
 			for si in mi.mesh.get_surface_count():
 				var source := mi.get_active_material(si) as StandardMaterial3D
 				if source == null: continue
 				var mat := source.duplicate() as StandardMaterial3D
-				mat.albedo_texture = identity.cutie_mark
+				mat.albedo_texture = identity.flank_mark
 				mat.texture_repeat = false
 				mi.set_surface_override_material(si, mat)
 
@@ -1637,7 +1497,7 @@ func _attach_devkit_hair() -> void:
 		var n := String(mi.name)
 		var is_hair: bool = n == identity.hair_prefix + "DevkitMane" or n == identity.hair_prefix + "DevkitTail"
 		mi.visible = is_hair or n in identity.accessories
-		# A rigid piece on a bone of the hair rig (Applejack's hat): the identity may re-seat it.
+		# A rigid piece on a bone of the hair rig (Applesack's hat): the identity may re-seat it.
 		if identity.accessory_offsets.has(n) and (mi as MeshInstance3D).skin == null:
 			var offset: Vector3 = identity.accessory_offsets[n]
 			var parent := mi.get_parent() as Node3D
@@ -1661,7 +1521,7 @@ func _attach_devkit_hair() -> void:
 	if preserve_model_materials and show_shading: _apply_show_shading(hair)
 
 
-## The devkit tail's strands run red on top to purple underneath; Dash's tail is purple on top
+## The devkit tail's strands run red on top to purple underneath; Blue Fast's tail is purple on top
 ## (dev 2026-10-16). Swaps the stripe materials on a copy of the tail mesh, geometry untouched,
 ## before shading, near/far mesh bakes or LOD copies read it.
 const DASH_TAIL_SWAP := {"red": "purple", "orange": "blue", "yellow": "green", "green": "yellow", "blue": "orange", "purple": "red"}

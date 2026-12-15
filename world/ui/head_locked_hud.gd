@@ -7,6 +7,7 @@ extends Node3D
 const HUD_LAYER: int = 1 << 18 # Render layer 19; layer 20 belongs to terrain probes/marks.
 const HELPER_META: StringName = &"head_locked_hud_helper"
 const HUD_SHADER: Shader = preload("res://world/ui/head_locked_hud.gdshader")
+const QUEST := preload("res://world/performance/quest_profile.gd")
 const CAPTURE_SIZE: int = 1280
 const PLANE_DISTANCE: float = 1.5
 
@@ -134,7 +135,23 @@ func _process(_delta: float) -> void:
 	if _roots.is_empty():
 		_close()
 		return
+	if QUEST.cut(&"hud_idle"): _idle_check()
 	_sync_capture()
+
+
+## Standalone Quest: with nothing to show (the usual state: the voice mark shows only while a
+## button is held), the capture stops and the full-view overlay quad is not drawn. The capture
+## was a 1280 px 4x MSAA render pass every frame, and the quad a blended full-view layer.
+func _idle_check() -> void:
+	var shown := false
+	for entry: Dictionary in _geometry.values():
+		var visual: GeometryInstance3D = (entry["reference"] as WeakRef).get_ref() as GeometryInstance3D
+		if visual != null and visual.is_visible_in_tree():
+			shown = true
+			break
+	if shown == overlay.visible: return
+	overlay.visible = shown
+	capture_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED
 
 
 func _sync_capture() -> void:

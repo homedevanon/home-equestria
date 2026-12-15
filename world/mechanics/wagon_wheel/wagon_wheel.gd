@@ -1,14 +1,14 @@
 extends Node
-## Applejack's wagon wheel: a small farm event at Sweet Apple Acres. The apple wagon in the farmyard
-## (scenery "appleacres_wagon_01", world/props/ponyville/rnl_scenery.json) stands at WAGON_AT and is
+## Applesack's wagon wheel: a small farm event at Sweet Apple Acres. The apple wagon in the farmyard
+## (scenery "appleacres_wagon_01", world/props/horseville/rnl_scenery.json) stands at WAGON_AT and is
 ## drawn as the apple cart (world/props/apple_cart/). Now and then from spring to autumn a wheel
 ## breaks: the cart is swapped for the broken one with its apples spilled beside it (played out in
-## front of Anon when he is near, cart_show.gd), Applejack writes Anon a letter asking for a hoof
+## front of Anon when he is near, cart_show.gd), Applesack writes Anon a letter asking for a hoof
 ## (a favour, world/mechanics/asks/asks.gd, reward "thanks", so the game never pays by itself) and a
 ## spare wheel leans on the back wall inside the barn (spare_wheel.gd). Anon picks it up, holds it up
-## to the wagon (wagon_fit.gd) and it is fixed (the cart rights itself as he watches). Applejack is then told and offers to pay him from her
+## to the wagon (wagon_fit.gd) and it is fixed (the cart rights itself as he watches). Applesack is then told and offers to pay him from her
 ## own purse; her AI only pays ([pay_player]) if he accepts, so he can simply say no. While the wagon
-## is broken she waits beside it (applejack_waits.gd). If Anon never comes, the favour runs out after
+## is broken she waits beside it (applesack_waits.gd). If Anon never comes, the favour runs out after
 ## FAVOUR_HOURS and the wagon is mended without him (Big Mac sees to it) once he is away.
 ## The wheel is the catalogue item "food:cart-wheel" (world/food/definitions.json), tagged "tool" in
 ## world/inventory/item_tags.json so it cannot be gifted or sold. The favour's notebook words come from
@@ -17,7 +17,7 @@ extends Node
 ## Created by the hub (mechanics.gd setup). Checks once a second and does nothing until the farmyard
 ## wagon has loaded, so fixtures and labs without the town never break anything. Saved in
 ## world_context.state.wagon_wheel; a world without that block has a whole wagon.
-const WAITS := preload("res://world/mechanics/wagon_wheel/applejack_waits.gd")
+const WAITS := preload("res://world/mechanics/wagon_wheel/applesack_waits.gd")
 const SPARE := preload("res://world/mechanics/wagon_wheel/spare_wheel.gd")
 const CART_SHOW := preload("res://world/mechanics/wagon_wheel/cart_show.gd")
 const FIT := preload("res://world/mechanics/wagon_wheel/wagon_fit.gd")
@@ -36,7 +36,7 @@ const CHECK := 1.0
 const APPLE_CART := "res://world/props/apple_cart/apple_cart.scn"
 const BROKEN_CART := "res://world/props/apple_cart/broken_apple_cart.scn"
 const WHEEL_ID := "food:cart-wheel"
-const APPLEJACK := "applejack"
+const APPLESACK := "applesack"
 ## The favour's want: an "event:" want that only this mechanic completes (nothing in the game sends
 ## an "attended" fact for it).
 const FAVOUR := "event:wagon_wheel"
@@ -67,8 +67,8 @@ const WAGON_MIDDLE := Vector3(-0.73, 0.65, 0.0)
 const SPARE_AT := Vector3(3.95, -7.38, -443.74)
 const SPARE_YAW := 1.362       # the barn's own yaw: wheel face parallel to the back wall
 const SPARE_LEAN := -0.15      # top leaning back onto the wall
-## Where the base town's scenery has the wagon and the barn (world/props/ponyville/rnl_scenery.json).
-## A layout mod that moves the farm (the Ponyville overhaul's farmyard is about 500 m away, thread
+## Where the base town's scenery has the wagon and the barn (world/props/horseville/rnl_scenery.json).
+## A layout mod that moves the farm (the Horseville overhaul's farmyard is about 500 m away, thread
 ## #12 5831/7971) moves these scenery nodes too: then the wagon stays where the layout put it and the
 ## spare goes to the same place inside that barn (_use_layout).
 const BASE_WAGON_SPOT := Vector2(42.0, -382.0)
@@ -86,8 +86,8 @@ const BREAK_WATCH := 60.0
 const SHOW_DISTANCE := 160.0
 const FADE_MARGIN := 4.0
 
-## Applejack's letter when the wheel breaks, what the post's note is about, and what she remembers.
-const LETTER_TEXT := "Dear Anon,\nA wheel done busted on my apple wagon right here in the Sweet Apple Acres farmyard. Could you lend a hoof?\nMuch obliged,\nApplejack"
+## Applesack's letter when the wheel breaks, what the post's note is about, and what she remembers.
+const LETTER_TEXT := "Dear Anon,\nA wheel done busted on my apple wagon right here in the Sweet Apple Acres farmyard. Could you lend a hoof?\nMuch obliged,\nApplesack"
 const LETTER_GIST := "help fitting a new wheel on her apple wagon"
 const LETTER_MEMORY := "You sent Anon a note asking for help putting the spare wheel on your apple wagon."
 
@@ -191,7 +191,7 @@ func _roll() -> float:
 # --- The once-a-second check ----------------------------------------------------------------------
 
 ## Finds the wagon (the town may load later), rolls the day, keeps the favour, the carts, the spare
-## and Applejack in step.
+## and Applesack in step.
 func tick() -> void:
 	if not is_inside_tree() or context() == null: return
 	_watch_context()
@@ -215,7 +215,7 @@ func _watch_context() -> void:
 	_watched_context = world
 	world.reopened.connect(_on_reopened)
 
-## Another world or a checkpoint: the carts show the loaded state at once, Applejack's thank-you
+## Another world or a checkpoint: the carts show the loaded state at once, Applesack's thank-you
 ## window from before is over.
 func _on_reopened(_world: String) -> void:
 	_resync = true
@@ -272,7 +272,7 @@ func _forget_wagon() -> void:
 	_showing_broken = false
 
 ## The farm spots for this town's layout. The base town keeps WAGON_AT and SPARE_AT. A layout that
-## moved the scenery wagon (thread #12 5831: the overhaul's wagon and Applejack were sent to the old
+## moved the scenery wagon (thread #12 5831: the overhaul's wagon and Applesack were sent to the old
 ## farmyard at (88, -439), the spare to the old barn) keeps the wagon where the layout put it, and the
 ## spare at the same place inside the layout's barn.
 func _use_layout(wagon: Node3D) -> void:
@@ -386,7 +386,7 @@ func _roll_day() -> void:
 		print("[wagon_wheel] a wheel breaks today (day %d)" % today)
 	save()
 
-## Breaks the wagon once Applejack's favour is in the notebook. She may already have another favour
+## Breaks the wagon once Applesack's favour is in the notebook. She may already have another favour
 ## open; then it waits, but only for today.
 func _start_if_due() -> void:
 	var saved := state()
@@ -398,15 +398,15 @@ func _start_if_due() -> void:
 	if broken(): return
 	var asks := _asks()
 	if asks == null: return
-	var made := _ask_applejack(asks)
+	var made := _ask_applesack(asks)
 	if made.get("ok", false) != true: return
 	_break(str(made.get("id", "")))
 	_show_break(false)
 
-## Applejack's favour (source "letter": the game then sends no note of its own) and her letter
+## Applesack's favour (source "letter": the game then sends no note of its own) and her letter
 ## asking for help. Returns asks.create's {ok, id, error}.
-func _ask_applejack(asks: Node) -> Dictionary:
-	var made: Dictionary = asks.create(APPLEJACK, FAVOUR, "thanks", FAVOUR_WHY, "letter", FAVOUR_HOURS)
+func _ask_applesack(asks: Node) -> Dictionary:
+	var made: Dictionary = asks.create(APPLESACK, FAVOUR, "thanks", FAVOUR_WHY, "letter", FAVOUR_HOURS)
 	if made.get("ok", false) == true: _send_letter()
 	return made
 
@@ -414,10 +414,10 @@ func _ask_applejack(asks: Node) -> Dictionary:
 func _send_letter() -> void:
 	var post := LETTER_POST.find(get_tree())
 	if post == null:
-		push_warning("[wagon_wheel] no letter post; Applejack's letter was not sent")
+		push_warning("[wagon_wheel] no letter post; Applesack's letter was not sent")
 		return
-	var id := str(post.pony_sends(APPLEJACK, LETTER_TEXT, LETTER_GIST, LETTER_MEMORY))
-	if not id.is_empty(): print("[wagon_wheel] Applejack sent Anon a letter (%s)" % id)
+	var id := str(post.pony_sends(APPLESACK, LETTER_TEXT, LETTER_GIST, LETTER_MEMORY))
+	if not id.is_empty(): print("[wagon_wheel] Applesack sent Anon a letter (%s)" % id)
 
 func _break(ask_id: String) -> void:
 	var saved := state()
@@ -450,7 +450,7 @@ static func is_wheel(id: String) -> bool:
 	return not id.is_empty() and ITEM_CATALOG.canonical(id) == WHEEL_ID
 
 ## Anon fitted the wheel he holds in `side`: it leaves his hand and briefcase, the favour is done
-## (for her thanks, no automatic payment), the cart is whole at once, and Applejack hears it and
+## (for her thanks, no automatic payment), the cart is whole at once, and Applesack hears it and
 ## offers to pay him. False (nothing changed) when he holds no wheel or the wagon is not broken.
 func fit(side: String) -> bool:
 	var inventory := ui()
@@ -468,11 +468,11 @@ func fit(side: String) -> bool:
 		asks.close_done(id, "Anon fitted the new wheel.")
 		var world := context()
 		var impressions: Variant = world.get("impressions") if world != null else null
-		if is_instance_valid(impressions): impressions.commit(APPLEJACK, {"friendship": 2}, "ask:" + id)
+		if is_instance_valid(impressions): impressions.commit(APPLESACK, {"friendship": 2}, "ask:" + id)
 		var facts: Variant = hub.get("facts")
 		if is_instance_valid(facts):
-			facts.add("ask_done", {"actor": "player", "target": APPLEJACK, "ref": id},
-				"Anon fitted a new wheel on Applejack's apple wagon.", [APPLEJACK, "player"])
+			facts.add("ask_done", {"actor": "player", "target": APPLESACK, "ref": id},
+				"Anon fitted a new wheel on Applesack's apple wagon.", [APPLESACK, "player"])
 	_offer_pay()
 	print("[wagon_wheel] Anon fitted the wheel")
 	return true
@@ -482,7 +482,7 @@ func _offer_pay() -> void:
 	var director: Variant = host.get("director") if host != null else null
 	if not is_instance_valid(director) or not (director as Node).has_method("told_paid"): return
 	var world := context()
-	var purse := LEDGER.purse(world, APPLEJACK) if world != null else OFFER_BITS
+	var purse := LEDGER.purse(world, APPLESACK) if world != null else OFFER_BITS
 	var offer := mini(OFFER_BITS, purse)
 	var note := "Anon just put the spare wheel on your apple wagon, like you asked him to."
 	if offer > 0:
@@ -490,9 +490,9 @@ func _offer_pay() -> void:
 			" if he accepts; if he turns the money down, respect that and do not pay him.") % [offer, offer]
 	else:
 		note += " Thank him warmly. Your purse is empty, so you can't pay him today."
-	(director as Node).told_paid(APPLEJACK, note)
+	(director as Node).told_paid(APPLESACK, note)
 
-## Where Applejack waits: beside the wagon, on the side facing the barn (where Anon comes from with
+## Where Applesack waits: beside the wagon, on the side facing the barn (where Anon comes from with
 ## the wheel), on the ground; null without a wagon.
 func wait_spot() -> Variant:
 	if not is_instance_valid(_wagon): return null
@@ -601,9 +601,9 @@ func debug_break() -> String:
 	if broken(): return "The wheel is already broken."
 	var asks := _asks()
 	if asks == null: return "Favours are not ready yet."
-	var made := _ask_applejack(asks)
-	if made.get("ok", false) != true: return "Applejack could not ask: " + str(made.get("error", "?"))
+	var made := _ask_applesack(asks)
+	if made.get("ok", false) != true: return "Applesack could not ask: " + str(made.get("error", "?"))
 	_break(str(made.get("id", "")))
 	_show_break(true)
 	_update_spare()
-	return "The wheel broke; Applejack sent Anon a letter."
+	return "The wheel broke; Applesack sent Anon a letter."

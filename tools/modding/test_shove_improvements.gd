@@ -22,12 +22,12 @@ const MODES: Array[String] = ["a_lot", "normal", "sometimes"]
 const TEASE_VERSION := "2.2.1"
 ## id -> [name, position]; Anon stands at the origin.
 const PONIES := {
-	"twilight_sparkle": ["Twilight Sparkle", Vector3(1.5, 0, 0)],
-	"fluttershy": ["Fluttershy", Vector3(0, 0, 1.6)],
-	"rainbow_dash": ["Rainbow Dash", Vector3(-1.8, 0, 0)],
-	"rarity": ["Rarity", Vector3(0, 0, -1.7)],
-	"applejack": ["Applejack", Vector3(1.2, 0, 1.2)],
-	"pinkie_pie": ["Pinkie Pie", Vector3(-1.2, 0, -1.2)],
+	"purple_smart": ["Purple Smart", Vector3(1.5, 0, 0)],
+	"flustershy": ["Flustershy", Vector3(0, 0, 1.6)],
+	"blue_fast": ["Blue Fast", Vector3(-1.8, 0, 0)],
+	"charity": ["Charity", Vector3(0, 0, -1.7)],
+	"applesack": ["Applesack", Vector3(1.2, 0, 1.2)],
+	"ponka_po": ["Ponka Po", Vector3(-1.2, 0, -1.2)],
 }
 
 const PONY_SOURCE := "extends CharacterBody3D\nvar identity := {}\nvar sleeping := false\nvar boop_node: Node = null\n"

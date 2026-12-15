@@ -8,7 +8,7 @@ var _tower_home: Node3D
 
 func _staff(pony: Node) -> bool:
 	var identity: Resource = pony.get("identity")
-	return identity != null and str(identity.get("id")) in ["pinkie_pie", "mr_cake", "mrs_cake", "carrot_cake", "cup_cake"]
+	return identity != null and str(identity.get("id")) in ["ponka_po", "mr_cake", "mrs_cake", "carrot_cake", "cup_cake"]
 
 ## Count inbound reservations as well as bodies: a full shop never attracts a porch crowd.
 ## Short leases refresh while travelling; interruption/despawn cannot reserve a place forever.

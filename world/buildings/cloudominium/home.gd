@@ -2,14 +2,14 @@ extends "res://world/buildings/authored_home.gd"
 const BED_SLOT := preload("res://world/buildings/bed_slot.gd")
 const STAIRS := preload("res://world/buildings/stair_path_follower.gd")
 const ROUTE_GRAPH := preload("res://world/buildings/indoor_route_graph.gd")
-## Rainbow Dash's Cloudominium as her real home (dev 2026-09-28): the house, door and bed
+## Blue Fast's Cloudominium as her real home (dev 2026-09-28): the house, door and bed
 ## interface over the two-storey room in layout.gd's frame. Hall and lounge downstairs, her
 ## bedroom upstairs, joined by the curved stair (architecture meta "stair_path"). The front door
 ## opens onto the cloud, which only flyers reach: house_travel.gd flies them to outside() first.
 const PLACE := "house:cloudominium"
 ## The move-in address stored before the walk-in interior (relationship_runtime.gd fallback).
 const LEGACY_PLACE := "cloudominium_01"
-const OWNER := "rainbow_dash"
+const OWNER := "blue_fast"
 const GUEST_REST := preload("res://world/relationships/shared_bed.gd")
 const OPEN_DOORWAY := preload("res://world/buildings/open_doorway.gd")
 var layout: Dictionary = {}
@@ -69,7 +69,7 @@ func _install_guest_rest() -> void:
 	# One bed interface: guest bed, lanes and the partner's shared bed all come from here.
 	rest.set("house", self)
 
-## The old sky rule kept her out of homes.json, so every save's Rainbow Dash lives here.
+## The old sky rule kept her out of homes.json, so every save's Blue Fast lives here.
 func configure_owner(_homes: Dictionary) -> bool:
 	_adopt_legacy_move_in()
 	return true
@@ -124,7 +124,7 @@ func slots() -> Array[Vector3]:
 	var middle := Vector3(entry_point.x, floor_y, entry_point.z * .6)
 	return [center(), inside(), to_global(middle + Vector3(.9, 0, .25)), to_global(middle + Vector3(-.9, 0, .25))]
 
-## Dash's own bed upstairs. Anon rests in the guest bed, or beside her once he lives here.
+## Blue Fast's own bed upstairs. Anon rests in the guest bed, or beside her once he lives here.
 func ensure_bed(id: String = "") -> Node3D:
 	if not is_instance_valid(furniture) or not furniture.has_method("ensure_bed"): return null
 	if id == "player" and not _player_shares(): return _guest_bed()
@@ -140,7 +140,7 @@ func _guest_bed() -> Node3D:
 func _player_shares() -> bool:
 	return str(get_meta("player_partner", "")) == OWNER or _guest_bed() == null
 
-## Sharing: Anon on one half of her mattress, Dash on the other, close enough to cuddle.
+## Sharing: Anon on one half of her mattress, Blue Fast on the other, close enough to cuddle.
 func bed_shared(id: String) -> bool:
 	return (id == OWNER or id == "player") and _player_shares()
 

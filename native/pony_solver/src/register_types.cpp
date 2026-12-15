@@ -4,6 +4,7 @@
 // PonyTextureCodec (runtime BC1/BC3 for exported builds, texture_codec.h). The classes share no state.
 #include "face_modifiers_native.h"
 #include "foliage_fill.h"
+#include "grass_raster.h"
 #include "frame_owners_native.h"
 #include "pony_air_navigation.h"
 #include "pony_clip_step_native.h"
@@ -73,6 +74,7 @@ void initialize_pony_solver(ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(PonyAirNavigation);
 	GDREGISTER_CLASS(PonyTextureCodec);
 	GDREGISTER_CLASS(PonyTerrainOverlay);
+	GDREGISTER_CLASS(GrassRasterNative);
 	GDREGISTER_CLASS(PonyFoliageFill); // dev 2026-10-20 multithreading: foliage cell fill
 	GDREGISTER_CLASS(PonyPoneseVoice); // 2026-11-02 ponese v3: WORLD vocoder syllables
 	GDREGISTER_CLASS(PonyTrailWeights); // 2026-10-24 script profile: walk-grid trail weights per chunk

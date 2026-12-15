@@ -30,7 +30,7 @@ const MORNING_HOUR := 7.0
 ## Delivered before this hour ("last night"): the reply comes that same morning.
 const NIGHT_ENDS := 4.0
 const PIN_DAYS := 2.0
-## M-AI-16 (player board #49: Dash came to town hall "but said she never got the letter"): the
+## M-AI-16 (player board #49: Blue Fast came to town hall "but said she never got the letter"): the
 ## meeting's "met" used to unpin the letter that very moment, so her greeting at the meeting had no
 ## letter in her prompt. It now stays pinned this long after they meet.
 const MET_PIN_HOURS := 2.0
@@ -105,7 +105,7 @@ func recipient_names() -> Dictionary:
 	if not _names.is_empty(): return _names
 	var profiles: Dictionary = PROFILES.profiles()
 	# A full name, alias or nickname outranks a bare name part another pony shares; a shared part
-	# goes to the main cast ("Twilight" is Twilight Sparkle, not Twilight Velvet).
+	# goes to the main cast ("Twilight" is Purple Smart, not Twilight Velvet).
 	var strong := {}
 	var weak := {}
 	for id: String in profiles:
@@ -130,7 +130,7 @@ func recipient_of(text: String) -> String:
 	if key.is_empty(): return ""
 	var names := recipient_names()
 	if names.has(key): return str(names[key])
-	# "Princess Twilight", "my dear Fluttershy": the name after a title or endearment.
+	# "Princess Purple Smart", "my dear Flustershy": the name after a title or endearment.
 	var words := key.split(" ", false)
 	while words.size() > 1 and words[0] in HONORIFICS:
 		words.remove_at(0)
@@ -204,7 +204,7 @@ func pony_writes(pony: String, about: String, mood: String) -> String:
 	if courier != null: courier.schedule_drop(id, due)
 	return id
 
-## A note with words already written (a world event's letter, such as Applejack's about her wagon
+## A note with words already written (a world event's letter, such as Applesack's about her wagon
 ## wheel), due now: Derpy brings it at once. `memory` is what the writer remembers of sending it.
 ## The new letter's id, or "" when it could not be written.
 func pony_sends(pony: String, text: String, gist: String, memory: String) -> String:
@@ -624,7 +624,7 @@ func persona(pony: String) -> String:
 	if text.strip_edges().is_empty():
 		var profile: Dictionary = PROFILES.profiles().get(pony, {})
 		text = CONFIG.prompt_text(str(profile.get("prompt", "")))
-	return PROMPTS.persona_text(text) if not text.strip_edges().is_empty() else "A pony of Ponyville."
+	return PROMPTS.persona_text(text) if not text.strip_edges().is_empty() else "A pony of Horseville."
 
 ## Places she may name for a meeting: town landmarks nearest the town centre first, then her
 ## home and Anon's. Rows {id, label, her_home, player_home}.

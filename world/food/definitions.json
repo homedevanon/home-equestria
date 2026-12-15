@@ -648,7 +648,7 @@
     "consume": false,
     "drink": false,
     "container": "",
-    "description": "A sturdy spare wheel for Applejack's apple wagon. Hold it up to the wagon to fit it.",
+    "description": "A sturdy spare wheel for Applesack's apple wagon. Hold it up to the wagon to fit it.",
     "mass": 8.0,
     "size_m": [
       1.004,
@@ -657,5 +657,117 @@
     ],
     "price_bits": 0,
     "model": "../apple_cart/cart_wheel_item"
+  },
+  "apricot": {
+    "name": "Apricot",
+    "category": "fruit",
+    "stack": 16,
+    "consume": true,
+    "drink": false,
+    "container": "",
+    "description": "Hold to your mouth in VR or hold the left mouse button to eat.",
+    "mass": 0.091,
+    "size_m": [
+      0.0664,
+      0.08208,
+      0.07015
+    ],
+    "price_bits": 3
+  },
+  "orchard-pear": {
+    "name": "Orchard pear",
+    "category": "fruit",
+    "stack": 16,
+    "consume": true,
+    "drink": false,
+    "container": "",
+    "description": "Hold to your mouth in VR or hold the left mouse button to eat.",
+    "mass": 0.091,
+    "size_m": [
+      0.09213,
+      0.14695,
+      0.09121
+    ],
+    "price_bits": 3
+  },
+  "apricot-crepes": {
+    "name": "Apricot crêpes",
+    "category": "meals",
+    "stack": 8,
+    "consume": true,
+    "drink": false,
+    "container": "Apricot plate",
+    "description": "Hold to your mouth in VR or hold the left mouse button to eat.",
+    "mass": 0.256,
+    "size_m": [
+      0.242,
+      0.0872,
+      0.242
+    ],
+    "price_bits": 13
+  },
+  "pear-porridge": {
+    "name": "Pear porridge",
+    "category": "meals",
+    "stack": 8,
+    "consume": true,
+    "drink": false,
+    "container": "Blue porridge bowl",
+    "description": "Hold to your mouth in VR or hold the left mouse button to eat.",
+    "mass": 0.256,
+    "size_m": [
+      0.206,
+      0.10007,
+      0.206
+    ],
+    "price_bits": 10
+  },
+  "meadow-omelette": {
+    "name": "Meadow omelette",
+    "category": "meals",
+    "stack": 8,
+    "consume": true,
+    "drink": false,
+    "container": "Meadow plate",
+    "description": "Hold to your mouth in VR or hold the left mouse button to eat.",
+    "mass": 0.256,
+    "size_m": [
+      0.274,
+      0.05668,
+      0.274
+    ],
+    "price_bits": 12
+  },
+  "orchard-cup": {
+    "name": "Orchard cup",
+    "category": "sweets",
+    "stack": 8,
+    "consume": true,
+    "drink": false,
+    "container": "Dessert glass",
+    "description": "Hold to your mouth in VR or hold the left mouse button to eat.",
+    "mass": 0.256,
+    "size_m": [
+      0.148,
+      0.17869,
+      0.1519
+    ],
+    "price_bits": 13
+  },
+  "garden-toast": {
+    "name": "Garden toast",
+    "category": "meals",
+    "stack": 8,
+    "consume": true,
+    "drink": false,
+    "container": "Rose plate",
+    "description": "Hold to your mouth in VR or hold the left mouse button to eat.",
+    "mass": 0.256,
+    "size_m": [
+      0.248,
+      0.082,
+      0.248
+    ],
+    "price_bits": 11
   }
 }

@@ -102,7 +102,12 @@ func _teleport(marker: Dictionary) -> void:
 	_teleporting = str(marker.name)
 	_teleport_error = ""
 	var target := Vector3(marker.position.x, 0, marker.position.y)
-	var ground: float = WorldTerrain.instance.height_at(target)
+	var raised := WorldLayout.raised_arrival(str(marker.get("id","")))
+	var label:=str(marker.get("id",""))
+	var street:=(label.begins_with("cantertown:place:") or label=="horseville:station") and marker.get("landing") is Vector3
+	if street: raised = marker.landing
+	if raised.is_finite(): target = raised
+	var ground: float = raised.y if raised.is_finite() else WorldTerrain.instance.height_at(target)
 	if not is_finite(ground): ground = body.global_position.y
 	var zone := _destination_zone(marker, target)
 	_teleport_zone = zone
@@ -118,7 +123,7 @@ func _teleport(marker: Dictionary) -> void:
 		# Observe collision only after physics has seen newly attached destination bodies.
 		if not await SHUTDOWN.physics_frame(self) or not _teleport_current(generation): return
 		if zone != "" and not ZoneManager.is_ready(zone): continue
-		landing = _landing_point(target, ground, zone)
+		landing = _landing_point(target, ground, zone, street)
 		if landing.is_finite(): break
 		if not await SHUTDOWN.seconds(self, 0.1) or not _teleport_current(generation): return
 	if not _teleport_current(generation): return
@@ -170,15 +175,17 @@ func _destination_zone(marker: Dictionary, target: Vector3) -> String:
 	# Pony dots do not have region IDs. Unlike ground navigation, map travel includes sky zones.
 	return ZoneManager.zone_contains(target, true)
 
-func _landing_point(target: Vector3, ground: float, zone: String) -> Vector3:
+func _landing_point(target: Vector3, ground: float, zone: String, street := false) -> Vector3:
 	var space := body.get_world_3d().direct_space_state
 	var sky := zone != "" and bool(ZoneManager._defs[zone].get("flight_only", false))
 	# A dot can lie in a gap between cloud platforms or directly on another character.
 	for radius in [0.0, 2.0, 4.0, 8.0, 16.0]:
 		for index in (1 if radius == 0.0 else 8):
 			var point: Vector3 = target + Vector3(cos(index * TAU / 8), 0, sin(index * TAU / 8)) * radius
-			var from := Vector3(point.x, ground + 1500.0, point.z)
-			var query := PhysicsRayQueryParameters3D.create(from, Vector3(point.x, ground - 100.0, point.z), 1, [body.get_rid()])
+			# A high ray would land on the roof of an arcade above the meeting point.
+			var from := Vector3(point.x, ground + (1.8 if street else 1500.0), point.z)
+			var below := ground - (1.2 if street else 100.0)
+			var query := PhysicsRayQueryParameters3D.create(from, Vector3(point.x, below, point.z), 1, [body.get_rid()])
 			var hit := space.intersect_ray(query)
 			if hit.is_empty() or hit.collider is CharacterBody3D or hit.normal.y < 0.7: continue
 			if sky and not ZoneManager._loaded[zone].is_ancestor_of(hit.collider): continue

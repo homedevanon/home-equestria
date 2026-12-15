@@ -1,5 +1,5 @@
 extends Node
-## Ponyville Day Spa controller (docs/SPA_PLAN_2026_10_29.md steps 7-10, wave 1). Live population
+## Horseville Day Spa controller (docs/SPA_PLAN_2026_10_29.md steps 7-10, wave 1). Live population
 ## clients only: the navigator stays the movement writer, and the claim/release logic is a COPY of
 ## world/minigames/hayburger/hayburger_customers.gd (not shared, so the Hayburger never changes).
 ##
@@ -31,7 +31,7 @@ const COVER := preload("res://world/ui/sleep_cover.gd")
 const FEATHERS := preload("res://world/minigames/spa/spa_feathers.gd")
 const WINGS := preload("res://world/characters/hybrid_mare/hybrid_open_wings.gd")
 const ROSTER := preload("res://world/navigation/roster_placement.gd")
-const KIT_SPOTS := preload("res://world/props/ponyville_kit/kit_spots.gd")
+const KIT_SPOTS := preload("res://world/props/horseville_kit/kit_spots.gd")
 const LEDGER := preload("res://world/mechanics/ledger.gd")
 const FACTS := preload("res://world/mechanics/facts.gd")
 const LEGACY := preload("res://world/mechanics/legacy.gd")

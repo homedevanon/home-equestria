@@ -87,7 +87,7 @@ const CONFIG := {
 	#     (Low..Ultra FAR decide every 6th step, 10 Hz, since 2026-10-13: their motion still runs every step)
 	#   season keys            see SEASON_CONFIG below (merged into every tier)
 	Preset.VERY_LOW: {
-		# 1.5 km: the valley and the town; Canterlot and the far ranges sit in the fog.
+		# 1.5 km: the valley and the town; Cantertown and the far ranges sit in the fog.
 		"draw_distance": 600.0,
 		"sdfgi": false,
 		"volumetric_fog": false,
@@ -111,10 +111,12 @@ const CONFIG := {
 		# (dev 2026-09-29). The Shadows row can still switch them off.
 		"shadows_enabled": false,
 		"msaa": Viewport.MSAA_DISABLED,
-		"render_scale": 0.7,
+		# Automatic flat-screen resolution only. The HUD stays native, a manual
+		# scale wins, and the XR swapchain still renders at 1:1 below.
+		"render_scale": 0.60,
 		"scaling_mode": Viewport.SCALING_3D_MODE_FSR,
 		"screen_space_aa": Viewport.SCREEN_SPACE_AA_FXAA,
-		"mesh_lod_threshold": 8.0,
+		"mesh_lod_threshold": 12.0,
 		"mipmap_bias": 1.0,
 		"volume_clouds": false,
 		"cloud_steps": 12,
@@ -122,7 +124,7 @@ const CONFIG := {
 		"grass_range_mul": 0.6,
 		"grass_rings": 1,
 		"grass_lite_clumps": true,
-		"pony_impostor_from": 80.0,
+		"pony_impostor_from": 48.0,
 		"impostor_from": 0.0,
 		"lamp_fade_begin": 25.0,
 		"weather_particle_scale": 0.4,
@@ -648,14 +650,21 @@ static func _adopt_patched_settings() -> void:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_parse_diagnostic_overrides()
-	_apply_viewport_settings()
+	# Apply saved render settings before the first scene starts loading shaders.
+	# Settings also schedules a deferred pass, which then sees the same overrides.
+	var configured := get_node_or_null("/root/Settings")
+	if configured != null and configured.has_method("_apply_quality"):
+		configured.call("_apply_quality")
+	if not _applied:
+		_apply_viewport_settings()
 	get_viewport().size_changed.connect(_on_window_resized)
 	_plan_engine_threads()
 	# Player builds log errors and warnings only until debug mode is on (world/debug/log_level.gd).
 	LOG_LEVEL.apply()
 	var settings := get_node_or_null("/root/Settings")
 	if settings != null: settings.changed.connect(func(key: String) -> void:
-		if key == "debug/unlocked": LOG_LEVEL.apply())
+		if key == "debug/unlocked": LOG_LEVEL.apply()
+		if key == "video/cpu_workers": _plan_engine_threads(true))
 
 
 # Engine threads (dev 2026-10-20 multithreading), checked against the Godot 4.5-stable source:
@@ -687,16 +696,24 @@ const LAUNCH_CONFIG := preload("res://world/launch_config.gd")
 ## the main thread, which runs scripts and render submission and is the frame's critical path
 ## (workers + main on every logical CPU let the OS preempt it); a standalone headset also leaves
 ## one to the OpenXR runtime/compositor threads.
-static func thread_plan(cpus: int, android: bool) -> Dictionary:
+static func thread_plan(cpus: int, android: bool, limited := false) -> Dictionary:
 	var reserve := 2 if android else 1
-	return {"threading/worker_pool/max_threads": maxi(2, cpus - reserve)}
+	var workers := maxi(2, cpus - reserve)
+	if limited and not android: workers = mini(workers, 6)
+	return {"threading/worker_pool/max_threads": workers}
 
 
-## Writes this machine's thread plan to launch.cfg for the next launch (not from headless
-## tests or the editor, which must never touch the player's file).
-func _plan_engine_threads() -> void:
-	if DisplayServer.get_name() == "headless" or OS.has_feature("editor") or OS.has_feature("web"): return
-	var err: Error = LAUNCH_CONFIG.write_overrides(thread_plan(OS.get_processor_count(), OS.has_feature("android")))
+## Editor-binary game launches only write on an explicit desktop settings change.
+## Automatic restores Godot's default there. Exported games retain the per-device plan.
+func _plan_engine_threads(explicit_change := false) -> void:
+	if DisplayServer.get_name() == "headless" or Engine.is_editor_hint() or OS.has_feature("web"): return
+	if OS.has_feature("editor") and not explicit_change: return
+	var settings := get_node_or_null("/root/Settings")
+	if settings == null or not settings.write_launch: return
+	var limited := not OS.has_feature("mobile") and str(settings.get_value("video/cpu_workers")) == "limited"
+	var plan := thread_plan(OS.get_processor_count(), OS.has_feature("android"), limited)
+	if OS.has_feature("editor") and not limited: plan["threading/worker_pool/max_threads"] = -1
+	var err: Error = LAUNCH_CONFIG.write_overrides(plan)
 	if err != OK: push_warning("[quality] could not write thread settings to launch.cfg: %s" % error_string(err))
 	print("[quality] %d logical CPUs, %d worker threads (%d low priority), render thread %s, physics thread %s" % [
 		OS.get_processor_count(), worker_threads(), low_priority_threads(),
@@ -940,6 +957,10 @@ func _apply_render_scale(vp: Viewport, cfg: Dictionary, android: bool = OS.has_f
 	# not bring the preset's scale back.
 	if xr_mode or android:
 		scale = 1.0; mode = Viewport.SCALING_3D_MODE_BILINEAR
+	# Desktop Mobile is also used on integrated cards. Neither FSR mode nor TAA
+	# is supported there. Keep the selected scale, including after a window resize.
+	var forward_plus := RenderingServer.get_current_rendering_method() == "forward_plus"
+	if not forward_plus: mode = Viewport.SCALING_3D_MODE_BILINEAR
 	# FSR2 at 100% or above is a costly native anti-aliasing pass, not an upscale.
 	if mode == Viewport.SCALING_3D_MODE_FSR2 and scale >= 0.999: mode = Viewport.SCALING_3D_MODE_BILINEAR
 	# FSR2 is temporal and smooths edges itself; a post filter on top only blurs.
@@ -948,7 +969,7 @@ func _apply_render_scale(vp: Viewport, cfg: Dictionary, android: bool = OS.has_f
 	vp.scaling_3d_scale = scale
 	vp.screen_space_aa = aa
 	# Settings → Anti-aliasing "TAA" (desktop only; FSR2 already resolves temporally).
-	vp.use_taa = bool(cfg.get("use_taa", false)) and not xr_mode and not android and mode != Viewport.SCALING_3D_MODE_FSR2
+	vp.use_taa = bool(cfg.get("use_taa", false)) and forward_plus and not xr_mode and not android and mode != Viewport.SCALING_3D_MODE_FSR2
 
 
 func _on_window_resized() -> void:

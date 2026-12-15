@@ -148,7 +148,12 @@ void DesktopAnonNative::native_advance_trimmed(double p_delta) {
 	}
 	Node3D *body = Object::cast_to<Node3D>(valid_object(player_body));
 	if (body != nullptr) {
-		set_global_position(body->get_global_position());
+		// This rig is top level. Reassigning the same position makes the
+		// entire avatar subtree update again between physics ticks.
+		const Vector3 at = body->get_global_position();
+		if (get_global_position() != at) {
+			set_global_position(at);
+		}
 	}
 	const Transform3D view = cam->get_global_transform();
 	const Vector3 view_x = view.basis.get_column(0);

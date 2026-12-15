@@ -31,6 +31,12 @@ static func version() -> String:
 	return str(ProjectSettings.get_setting("application/config/version", ""))
 
 
+## Nightly builds share one prerelease. Each APK requests only its own
+## versioned parts and verifies the reassembled packs against its manifest.
+static func release_tag(build: String) -> String:
+	return "nightly" if build.ends_with("-nightly") else build
+
+
 static func folder() -> String:
 	return "user://quest-data/" + version()
 
@@ -85,7 +91,7 @@ func _fetch_target(target: Dictionary, path: String) -> bool:
 		if not _complete(part_path, int(part.size)):
 			_http.download_file = ProjectSettings.globalize_path(part_path)
 			_part_base = base
-			if _http.request(url_format % [version(), str(part.name)]) != OK:
+			if _http.request(url_format % [release_tag(version()), str(part.name)]) != OK:
 				if not await _retry("Could not start the download. Retrying..."): return false
 				return true
 			var result: Array = await _http.request_completed

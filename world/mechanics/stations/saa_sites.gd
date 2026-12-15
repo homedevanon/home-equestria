@@ -1,6 +1,6 @@
 extends Node
 ## Places the Sweet Apple Acres stations (P5 of docs/MECHANICS_ARCHITECTURE_2026_11_01.md, 8.2-8.5)
-## once the farm dressing (world/props/ponyville/farm_dressing.gd, group "apple_orchards") has built
+## once the farm dressing (world/props/horseville/farm_dressing.gd, group "apple_orchards") has built
 ## its orchard: Anon's row (planting_plot.gd), the cider press (cider_press.gd) and the cider stand
 ## (world/mechanics/jobs/cider_stand.gd), all parented to the farm dressing. Created by the hub
 ## (mechanics.gd setup); checks every 2 s until the farm is ready, then stops. Roster labs and

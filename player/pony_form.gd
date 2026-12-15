@@ -135,6 +135,7 @@ var _seat: Node3D
 var _seat_uppers: Array = []
 var _posture_pending := ""
 var _posture_tries := 0
+var _rail_frame: Node3D
 var _on_balloon := false
 var _balloon: Node3D
 var _floor_layers_before := 0
@@ -317,6 +318,7 @@ func drive(delta: float, move: Vector2, sprint: bool, slow: bool) -> void:
 		if not _fly_parked:
 			_fly_parked = true
 			_end_balloon_support()
+			rail_mount(null)
 			_refresh_park()
 		_synced = rig.global_position
 		return
@@ -326,14 +328,14 @@ func drive(delta: float, move: Vector2, sprint: bool, slow: bool) -> void:
 		_reset_at_rig()
 		_refresh_park()
 	if rig.wing_flight.resume_pending:
-		if is_pegasus():
+		if is_pegasus() or rig.get("meal_wings")==true:
 			# Loading can replace an already-piloted flight and move the rig. Reset
 			# its avatar first: reset_motion cancels flight, including shared state.
 			var saved: Dictionary = rig.wing_flight.snapshot()
 			_reset_at_rig()
 			rig.wing_flight.restore(saved)
 			avatar._ensure_flight()
-			avatar.flight.pilot(rig.wing_flight, true)
+			avatar.flight.pilot(rig.wing_flight, true, rig.get("meal_wings")==true)
 			_landing = rig.wing_flight.landing
 		else: rig.wing_flight.resume_pending = false
 	elif _piloting() and not rig.wing_flight.active:
@@ -411,7 +413,7 @@ func is_pegasus() -> bool:
 ## F as a pegasus: take off, or land when flying (glide straight down until a hoof touches).
 ## False when it is not hers to use (not a pegasus, seated, waking, knocked down).
 func toggle_flight() -> bool:
-	if not _alive() or not is_pegasus(): return false
+	if not _alive() or not (is_pegasus() or rig.get("meal_wings")==true or _piloting()): return false
 	if _piloting():
 		_landing = true
 		return true
@@ -421,7 +423,7 @@ func toggle_flight() -> bool:
 	if flight == null: return false
 	_landing = false
 	_turning = false
-	if flight.pilot(rig.wing_flight) == true:
+	if flight.pilot(rig.wing_flight, false, rig.get("meal_wings")==true) == true:
 		print("[pony form] flying")
 		return true
 	print("[pony form] cannot fly: ", flight.get("reason"))
@@ -732,6 +734,29 @@ func _place_eye_clearance() -> void:
 	_rig_eye_collision.position = rig.global_basis.inverse() * (eye - avatar.global_position)
 
 
+## Like the basket, each carriage is a moving support. The railway moves
+## first, so apply its motion to the hoof locks before comparing the player
+## to the last rig transform. This also covers the seated branch of drive().
+func rail_mount(frame:Node3D) -> void:
+	if not _alive():return
+	if frame==null:
+		if _rail_frame!=null and avatar.moving_support==_rail_frame:avatar.set_moving_support(null)
+		_rail_frame=null
+		return
+	if _on_balloon or _piloting():return
+	if not _seated and rig.global_position.distance_to(_synced)>TELEPORT_DISTANCE:_reset_at_rig()
+	_rail_frame=frame
+	avatar.set_moving_support(frame)
+
+func rail_carry(delta:Vector3,cut:bool) -> void:
+	if not _alive() or not is_instance_valid(_rail_frame) or avatar.moving_support!=_rail_frame:return
+	avatar._follow_moving_support()
+	_synced+=delta
+	if cut:
+		avatar.reset_physics_interpolation()
+		_root_y=NAN
+		_sampled=false
+
 func _follow_rig() -> void:
 	var balloon: Variant = _game.get("balloon") if is_instance_valid(_game) else null
 	var aboard: bool = is_instance_valid(balloon) and (balloon as Object).get("_player") == rig
@@ -794,6 +819,7 @@ func _steer(move: Vector2, sprint: bool, slow: bool, delta: float) -> void:
 		# trot on the spot while she pivots: ease toward the walk on sharp turns instead.
 		var turn := forward.angle_to(direction) if has_forward else 0.0
 		speed = minf(speed, lerpf(speed, walk.y, smoothstep(deg_to_rad(TURN_EASE_FROM_DEGREES), deg_to_rad(TURN_EASE_TO_DEGREES), turn)))
+		if not slow and not (companion!=null and companion.enabled) and "meal_pace" in rig: speed*=float(rig.meal_pace)
 		var drift: Variant = rig.get("drunk_drift")
 		var sway: Vector3 = drift * 0.5 if drift is Vector3 else Vector3.ZERO
 		avatar.set_desired_velocity(direction * speed + sway)

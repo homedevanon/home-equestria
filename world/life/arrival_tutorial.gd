@@ -2,7 +2,7 @@ extends Node3D
 ## The opening is the tutorial (dev 2026-10-01): each thing Anon can do around him is shown once,
 ## with a floating arrow at what to use and a short instruction. Steps end when he has really
 ## done it: walk to the stump, put an apple in his briefcase, open the briefcase, take an apple
-## out and eat it, try the wardrobe; once Twilight is there, see how a pony feels about him.
+## out and eat it, try the wardrobe; once Purple Smart is there, see how a pony feels about him.
 ## Desktop shows the instruction as a banner at the top of the screen; a headset shows a panel
 ## fixed to the tracked camera, with physics interpolation disabled on the display.
 signal step_done(id: String)
@@ -16,7 +16,7 @@ const STEPS := ["walk", "stash", "briefcase", "eat", "clothes"]
 const TITLES := {"walk": "Find your feet", "stash": "Pick something up", "briefcase": "Your briefcase",
 	"eat": "Eat something", "clothes": "Change your clothes", "inspect": "How ponies feel about you",
 	"talk": "Talk to her"}
-const GOLD := Color("edd6a2")
+const PROMPT := preload("res://world/ui/arrival_prompt.gd")
 var game: Node
 var pocket: Node3D
 var step := ""
@@ -30,12 +30,12 @@ var _clothes_seen := false
 var _elapsed := 0.0
 var _arrow: Node3D
 var _panel: Node3D
-var _panel_title: Label3D
-var _panel_text: Label3D
+var _paper: SubViewport
+var _next_hint := 0.0
 var _layer: CanvasLayer
 var _banner_title: Label
 var _banner_text: Label
-var _banner: PanelContainer
+var _banner: PROMPT
 var _banner_map: Node
 var _banner_layout_queued := false
 
@@ -59,61 +59,96 @@ var _last_feet := Vector3.INF
 var _walked := 0.0
 func start(id: String) -> void:
 	step = id; _seen_open = false; _seen_at = 0.0; _elapsed = 0.0; _last_feet = _feet(); _walked = 0.0
+	if id in ["walk", "stash", "briefcase", "eat"]:
+		add_to_group(&"apple_lesson")
+	elif is_in_group(&"apple_lesson"):
+		remove_from_group(&"apple_lesson")
+	_next_hint = 0.25
 	_refresh_text()
 	print("[tutorial] ", id)
 
 func stop() -> void:
+	if is_in_group(&"apple_lesson"): remove_from_group(&"apple_lesson")
 	step = ""
 	_arrow.hide()
 	if is_instance_valid(_panel): _panel.hide()
 	if is_instance_valid(_layer): _layer.hide()
 
 # ---------------------------------------------------------------- what to do
+func _wheel() -> bool:
+	return is_inside_tree() and get_tree().root.has_node("Mods/vr_action_wheel")
+
 func _text(id: String) -> String:
 	var xr: bool = game.xr_active
 	if id == "eat" and _holding_apple():
-		return "Hold the apple up to your mouth to eat it." if xr else "Hold the left mouse button to eat the apple you are holding."
-	if id == "eat" and xr and _apple_slot() >= 5:
-		return "Flip up your LEFT hand and touch the briefcase button. Select the apple in the briefcase to equip it, then hold it to your mouth."
+		return "Bring the apple you're holding to your mouth." if xr else "Hold the left mouse button to eat the apple you're holding."
 	if id == "eat" and not _has_carried_apple():
-		if xr: return "Pick up an apple from the stump with GRIP, then hold it to your mouth to eat."
-		return "Look at an apple on the stump and press E to put it in your briefcase. Then take it out and hold the left mouse button to eat."
+		return "Squeeze GRIP to take an apple from the stump, then lift it to your mouth." if xr else "Look at an apple on the stump and press E to take it."
 	if xr:
+		if _wheel():
+			match id:
+				"stash": return "Grip an apple. Click the left stick and choose Briefcase. Release the apple over the tray."
+				"briefcase": return "Click the left stick. Tilt to Briefcase and let the stick centre. Choose Close lid when you're ready."
+				"eat": return "Choose Briefcase on the wheel. Point at the apple and pull the trigger, then lift it to your mouth."
+				"clothes": return "Choose Wardrobe on the wheel. Try a colour, then save or cancel."
+				"inspect": return "Choose Inspect on the wheel, point at Purple Smart and pull the trigger."
 		match id:
-			"walk": return "Left stick to walk, right stick to turn. Walk over to the stump."
-			"stash": return "Squeeze GRIP to pick up an apple. Turn a palm up, then release the apple over the briefcase icon or a RIGHT-hand slot to store it."
-			"briefcase": return "Flip up your LEFT hand and touch the briefcase button with your right finger. Point at Close lid and pull TRIGGER when done."
-			"eat": return "Flip up your RIGHT hand: five quick slots appear above it. Point at the apple and pull TRIGGER or squeeze GRIP, then hold it to your mouth to eat. Lower your hand to dismiss the slots."
-			"clothes": return "Flip up your LEFT hand and touch the shirt button. Touch the wardrobe controls, then Save outfit or Cancel."
-			"inspect": return "Flip up your LEFT hand and touch the eye button. Point at Twilight and pull TRIGGER to see how she feels about you."
-			"talk": return "Answer her out loud: hold B or Y on a controller while you speak."
-	# Desktop AnonPony trots and has a quick menu, not a wrist.
-	var pony: bool = PLAYER_FORM.is_pony(PLAYER_FORM.active(get_tree())) if is_inside_tree() else false
+			"walk": return "Walk to the apples with the left stick. Turn with the right."
+			"stash": return "Grip an apple. Turn your left palm up and release it over the briefcase icon."
+			"briefcase": return "Turn your left palm up. Touch the briefcase button, then point at Close lid and pull the trigger."
+			"eat":
+				if _apple_slot() >= 5: return "Open your briefcase with your left palm up. Select the apple, then lift it to your mouth."
+				return "Turn your right palm up. Point at the apple and squeeze GRIP, then lift it to your mouth."
+			"clothes": return "Turn your left palm up. Touch the shirt, try a colour, then save or cancel."
+			"inspect": return "Turn your left palm up. Touch the eye, point at Purple Smart and pull the trigger."
+			"talk": return "Hold B or Y on a controller while you speak."
 	match id:
-		"walk":
-			if pony: return "W A S D to trot, Shift to gallop, Ctrl to walk slowly, the mouse to look around. Walk over to the stump."
-			return "W A S D to walk, the mouse to look around. Walk over to the stump."
-		"stash": return "Look at an apple and press E. It goes straight into your briefcase."
-		"briefcase":
-			if pony: return "Press I to open your briefcase and see what you carry (Tab brings up your quick menu, too). Press I again to close it."
-			return "Press I to open your briefcase and see what you carry (Tab brings up your wrist menu, too). Press I again to close it."
+		"walk": return "Walk to the apples. Use the mouse to look around."
+		"stash": return "Look at an apple and press E to stow it."
+		"briefcase": return "Open the case and find your apple.\nPress I again to close the lid."
 		"eat":
 			var slot := _apple_slot()
-			if slot >= 0 and slot < 5: return "Press %d to take an apple out, then hold the left mouse button to eat it." % (slot + 1)
-			return "Press I, click an apple in your briefcase and press Equip. Then hold the left mouse button to eat it."
-		"clothes": return "Press U to open your wardrobe. Take your jacket off or change a colour, then Save outfit or Cancel."
-		"inspect": return "Press J, then click Twilight to see how she feels about you. Press J again to close it."
-		# M-ARR-05: after J the opening waits for him to answer her; nothing said what to do.
-		"talk": return "Answer her: hold %s while you speak, or press %s, type, and press Enter." % [Settings.key_label("voice_talk", "T"), Settings.key_label("chat_open", "Enter")]
+			if slot >= 0 and slot < 5: return "Take out your apple, then hold the left mouse button to eat."
+			return "Open the case and click an apple to equip it."
+		"clothes": return "Try a colour in the wardrobe, then save or cancel."
+		"inspect": return "Click Purple Smart to see how she feels. Press J again to close."
+		"talk": return "Hold %s to speak or press %s to type a reply." % [_binding("voice_talk", "T"), _binding("chat_open", "Enter")]
+	return ""
+
+func _binding(action: String, fallback: String) -> String:
+	var settings := get_node_or_null("/root/Settings") if is_inside_tree() else null
+	return settings.key_label(action, fallback) if is_instance_valid(settings) and settings.has_method("key_label") else fallback
+
+func _key() -> String:
+	if game.xr_active:
+		if step == "walk" or (step in ["briefcase","clothes","inspect"] and _wheel()): return "L stick"
+		if step == "talk": return "B / Y"
+		if step == "stash": return "Grip"
+		return ""
+	match step:
+		"walk": return "WASD"
+		"stash": return "E"
+		"briefcase": return "I"
+		"eat":
+			if _holding_apple(): return "LMB"
+			if not _has_carried_apple(): return "E"
+			var slot := _apple_slot()
+			return str(slot + 1) if slot >= 0 and slot < 5 else "I"
+		"clothes": return "U"
+		"inspect": return "J"
+		"talk": return _binding("voice_talk", "T")
 	return ""
 
 func _refresh_text() -> void:
 	var title: String = TITLES.get(step, "")
 	if step == "walk" and is_inside_tree() and PLAYER_FORM.is_pony(PLAYER_FORM.active(get_tree())): title = "Find your hooves"
-	var body := _text(step)
-	if is_instance_valid(_panel_title): _panel_title.text = title; _panel_text.text = body; _panel.visible = not step.is_empty()
-	if is_instance_valid(_banner_title): _banner_title.text = title; _banner_text.text = body; _layer.visible = not step.is_empty()
-	if is_instance_valid(_banner): _queue_banner_layout()
+	var changed := _banner.display(title, _text(step), _key())
+	if is_instance_valid(_panel):
+		_panel.visible = not step.is_empty()
+		if changed: _paper.render_target_update_mode = SubViewport.UPDATE_ONCE
+	else:
+		_layer.visible = not step.is_empty()
+		if changed: _queue_banner_layout()
 
 # ---------------------------------------------------------------- has he done it?
 func _physics_process(delta: float) -> void:
@@ -139,7 +174,9 @@ func _physics_process(delta: float) -> void:
 			done = bool(receipts.get("briefcase", false))
 		"eat":
 			done = bool(receipts.get("eat", false))
-			if int(_elapsed * 2.0) % 2 == 0: _refresh_text()   # the slot can change as he moves things
+			if _elapsed >= _next_hint:
+				_next_hint = _elapsed + 0.25
+				_refresh_text()
 		"clothes":
 			done = bool(receipts.get("clothes", false))
 		"inspect":
@@ -151,8 +188,7 @@ func _physics_process(delta: float) -> void:
 	if not done and step in ["stash", "eat"]: _recover_apple()
 	if done:
 		var finished := step
-		step = ""
-		_arrow.hide()
+		stop()
 		_tick_sound()
 		step_done.emit(finished)
 
@@ -235,10 +271,11 @@ func _process(delta: float) -> void:
 	var target := _arrow_target()
 	_arrow.visible = target.is_finite()
 	if _arrow.visible:
-		var bob := sin(Time.get_ticks_msec() * 0.004) * 0.06
+		var bob := sin(Time.get_ticks_msec() * 0.003) * 0.025
 		var small := not ["walk", "stash", "inspect", "talk"].has(step)
-		_arrow.scale = Vector3.ONE * (0.35 if small else 1.0)
-		_arrow.global_position = target + Vector3.UP * (bob * (0.35 if small else 1.0))
+		_arrow.scale = Vector3.ONE * (0.35 if small else 0.64)
+		var height := -0.2 if step in ["walk", "stash", "eat"] and is_instance_valid(pocket) and target.distance_to(pocket.stump_top) < 0.65 else 0.0
+		_arrow.global_position = target + Vector3.UP * height + Vector3.UP * (bob * (0.35 if small else 1.0))
 		_arrow.rotation.y += delta * 1.6
 
 ## World tasks retain world arrows; head HUD controls are already named in the view.
@@ -251,7 +288,7 @@ func _arrow_target() -> Vector3:
 			return pocket.stump_top + Vector3.UP * 0.55 if is_instance_valid(pocket) else Vector3.INF
 		"inspect", "talk":
 			return twilight.global_position + Vector3.UP * 2.0 if is_instance_valid(twilight) else Vector3.INF
-	if not game.xr_active: return Vector3.INF
+	if not game.xr_active or _wheel(): return Vector3.INF
 	if step == "eat" and _apple_slot() < 5:
 		var hotbar: Node3D = game.inventory.get("hotbar")
 		if is_instance_valid(hotbar) and hotbar.is_visible_in_tree() and hotbar.global_position.is_finite():
@@ -272,7 +309,7 @@ func _arrow_target() -> Vector3:
 func _make_arrow() -> Node3D:
 	var root := Node3D.new(); root.name = "TutorialArrow"
 	var gold := StandardMaterial3D.new(); gold.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	gold.albedo_color = Color("ffd75e"); gold.no_depth_test = true; gold.render_priority = 40
+	gold.albedo_color = Color("ffe08a"); gold.no_depth_test = true; gold.render_priority = 40
 	var tip := MeshInstance3D.new(); var cone := CylinderMesh.new()
 	cone.top_radius = 0.11; cone.bottom_radius = 0.0; cone.height = 0.16; cone.radial_segments = 4
 	cone.material = gold; tip.mesh = cone; tip.position.y = 0.08; root.add_child(tip)
@@ -283,44 +320,49 @@ func _make_arrow() -> Node3D:
 	return root
 
 func _build_panel() -> void:
-	_panel = Node3D.new(); _panel.name = "TutorialPanel"
-	_panel.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var sprite := Sprite3D.new()
+	_panel = sprite
+	sprite.name = "TutorialPanel"
+	sprite.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var camera: Camera3D = game._find_camera(game.player)
-	if camera == null: add_child(_panel)
-	else: camera.add_child(_panel)
-	_panel.position = Vector3(0, -.08, -1.15)
-	var back := MeshInstance3D.new(); var quad := QuadMesh.new(); quad.size = Vector2(0.94, 0.36)
-	var mat := StandardMaterial3D.new(); mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; mat.albedo_color = Color(0.06, 0.08, 0.1, 0.86)
-	mat.no_depth_test = true; mat.render_priority = 41; quad.material = mat; back.mesh = quad
-	back.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _panel.add_child(back)
-	_panel_title = _label(Vector3(0, 0.125, 0.002), 44, GOLD); _panel.add_child(_panel_title)
-	_panel_text = _label(Vector3(0, -0.035, 0.002), 32, Color(0.95, 0.95, 0.92)); _panel.add_child(_panel_text)
-	if camera != null: preload("res://world/ui/head_locked_hud.gd").attach(camera,_panel)
+	if camera == null: add_child(sprite)
+	else: camera.add_child(sprite)
+	sprite.position = Vector3(0, 0.28, -1.2)
+	sprite.no_depth_test = true
+	sprite.render_priority = 41
+	sprite.double_sided = false
+	sprite.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sprite.pixel_size = 0.0008
+	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	_paper = SubViewport.new()
+	_paper.disable_3d = true
+	_paper.transparent_bg = true
+	_paper.size_2d_override = Vector2i(680, 184)
+	_paper.size_2d_override_stretch = true
+	_paper.size = Vector2i(1020, 276)
+	_paper.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_paper)
+	var centre := CenterContainer.new()
+	centre.size = _paper.size_2d_override
+	_paper.add_child(centre)
+	_prompt(centre)
+	_banner.custom_minimum_size.x = 680
+	sprite.texture = _paper.get_texture()
+	if camera != null: preload("res://world/ui/head_locked_hud.gd").attach(camera,sprite)
 
-func _label(at: Vector3, size: int, colour: Color) -> Label3D:
-	var label := Label3D.new(); label.position = at; label.pixel_size = 0.001; label.font_size = size
-	label.font = preload("res://world/books/fonts/AtkinsonHyperlegible-Regular.ttf")
-	label.outline_size = 2; label.modulate = colour; label.no_depth_test = true; label.render_priority = 42
-	label.width = 850.0; label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	return label
+func _prompt(parent: Node) -> void:
+	_banner = PROMPT.new()
+	_banner_title = _banner.title
+	_banner_text = _banner.copy
+	parent.add_child(_banner)
 
 func _build_banner() -> void:
-	_layer = CanvasLayer.new(); _layer.layer = 6; add_child(_layer)
-	var box := PanelContainer.new(); box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_banner = box
-	box.theme = preload("res://world/ui/readable_text_theme.gd").make()
-	var style := StyleBoxFlat.new(); style.bg_color = Color(0.06, 0.08, 0.1, 0.84); style.set_corner_radius_all(8)
-	style.content_margin_left = 22; style.content_margin_right = 22; style.content_margin_top = 12; style.content_margin_bottom = 14
-	style.border_color = Color(GOLD, 0.6); style.set_border_width_all(2)
-	box.add_theme_stylebox_override("panel", style); _layer.add_child(box)
-	var column := VBoxContainer.new(); column.mouse_filter = Control.MOUSE_FILTER_IGNORE; box.add_child(column)
-	_banner_title = Label.new(); _banner_title.add_theme_font_size_override("font_size", 28)
-	_banner_title.add_theme_color_override("font_color", GOLD); _banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_banner_text = Label.new(); _banner_text.add_theme_font_size_override("font_size", 21)
-	_banner_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _banner_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for label: Label in [_banner_title, _banner_text]: label.mouse_filter = Control.MOUSE_FILTER_IGNORE; column.add_child(label)
+	_layer = CanvasLayer.new()
+	_layer.layer = 6
+	add_child(_layer)
+	_prompt(_layer)
+	var box := _banner
+
 	get_viewport().size_changed.connect(_queue_banner_layout)
 	box.minimum_size_changed.connect(_queue_banner_layout)
 	box.resized.connect(_queue_banner_layout)
@@ -353,21 +395,26 @@ func _layout_banner() -> void:
 	var viewport := get_viewport()
 	if viewport == null: return
 	var screen := viewport.get_visible_rect().size
-	var width := maxf(1.0, minf(860.0, screen.x - 32.0))
-	# Reset height after narrower text has wrapped; Container minimums supply the
-	# complete title/body height instead of clipping to the former fixed banner.
-	_banner.size = Vector2(width, 0.0)
-	var rect := Rect2(Vector2((screen.x - width) * .5, 26.0), _banner.size)
-	# FPS occupies the top-left three-line HUD. Keep its corner clear even while its
-	# enabled state changes; reserving it needs no diagnostic-node dependency/search.
-	var fps_corner := Rect2(Vector2.ZERO, Vector2(420.0, 110.0))
-	if rect.intersects(fps_corner): rect.position.y = fps_corner.end.y + 12.0
+	var right := screen.x - 12.0
+	var top := 26.0
+	var map_bottom := 0.0
 	if is_instance_valid(_banner_map) and _banner_map.get("visible") == true and _banner_map.get("expanded") != true:
 		var map_panel: Control = _banner_map.get("panel")
 		if is_instance_valid(map_panel) and map_panel.is_visible_in_tree():
-			var map_rect := map_panel.get_global_rect()
-			if rect.intersects(map_rect): rect.position.y = map_rect.end.y + 12.0
-	_banner.position = rect.position
+			right = map_panel.get_global_rect().position.x - 8.0
+			map_bottom = map_panel.get_global_rect().end.y
+	var left := 428.0
+	# On narrow screens use the strip just below the FPS readout,
+	# still beside the minimap so the middle of the scene stays clear.
+	if right - left < 414.0:
+		left = 12.0
+		top = 114.0
+	if right - left < 290.0:
+		right = screen.x - 12.0
+		top = maxf(top, map_bottom + 8.0)
+	var width := minf(540.0, maxf(1.0, right - left))
+	_banner.size = Vector2(width, 0.0)
+	_banner.position = Vector2(roundf(clampf((screen.x - width) * 0.5, left, right - width)), top)
 
 func _exit_tree() -> void:
 	if is_instance_valid(_panel) and _panel.get_parent() != self: _panel.queue_free()

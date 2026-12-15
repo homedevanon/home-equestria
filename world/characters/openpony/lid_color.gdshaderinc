@@ -25,7 +25,7 @@ vec3 colored_lid(vec3 surface, vec3 shade_ratio) {
 	return mix(surface, eyelid_color.rgb * shade_ratio, lid_color_coverage() * eyelid_color.a);
 }
 
-// Painted freckles (Applejack's six, dev 2026-11-03): round spots fixed in head UV space, so
+// Painted freckles (Applesack's six, dev 2026-11-03): round spots fixed in head UV space, so
 // they ride the moving cheek skin. xy = UV centre, z = radius in UV units (z <= 0 unused),
 // w = how much the UV is stretched vertically there (1 or 0 = none), keeping the spots round.
 uniform vec4 freckle_color : source_color = vec4(0.0);

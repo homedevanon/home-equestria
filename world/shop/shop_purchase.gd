@@ -10,6 +10,7 @@ extends RefCounted
 ## wears it or gives it to a mare. The shelves hide the other form's goods (shop_display.gd).
 ## For whoever builds on this (food/items): `take_world` is the one entry for every shop good;
 ## add new carried goods to shop_items.gd and they take the carried path below unchanged.
+const FOOD := preload("res://world/food/food_catalog.gd")
 const ITEMS := preload("res://world/shop/shop_items.gd")
 const STORE := preload("res://world/inventory/inventory_store.gd")
 const PLAYER_FORM := preload("res://world/life/player_form.gd")
@@ -87,8 +88,8 @@ static func take_world(inventory: Node, side: String, item: RigidBody3D, pose: T
 	return true
 
 ## Pays for a human garment and keeps it in the wardrobe; nothing goes into the hand.
-static func _buy_for_wardrobe(inventory: Node, side: String, item: RigidBody3D) -> bool:
-	if is_instance_valid(inventory.player_body) and "controls_locked" in inventory.player_body and inventory.player_body.controls_locked: return false
+static func _buy_for_wardrobe(inventory: Node, side: String, item: RigidBody3D, at_counter := false) -> bool:
+	if not at_counter and is_instance_valid(inventory.player_body) and "controls_locked" in inventory.player_body and inventory.player_body.controls_locked: return false
 	var id := str(item.get_meta("item_id", ""))
 	var store: RefCounted = inventory.inventory
 	var clothing: RefCounted = inventory.get("clothing")
@@ -124,3 +125,57 @@ static func _say(inventory: Node, text: String) -> void:
 	if not inventory.is_inside_tree(): return
 	inventory.get_tree().create_timer(MESSAGE_SECONDS).timeout.connect(func() -> void:
 		if is_instance_valid(bar) and str(bar.get("message")) == text: bar.set_message(""))
+
+## Counter orders use the exact shelf instance that was quoted. A paid order
+## goes straight into the case. No temporary loose item or free hand required.
+static func available(display: Node, key: String, body: RigidBody3D) -> bool:
+	if not is_instance_valid(display) or not is_instance_valid(body) or body.is_queued_for_deletion():return false
+	if not body.is_inside_tree() or not body.is_visible_in_tree() or body.get_parent()!=display:return false
+	if display._items.get(key)!=body or display._taken.has(key):return false
+	if bool(body.get_meta("shop_claiming",false)) or bool(body.get_meta("food_claiming",false)):return false
+	if body.is_in_group("shop_items"):return bool(body.get_meta("for_sale",false))
+	return body.is_in_group("world_food") and bool(body.get_meta("food_for_sale",false))
+
+static func quote(display: Node, body: RigidBody3D) -> int:
+	var id:=str(body.get_meta("item_id",""))
+	if ITEMS.wardrobe_only(id):return ITEMS.price_bits(id)
+	var base:=FOOD.price_bits(id) if FOOD.has(id) else ITEMS.price_bits(id)
+	return MARKET.live_price(display,display.display_id,id,base)
+
+static func order(inventory: Node, side: String, row: Dictionary) -> String:
+	if not is_instance_valid(row.get("body")) or not is_instance_valid(row.get("display")):return "Sold out"
+	var display: Node=row.display
+	var item: RigidBody3D=row.body
+	var key:=str(row.key)
+	if not available(display,key,item):return "Sold out"
+	var id:=str(item.get_meta("item_id",""))
+	if id!=row.id or not (ITEMS.sellable(id) or FOOD.has(id)):return "That item has changed"
+	var price:=quote(display,item)
+	if price<0 or price!=int(row.price):return "Price changed. Check the new price."
+	var store: RefCounted=inventory.inventory
+	if not store.writable:return "This save is read-only"
+	if store.bits<price:return "You need %d more bits"%(price-int(store.bits))
+	if ITEMS.wardrobe_only(id):
+		return "" if _buy_for_wardrobe(inventory,side,item,true) else "Check your wardrobe"
+	var slots: Array=store.slots.duplicate(true)
+	var slot:=STORE._place(slots,id,-1)
+	if slot<0:return "Your briefcase is full"
+	STORE._add_unit(slots,slot,{"id":id})
+	for extra: String in ITEMS.extras(id):
+		slot=STORE._place(slots,extra,-1)
+		if slot<0:return "Make space for the mugs, too"
+		STORE._add_unit(slots,slot,{"id":extra})
+	var flag: String="food_claiming" if item.is_in_group("world_food") else "shop_claiming"
+	item.set_meta(flag,true)
+	if not LEDGER.commit_purchase(inventory,slots,store.loans,price,display.display_id,id):
+		item.remove_meta(flag)
+		return "Couldn’t save this purchase"
+	# The same take() as a pony buying at this display. Remove the interaction
+	# groups now, because queue_free waits for the end of the frame.
+	if item.is_in_group("world_food"):item.remove_from_group("world_food")
+	if item.is_in_group("shop_items"):item.remove_from_group("shop_items")
+	display.take(key)
+	inventory._clear_purchase_error()
+	inventory._haptic(side)
+	if price>0:SFX.play_purchase(display)
+	return ""

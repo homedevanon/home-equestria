@@ -177,7 +177,9 @@ func _physics_step(_delta: float) -> void:
 				if is_instance_valid(joined) and joined.kind=="hug":joined.end()
 				_group_hug.erase(joined);continue
 			joined.target=mouth_world();joined.eye=camera.global_position;joined.face=camera.global_basis.orthonormalized()
-	_kiss_near((is_instance_valid(_active) and _active.kind=="kiss") or _bridal_reaching())
+	# XR keeps its own near plane. No carry scan is needed to set it.
+	if not camera is XRCamera3D:
+		_kiss_near((is_instance_valid(_active) and _active.kind=="kiss") or _bridal_reaching())
 	# While she holds him in a deep kiss, the move stick does nothing (turning still works).
 	if is_instance_valid(body):
 		if _deep_kiss():body.set_meta("kiss_hold",true)
@@ -278,9 +280,9 @@ func _young_player() -> bool:
 	return is_inside_tree() and PLAYER_FORM.is_young(PLAYER_FORM.active(get_tree()))
 
 func _embracing(pony: Node3D) -> bool:
-	if pony.get("boop_node")==null or pony.is_held():return false
 	# The cheap test first: most ponies are far away.
 	if pony.global_position.distance_to(camera.global_position)>=1.5:return false
+	if pony.get("boop_node")==null or pony.is_held():return false
 	# Spike's touch node keeps an Array `hands`, not the mare's `_hands` Dictionary (thread #12 8131).
 	var raw:Variant=pony.boop_node.get("_hands")
 	if raw==null:
@@ -299,6 +301,11 @@ func _embracing(pony: Node3D) -> bool:
 
 func _attempt_hug() -> void:
 	if _down:return # A kiss button hold must not also count as an unsolicited hug.
+	# No keyboard intent gives the same absence/rearm as finding nobody.
+	# A tracked hug still checks both hands on every physics tick.
+	if controller==null and not _hug_down:
+		if _hug_absent>.5:_hug_used=false
+		return
 	var candidate:Node3D
 	for pony:Node3D in ponies:
 		if not is_instance_valid(pony) or not pony.is_inside_tree() or not pony.is_visible_in_tree():continue

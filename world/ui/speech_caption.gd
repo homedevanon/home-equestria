@@ -1,7 +1,7 @@
 extends Control
 ## Pony speech along the bottom of the screen on desktop, when her words are not over her head
 ## (world/ai/overhead_dialogue.gd fills it). Her name small over her words, written like the words
-## above her head: Celestia, her coat colour, a thick black outline (2026-10-27: "the same colors of
+## above her head: Celeste, her coat colour, a thick black outline (2026-10-27: "the same colors of
 ## text as when we see the text above their heads and the same police too"). The old caption was a fixed
 ## 600-pixel label at 34 px that ran off the bottom of the screen and over the hotbar with a long
 ## line (2026-10-27). This one:
@@ -20,6 +20,7 @@ extends Control
 ## a sample line over a light-to-dark strip, so those settings can be judged as they change.
 
 const STYLE := preload("res://world/ui/menu_style.gd")
+const NAMES := preload("res://world/names/names.gd")
 ## The overhead words' font (project setting dev/theme/custom_font).
 const FONT := STYLE.HEADING
 ## Fonts drawn from their outlines (outlined()), one copy per font.
@@ -42,15 +43,15 @@ const ACCENT := 3.0
 const DEFAULT_OPACITY := 65
 ## The outline and the shadow's drop as shares of the text size: the outline as thick as the
 ## overhead words' (14 at 48 px), the drop a little depth under it. The small name's is thinner:
-## that much outline fills Celestia's thin capitals in.
+## that much outline fills Celeste's thin capitals in.
 const OUTLINE_SHARE := 0.29
 const NAME_OUTLINE_SHARE := 0.18
 const DROP_SHARE := 0.08
 ## Per second, for the card's slides, the roll of the lines and the fades.
 const EASE := 14.0
 const FADE := 7.0
-const SAMPLE_SPEAKER := "Twilight Sparkle"
-## Her overhead colours (world/characters/mane6/twilight_sparkle.tres coat_fill, light enough as is).
+const SAMPLE_SPEAKER := "Purple Smart"
+## Her overhead colours (world/characters/mane6/purple_smart.tres coat_fill, light enough as is).
 const SAMPLE_PALETTE := {"fill": Color(0.8, 0.611765, 0.87451), "outline": Color.BLACK, "shadow": Color.BLACK}
 const SAMPLE := "Oh, there you are! I was just reading about teleportation. Would you like me to show you how it works?"
 ## The preview's strip: daylight on the left to night on the right, as the world can be behind it.
@@ -126,7 +127,7 @@ func _init() -> void:
 	set_process(false)
 
 
-## `font` drawn from its outlines at each size: a copy with the distance field off. Celestia is
+## `font` drawn from its outlines at each size: a copy with the distance field off. Celeste is
 ## imported as a multichannel distance field with an 8-pixel range, and Godot keeps such an outline
 ## under half the range, far thinner than this caption's or the overhead words' (overhead_dialogue.gd).
 static func outlined(font: Font) -> Font:
@@ -191,7 +192,7 @@ func show_line(speaker: String, palette: Dictionary, text: String, full := "") -
 	_speaker = speaker; _palette = palette; _text = text; _full = full
 	_name.text = speaker.to_upper()
 	_name.visible = not speaker.is_empty()
-	_words.text = text
+	NAMES.show_speech(_words, text)
 	_showing = true
 	visible = true
 	set_process(true)

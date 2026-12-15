@@ -18,7 +18,7 @@
 		"suri_polomare": "suri",
 		"sweetie_drops": "bonbon",
 		"trixie": "trixie",
-		"twilight_sparkle": "twilight"
+		"purple_smart": "twilight"
 	},
 	"styles": {
 		"adagiodazzle": {
@@ -51,8 +51,8 @@
 			"fill": "#F4FAC0",
 			"outline": "#FF006F"
 		},
-		"applejack": {
-			"name": "AppleJack",
+		"applesack": {
+			"name": "Applesack",
 			"fill": "#FFFFFF",
 			"outline": "#FF5A00"
 		},
@@ -239,8 +239,8 @@
 			"fill": "#EAE8DB",
 			"outline": "#000000"
 		},
-		"canterlotlibrarian": {
-			"name": "CanterlotLibrarian",
+		"cantertownlibrarian": {
+			"name": "CantertownLibrarian",
 			"fill": "#ADDBDC",
 			"outline": "#438D92"
 		},
@@ -254,8 +254,8 @@
 			"fill": "#EBE9BA",
 			"outline": "#8EBC6B"
 		},
-		"celestia": {
-			"name": "Celestia",
+		"celeste": {
+			"name": "Celeste",
 			"fill": "#FDF8FB",
 			"outline": "#CC2ADA"
 		},
@@ -264,8 +264,8 @@
 			"fill": "#D6DAD4",
 			"outline": "#13220C"
 		},
-		"cheerilee": {
-			"name": "Cheerilee",
+		"teacherlee": {
+			"name": "Teacherlee",
 			"fill": "#EEAED0",
 			"outline": "#772056"
 		},
@@ -615,8 +615,8 @@
 			"fill": "#FFF9D2",
 			"outline": "#D64295"
 		},
-		"fluttershy": {
-			"name": "FlutterShy",
+		"flustershy": {
+			"name": "Flustershy",
 			"fill": "#FFF9D2",
 			"outline": "#D64295"
 		},
@@ -1120,13 +1120,13 @@
 			"fill": "#D4CFD0",
 			"outline": "#856470"
 		},
-		"pinkiepie": {
-			"name": "PinkiePie",
+		"ponkapo": {
+			"name": "PonkaPo",
 			"fill": "#FFFFFF",
 			"outline": "#E80093"
 		},
-		"pinkiepiebright": {
-			"name": "PinkiePieBright",
+		"ponkapobright": {
+			"name": "PonkaPoBright",
 			"fill": "#FFFFFF",
 			"outline": "#F20050"
 		},
@@ -1205,8 +1205,8 @@
 			"fill": "#F6D191",
 			"outline": "#3C3A33"
 		},
-		"rainbowdash": {
-			"name": "RainbowDash",
+		"bluefast": {
+			"name": "BlueFast",
 			"fill": "#FFFFFF",
 			"outline": "#1E9BD2"
 		},
@@ -1215,8 +1215,8 @@
 			"fill": "#BFA7FF",
 			"outline": "#594EC0"
 		},
-		"rarity": {
-			"name": "Rarity",
+		"charity": {
+			"name": "Charity",
 			"fill": "#F0FBFF",
 			"outline": "#500069"
 		},
@@ -1321,8 +1321,8 @@
 			"fill": "#D2F2FF",
 			"outline": "#92342D"
 		},
-		"scootaloo": {
-			"name": "Scootaloo",
+		"skataloo": {
+			"name": "Skataloo",
 			"fill": "#FFDAA0",
 			"outline": "#A00078"
 		},
@@ -1673,8 +1673,8 @@
 			"fill": "#FFFFFF",
 			"outline": "#807E7D"
 		},
-		"sweetiebelle": {
-			"name": "SweetieBelle",
+		"squeakybelle": {
+			"name": "SqueakyBelle",
 			"fill": "#FFF0E8",
 			"outline": "#5E2A75"
 		},
@@ -1751,7 +1751,7 @@
 			"shadow": "#010201"
 		},
 		"twilight": {
-			"name": "Twilight",
+			"name": "Purple Smart",
 			"fill": "#FFFFFF",
 			"outline": "#6D3792"
 		},

@@ -167,7 +167,7 @@ const EVENTS := {
 	"prop_mailbox_close": {"streams": METAL, "volume_db": -23.0, "distance": 8.0, "cooldown": 0.5, "priority": 2, "concurrency": 1, "pitch_min": 0.95, "pitch_max": 1.08},
 	"prop_mailbox_flag": {"streams": METAL, "volume_db": -28.0, "distance": 6.0, "cooldown": 0.5, "priority": 2, "concurrency": 1, "pitch_min": 1.5, "pitch_max": 1.7},
 	"prop_mailbox_letter": {"streams": PAPER, "volume_db": -22.0, "distance": 5.0, "cooldown": 0.2, "priority": 2, "concurrency": 2},
-	# Applejack's apple wagon (world/mechanics/wagon_wheel/): the wheel giving way (the tree-wood
+	# Applesack's apple wagon (world/mechanics/wagon_wheel/): the wheel giving way (the tree-wood
 	# crack), the body dropping onto its axle (furniture, pitched down), and the spare going on.
 	"prop_wagon_crack": {"streams": TREE, "volume_db": -12.0, "distance": 35.0, "cooldown": 1.0, "priority": 1, "concurrency": 1, "pitch_min": 0.85, "pitch_max": 0.95},
 	"prop_wagon_drop": {"streams": FURNITURE, "volume_db": -12.0, "distance": 35.0, "cooldown": 0.3, "priority": 1, "concurrency": 2, "pitch_min": 0.6, "pitch_max": 0.72},

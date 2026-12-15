@@ -85,7 +85,7 @@ var _selected_sea := NAN
 var _lod_camera := Vector3.INF
 var _sky_tint := Color(-1, -1, -1, -1)
 var _ocean_time_written := NAN
-## Dry land (2026-10-23 GPU pass, dev: "we're never gonna see it from ponyville"): the sea is an
+## Dry land (2026-10-23 GPU pass, dev: "we're never gonna see it from horseville"): the sea is an
 ## infinite plane at sea level, so its finest patches were drawn under the town's ground (155-184k
 ## triangles at 230-300 m). Per quadtree level, 1 where a node and DRY_BORDER around it are all at
 ## least DRY_HEIGHT above the sea in the baked ground heights; such nodes are skipped. Built on a

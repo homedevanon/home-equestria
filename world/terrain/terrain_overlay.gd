@@ -21,3 +21,29 @@ static func apply(map: Image, bytes: PackedByteArray, coverage: Image, bounds: R
 				painted.set_pixel(x, y, Color.WHITE)
 			map.set_pixel(x, y, pixel)
 	return true
+
+## Sparse, surveyed changes to the loaded terrain. Each image has a separate
+## alpha mask so raw RF control words and exact height values survive unchanged.
+static func stamp_map(map: Image, tile: Resource, layer: String) -> void:
+	for patch: Image in tile.get_meta(layer):
+		map.blit_rect_mask(patch, patch.get_meta("mask"), Rect2i(Vector2i.ZERO, patch.get_size()), patch.get_meta("offset"))
+
+
+static func stamp_region(region: Object, path: String) -> int:
+	if region == null: return 0
+	var tile := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+	if tile == null: return 0
+	var flags := 0
+	if tile.has_meta("height"):
+		var height: Image = region.get_height_map()
+		stamp_map(height, tile, "height")
+		region.set_height_map(height)
+		flags |= 1
+	if tile.has_meta("control"):
+		var control: Image = region.get_control_map()
+		stamp_map(control, tile, "control")
+		region.set_control_map(control)
+		flags |= 2
+	region.set_edited(true)
+	return flags
+

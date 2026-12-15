@@ -11,7 +11,7 @@
 		{
 			"id": "house:1107:-114:-2253",
 			"kind": "house",
-			"name": "Apple Bloom & Applejack & Big McIntosh's home",
+			"name": "Apple Bloom & Applesack & Big McIntosh's home",
 			"x": 112.072639465332,
 			"z": -225.743194580078
 		},
@@ -151,7 +151,7 @@
 		{
 			"id": "house:365:-160:-1095",
 			"kind": "house",
-			"name": "Pinkie Pie's home",
+			"name": "Ponka Po's home",
 			"x": 36.5157127380371,
 			"z": -109.388198852539
 		},
@@ -172,7 +172,7 @@
 		{
 			"id": "house:543:-128:-2158",
 			"kind": "house",
-			"name": "Scootaloo's home",
+			"name": "Skataloo's home",
 			"x": 54.4534034729004,
 			"z": -214.870010375977
 		},
@@ -214,28 +214,28 @@
 		{
 			"id": "house:carousel_boutique",
 			"kind": "house",
-			"name": "Rarity & Sweetie Belle's home",
+			"name": "Charity & Squeaky Belle's home",
 			"x": 44.9186553955078,
 			"z": -170.189407348633
 		},
 		{
 			"id": "house:cloudominium",
 			"kind": "house",
-			"name": "Rainbow Dash's home",
+			"name": "Blue Fast's home",
 			"x": 434.526306152344,
 			"z": -215.437545776367
 		},
 		{
-			"id": "house:fluttershy_cottage",
+			"id": "house:flustershy_cottage",
 			"kind": "house",
-			"name": "Fluttershy's home",
+			"name": "Flustershy's home",
 			"x": 137.005172729492,
 			"z": 215.176177978516
 		},
 		{
 			"id": "house:golden_oak_library",
 			"kind": "house",
-			"name": "Twilight Sparkle's home",
+			"name": "Purple Smart's home",
 			"x": -20.6470127105713,
 			"z": -255.690155029297
 		},

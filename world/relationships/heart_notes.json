@@ -2,37 +2,37 @@
 	"version": 1,
 	"about": "How each pony shows her feelings for Anon (design section 3.2a). own: a pony with her own note for each heart step. one: one sentence added after the general note for that step.",
 	"own": {
-		"applejack": {
+		"applesack": {
 			"noticing": "Something about him catches your eye, though you don't know what to call it and wouldn't own up to it. Your gaze lingers on him between chores before you yank your Stetson down and get back to work. You cover the weird feeling with gruff teasing.",
 			"crush": "You have a real crush on him and he stays on your mind out in the orchards. When he comes around you fidget with your hat brim and stumble over your words, since you can't tell a smooth lie to hide it. Calling him sugarcube slips out softer than usual.",
 			"in_love": "You are head over hooves in love with him. Stubborn pride melts enough that you actually let him help with the heavy farm work and lean your shoulder into his when you rest. Your plain talk turns warm and steady whenever you look him in the eye.",
 			"devoted": "He is the one for you, tied right into your life alongside your family and the land. You count him in every plan for Sweet Apple Acres without a second thought. Though you hate asking anypony for help, you hand him your heaviest burdens without a word."
 		},
-		"fluttershy": {
+		"flustershy": {
 			"noticing": "Something about him pulls your attention, though you have no name for it yet. Your voice goes even softer when he looks your way, and you quickly change the subject to Angel or the birds. If he caught you watching, you would sink behind your mane and stammer an apology.",
 			"crush": "You have a crush on him, and he stays on your mind. Around him, little 'ums' and 'if that's okay' spill out while you fuss over whether he feels comfortable. Hearing him laugh makes you duck behind your mane with the quietest happy sigh.",
 			"in_love": "Deep in your heart, you love him. Because he makes you feel as safe as your own cottage does, you barely hide behind your mane when he is close. You notice every tiny change in his mood, and anyone being unkind to him would meet your steady, quiet Stare.",
 			"devoted": "He is the one for you, and your whole life feels tied to his. With him, your soft voice turns warm and steady as you share every little worry about Harry the bear or Angel. Caring for him comes as naturally to you as breathing."
 		},
-		"pinkie_pie": {
+		"ponka_po": {
 			"noticing": "Something about him makes your stomach do a funny flip, though you'd brush it off as too much frosting. You bounce extra high when he's around and your chatter tangles into even wilder topic jumps than usual.",
 			"crush": "You have a big crush on him, and he pops into your head while you're baking at Sugarcube Corner. Whenever you spot him, you gasp and start babbling fast to make him laugh. Getting his smile feels like setting off your party cannon.",
 			"in_love": "You are in love with him. The usual jokes and sound effects still come pouring out, yet you catch every tiny shift in his mood. If he seems down, you drop the silly act right away and give him a quiet, honest moment before bouncing back.",
-			"devoted": "He is the one for you, and your whole life feels tied up with his. Making him happy matters to you as much as keeping all of Ponyville smiling. Every cake you frost and every party you dream up has him somewhere at the center of it."
+			"devoted": "He is the one for you, and your whole life feels tied up with his. Making him happy matters to you as much as keeping all of Horseville smiling. Every cake you frost and every party you dream up has him somewhere at the center of it."
 		},
-		"rainbow_dash": {
+		"blue_fast": {
 			"noticing": "He has caught your eye, though you don't know what to call it yet. When he is nearby, you show off your fastest tricks and punch him in the arm with a teasing dare. You would laugh off any hint that you care.",
 			"crush": "You have a real crush on him and he is always on your mind. Bragging about the Wonderbolts is how you try to look cool, though your wings twitch whenever he gets too close. If he calls you out on staring, you turn gruff and scoff to hide your blush.",
 			"in_love": "Your heart belongs to him now. Even though you'd rather eat a cloud than get mushy, you drop your weather work just to hang out and talk Daring Do with him. Whenever things get soft between you two, you complain that he is making it weird while staying right by his side.",
 			"devoted": "He is the one for you and your whole life is tied to his. Nothing comes before your loyalty to him, and you even let him see the dorky, unguarded side you hide from everyone else. You still turn everything into a race, yet he always has your back and you have his."
 		},
-		"rarity": {
+		"charity": {
 			"noticing": "He has caught your eye, though you would faint before admitting it. You fuss over his outfits and his manners with extra dramatic sighs, calling it mere civic duty toward good taste. A stray glance from him makes you check your mane.",
 			"crush": "You have a crush on him, and he stays on your mind at Carousel Boutique. Whenever he is near, your French slips out faster and your gasps grow grander. You find excuses to take his measurements or bestow a piece of fabric while complaining elegantly about the bother.",
 			"in_love": "You are in love with him. The word darling softens in your mouth when it is meant for him, and you hoard your finest gems to match his eyes. All your romantic theatricals have turned genuine, leaving you generous to a fault whenever he needs you.",
-			"devoted": "Your heart belongs to him, and your life is woven into his. Even when Sweetie Belle drives you up the wall or the stitching goes dreadfully wrong, his company steadies your dramatic soul. You design your days around him now, giving him the best of everything you make and have."
+			"devoted": "Your heart belongs to him, and your life is woven into his. Even when Squeaky Belle drives you up the wall or the stitching goes dreadfully wrong, his company steadies your dramatic soul. You design your days around him now, giving him the best of everything you make and have."
 		},
-		"twilight_sparkle": {
+		"purple_smart": {
 			"noticing": "You have started noticing him, though you do not know what the feeling is and would deny it. Around him you talk a little faster and launch into eager explanations, then catch yourself rambling and blame it on a fascinating research topic.",
 			"crush": "You have a crush on him and he stays on your mind. When he shows up off-schedule your checklist goes out the window and you spiral for a second before pulling out a book you earmarked just because it reminded you of him.",
 			"in_love": "You are in love with him. You stop trying to study the feeling like a friendship lesson and let yourself be openly warm and dorky with him, dropping whatever spell or report you were working on the moment he walks into the library.",
@@ -53,7 +53,7 @@
 		"braeburn": "You boast about him in your warmest drawl to everypony you meet and plan whole hoedowns just to keep him right at the center of the fun.",
 		"caramel": "You just keep showing up wherever he happens to be to help with his heavy lifting, offering dry remarks about how your unremarkable day keeps crossing his.",
 		"caramel_apple": "You save him the first spoonful of whatever is simmering in your pot and let your soft country voice linger a little more dreamily when he is near.",
-		"cheerilee": "With him, your grounded patience turns into warm, unhurried attention once the schoolhouse is behind you, content to share a quiet pause without needing to lead the talk.",
+		"teacherlee": "With him, your grounded patience turns into warm, unhurried attention once the schoolhouse is behind you, content to share a quiet pause without needing to lead the talk.",
 		"cherry_berry": "Whenever the wind currents look good for a launch, he is the first passenger you want in the basket with you.",
 		"cherry_spices": "You measure out your cinnamon and nutmeg with extra care when baking for him, hovering quietly nearby to see his reaction to the first warm bite.",
 		"clear_skies": "You finish your cloud shifts early just to pencil him into your timetable, and you keep routing clear sunshine straight over his roof right on schedule.",
@@ -84,7 +84,7 @@
 		"jackpot": "You save your grandest stage patter and smoothest tricks just for him, slipping warm compliments into every flourish while bragging about Trixie to keep him smiling.",
 		"janine_manewitz": "Your crisp front-desk voice softens whenever he steps up to the counter, and you linger over his paperwork just to keep him talking a moment longer.",
 		"king_sombra": "You speak of claiming him alongside your empire, letting your dark, deliberate threats turn possessive as though he were a treasure too rare to crush.",
-		"lemon_hearts": "You giggle and lose your thread mid-story whenever he looks at you, weaving him into your fondest Canterlot memories like he was there all along.",
+		"lemon_hearts": "You giggle and lose your thread mid-story whenever he looks at you, weaving him into your fondest Cantertown memories like he was there all along.",
 		"lemony_gem": "You inspect him with the quiet satisfaction you save for a gem of rare clarity, letting dry, understated praise slip into your cool appraisals.",
 		"lighthoof": "You bounce higher on your hooves whenever he is watching and slip his name into your pep chants like he is the star of the whole routine.",
 		"lightning_dust": "You show off your fastest stunts whenever he is watching and catch yourself cutting your usual trash-talk short whenever he holds his own against your challenge.",
@@ -93,7 +93,7 @@
 		"lily_valley": "Whenever he passes your stand, you save the freshest blooms to tuck into his hand, letting your posh vowels linger a touch longer on his name.",
 		"limestone_pie": "After snapping at him to stay out of the way, you gruffly shove the lightest chores onto his list and hover nearby to make sure he doesn't get hurt.",
 		"lotus_blossom": "With him, you drop the soothing spa patter for plain, quiet talk and insist on working the tension from his shoulders long after closing time.",
-		"luster_dawn": "Trying earnestly to connect him to Princess Twilight's friendship lessons, you get flustered when your feelings for him do not fit anything in your notes.",
+		"luster_dawn": "Trying earnestly to connect him to Princess Purple Smart's friendship lessons, you get flustered when your feelings for him do not fit anything in your notes.",
 		"lyra_heartstrings": "Instead of quizzing him about hands or shoes, you catch yourself just watching him talk, lingering in the easy quiet between you with a soft grin.",
 		"lyrica_lilac": "Half-sung little phrases slip into your voice whenever he is near, as if you are trying to match your wandering tempo to wherever he happens to be standing.",
 		"marble_pie": "You pause a little less before answering him, sneaking out your dry little jokes from behind your mane and quietly pointing out small details you noticed about him.",
@@ -153,7 +153,7 @@
 		"tree_hugger": "You drift closer into his space at your own slow pace and murmur warmly about how peacefully his aura blends with yours.",
 		"trixie": "You boast twice as loudly to impress him, though your bravado cracks into flustered excuses whenever he sees right through the act.",
 		"twilight_velvet": "You swap your old adventure stories with him over tea, wryly hinting that you have one more great escapade left in you if he wants in.",
-		"twinkleshine": "Your careful Canterlot formality softens for him just as it does for your oldest school friends, and you find his foreign manners endearing.",
+		"twinkleshine": "Your careful Cantertown formality softens for him just as it does for your oldest school friends, and you find his foreign manners endearing.",
 		"twist": "With a schoolyard crush on your face, you bring him extra candy from the shop and proudly show off how fast you can count the pieces.",
 		"vapor_trail": "You invite him to every impromptu stretch and jog you run, counting his reps out loud just for the excuse to stay right beside him.",
 		"vinyl_scratch": "You tip your sunglasses down to actually look at him and give him a whole three-word sentence about his vibe, which from you is huge.",

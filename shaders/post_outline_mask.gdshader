@@ -1,9 +1,13 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled;
 // Reserved for meshes with their own authored outline. This invisible pass
 // keeps their opaque colour/depth/shadow materials intact.
 stencil_mode write, 1;
 
+// Forward+ supplies the colour buffer's alpha channel to FSR 2 as its
+// reactive mask. Add zero RGB and a small alpha contribution on the same
+// pixels as the ink stencil. Transparent targets keep zero contribution.
+uniform float reactive_alpha = 0.0;
 uniform float grow = 0.0;
 uniform bool back_faces_only = false;
 // Cover the world detector's widest (Bold) diagonal sample: 1.7 * sqrt(2).
@@ -31,5 +35,6 @@ void fragment() {
 	if (back_faces_only && FRONT_FACING) {
 		discard;
 	}
-	ALPHA = 0.0;
+	ALBEDO = vec3(0.0);
+	ALPHA = reactive_alpha;
 }

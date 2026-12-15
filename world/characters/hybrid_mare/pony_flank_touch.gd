@@ -55,7 +55,7 @@ var _parked:=false
 ## JIGGLE_MAX is the first push in metres for the hardest slap; the wobble settles within
 ## JIGGLE_SECONDS. _process runs only while a wobble plays.
 ## Close ponies draw merged meshes (hybrid_near_mesh.gd, near_pony*.gdshader), not the rig, so
-## every body-skeleton mesh wearing one of JIGGLE_SHADERS is driven. The cutie-mark patches wear
+## every body-skeleton mesh wearing one of JIGGLE_SHADERS is driven. The flank-mark patches wear
 ## a StandardMaterial3D; during a wobble their surface borrows MARK_SHADER (same look) and gets
 ## it back afterwards. Uniforms return to their defaults when a wobble ends: the near mesh only
 ## merges materials whose extra uniforms are at default.
@@ -66,7 +66,7 @@ const JIGGLE_SHADERS := [preload("res://addons/cel-shader/cel-shader-base.gdshad
 	preload("res://addons/cel-shader/cel-outline-lit.gdshader"),preload("res://addons/cel-shader/outline-tinted.gdshader"),
 	preload("res://world/characters/hybrid_mare/near_pony.gdshader"),preload("res://world/characters/hybrid_mare/near_pony_occlusion.gdshader"),
 	preload("res://world/characters/hybrid_mare/near_pony_outline.gdshader")]
-const MARK_SHADER := preload("res://world/characters/hybrid_mare/cutie_mark_jiggle.gdshader")
+const MARK_SHADER := preload("res://world/characters/hybrid_mare/flank_mark_jiggle.gdshader")
 const NEAR_MESH_META := preload("res://world/characters/hybrid_mare/hybrid_near_mesh.gd").META
 const NEAR_MESH_ENTRIES := preload("res://world/characters/hybrid_mare/hybrid_near_mesh.gd").ENTRIES
 var _body:MeshInstance3D
@@ -75,7 +75,7 @@ var _jiggle_age:=0.0
 var _jiggle_amount:=0.0
 ## [material, mesh instance] pairs: the centre goes to each material in its own mesh's space.
 var _jiggle_targets:Array=[]
-## [mesh instance, surface, override before, borrowed twin] for each cutie-mark surface.
+## [mesh instance, surface, override before, borrowed twin] for each flank-mark surface.
 var _borrowed_marks:Array=[]
 
 func wake_tick() -> void:
@@ -123,8 +123,8 @@ func setup(pony:Node3D) -> void:
 	_bind=DOCK.TAIL_MOUNT.bind_for(body,"pony_hips")
 	var bounds:AABB=body.mesh.get_aabb()
 	# Broad contact targets cover the flank. Visible redness is fitted separately
-	# to the rounded rear cheeks, behind the cutie marks (dev's latest placement).
-	for name in ["Cutie mark_L","Cutie mark_R"]:
+	# to the rounded rear cheeks, behind the flank marks (dev's latest placement).
+	for name in ["Flank mark_L","Flank mark_R"]:
 		var patch:MeshInstance3D=mare._model.find_child(name,true,false)
 		if patch==null:continue
 		var key:=["surface",patch.mesh]
@@ -374,7 +374,7 @@ func _start_jiggle(index:int,strength:float) -> void:
 	for mi:MeshInstance3D in mare.find_children("*","MeshInstance3D",true,false):
 		if mi.mesh==null or mi.get_node_or_null(mi.skeleton)!=body_skeleton:continue
 		# Only her own coat: worn accessories may share one material between ponies.
-		if not (mi==_body or mi.name.begins_with("Cutie mark") or mi.has_meta(NEAR_MESH_META)):continue
+		if not (mi==_body or mi.name.begins_with("Flank mark") or mi.has_meta(NEAR_MESH_META)):continue
 		for si in mi.mesh.get_surface_count():
 			var active:=mi.get_active_material(si)
 			var source:=active as StandardMaterial3D
@@ -427,7 +427,7 @@ func _coat_entries(mi:MeshInstance3D,si:int) -> PackedFloat32Array:
 			if mare.get_node_or_null(sources[i][0])==_body:mask[i]=1.0
 	return mask
 
-## MARK_SHADER copy of a cutie-mark material, kept on the source so each pony builds it once.
+## MARK_SHADER copy of a flank-mark material, kept on the source so each pony builds it once.
 ## The twin holds the source only weakly (no reference cycle).
 static func _mark_twin(source:StandardMaterial3D) -> ShaderMaterial:
 	if source.has_meta("jiggle_twin"):return source.get_meta("jiggle_twin")

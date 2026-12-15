@@ -16,7 +16,7 @@ const STALLION_HAIR_SOURCE := "res://world/characters/background/thunderlane.tre
 ## Own hair, fitted by the hair library pipeline and packed by tools/anonpony/build_hair.gd, all
 ## with the Revamped Source Factory "template_modern" tail (dev 2026-10-01: the Vinyl Scratch
 ## mane "sucks"). Mares and fillies: the Anonfilly mane. Stallions and colts: the SFM Rainbow
-## Dash mane's top with the Anonfilly back.
+## Blue Fast mane's top with the Anonfilly back.
 const ANON_HAIR_SCENE := "res://world/characters/player_pony/hair/anon_pony_hair.scn"
 const ANON_STALLION_HAIR_SCENE := "res://world/characters/player_pony/hair/anon_stallion_hair.scn"
 const ANON_HAIR_PREFIX := "AnonPony"
@@ -77,5 +77,5 @@ static func build(form: Dictionary) -> PonyIdentity:
 	identity.heart_colors = defaults.heart_colors
 	identity.blush_color = defaults.blush_color
 	identity.ai_profile = ""
-	identity.cutie_mark = ANON_MARK.texture()
+	identity.flank_mark = ANON_MARK.texture()
 	return identity

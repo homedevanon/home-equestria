@@ -1,5 +1,5 @@
 extends Node3D
-## The walk-in Ponyville Day Spa building (docs/SPA_PLAN_2026_10_29.md step 2, Godot part).
+## The walk-in Horseville Day Spa building (docs/SPA_PLAN_2026_10_29.md step 2, Godot part).
 ## Attach once to the EXISTING town node spa_01, the way zecora_hut.gd swaps its hut: the original
 ## mesh is hidden and its eight filled collision boxes and the town's spa_01_ramp are switched off.
 ## In their place, under one identity transform in spa_01's own space (door faces +Z, shop floor

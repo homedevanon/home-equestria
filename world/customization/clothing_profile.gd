@@ -23,7 +23,7 @@ const EXPRESSIONS_SHOE_MASK_PATH := "res://world/customization/anon_expressions_
 const SHOE_COLOURS := ["Black", "Brown"]
 ## Bought clothes (dev 2026-10-14: "change the wardrobe to be a storage system"). A new game owns
 ## only the starting suit, shirt, tie, trousers and shoes in their original colours. Buying an
-## outfit or the wing sandals at Rarity's Boutique adds its id to `owned` for good (never a
+## outfit or the wing sandals at Charity's Boutique adds its id to `owned` for good (never a
 ## briefcase item); an owned outfit unlocks its colours for its parts and its patterns for all
 ## parts. Saves from before this keep everything they were wearing as `colour:`/`pattern:` rows.
 ## AnonPony's worn pieces are briefcase items on loan to her body: `pony_wear` (plus the older
@@ -45,6 +45,15 @@ var _materials: Array[ShaderMaterial] = []
 var _actors: Array[WeakRef] = []
 var _pony_actors: Array[WeakRef] = []
 var flight_model: RefCounted
+# A bath uses the existing wardrobe visuals for a short time. Keep bought items and the
+# player's chosen outfit in the profile, including when saving in a washroom.
+var bathing := false
+
+func set_bathing(active: bool) -> void:
+	if bathing==active: return
+	bathing=active
+	apply_garments()
+	changed.emit()
 static func defaults() -> Dictionary:
 	var result:Dictionary={}
 	for part in PARTS:result[part]={"color":-1,"pattern":0,"scale":1}
@@ -503,10 +512,12 @@ func apply_garments():
 		if _expressions_actor(actor): continue
 		var worn: Dictionary = data.get("worn",dressed()).duplicate()
 		if data.get("wing_sandals", false): worn["shoes"] = false
+		if bathing:
+			for garment: String in worn: worn[garment]=false
 		GARMENTS.apply(actor,worn)
-		preload("res://world/customization/wing_sandals.gd").apply(actor, data.get("wing_sandals", false), flight_model)
+		preload("res://world/customization/wing_sandals.gd").apply(actor, not bathing and data.get("wing_sandals", false), flight_model)
 		# The cup scarf is one worn piece for both of Anon's forms (pony_items).
-		preload("res://world/customization/club_scarf.gd").apply(actor, pony_items(data).has(preload("res://world/customization/club_scarf.gd").ITEM))
+		preload("res://world/customization/club_scarf.gd").apply(actor, not bathing and pony_items(data).has(preload("res://world/customization/club_scarf.gd").ITEM))
 		if actor.has_method("refresh_forearm_clearance"):actor.refresh_forearm_clearance()
 
 func attach_pony(actor:Node3D) -> void:
@@ -522,6 +533,7 @@ func set_pony_socks(worn:bool, colour:int) -> bool:
 ## Dresses AnonPony in her worn pieces (thigh highs and pony_wear), changed pieces only.
 func apply_pony_socks() -> void:
 	var items:=pony_items(data)
+	if bathing: items.clear()
 	for ref:WeakRef in _pony_actors.duplicate():
 		var actor:Node3D=ref.get_ref()
 		if actor==null:_pony_actors.erase(ref);continue

@@ -46,9 +46,11 @@ static func prepare(mi: MeshInstance3D) -> void:
 	mi.set_meta("snout_detail", true)
 
 
-static func dress(mi: MeshInstance3D) -> void:
+static func dress(mi: MeshInstance3D, stallion := false) -> void:
 	for i in mi.mesh.get_surface_count():
 		var source := mi.mesh.surface_get_material(i)
 		if source != null and "snout" in source.resource_name.to_lower():
 			var mat := mi.get_active_material(i) as ShaderMaterial
-			if mat != null: mat.set_shader_parameter("native_snout_detail", true)
+			if mat != null:
+				mat.set_shader_parameter("native_snout_detail", true)
+				mat.set_shader_parameter("stallion_snout", stallion)

@@ -12,6 +12,7 @@ const IDENTITY := preload("res://world/inventory/item_identity.gd")
 const TAGS := preload("res://world/inventory/item_tags.gd")
 ## Finished paintings are "art:<id>" (world/painting/painting_registry.gd); their scene and icon
 ## scripts load only where a painting exists.
+const POTTERY := preload("res://world/pottery/vase_code.gd")
 const PAINTINGS := preload("res://world/painting/painting_registry.gd")
 const ART_SCENE := "res://world/painting/art_item.tscn"
 const ART_SCRIPT := "res://world/painting/art_item.gd"
@@ -22,7 +23,7 @@ const ITEMS := {
 	"spray-bottle": {"name": "Water spray bottle", "description": "Aim and squeeze trigger / click to spray plain water.", "stack": 1},
 	"notebook": {"name": "Notebook", "description": "A small notebook for a day in Equestria.", "stack": 1},
 	"photo-journal": {"name": "Photo journal", "description": "Every photo you take lands here. Open it to look through them; hold the click or trigger on one to print it for 1 bit.", "stack": 1},
-	"river-fish": {"name": "River fish", "description": "Caught from Ponyville's river.", "stack": 16},
+	"river-fish": {"name": "River fish", "description": "Caught from Horseville's river.", "stack": 16},
 	"hoof-file": {"name": "Hoof file", "description": "The day spa's hoof file. Rub it across a raised front hoof. It stays at the spa.", "stack": 1},
 	# Snow play and raking (W2-SEAS-F, rows from world/seasons/data/snow_items.json); `scene` names
 	# their own scene outside world/inventory/assets/.
@@ -79,7 +80,7 @@ static func is_art(id: String) -> bool:
 	return PAINTINGS.is_art(id)
 static func has(id: String) -> bool:
 	id = canonical(id)
-	return ITEMS.has(id) or is_book(id) or FOOD.has(id) or SHOP.has(id) or is_art(id) or is_letter(id)
+	return ITEMS.has(id) or is_book(id) or FOOD.has(id) or SHOP.has(id) or is_art(id) or is_letter(id) or POTTERY.valid(id)
 static func stack(id: String) -> int:
 	return int(definition(id).get("stack", 1))
 static func definition(id: String) -> Dictionary:
@@ -88,6 +89,7 @@ static func definition(id: String) -> Dictionary:
 	if ITEMS.has(id): return ITEMS[id]
 	if SHOP.has(id): return SHOP.definition(id)
 	if is_letter(id): return _letter_definition(id)
+	if POTTERY.valid(id): return POTTERY.description(id)
 	if is_art(id):
 		if PAINTINGS.is_photo(PAINTINGS.art_id(id)):
 			return {"name": "Photo", "description": "A photo you took. Click to look at it. Hang it at home, give it to a pony or show it to one.", "stack": 1, "art": true}
@@ -103,6 +105,7 @@ static func scene(id: String) -> PackedScene:
 	if is_book(id): return load(BOOK_SCENE)
 	if is_letter(id): return load(LETTER_SCENE) as PackedScene
 	if is_art(id): return load(ART_SCENE) as PackedScene
+	if POTTERY.valid(id): return load("res://world/pottery/vase.tscn") as PackedScene
 	if FOOD.has(id): return FOOD.scene(id)
 	if SHOP.has(id): return SHOP.scene(id)
 	if ITEMS.has(id) and (ITEMS[id] as Dictionary).has("scene"): return load(str(ITEMS[id].scene)) as PackedScene

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Bundled packs B (overhaul 2026-11-08, W2-BUNDLE-SMOKE-B; M-MOD-14, MOD-07/08/11-16): Pegasus Ride
 ## 2.2.1 (+ devanon patch), Dance Mod 2.1.1 (the author's 2026-11-08 update of Pony Dances, shipped
-## as-is), Mirror Pool 0.3.4, Pinkie's Pedal Copter 0.4.3, Sit Anywhere 1.1.0, Output Console 1.1.0,
+## as-is), Mirror Pool 0.3.4, Ponka Po's Pedal Copter 0.4.3, Sit Anywhere 1.1.0, Output Console 1.1.0,
 ## Watch Party 1.2.0 (default off; its devanon patch for 1.0.0 is built in and retired) and Anonfilly v2 (default off). The packs are
 ## the staged bundled files (<private root>/bundled_mods/, the new dance pack from the overhaul's
 ## quarantined downloads), copied into a scratch install and booted through the real loader
@@ -560,10 +560,10 @@ func boot_world() -> bool:
 
 
 ## A new world wakes the player deep in the Everfree (arrival): the checks need ponies, so he is put
-## in Ponyville and the population is given time to stream its residents in.
+## in Horseville and the population is given time to stream its residents in.
 func to_town() -> void:
 	var body := game.get("player") as CharacterBody3D
-	var spot: Vector2 = WorldLayout.spawn("ponyville")
+	var spot: Vector2 = WorldLayout.spawn("horseville")
 	var at := Vector3(spot.x, 0.0, spot.y)
 	at.y = WorldTerrain.instance.height_at(at) + 0.5 if is_instance_valid(WorldTerrain.instance) else 1.0
 	body.global_position = at
@@ -575,7 +575,7 @@ func to_town() -> void:
 		for pony: Node in get_nodes_in_group("sim_ponies"):
 			if pony is Node3D and (pony as Node3D).global_position.distance_to(body.global_position) < 80.0: near += 1
 		if near >= 8: break
-	note("in Ponyville after %.0f s: %d ponies in the world" % [(Time.get_ticks_msec() - started) / 1000.0, get_nodes_in_group("sim_ponies").size()])
+	note("in Horseville after %.0f s: %d ponies in the world" % [(Time.get_ticks_msec() - started) / 1000.0, get_nodes_in_group("sim_ponies").size()])
 
 
 # ------------------------------------------------------------------------- packs
@@ -918,21 +918,21 @@ func pegasus_checks() -> void:
 		check(landed, "pegasus_ride_v2: N again lands; he is let go with his collision back")
 	else:
 		open("pegasus_ride_v2: the friend did not take off at this spot (%s)" % reason)
-	# Scootaloo: wings but no flight.
-	var scootaloo := load("res://world/characters/background/scootaloo.tres") as Resource
+	# Skataloo: wings but no flight.
+	var skataloo := load("res://world/characters/background/skataloo.tres") as Resource
 	var stand_in_script := GDScript.new()
 	stand_in_script.source_code = "extends Node\nvar identity: Resource\n"
 	stand_in_script.reload()
 	var stand_in: Node = stand_in_script.new()
-	stand_in.set("identity", scootaloo)
+	stand_in.set("identity", skataloo)
 	var patched_says := bool(ride.call("_is_pegasus", stand_in))
 	var base_script := (ride.get_script() as Script).get_base_script() as GDScript
 	var author: Node = base_script.new() if base_script != null else null
 	var author_says := bool(author.call("_is_pegasus", stand_in)) if author != null else false
-	check(scootaloo != null and scootaloo.get("can_fly") == false and not patched_says, "pegasus_ride_v2: Scootaloo (wings, can_fly false) is not a ride (2.2.1 alone: %s)" % author_says)
+	check(skataloo != null and skataloo.get("can_fly") == false and not patched_says, "pegasus_ride_v2: Skataloo (wings, can_fly false) is not a ride (2.2.1 alone: %s)" % author_says)
 	if author != null: author.free()
 	stand_in.free()
-	add_result("pegasus_ride_v2", "typing %s, stranger refused %s, held refused %s, ride %s, Scootaloo %s (2.2.1: %s)" % [typed_quiet, refused_stranger, held_refused, "ok" if mounted else "not here: " + reason, "refused" if not patched_says else "FLIES", "flies" if author_says else "refused"])
+	add_result("pegasus_ride_v2", "typing %s, stranger refused %s, held refused %s, ride %s, Skataloo %s (2.2.1: %s)" % [typed_quiet, refused_stranger, held_refused, "ok" if mounted else "not here: " + reason, "refused" if not patched_says else "FLIES", "flies" if author_says else "refused"])
 
 ## The largest rotation (radians) by which a limited joint's skeleton pose is outside its limits.
 var last_joint := ""

@@ -21,7 +21,7 @@ const SCENE_GAP := 25
 const MOMENTS := {
 	"sonic_rainboom": "{a} pulled off a Sonic Rainboom!", "air_show": "{a} put on an air show.",
 	"kiss_player": "{a} kissed {p}.", "cuddle": "{a} cuddled up to {p}.", "buck_player": "{a} bucked {p}!",
-	"give_house": "{a} gave {p} a house.", "send_letter": "{a} sent a letter to Princess Celestia.", "wake_up": "{a} woke up.", "pay_player": "{a} paid {p} some bits.",
+	"give_house": "{a} gave {p} a house.", "send_letter": "{a} sent a letter to Princess Celeste.", "wake_up": "{a} woke up.", "pay_player": "{a} paid {p} some bits.",
 	"give": "{a} gave {p} something.", "ask": "{a} asked {p} for a favour.", "offer_job": "{a} offered {p} work.",
 	"invite": "{a} invited {p} to a town event.", "sell": "{a} offered {p} a deal.", "buy": "{a} bought something from {p}.",
 }
@@ -178,7 +178,7 @@ static func day_number(calendar_day: int) -> int:
 	var clock: Node = loop.root.get_node_or_null("TimeOfDay") if loop != null else null
 	return maxi(1, calendar_day - (int(clock.get("first_day")) if clock != null else 0) + 1)
 
-## "Day 3 · 16:25–16:52 · Ponyville"
+## "Day 3 · 16:25–16:52 · Horseville"
 static func scene_line(scene: Dictionary) -> String:
 	var bits: Array[String] = ["Day %d" % day_number(int(scene.day))]
 	bits.append(clock(int(scene.start)) + ("" if int(scene.end) - int(scene.start) < 2 else "–" + clock(int(scene.end))))

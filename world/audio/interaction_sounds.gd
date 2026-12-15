@@ -94,6 +94,10 @@ static func _get_mixer(source: Node) -> Node3D:
 
 ## Optional composition-root scope clears voices/context on Game exit.
 static func setup(scene: Node) -> void:
+	# Direct scene boot can still be walking the root's children here.
+	if is_instance_valid(scene) and scene.is_inside_tree() and not scene.get_tree().root.is_node_ready():
+		setup.call_deferred(scene)
+		return
 	var mixer: Node3D = _get_mixer(scene)
 	if mixer == null: return
 	mixer._assign_scope(scene)
@@ -111,6 +115,10 @@ func _release_scope(scope_id: int) -> void:
 	reset_world(); _scope = null
 
 static func register_catalogue(source: Node, events: Dictionary) -> void:
+	# Direct scene boot can still be walking the root's children here.
+	if is_instance_valid(source) and source.is_inside_tree() and not source.get_tree().root.is_node_ready():
+		register_catalogue.call_deferred(source, events)
+		return
 	var mixer: Node3D = _get_mixer(source)
 	if mixer != null: mixer.add_catalogue(events)
 
@@ -125,6 +133,17 @@ static func play_event(source: Node3D, event: String, parameters: Dictionary = {
 	var mixer: Node3D = _get_mixer(source)
 	if mixer == null: return false
 	var played: bool = mixer.emit_event(event, source.global_position if at == Vector3.INF else at, source.get_instance_id(), parameters)
+	if played: mixer._watch_source(source)
+	return played
+
+## A short sound may outlast a fast-moving source's stay at the initial
+## position. A locator returns its current world point while its slot lives.
+static func play_moving(source: Node3D, event: String, locator: Callable, parameters: Dictionary = {}) -> bool:
+	var mixer: Node3D = _get_mixer(source)
+	if mixer == null or not locator.is_valid(): return false
+	var at: Variant = locator.call()
+	if not at is Vector3 or not at.is_finite(): return false
+	var played: bool = mixer.emit_event(event, at, source.get_instance_id(), parameters, locator)
 	if played: mixer._watch_source(source)
 	return played
 
@@ -299,7 +318,7 @@ func _configure(voice: Node, spec: Dictionary, params: Dictionary) -> void:
 func _gain(spec: Dictionary, params: Dictionary) -> float:
 	return maxf(-80.0, float(spec.volume_db) + float(params.volume_db) + linear_to_db(maxf(float(params.intensity), .0001)) - float(params.occlusion) * 8.0)
 
-func emit_event(event: String, at: Vector3, source_id: int, parameters: Dictionary = {}) -> bool:
+func emit_event(event: String, at: Vector3, source_id: int, parameters: Dictionary = {}, locator := Callable()) -> bool:
 	if not at.is_finite() or not _catalogue.has(event): _metrics.invalid_drops += 1; return false
 	var spec: Dictionary = _catalogue[event]
 	var cue: String = str(spec.cue)
@@ -339,6 +358,7 @@ func emit_event(event: String, at: Vector3, source_id: int, parameters: Dictiona
 	_configure(voice, spec, params)
 	if voice is Node3D: voice.global_position = at
 	_voice_state[index] = {"cue": cue, "priority": int(spec.priority), "source_id": source_id}
+	if voice is Node3D and locator.is_valid(): _voice_state[index]["locator"] = locator
 	_cooldowns[key] = now + float(spec.cooldown)
 	voice.play(); _metrics.played += 1
 	if index not in _active_shots: _active_shots.append(index)
@@ -441,7 +461,13 @@ func begin_loop(source: Node3D, event: String, parameters: Dictionary) -> int:
 	_configure(voice, spec, params); voice.volume_db = -80.0
 	if voice is Node3D: voice.global_position = source.global_position
 	var handle: int = _next_handle; _next_handle += 1
-	_loops[handle] = {"position": source.global_position, "index": index, "owner": weakref(source), "source_id": source_id, "cue": cue, "spec": spec, "params": params, "gain": -80.0, "stop": false, "fade": .2, "updated": Time.get_ticks_msec() * .001}
+	# A travelling source can enter earshot partway through a long field recording.
+	var start:=0.
+	var asked:Variant=parameters.get("start_seconds",0.)
+	if typeof(asked) in [TYPE_INT,TYPE_FLOAT] and is_finite(float(asked)) and asked>0.:
+		var duration:float=voice.stream.get_length()
+		if duration>0.:start=fposmod(float(asked),duration)
+	_loops[handle] = {"start":start, "position": source.global_position, "index": index, "owner": weakref(source), "source_id": source_id, "cue": cue, "spec": spec, "params": params, "gain": -80.0, "stop": false, "fade": .2, "updated": Time.get_ticks_msec() * .001}
 	_watch_source(source)
 	return handle
 
@@ -499,7 +525,13 @@ func _process(delta: float) -> void:
 	var foreground: bool = not _foreground.is_empty()
 	# Admission/finish/steal keep this bounded list; idle slots need no frame polling.
 	for i: int in _active_shots:
-		if _voices[i].playing and int(_voice_state[i].priority) >= 3: foreground = true; break
+		if not _voices[i].playing: continue
+		if int(_voice_state[i].priority) >= 3: foreground = true
+		if _voice_state[i].has("locator"):
+			var locate: Callable = _voice_state[i].locator
+			if locate.is_valid():
+				var point: Variant = locate.call()
+				if point is Vector3 and point.is_finite(): _voices[i].global_position = point
 	_mix.step(delta, _indoor, _underwater, foreground)
 	for handle: int in _loops.keys():
 		var loop: Dictionary = _loops[handle]
@@ -511,7 +543,9 @@ func _process(delta: float) -> void:
 		var target: float = _gain(loop.spec, loop.params) if audible else -80.0
 		loop.gain = lerpf(float(loop.gain), target, 1.0 - exp(-delta * (6.67 if not loop.stop else 5.0 / float(loop.fade))))
 		voice.volume_db = float(loop.gain)
-		if audible and not voice.playing: voice.play()
+		if audible and not voice.playing:
+			voice.play(loop.start)
+			loop.start=0.
 		elif not audible and float(loop.gain) < -65.0:
 			voice.stop()
 			if bool(loop.stop): _remove_loop(handle)

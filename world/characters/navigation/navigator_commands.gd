@@ -211,9 +211,9 @@ static func command_location(nav: Node, id: String) -> Vector3:
 	if place.get("open_ground", false):
 		location_cache[id] = [at, Time.get_ticks_msec(), place.get("node")]
 		return at
-	# A landmark that is a home (Fluttershy's cottage) means meeting at its front door, outside
+	# A landmark that is a home (Flustershy's cottage) means meeting at its front door, outside
 	# (2026-10-24 tester: "her cottage" resolved to a cell just inside her door, so a lead from
-	# indoors walked out, turned back in and jammed in the doorway; tools/fluttershy/route_probe.gd).
+	# indoors walked out, turned back in and jammed in the doorway; tools/flustershy/route_probe.gd).
 	var home := _landmark_home(tree, place)
 	if home != null:
 		var front: Vector3 = home.outside()

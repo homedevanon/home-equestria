@@ -1,10 +1,10 @@
 extends Node3D
-## Ponyville soundscape (dev 2026-11-10: "a soundscape, fuck, a soundscape"). A child of the
+## Horseville soundscape (dev 2026-11-10: "a soundscape, fuck, a soundscape"). A child of the
 ## Ambience node (world/ambience.gd), which keeps wind, the forest bed, crickets, birds and steps.
 ## This adds the sounds of a place somebody lives in, and puts each one where its source is, so
 ## it comes from a direction and fades with distance (the headset hears it in space):
 ##   fountain on the plaza (silent while iced over) · the windmill · chickens at the barn and at
-##   Fluttershy's cottage · wind chimes at the cottage and the boutique on a breezy day ·
+##   Flustershy's cottage · wind chimes at the cottage and the boutique on a breezy day ·
 ##   a hearth at the nearest lit house ·
 ##   frogs at the nearest water on warm nights · an owl in a nearby tree at night ·
 ##   the town bell on the hour · a rooster at dawn ·

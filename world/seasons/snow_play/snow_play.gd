@@ -62,6 +62,7 @@ var pickup: Node
 var inventory_override: Node
 var cover_override := -1.0
 var _active := false
+var _high_ground := false
 var _snowballs: Array[RigidBody3D] = []
 var _stacks: Array[Node3D] = []
 var _piles: Dictionary = {}          # key -> pile
@@ -105,6 +106,11 @@ func setup(state: Node) -> void:
 	tick()
 
 # ------------------------------------------------------------------ queries
+
+func set_high_ground(enabled: bool) -> void:
+	if enabled == _high_ground: return
+	_high_ground = enabled
+	if is_inside_tree() and is_instance_valid(pickup): tick()
 
 func active() -> bool: return _active
 
@@ -163,10 +169,11 @@ func _on_day(day: int) -> void:
 func tick() -> void:
 	if not is_inside_tree(): return
 	var cover := snow_cover()
-	_set_active(cover > 0.001)
+	_set_active(cover > 0.001 or _high_ground)
 	if cover <= 0.001 and not stacks().is_empty():
 		var gone := false
 		for stack: Node3D in stacks().duplicate():
+			if stack.global_position.y >= 500.0 and cover_at(stack.global_position) > SCOOP_COVER: continue
 			if bool(stack.call("melt_by", SLOW_TICK / MELT_SECONDS)):
 				_remove_stack(stack); gone = true
 		if gone: mark_dirty()

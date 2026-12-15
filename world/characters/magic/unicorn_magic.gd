@@ -2,6 +2,10 @@ class_name UnicornMagic
 extends Node3D
 ## Every unicorn spell uses the accepted GMod MLP Magic Auras effect. The horn's
 ## anchor follows its skin's dominant bone; lifted objects and door bursts share MagicAura.
+## A spell or held object began driving the horn. Visuals can sleep until
+## this transition, including those provided by optional mods.
+signal lighting_started
+
 const COLORS_PATH := "res://world/characters/magic_colors.json"
 const MAGIC_AURA := preload("res://world/characters/magic/magic_aura.gd")
 const RISE_SECONDS := 0.18
@@ -42,7 +46,7 @@ static func color_for(identity: Resource) -> Color:
 
 
 ## The colour as the glow shows it: the canonical hue, pushed saturated and bright, so a pale
-## canon magic (Celestia's cream, Trixie's pink) still reads unmistakably as its hue.
+## canon magic (Celeste's cream, Trixie's pink) still reads unmistakably as its hue.
 static func vivid(c: Color) -> Color:
 	return Color.from_hsv(c.h, clampf(lerpf(c.s, 1.0, 0.5), 0.62, 1.0), 1.0)
 
@@ -64,7 +68,7 @@ func is_lit() -> bool:
 func cast(seconds := 2.5) -> bool:
 	if not _build(): return false
 	_left = maxf(_left, seconds)
-	set_process(true)
+	_light_up()
 	return true
 
 ## Excited unicorn (excitement.gd): a brief horn flare with a small burst of sparkles at its tip.
@@ -77,7 +81,12 @@ func sparkle() -> bool:
 func hold(on: bool) -> void:
 	if on and not _build(): return
 	_held = on
-	if on: set_process(true)
+	if on: _light_up()
+
+func _light_up() -> void:
+	if is_processing(): return
+	set_process(true)
+	lighting_started.emit()
 
 ## First-person horn visibility persists across separate casts and recreated aura nodes.
 func set_visual_layer(layer: int) -> void:

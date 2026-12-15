@@ -1079,7 +1079,7 @@ void test_horizon() {
 	CHECK(std::fabs(air_max_safe_speed(need, 0.5f, 30.0f, 10.0f, 400.0f) - 350.0f) < 0.05f, "max safe speed inverts it");
 	CHECK(air_max_safe_speed(9.0f, 0.5f, 30.0f, 10.0f, 400.0f) == 0.0f, "inside the margin: must stop");
 	CHECK(air_max_safe_speed(1e6f, 0.5f, 30.0f, 10.0f, 40.0f) == 40.0f, "capped at the profile speed");
-	std::printf("  Rainbow Dash 350 m/s, 0.5 s latency, 30 m/s^2 braking, 10 m margin: %.0f m known-safe needed\n",
+	std::printf("  Blue Fast 350 m/s, 0.5 s latency, 30 m/s^2 braking, 10 m margin: %.0f m known-safe needed\n",
 			double(need));
 	TestAirSpace s;
 	s.add_tiles(box(0, 0, 0, 64, 32, 32), Cell::FREE); // unknown beyond x = 64

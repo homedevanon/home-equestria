@@ -2,6 +2,7 @@
 // Each block below names the line of native_follow_driver.gd or pony_navigator.gd it repeats.
 #include "nav_follow_native.h"
 
+#include "pony_locomotion_core.h"
 #include "pony_navigation_native.h"
 
 #include <godot_cpp/classes/character_body3d.hpp>
@@ -9,11 +10,13 @@
 #include <godot_cpp/classes/geometry3d.hpp>
 #include <godot_cpp/classes/navigation_agent3d.hpp>
 #include <godot_cpp/classes/node3d.hpp>
+#include <godot_cpp/classes/os.hpp>
 #include <godot_cpp/classes/scene_tree.hpp>
 #include <godot_cpp/classes/script.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
+#include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/utility_functions.hpp>
 #include <godot_cpp/variant/vector2.hpp>
 
@@ -38,6 +41,7 @@ struct Names {
 	StringName pony{ "pony" };
 	StringName followers{ "_followers" };
 	StringName ground_velocity{ "_ground_velocity" };
+	StringName crowd_batched{ "_crowd_batched" };
 	StringName native_follow_sync{ "native_follow_sync" };
 	StringName stop{ "stop" };
 	StringName native_apply{ "_native_apply" };
@@ -73,12 +77,10 @@ Names &names() {
 	return value;
 }
 
-// is_instance_valid() by id, without the binding lookup when the object is gone.
+// Godot 4.5 ObjectDB::get_instance checks the generation and returns null for a
+// freed ID before fetching its binding. Avoid doing that same lookup twice.
 Object *alive(ObjectID p_id) {
-	if (!p_id.is_valid() || internal::gdextension_interface_object_get_instance_from_id(uint64_t(p_id)) == nullptr) {
-		return nullptr;
-	}
-	return ObjectDB::get_instance(p_id);
+	return p_id.is_valid() ? ObjectDB::get_instance(uint64_t(p_id)) : nullptr;
 }
 
 PackedInt64Array handle_of(Object *p_navigator) {
@@ -148,8 +150,10 @@ void PonyNavFollowDriverNative::refresh_peers() {
 	peers_dirty = false;
 	peer_navs.clear();
 	peer_ponies.clear();
+	peer_core_velocity.clear();
 	peer_keys.clear();
 	peer_slots.clear();
+	const bool direct_velocity = !OS::get_singleton()->get_cmdline_user_args().has("--core-fields=off");
 	SceneTree *tree = get_tree();
 	TypedArray<Node> group = tree != nullptr ? tree->get_nodes_in_group("pony_navigators") : TypedArray<Node>();
 	for (int64_t i = 0; i < group.size(); i++) {
@@ -162,6 +166,11 @@ void PonyNavFollowDriverNative::refresh_peers() {
 		peer_navs.push_back(ObjectID(navigator->get_instance_id()));
 		Node3D *pony = Object::cast_to<Node3D>(navigator->get(names().pony));
 		peer_ponies.push_back(pony != nullptr ? ObjectID(pony->get_instance_id()) : ObjectID());
+		// _crowd_join checks the body's script chain before admitting its
+		// navigator. As in the crowd batch, use direct fields only for that
+		// native body type. Unbatched ponies and stubs keep the property read.
+		const PonyFields motor(pony, direct_velocity);
+		peer_core_velocity.push_back(motor.core != nullptr && bool(navigator->get(names().crowd_batched)));
 		PackedInt64Array handle = handle_of(navigator);
 		peer_keys.push_back(handle.size() == 2 ? ((handle[0] << 32) | handle[1])
 											   : ((int64_t(1) << 62) | (int64_t(navigator->get_instance_id()) & int64_t(0xffffffffffff))));
@@ -387,11 +396,14 @@ int64_t PonyNavFollowDriverNative::native_batch(double p_delta) {
 		if (peer_stamp[i] == frame) {
 			continue;
 		}
-		Node *navigator = Object::cast_to<Node>(alive(peer_navs[i]));
+		// refresh_peers stored IDs only after checking Node / Node3D. The ID
+		// includes the generation, so a live entry still has that native type.
+		// Revalidate both IDs and tree membership, without two ClassDB casts.
+		Node *navigator = static_cast<Node *>(alive(peer_navs[i]));
 		if (navigator == nullptr) {
 			continue;
 		}
-		Node3D *pony = Object::cast_to<Node3D>(alive(peer_ponies[i]));
+		Node3D *pony = static_cast<Node3D *>(alive(peer_ponies[i]));
 		if (pony == nullptr || !pony->is_inside_tree()) {
 			continue;
 		}
@@ -402,7 +414,9 @@ int64_t PonyNavFollowDriverNative::native_batch(double p_delta) {
 		key_rows.push_back(-1);
 		key_rows.push_back(peer_keys[i]);
 		position_rows.push_back(pony->get_global_position());
-		velocity_rows.push_back(ground_velocity_of(pony));
+		// _ground_velocity is the native ground_velocity field, updated by
+		// the motor. Read it anew for every observer in every batch.
+		velocity_rows.push_back(peer_core_velocity[i] ? static_cast<PonyLocomotionCore *>(pony)->ground_velocity : ground_velocity_of(pony));
 		heading_rows.push_back(pony->get_rotation().y);
 		input_rows.insert(input_rows.end(), size_t(INPUT_STRIDE), 0.0f);
 	}
@@ -485,7 +499,7 @@ TypedArray<Node> PonyNavFollowDriverNative::native_nearby_navigators(const Vecto
 	// nearby_navigators(): the snapshot's navigators whose pony stands within the radius.
 	TypedArray<Node> result;
 	for (const ObjectID &id : peer_navs) {
-		Node *navigator = Object::cast_to<Node>(alive(id));
+		Node *navigator = static_cast<Node *>(alive(id));
 		if (navigator == nullptr) {
 			continue;
 		}

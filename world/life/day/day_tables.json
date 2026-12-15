@@ -102,7 +102,7 @@
       "when": {
         "wings": true,
         "not_id": [
-          "rainbow_dash"
+          "blue_fast"
         ]
       },
       "target": "sky_host",
@@ -297,7 +297,7 @@
       "target": "cider_press",
       "when": {
         "only_id": [
-          "applejack",
+          "applesack",
           "big_mcintosh"
         ],
         "event": "cider_season"
@@ -319,7 +319,7 @@
       "target": "saa_plot",
       "when": {
         "only_id": [
-          "applejack",
+          "applesack",
           "big_mcintosh",
           "apple_bloom"
         ],
@@ -342,7 +342,7 @@
       "target": "cider_stand",
       "when": {
         "only_id": [
-          "applejack",
+          "applesack",
           "big_mcintosh"
         ],
         "event": "cider_season"
@@ -364,7 +364,7 @@
       "target": "orchard",
       "when": {
         "only_id": [
-          "applejack",
+          "applesack",
           "big_mcintosh"
         ],
         "event": "applebuck_season"
@@ -387,7 +387,7 @@
       "when": {
         "event": "cider_season",
         "not_id": [
-          "applejack",
+          "applesack",
           "big_mcintosh"
         ]
       },
@@ -549,7 +549,7 @@
       "when": {
         "event": "winter_wrap_up",
         "only_id": [
-          "fluttershy"
+          "flustershy"
         ]
       },
       "phrase": "wake the animals at {target}",
@@ -587,7 +587,7 @@
         "landmark:sugarcube_corner",
         "landmark:goldenoaklibrary_01",
         "landmark:cloudsdale_hotdogstand_01",
-        "landmark:ponyville_market"
+        "landmark:horseville_market"
       ],
       "items": {
         "landmark:kiosk_01_01": [
@@ -619,7 +619,7 @@
           "hay dogs",
           "a lemonade"
         ],
-        "landmark:ponyville_market": [
+        "landmark:horseville_market": [
           "some vegetables",
           "fresh apples",
           "a carrot dog",
@@ -656,7 +656,7 @@
     },
     "sky_host": {
       "ponies": [
-        "rainbow_dash"
+        "blue_fast"
       ]
     },
     "garden": {
@@ -842,7 +842,7 @@
     "mail": [
       "the flag is up",
       "she's expecting a letter",
-      "maybe a postcard from Canterlot"
+      "maybe a postcard from Cantertown"
     ],
     "wood": [
       "the evenings are getting chilly",
@@ -950,38 +950,38 @@
   },
   "overrides": {
     "_why": "Per-pony weight multipliers by action (0 = never). Anyone not listed uses the plain weights.",
-    "rainbow_dash": {
+    "blue_fast": {
       "fly": 4.0,
       "nap": 2.0,
       "read": 1.2,
       "spa_walk_in": 0.3,
       "eat_hayburger": 1.3
     },
-    "twilight_sparkle": {
+    "purple_smart": {
       "read": 4.0,
       "stargaze": 2.0,
       "cook": 0.5
     },
-    "fluttershy": {
+    "flustershy": {
       "nap": 0.8,
       "visit": 1.5,
       "spa_walk_in": 2.5,
       "fish": 0.0
     },
-    "pinkie_pie": {
+    "ponka_po": {
       "visit": 2.5,
       "eat": 1.6,
       "eat_hayburger": 1.5,
       "cook": 1.5
     },
-    "rarity": {
+    "charity": {
       "buy": 2.0,
       "go_to": 1.3,
       "spa_walk_in": 2.5,
       "fish": 0.3,
       "cook": 0.6
     },
-    "applejack": {
+    "applesack": {
       "nap": 0.3,
       "read": 0.5,
       "cook": 1.2,

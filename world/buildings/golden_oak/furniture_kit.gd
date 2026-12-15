@@ -3,7 +3,7 @@ extends RefCounted
 ## The returned frame is in real metres. Set its transform BEFORE adding it to the world.
 
 const FURNISHER := preload("res://world/interiors/interior_furnisher.gd")
-const BED := preload("res://world/props/ponyville/pony_bed.scn")
+const BED := preload("res://world/props/horseville/pony_bed.scn")
 const BOOKS := preload("res://world/books/shelf_books.gd")
 const SEAT := preload("res://world/life/seat.gd")
 var _stylist := FURNISHER.new()

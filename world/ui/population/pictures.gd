@@ -1,7 +1,7 @@
 extends RefCounted
 ## Pictures for the "Who lives where" cards (world/ui/population/population_window.gd).
 ## card_texture: an approved show vector when one exists, else the baked photo of her in-game
-## model, else a coat disc with her cutie mark from the map icon atlas (as the journal draws
+## model, else a coat disc with her flank mark from the map icon atlas (as the journal draws
 ## her), else a plain coat disc with the first letter of her name. Never null.
 ## Photos are baked by tools/population/bake_portraits.gd; vectors stay empty in the beta.
 ## Every texture is made once and kept for the session.
@@ -46,7 +46,7 @@ static func _load(path: String) -> Texture2D:
 
 
 ## The fallback disc as an image of SIDE pixels: coat with a darker rim, then her mark, or the
-## first letter of her name when the atlas has no mark for her (blank flanks, Cheerilee, Spike,
+## first letter of her name when the atlas has no mark for her (blank flanks, Teacherlee, Spike,
 ## Zecora).
 static func disc_image(id: String) -> Image:
 	PONY_DATA.load_icons()
@@ -92,10 +92,10 @@ static func _modded(id: String) -> Resource:
 	return (load("res://world/population/population_choices.gd") as GDScript).call("scene_identity", id)
 
 
-## Her own cutie mark picture as a square image, or null.
+## Her own flank mark picture as a square image, or null.
 static func _own_mark(id: String) -> Image:
 	var own: Resource = _modded(id)
-	var texture: Texture2D = own.get("cutie_mark") as Texture2D if own != null else null
+	var texture: Texture2D = own.get("flank_mark") as Texture2D if own != null else null
 	var image: Image = texture.get_image() if texture != null else null
 	if image == null or image.is_empty(): return null
 	if image.is_compressed() and image.decompress() != OK: return null

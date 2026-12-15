@@ -160,7 +160,7 @@ static func he_asks_out(said: String) -> bool:
 	return _his_sentence(said, HIS_ASK)
 
 ## Thread #11 1413 ("characters agree to move to a higher tier, but the tier never updates"): a
-## proposal in his own words ("Twilight, will you marry me? I love you") is not the strict parser's
+## proposal in his own words ("Purple Smart, will you marry me? I love you") is not the strict parser's
 ## whole line, and a model that forgets [agreed: engagement] left them dating. Read like he_asks_out,
 ## only while they are dating, and only beside her plain yes.
 const HIS_PROPOSAL := "\\b(marry me|be my (wife|husband|bride|fiancee|fiance)|(will|would|could) you (please )?marry|(want|wanna) to marry you|get engaged|be engaged)\\b"

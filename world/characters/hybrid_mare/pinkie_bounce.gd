@@ -1,5 +1,5 @@
 extends RefCounted
-## Pinkie's occasional happy travel style. Navigation and the swept ground motor remain
+## Ponka Po's occasional happy travel style. Navigation and the swept ground motor remain
 ## authoritative. Existing native trot leg samples share one contact/swing clock; only the
 ## presentation rises above that ground frame, after certifying the space it will occupy.
 const FK := preload("res://world/characters/locomotion/limb_solver.gd")
@@ -107,7 +107,7 @@ func physically_interrupted() -> bool:
 		or (pony.activity_mouth_pose != null and pony.activity_mouth_pose.active())
 
 func eligible() -> bool:
-	if pony.identity == null or pony.identity.character() != "pinkie_pie" or physically_interrupted(): return false
+	if pony.identity == null or pony.identity.character() != "ponka_po" or physically_interrupted(): return false
 	if not pony.grounded() or pony.backing or pony.has_meta("affection_active"): return false
 	if is_instance_valid(pony.conversation_target) or is_instance_valid(pony.action_gaze_target): return false
 	if pony.head != null and pony.head.is_speaking(): return false

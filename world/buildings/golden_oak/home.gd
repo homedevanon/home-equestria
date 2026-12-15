@@ -16,7 +16,7 @@ static var SWEEP_MEMO := true
 ## 2026-11-19 (board "Ponies stall leaving upstairs rooms", tools/interiors_nav/test_upstairs_exit.gd):
 ## the room's route capsule takes the pony profile's radius (0.45 m for a mare), wider than her
 ## physical controller (0.19 m). Where furniture stands closer than that (the boutique's shelf
-## cabinet beside the stair foot, Sweetie Belle's bedroom door post) no leg from where she stands
+## cabinet beside the stair foot, Squeaky Belle's bedroom door post) no leg from where she stands
 ## sweeps clear, the graph answers "stay where you are" and she froze until HouseTravel gave up
 ## after 15 s. When neither the full envelope nor the peer-free retry finds a route, the same search
 ## runs once more with NARROW_SCALE of the radius (never below her controller's own capsule), static
@@ -25,10 +25,10 @@ static var SWEEP_MEMO := true
 static var NARROW_FALLBACK := true
 const NARROW_SCALE := 2.0 / 3.0
 ## 2026-11-21 (navigation lane, card 404 in the bench world, tools/profile/nav_stall_probe.gd):
-## the world's grown mares are body_scale 1.35 (Twilight Sparkle, Rarity: profile radius 0.61 m,
+## the world's grown mares are body_scale 1.35 (Purple Smart, Charity: profile radius 0.61 m,
 ## controller 0.26 m), so even NARROW_FALLBACK's capsule (0.41 m) overlapped the bed or the bedroom
 ## door post where they stood after a rest, every leg from there was "not clear" before it began,
-## and the room answered "stay" until the stuck-pony rescue moved them (Sweetie Belle, a filly, the
+## and the room answered "stay" until the stuck-pony rescue moved them (Squeaky Belle, a filly, the
 ## same at her own scale). The lab's unscaled mare (0.45 m) never showed it. When the narrow search
 ## also finds nothing, it runs once more with the legs that leave her standing spot swept by her
 ## own controller's capsule (static world only); every other leg keeps the narrow capsule, and the
@@ -61,15 +61,15 @@ func configure(layout: Dictionary, interior: Node3D, door_leaf: Node3D) -> void:
 	entry_point = layout.get("door_inside", Vector3(.16, 0, 4.5))
 	floors = [Rect2(-radius, -radius, radius * 2, radius * 2), Rect2(doorway.x - door_width * .5, 4.0, door_width, doorway.z - 4.0)]
 	stair_path.assign(interior.get_meta("stair_path", []))
-	bed = interior.ensure_bed("twilight_sparkle")
+	bed = interior.ensure_bed("purple_smart")
 	for target: Node in interior.find_children("*", "Node3D", true, false):
 		if target.has_meta("bed_size"):
 			target.set_meta("house", self)
 
-## Existing saves keep their chosen home. New-world Twilight gets her library.
+## Existing saves keep their chosen home. New-world Purple Smart gets her library.
 func configure_owner(homes: Dictionary) -> bool:
-	var adopt := not homes.has("twilight_sparkle") or str(homes.twilight_sparkle) == PLACE
-	set_meta("reserved_for", "twilight_sparkle" if adopt else "")
+	var adopt := not homes.has("purple_smart") or str(homes.purple_smart) == PLACE
+	set_meta("reserved_for", "purple_smart" if adopt else "")
 	return adopt
 
 func set_sleepers(ids: Array) -> void:

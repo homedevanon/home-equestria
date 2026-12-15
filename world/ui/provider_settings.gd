@@ -696,7 +696,7 @@ func _readme_text()->String:
 A .md file in this folder replaces the game's prompt file with the same name:
 
   system.md          shared dialogue rules for every pony
-  <pony>.md          one pony's persona, e.g. rainbow_dash.md, derpy_hooves.md
+  <pony>.md          one pony's persona, e.g. blue_fast.md, derpy_hooves.md
 
 Write plain text, like the originals: who she is, how she talks, what she cares about.
 Delete a file to go back to the game's version. Changes apply the next time you save the

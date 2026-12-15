@@ -11,19 +11,13 @@ render_mode unshaded, blend_add, cull_back, shadows_disabled, depth_draw_never;
 global uniform vec4 interior_light;
 uniform float begin_distance = 55.0;
 uniform float fade_width = 4.0;
-uniform vec3 night_lit : source_color = vec3(1.0, 0.66, 0.30);
-uniform float strength = 0.72;
+uniform float strength = 1.26;
 // Metres from the house centre: no glow at the first, full at the second.
 uniform vec2 close_fade = vec2(5.0, 11.0);
 
 varying float v_glow;
 
-float hash11(float p) {
-	p = fract(p * 0.1031);
-	p *= p + 33.33;
-	p *= p + p;
-	return fract(p);
-}
+#include "res://world/buildings/window_glow/lamp_glass.gdshaderinc"
 
 void vertex() {
 	// INSTANCE_CUSTOM: xyz = the house's world centre, w = its seed in [0, 1), +1 while lit.
@@ -33,16 +27,14 @@ void vertex() {
 	float seed = fract(INSTANCE_CUSTOM.w);
 	float lit = step(1.0, INSTANCE_CUSTOM.w);
 	float near = smoothstep(close_fade.x, close_fade.y, dist) * (1.0 - clamp((dist - begin_distance) / fade_width, 0.0, 1.0));
-	float shade = 0.82 + 0.18 * hash11(float(INSTANCE_ID) * 3.17 + seed * 57.0);
-	float breath = sin(TIME * (1.7 + seed * 1.9) + seed * 40.0) * sin(TIME * 0.61 + seed * 17.0);
-	v_glow = lit * night * near * shade * (1.0 + 0.07 * breath);
+	float from_pane = distance(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);
+	float outside = smoothstep(0.42, 1.8, from_pane);
+	v_glow = lit * night * near * outside * lamp_shade(seed, float(INSTANCE_ID), TIME);
 	if (v_glow <= 0.001) {
 		VERTEX = vec3(0.0);
 	}
 }
 
 void fragment() {
-	vec2 p = UV * 2.0 - 1.0;
-	float soft = 1.0 - 0.28 * smoothstep(0.2, 1.0, length(p * vec2(0.9, 1.0)));
-	ALBEDO = night_lit * strength * v_glow * soft;
+	ALBEDO = lamplit_glass(UV) * (strength * v_glow);
 }

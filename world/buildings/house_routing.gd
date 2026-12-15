@@ -73,6 +73,8 @@ static func _lane_route(context: Node3D, from:Vector3,to:Vector3) -> Array[Vecto
 	return route
 
 static func _room_centre(context: Node3D, room:int) -> Vector3:
+	if context.has_meta("room_centres"):
+		return context.to_global(context.get_meta("room_centres")[room])
 	var r:Rect2=(context.floors as Array[Rect2])[room]
 	return context.to_global(Vector3(r.get_center().x,(context.floor_y as float),r.get_center().y))
 
@@ -92,6 +94,10 @@ static func _room_of(context: Node3D, point:Vector3) -> int:
 	return -1
 
 static func local_waypoint(context: Node3D, from:Vector3,to:Vector3) -> Vector3:
+	if context.has_meta("cottage_paths") and from.is_finite() and to.is_finite():
+		var paths: RefCounted = context.get_meta("cottage_paths")
+		var step: Vector3 = paths.waypoint(context,from,to)
+		if step.is_finite(): return step
 	var around:=(context._around_furniture(from,to) as Vector3)
 	if around.is_finite():return around
 	# Single rooms always returned the destination, even after 80 containment probes.

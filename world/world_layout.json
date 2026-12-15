@@ -1,9 +1,9 @@
 {
-  "_adjacent_why": "pairs allowed to touch: canon neighbours (Ponyville/orchards/Everfree/Zecora) and Cloudsdale, which floats 600 m above whatever is under it.",
+  "_adjacent_why": "pairs allowed to touch: canon neighbours (Horseville/orchards/Everfree/Zecora) and Cloudsdale, which floats 600 m above whatever is under it.",
   "_comment": "World frame for the 15 km Equestria (WORLD.md). Centres are world metres (+X east, -Z north). Native zones carry a zone-local footprint (xmin,zmin,xmax,zmax); zones.json origins are derived by tools/world_layout.py --write-zones. Generated regions are placed by canon pixel through `canon`. footprint_source approx = to be measured by tools/inspect_zone.gd --footprint when the zone is stitched (Phase 3).",
   "adjacent": [
     [
-      "ponyville",
+      "horseville",
       "sweet_apple_acres"
     ],
     [
@@ -16,10 +16,10 @@
     ],
     [
       "everfree",
-      "ponyville"
+      "horseville"
     ],
     [
-      "canterlot",
+      "cantertown",
       "cloudsdale"
     ],
     [
@@ -30,11 +30,11 @@
   "canon": {
     "image": "docs/reference/equestria-map.jpg",
     "m_per_px": 16.0,
-    "ponyville_px": [
+    "horseville_px": [
       505.0,
       455.0
     ],
-    "ponyville_world": [
+    "horseville_world": [
       137.0,
       -227.0
     ],
@@ -45,15 +45,15 @@
   },
   "links": [
     {
-      "from": "ponyville",
-      "id": "road_ponyville_sweet_apple_acres",
+      "from": "horseville",
+      "id": "road_horseville_sweet_apple_acres",
       "kind": "road",
       "to": "sweet_apple_acres",
       "width": 6.0
     },
     {
-      "from": "ponyville",
-      "id": "road_ponyville_everfree",
+      "from": "horseville",
+      "id": "road_horseville_everfree",
       "kind": "road",
       "to": "everfree",
       "width": 4.0
@@ -66,8 +66,8 @@
       "width": 3.0
     },
     {
-      "from": "ponyville",
-      "id": "road_ponyville_whitetail",
+      "from": "horseville",
+      "id": "road_horseville_whitetail",
       "kind": "road",
       "to": "whitetail_woods",
       "via": [
@@ -79,10 +79,10 @@
       "width": 5.0
     },
     {
-      "from": "ponyville",
-      "id": "road_ponyville_canterlot",
+      "from": "horseville",
+      "id": "road_horseville_cantertown",
       "kind": "road",
-      "to": "canterlot",
+      "to": "cantertown",
       "via": [
         [
           400.0,
@@ -92,15 +92,15 @@
       "width": 6.0
     },
     {
-      "from": "ponyville",
-      "id": "road_ponyville_heartland",
+      "from": "horseville",
+      "id": "road_horseville_heartland",
       "kind": "road",
       "to": "heartland",
       "width": 5.0
     },
     {
-      "from": "canterlot",
-      "id": "road_canterlot_baltimare",
+      "from": "cantertown",
+      "id": "road_cantertown_baltimare",
       "kind": "road",
       "to": "baltimare",
       "via": [
@@ -142,15 +142,15 @@
     {
       "depth": 2.5,
       "from": "saddle_lake",
-      "id": "river_saddle_ponyville",
+      "id": "river_saddle_horseville",
       "kind": "river",
-      "to": "ponyville",
+      "to": "horseville",
       "width": 14.0
     },
     {
       "depth": 3.0,
-      "from": "ponyville",
-      "id": "river_ponyville_sea",
+      "from": "horseville",
+      "id": "river_horseville_sea",
       "kind": "river",
       "to": "horseshoe_bay",
       "via": [
@@ -195,10 +195,10 @@
         186.0
       ],
       "footprint_source": "measured",
-      "id": "ponyville",
+      "id": "horseville",
       "kind": "town",
       "lighting": "default",
-      "name": "Ponyville",
+      "name": "Horseville",
       "radius": 350.0,
       "spawn": [
         132.0,
@@ -406,29 +406,34 @@
       "radius": 1300.0
     },
     {
-      "_note": "placed in tools/layout_lab.gd",
+      "_note": "Sun Court. Spawn on the approach, clear of the central fountain.",
       "biome": "mountain",
       "canon_px": [
         545.0,
         345.0
       ],
       "center": [
-        780.0,
-        240.0,
-        -1990.0
+        303.0,
+        805.0,
+        -2570.0
       ],
-      "elevation": 250.0,
+      "spawn": [
+        422.253,
+        -2280.264
+      ],
+      "spawn_height": 794.3313,
+      "elevation": 805.0,
       "footprint": [
-        -630.0,
-        -450.0,
-        600.0,
-        260.0
+        -340.0,
+        -326.0,
+        340.0,
+        326.0
       ],
-      "footprint_source": "meshes: Houses/Walls/Trees/Decor bounds (tools/glb_bounds.py); town ground y 0..50 local",
-      "id": "canterlot",
+      "footprint_source": "Mount Canter public ground including the approach and western shelf",
+      "id": "cantertown",
       "kind": "city",
       "lighting": "default",
-      "name": "Canterlot",
+      "name": "Cantertown",
       "radius": 1264.0,
       "generated": {
         "flatten": false,

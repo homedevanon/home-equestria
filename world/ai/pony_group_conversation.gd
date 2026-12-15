@@ -153,7 +153,7 @@ func decode_lines(text: String, turn: int, contexts: Dictionary) -> Dictionary:
 	if ambient and not checked.is_empty() and checked[0].speaker_id != members[0]: return {"error": "The selected initiator must speak first"}
 	return {"beats": checked}
 
-## "[felt: pleased] applejack: Howdy." becomes "applejack: [felt: pleased] Howdy." (relationship
+## "[felt: pleased] applesack: Howdy." becomes "applesack: [felt: pleased] Howdy." (relationship
 ## overhaul 2026-11-21, design 4.1): the first colon of a line that begins with a tag is the tag's own,
 ## so the line would be lost whole. Tag syntax only: the line's words are not read. A line whose
 ## leading tags are not followed by a participant's name is returned unchanged.

@@ -1,5 +1,5 @@
 extends Node3D
-## Real Ponyville restaurant: an open room, voluntary customer visits and paid counter work.
+## Real Horseville restaurant: an open room, voluntary customer visits and paid counter work.
 const FRONT := preload("res://world/buildings/hayburger/hayburger_front.gd")
 const ROOM := preload("res://world/buildings/hayburger/hayburger_interior.gd")
 const SHELL := preload("res://world/buildings/hayburger/hayburger_shell.gd")

@@ -81,6 +81,9 @@ class PonyNavFollowDriverNative : public Node {
 	bool peers_dirty = true;
 	std::vector<ObjectID> peer_navs;
 	std::vector<ObjectID> peer_ponies;
+	// The crowd batch has opted this body into direct locomotion reads.
+	// Keep the decision with the snapshot, never a body pointer or a velocity.
+	std::vector<uint8_t> peer_core_velocity;
 	std::vector<int64_t> peer_keys;
 	std::vector<int64_t> peer_stamp;
 	std::unordered_map<uint64_t, int64_t> peer_slots;

@@ -1,0 +1,12 @@
+{
+	"format": 1,
+	"layers": {
+		"ponyville_overhaul_compat": {
+			"files": 1,
+			"paths": [
+				"autoload/quality.gd"
+			],
+			"sha256": "0487e4762954aad955ea7f1cd74912b2d5a527dd24a7a75503e2981fa1eecfcf"
+		}
+	}
+}

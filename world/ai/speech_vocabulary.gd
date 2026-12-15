@@ -7,11 +7,12 @@ extends RefCounted
 ## addressing and the pony both see the real name. Names come from the AI profiles (name, aliases),
 ## world_layout.json regions and the map's landmarks.
 const ADDRESSEE := preload("res://world/ai/addressee.gd")
+const NAMES := preload("res://world/names/names.gd")
 ## The first two folders are the core cast, always named in the prompt.
 const PROFILE_DIRS := ["res://world/ai/characters", "res://world/characters/princesses", "res://world/characters/background/ai"]
 const LAYOUT := "res://world/world_layout.json"
 const LANDMARKS := "res://world/ui/named_map_places.json"
-const PROMPT_PLACES := ["Ponyville", "Canterlot", "Cloudsdale", "Sweet Apple Acres", "Everfree Forest", "Sugarcube Corner"]
+const PROMPT_PLACES := ["Horseville", "Cantertown", "Cloudsdale", "Sweet Apple Acres", "Everfree Forest", "Sugarcube Corner"]
 ## Whisper keeps only the last ~224 prompt tokens; this keeps the whole prompt near 100.
 const NEARBY_LIMIT := 16
 ## A one-letter slip is respelled only for keys this long (shorter ones collide with ordinary words).
@@ -57,7 +58,9 @@ static func prompt(characters: Dictionary, head: Variant, player_name := "") -> 
 	return ", ".join(PackedStringArray(words)) + "."
 
 
+## The recognizer hears the display names (world/names/names.gd), so it spells "Purple Smart".
 static func _add(words: Array[String], name: String) -> void:
+	name = NAMES.rename_text(name)
 	for have: String in words:
 		if have.to_lower() == name.to_lower(): return
 	words.append(name)
@@ -179,6 +182,9 @@ static func _load() -> void:
 
 
 static func _remember(name: String) -> void:
+	# Both the game's name and its display name are respelled when the recognizer nearly gets them.
+	var shown := NAMES.rename_text(name)
+	if shown != name: _remember(shown)
 	var key := _key(name)
 	if key.length() < 4: return
 	var have: Variant = _known.get(key)

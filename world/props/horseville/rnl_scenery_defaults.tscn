@@ -1,0 +1,38 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://world/props/horseville/rnl_scenery.scn" id="1"]
+[ext_resource type="Script" path="res://world/shop/market_stalls.gd" id="2"]
+
+[node name="RNLScenery" instance=ExtResource("1")]
+script = ExtResource("2")
+
+[node name="goldenoaklibrary_01" parent="West/Library"]
+position = Vector3(-13.206, -13.163347, -254.363)
+scale = Vector3(2, 2, 2)
+
+[node name="snazzys_fluttershy_cottage_01" parent="Everfree/Flustershy"]
+position = Vector3(151.0, -19.863147, -10.0)
+
+[node name="henhouse_02" parent="Everfree/Flustershy"]
+position = Vector3(133.0, -20.344723, 16.0)
+
+[node name="rosecluster_2_01" parent="Everfree/Flustershy"]
+position = Vector3(167.0, -18.690531, -26.0)
+
+[node name="flower_cluster_01_small_01" parent="Everfree/Flustershy"]
+position = Vector3(171.0, -19.658356, -2.0)
+
+[node name="flower_cluster_01_large_01" parent="Everfree/Flustershy"]
+position = Vector3(134.148998, -18.794775, -31.036011000000002)
+
+[node name="bush1_small_01" parent="Everfree/Flustershy"]
+position = Vector3(123.0, -19.733178, -12.0)
+
+[node name="schoolhouse_01" parent="South/School"]
+position = Vector3(28.0, -15.59692, -80.0)
+
+[editable path="South/School"]
+
+[editable path="Everfree/Flustershy"]
+
+[editable path="West/Library"]

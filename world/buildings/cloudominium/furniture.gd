@@ -1,11 +1,11 @@
 extends Node3D
-## Rainbow Dash's Cloudominium furnishings (dev 2026-09-28), in the shared room frame of
+## Blue Fast's Cloudominium furnishings (dev 2026-09-28), in the shared room frame of
 ## layout.gd: origin at the ground-floor centre on the threshold, +Z to the front door, metres.
 ## References: art/references/cloudominium-2026-09-28/ (sources.json).
 ##   Hall: the Wonderbolt statue on its stone pedestal.
 ##   Lounge: cloud sofa (a couch) and armchair, two glass tables, the green lamp, bolt curtains, rug.
 ##   Music corner: red chaise (a couch) with the pink blanket, the flying V leaning on its amp,
-##   Wonderbolts poster, Celestia's sun banner, star ball, books and comics, the helmet bust.
+##   Wonderbolts poster, Celeste's sun banner, star ball, books and comics, the helmet bust.
 ##   Upstairs: her cloud bed, a guest cloud bed, bedside tables with books and a picture frame,
 ##   the uniform closet and the trophy shelf.
 ## Placed by the layout's zones and windows, clear of the door path, the stair and its foot, and
@@ -25,7 +25,7 @@ const MUSIC := preload("res://world/buildings/cloudominium/furniture_music.gd")
 const DISPLAY := preload("res://world/buildings/cloudominium/furniture_display.gd")
 const GUEST_REST := preload("res://world/relationships/shared_bed.gd")
 const CANDLES := preload("res://world/props/candles/candles.gd")
-const OWNER := "rainbow_dash"
+const OWNER := "blue_fast"
 ## Her bed: quilt and physics mattress height, and its size (wide enough for Anon beside her;
 ## home.gd lays sharers 0.48 m either side of the middle).
 const BED_TOP := 0.56
@@ -138,7 +138,7 @@ func _build_bedroom(zone: Dictionary) -> void:
 	var bed_angle := _widest_gap(true, from, to)
 	var bed_distance := SHAPES.against_wall(wall, BED_WIDTH * 0.5 + 0.1, BED_LENGTH * 0.5 + 0.35, 0.12)
 	var bed_at := SHAPES.facing_centre(bed_distance, bed_angle, upper_y)
-	var own := BEDS.cloud_bed(self, "RainbowDashBed", bed_at, BED_WIDTH, BED_LENGTH, BED_TOP, "quilt", 2)
+	var own := BEDS.cloud_bed(self, "BlueFastBed", bed_at, BED_WIDTH, BED_LENGTH, BED_TOP, "quilt", 2)
 	# Her side of the foot: home.gd gives her the +X half when Anon shares the bed.
 	own.set_meta("side_local", Vector3(BED_WIDTH * 0.24, 0, BED_LENGTH * 0.5 + 0.8))
 	_keep_bed("rainbow", own)
@@ -193,7 +193,7 @@ func _set_walk_points() -> void:
 	set_meta("upper_walk_points", upper)
 	set_meta("loft_walk_points", upper)
 
-## Her own bed for Rainbow Dash (or no id); every other sleeper gets the guest bed.
+## Her own bed for Blue Fast (or no id); every other sleeper gets the guest bed.
 ## home.gd decides when Anon shares hers.
 func ensure_bed(id: String = "") -> Node3D:
 	var key := id.to_lower()

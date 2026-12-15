@@ -16,6 +16,8 @@ const HOME_FURNISHING := preload("res://world/housing/home_furnishing.gd")
 const BOOK := preload("res://world/books/book_item.gd")
 const FACTS := preload("res://world/mechanics/facts.gd")
 const STORE := preload("res://world/inventory/inventory_store.gd")
+const YOUNG := preload("res://world/population/pony_population_config.gd").FILLIES
+const CRIB := preload("res://world/items/crib.gd")
 const STATE_KEY := "pony_belongings"
 const MAX_PER_PONY := 24
 const SHOW_EVERY := 1.5     # s, Timer
@@ -75,7 +77,7 @@ func _rows(pony_id: String) -> Array:
 	return rows
 
 ## She now owns one `item_id`, given by `from` ("player", a pony id or "self").
-func add(pony_id: String, item_id: String, from: String) -> void:
+func add(pony_id: String, item_id: String, from: String, delivery: Dictionary = {}) -> void:
 	item_id = ITEM_CATALOG.canonical(item_id)
 	if pony_id.is_empty() or not ITEM_CATALOG.has(item_id) or not _writable(): return
 	var rows := _rows(pony_id)
@@ -84,6 +86,9 @@ func add(pony_id: String, item_id: String, from: String) -> void:
 		if row is Dictionary: serial = maxi(serial, int(FACTS._number((row as Dictionary).get("n"), 0)))
 	rows.append({"id": item_id.left(ID_CHARS), "from": from.left(ID_CHARS), "value": ITEM_CATALOG.value(item_id),
 		"day": int(FACTS.clock().day), "n": serial + 1, "home": ""})
+	if item_id == "goods:crib" and not delivery.is_empty():
+		rows[-1].home = delivery.home
+		rows[-1].pose = delivery.pose
 	while rows.size() > MAX_PER_PONY:
 		var dropped: Variant = rows.pop_front()
 		if dropped is Dictionary: _free_node(pony_id, dropped)
@@ -129,6 +134,31 @@ func _free_node(owner: String, row: Dictionary) -> void:
 
 func _population() -> Node:
 	return get_tree().get_first_node_in_group("pony_populations") if is_inside_tree() else null
+
+## Only an adult sharing a real house with a young resident seeks a crib.
+## Check the current household, not the plot decoration or a storybook family.
+## Reserve a clear floor pose before taking the pony's bits.
+func crib_delivery(owner: String) -> Dictionary:
+	if not _writable() or YOUNG.has(owner): return {}
+	var residents := _population()
+	if not is_instance_valid(residents) or not residents.has_method("home_house") or not residents.has_method("residents_of"): return {}
+	var house: Node3D = residents.home_house(owner)
+	if not is_instance_valid(house) or not house.is_inside_tree() or not house.has_method("place_id"): return {}
+	if house.get("furnish_done") != true: return {}
+	var place: String = house.place_id()
+	var household: Array = residents.residents_of(place)
+	if not owner in household: return {}
+	var family := false
+	for member: String in household:
+		if YOUNG.has(member): family = true
+		for row: Dictionary in items(member):
+			if row.id == "goods:crib": return {}
+	if not family: return {}
+	var space := house.get_world_3d().direct_space_state
+	var found: Variant = pose_in(house, "goods:crib", space, CRIB.bounds())
+	if not found is Transform3D: return {}
+	var frame := Transform3D(house.global_basis.orthonormalized(), house.global_position)
+	return {"home": place, "pose": STORE.encode_pose(frame.affine_inverse() * (found as Transform3D))}
 
 ## Timer: belongings of ponies whose home is loaded and near the camera get their visuals. A new
 ## belonging is measured as its real body first (its model sets the box), then placed once; the
@@ -269,6 +299,42 @@ static func pose_in(house: Node3D, item_id: String, space: PhysicsDirectSpaceSta
 	if _small(item_id):
 		var top: Variant = _table_top(house, box, space, exclude)
 		if top is Transform3D: return top
+	if item_id == "goods:crib" and house.has_meta(&"cottage_layout"):
+		# Search the same authoring-space wall bays as the normal furniture.
+		# This is a read-only query. Do not disturb the future furnishing sequence.
+		var plan: RefCounted = house.get_meta(&"cottage_layout")
+		var saved_rng: int = plan.rng.state
+		var options: Array = plan._walls_for("cradle", true, Vector2.INF, -1)
+		plan.rng.state = saved_rng
+		if not plan.nursery_space.is_empty(): options.push_front(plan.nursery_space)
+		var frame := house.global_basis.orthonormalized()
+		var base: Vector3 = house.to_global(Vector3(0, house.floor_y, 0))
+		for candidate: Dictionary in options:
+			var xy: Vector2 = candidate.box.get_center()
+			var pose := Transform3D(frame * Basis(Vector3.UP, candidate.yaw),
+					base + frame * Vector3(xy.x, float(plan.level[candidate.room]) + .012, xy.y))
+			if HOME_FURNISHING.fits_home(house, pose, box) and _clear(space, pose, box, exclude): return pose
+		# freestanding items can use the open floor as well as a spare wall.
+		# Keep the house's authored traffic, door and overhead clearances.
+		for i in plan.flat.size():
+			var area: Rect2 = plan.flat[i]
+			for face: Vector2 in [Vector2.DOWN, Vector2.RIGHT]:
+				var dims: Vector2 = Vector2(box.size.x, box.size.z)
+				if face == Vector2.RIGHT: dims = Vector2(dims.y, dims.x)
+				var available := area.size - dims
+				if available.x < 0.0 or available.y < 0.0: continue
+				var nx := maxi(1, ceili(available.x / .24))
+				var nz := maxi(1, ceili(available.y / .24))
+				for iz in nz + 1:
+					for ix in nx + 1:
+						var footprint := Rect2(area.position + Vector2(float(ix) / nx, float(iz) / nz) * available, dims)
+						if plan._overlap(footprint) or not plan.on_level(footprint,i): continue
+						if not plan.clears_overhead(footprint, i, box.size.y) or not plan.door_clear(footprint) or not plan.clear_walks(footprint): continue
+						var xy := footprint.get_center()
+						var pose := Transform3D(frame * Basis(Vector3.UP, atan2(face.x, face.y)),
+								base + frame * Vector3(xy.x, float(plan.level[i]) + .012, xy.y))
+						if HOME_FURNISHING.fits_home(house,pose,box) and _clear(space,pose,box,exclude): return pose
+		return null
 	var candidates: Array[Vector3] = []
 	if house.has_method("slots"):
 		for point: Vector3 in house.slots(): candidates.append(point)

@@ -16,6 +16,7 @@
 namespace godot {
 
 void FrameOwnersNative::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("thread_cpu_usec"), &FrameOwnersNative::thread_cpu_usec);
 	ClassDB::bind_method(D_METHOD("crowd_view_changes", "camera", "xr", "members", "pivots", "radii"),
 			&FrameOwnersNative::crowd_view_changes);
 	ClassDB::bind_method(D_METHOD("apply_crowd_visibility", "camera", "xr", "members", "pivots", "radii"),
@@ -161,3 +162,29 @@ PackedFloat32Array FrameOwnersNative::crowd_view_radii(const Array &p_members) c
 }
 
 } // namespace godot
+
+// Keep Windows macros out of the scene code above.
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#elif defined(__linux__) || defined(__ANDROID__)
+#include <time.h>
+#endif
+
+int64_t godot::FrameOwnersNative::thread_cpu_usec() const {
+#if defined(_WIN32)
+	FILETIME creation{}, exit_time{}, kernel{}, user{};
+	if (GetThreadTimes(GetCurrentThread(), &creation, &exit_time, &kernel, &user)) {
+		const auto ticks = [](FILETIME t) { return (uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+		return int64_t((ticks(kernel) + ticks(user)) / 10);
+	}
+#elif (defined(__linux__) || defined(__ANDROID__)) && defined(CLOCK_THREAD_CPUTIME_ID)
+	timespec ts{};
+	if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) == 0) {
+		return int64_t(ts.tv_sec) * 1000000 + ts.tv_nsec / 1000;
+	}
+#endif
+	return -1;
+}

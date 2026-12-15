@@ -5,9 +5,9 @@ extends "res://world/life/day/actions/tend.gd"
 ##
 ## Kit mailboxes stand a metre up (activity/fit.json), above a standing pony's mouth
 ## (0.66-0.71 m on the real rig), so only unicorns, who reach it with magic, take this step.
-const FITS := preload("res://world/props/ponyville_kit/kit_fits.gd")
+const FITS := preload("res://world/props/horseville_kit/kit_fits.gd")
 const HOME := preload("res://world/buildings/house_interior.gd")
-const LETTER := "res://world/props/ponyville_kit/activity/letter.scn"
+const LETTER := "res://world/props/horseville_kit/activity/letter.scn"
 const FLOAT_SECONDS := 1.6
 var _fit: Dictionary = {}
 var _placement := Transform3D.IDENTITY

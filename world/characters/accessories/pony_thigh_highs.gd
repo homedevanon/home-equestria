@@ -26,7 +26,7 @@ static func attach(pony: Node3D, colour: Color, kind := "socks") -> MeshInstance
 		elif identity.get("filly") == true: variant = "filly"
 	# The princesses wear their own fitted bodies (princess_hybrid.gd) and need their own pair.
 	var princess := str(identity.get("id")) if identity != null else ""
-	if princess in ["celestia", "luna"] and ResourceLoader.exists(DIRECTORY + princess + ".res"): variant = princess
+	if princess in ["celeste", "luna"] and ResourceLoader.exists(DIRECTORY + princess + ".res"): variant = princess
 	var node := MeshInstance3D.new()
 	node.name = "Wear_" + kind
 	node.mesh = load(DIRECTORY + variant + ".res")

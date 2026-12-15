@@ -21,7 +21,7 @@ extends Node
 ## the hand.
 const PONY_SNACK := preload("res://world/life/day/pony_snack.gd")
 const OVERHEAD := preload("res://world/ai/overhead_dialogue.gd")
-const LETTER := "res://world/props/ponyville_kit/activity/letter.scn"
+const LETTER := "res://world/props/horseville_kit/activity/letter.scn"
 const OWNER := "courier:derpy_hooves"
 const SPAWN_BACK := 25.0
 const SPAWN_UP := 15.0

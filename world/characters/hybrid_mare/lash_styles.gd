@@ -1,12 +1,12 @@
 extends RefCounted
 ## Show lash tips per character, as the three UV triangles openpony_lashes.gdshader draws at
 ## the outer upper corner of each eye (U increases away from the nose; smaller V is further
-## from the lid, i.e. "up"). Dash's measured triangles are the STANDARD base; the other styles
+## from the lid, i.e. "up"). Blue Fast's measured triangles are the STANDARD base; the other styles
 ## bend, lengthen and thicken those.
 
 const IDENTITY := preload("res://world/characters/hybrid_mare/pony_identity.gd")
 
-## Dash: (a, b) = base on the lid rim, c = the tip.
+## Blue Fast: (a, b) = base on the lid rim, c = the tip.
 const STANDARD := [
 	Vector2(0.692, 0.605), Vector2(0.672, 0.582), Vector2(0.876, 0.532),
 	Vector2(0.675, 0.591), Vector2(0.647, 0.574), Vector2(0.830, 0.469),
@@ -20,10 +20,10 @@ static func tips_for(style: int) -> Dictionary:
 		IDENTITY.LashStyle.PINKIE:
 			# Thinner tips that curve upward.
 			return {"tips": _bend(1.0, deg_to_rad(-15.0), 0.75), "thickness": 0.75, "curl": 0.35}
-		IDENTITY.LashStyle.FLUTTERSHY:
+		IDENTITY.LashStyle.FLUSTERSHY:
 			# Long lashes sweeping outward and down (droopy eye).
 			return {"tips": _bend(1.6, deg_to_rad(18.0), 1.0), "thickness": 1.0, "curl": 0.15}
-		IDENTITY.LashStyle.RARITY:
+		IDENTITY.LashStyle.CHARITY:
 			# Long, thick, curled.
 			return {"tips": _bend(1.4, deg_to_rad(-8.0), 1.4), "thickness": 1.4, "curl": 0.55}
 	return {"tips": PackedVector2Array(STANDARD), "thickness": 1.0, "curl": 0.0}

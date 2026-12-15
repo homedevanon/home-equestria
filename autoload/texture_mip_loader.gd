@@ -10,7 +10,16 @@ const DATA_FORMAT_IMAGE := 0
 const DATA_FORMAT_PNG := 1
 const DATA_FORMAT_WEBP := 2
 const SKIP_PATH_PARTS := ["/ui/", "/icons/", "/fonts/", "/aerial_map"]
+## Standalone Quest (world/performance/quest_profile.gd, cut "mip_keep_readable"): what the
+## player reads or looks in the eye keeps its full size. Faces, eyes, flank marks, hands, signs,
+## books and printed pages are small next to buildings and ground, and they are where a halved
+## texture shows first in a headset.
+const QUEST_KEEP_FULL := ["eye", "eyes", "iris", "pupil", "face", "faces", "mouth", "lash", "lashes", "brow", "brows", "cutie", "flankmark",
+	"hand", "hands", "glove", "gloves", "sign", "signs", "signage", "book", "books", "page", "pages", "paper", "label", "labels",
+	"letter", "letters", "poster", "posters", "menu", "note", "notes", "clock", "text", "writing", "scroll"]
 var drop := 1
+var keep_full: Array = []
+var _WORDS := RegEx.create_from_string("[^a-z]+")
 var min_edge := 256
 
 func _get_recognized_extensions() -> PackedStringArray:
@@ -78,6 +87,10 @@ func _load(path: String, original_path: String, _use_sub_threads: bool, _cache_m
 	if drop <= 0: return null
 	for part in SKIP_PATH_PARTS:
 		if original_path.contains(part) or path.contains(part): return null
+	if not keep_full.is_empty():
+		# Whole words of the path only: "face" must not keep every "surface".
+		for word: String in _WORDS.sub(original_path.to_lower(), " ", true).split(" ", false):
+			if word in keep_full: return null
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null: return null
 	if f.get_buffer(4).get_string_from_ascii() != MAGIC: return null

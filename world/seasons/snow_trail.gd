@@ -46,6 +46,7 @@ const BLACK := "res://world/seasons/baked/black_1x1.tres"
 ## Footstep leaf provider group (world/audio/ground_contact_audio.gd LEAF_GROUP).
 const LEAF_GROUP := "leaf_ground"
 const CLIMATE := preload("res://world/seasons/climate_map.gd")
+const IMPRESSIONS := preload("res://world/seasons/snow_impressions.gd")
 const SNOW := preload("res://world/seasons/snow_cover_query.gd")
 
 var season_state: Node
@@ -72,6 +73,8 @@ var materials_override: Array = []        # materials to bind instead of the ter
 var quality_override: Variant = null      # {"preset": int, key: value}
 
 var _dirty := false
+var _high_ground := false
+var imprints: IMPRESSIONS
 var _peak := 0.0
 var _refill_clock := 0.0
 var _switch_clock := SLOW_TICK         # the first tick sets the switches at once
@@ -115,14 +118,23 @@ func tick(delta := FAST_TICK) -> void:
 	if _switch_clock >= SLOW_TICK:
 		_switch_clock = 0.0
 		_update_switches()
+		# Test ground height rather than flight altitude. The same slow
+		# switch wakes up scooping when the winter feature is sleeping.
+		var floor_y := _ground(eye) if eye.y >= 490.0 else -INF
+		var peaks := is_finite(floor_y) and floor_y >= 500.0 and absf(eye.y - floor_y) < 32.0
+		if peaks != _high_ground:
+			_high_ground = peaks
+			if is_inside_tree(): get_tree().call_group("snow_play", "set_high_ground", peaks)
 		_update_shelter(eye, cover > MIN_COVER or _amount("leaf_litter") > 0.01 or _amount("wetness") > 0.01)
-	var want := trail_size() if cover > MIN_COVER else 0
+	var want := trail_size() if cover > MIN_COVER or _high_ground else 0
 	if want != size: resize(want, eye)
 	if size > 0:
 		scroll_to(eye)
+		if imprints != null and imprints.scroll(eye): _bind("imprint_window",imprints.rect(),true)
 		_stamp_walkers(eye)
 		_refill(delta)
 		if _dirty: _upload()
+		if imprints != null: imprints.publish()
 	if _timer != null: _timer.wait_time = FAST_TICK if size > 0 else SLOW_TICK
 
 func _amount(getter: String) -> float:
@@ -179,6 +191,14 @@ func resize(pixels: int, eye: Vector3) -> void:
 	size = pixels
 	_feet.clear()
 	_peak = 0.0
+	if pixels >= 256:
+		imprints = IMPRESSIONS.new(eye)
+		_bind("imprint_map",imprints.texture,true)
+		_bind("imprint_window",imprints.rect(),true)
+	elif imprints != null:
+		imprints = null
+		_bind("imprint_window",Vector4.ZERO,true)
+		if ResourceLoader.exists(BLACK): _bind("imprint_map",load(BLACK),true)
 	if pixels <= 0:
 		image = null; texture = null
 		RenderingServer.global_shader_parameter_set("snow_trail_rect", Vector4.ZERO)
@@ -250,8 +270,10 @@ func step(key: int, feet: Vector3) -> void:
 	var dir := (at - from) / moved
 	var side := float(last[1])
 	var prints := mini(int(moved / STRIDE), MAX_PRINTS)
+	var boot := key == PLAYER_KEY and (not is_inside_tree() or not get_tree().has_group(&"player_pony_form"))
 	for i in prints:
-		stamp(from + dir * STRIDE * (i + 1) + Vector2(-dir.y, dir.x) * PRINT_SIDE * side)
+		var mark := from + dir * STRIDE * (i + 1) + Vector2(-dir.y, dir.x) * PRINT_SIDE * side
+		if stamp(mark) and imprints != null: imprints.press(mark,dir,boot,side)
 		side = -side
 	last[0] = at if prints == MAX_PRINTS else from + dir * STRIDE * prints
 	last[1] = side
@@ -265,7 +287,7 @@ func _stamp_walkers(eye: Vector3) -> void:
 	var centre := origin + Vector2.ONE * half
 	# The player: the camera's ground point, while the camera is a walking height above it.
 	var ground := _ground(eye)
-	if not is_finite(ground) or eye.y - ground < PLAYER_EYE_MAX:
+	if not is_finite(ground) or (eye.y >= ground - .2 and eye.y - ground < PLAYER_EYE_MAX):
 		seen[PLAYER_KEY] = true
 		step(PLAYER_KEY, Vector3(eye.x, ground if is_finite(ground) else eye.y, eye.z))
 	var walkers: Array = walkers_override if not walkers_override.is_empty() else get_tree().get_nodes_in_group(MEMBERS)
@@ -276,7 +298,7 @@ func _stamp_walkers(eye: Vector3) -> void:
 		var pos := pony.global_position
 		if absf(pos.x - centre.x) > half or absf(pos.z - centre.y) > half: continue
 		var floor_y := _ground(pos)
-		if is_finite(floor_y) and pos.y - floor_y > FOOT_MAX: continue
+		if is_finite(floor_y) and (pos.y - floor_y > FOOT_MAX or pos.y < floor_y - .2): continue
 		var key := pony.get_instance_id()
 		seen[key] = true
 		step(key, pos)
@@ -293,6 +315,7 @@ func _refill(delta: float) -> void:
 	var rate := clampf((_amount("snow_fresh") - 0.5) * 2.0, 0.0, 1.0) * REFILL * seconds
 	if rate <= 0.0: return
 	_peak *= 1.0 - rate
+	if imprints != null: imprints.refill(0.0 if _peak < CLEAR_BELOW else 1.0-rate)
 	if _peak < CLEAR_BELOW:
 		image.fill(Color(0, 0, 0)); _peak = 0.0
 	else:
@@ -390,6 +413,7 @@ func _update_shelter(eye: Vector3, active: bool) -> void:
 
 func _update_switches() -> void:
 	var preset := _preset()
+	_bind("highland_fine", preset >= 2, true)
 	_bind("season_wet_surfaces", _on(_quality("wet_surfaces", preset >= 1)), true)
 	_bind("season_puddles", _on(_quality("puddles", preset >= 2)), true)
 	var rain := 0.0
@@ -468,11 +492,12 @@ func shelter_at(pos: Vector3) -> float:
 ## and footsteps. snow_cover_query.cover_at() without shelter x (1 - shelter_at) is the same.
 func snow_at(pos: Vector3, normal := Vector3.ZERO) -> float:
 	var cover := _amount("snow_cover")
-	if cover <= 0.001: return 0.0
+	if cover <= 0.001 and pos.y < 500.0: return 0.0
 	if normal == Vector3.ZERO:
 		normal = WorldTerrain.instance.normal_at(pos) if is_instance_valid(WorldTerrain.instance) else Vector3.UP
 	var amount := SNOW.snow_on(normal, pos, cover, trail_at(pos))
-	return amount * (1.0 - shelter_at(pos)) if amount > 0.0 else 0.0
+	if amount > 0.0: amount *= 1.0 - shelter_at(pos)
+	return maxf(amount, SNOW.alpine(pos,normal))
 
 ## Leaf litter at a world point (0..1) for footsteps (ground_contact_audio.gd, group leaf_ground):
 ## the terrain's litter amount (gaea_fragment.gdshaderinc l_amount) without its fleck pattern.

@@ -112,6 +112,9 @@ func load_saved(working := false, only: Array = []) -> void:
 			else:
 				map = _baseline(loc, rec).duplicate()
 			preload("res://world/terrain/terrain_overlay.gd").apply(map, bytes, coverage, rect)
+			if root_dir == ROOT:
+				preload("res://world/terrain/stream_ground.gd").published(map, loc, "control")
+				preload("res://world/express/easement.gd").published(map, loc, "control")
 			region.set_control_map(map); region.set_modified(true)
 			rec.coverage = coverage; rec.bounds = rect; touched.append(loc)
 	if not working and DROP_PLAY_BASELINES:

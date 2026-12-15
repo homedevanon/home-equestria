@@ -240,7 +240,7 @@ func _keeps_carry() -> bool:
 
 ## A carried pony is never let go by the chat box, a menu, the map or alt-tab while he is in
 ## the air or she is held out over a drop (thread 43671981: Starlight fell into the pit outside
-## Canterlot when he wing-flew with her and typed to her). That release waits until he stands on
+## Cantertown when he wing-flew with her and typed to her). That release waits until he stands on
 ## ground with ground close under her; his own G tap or throw still lets go at once, and knocked
 ## down, debug fly or pony form still let go as before.
 func _carry_waits_for_ground() -> bool:
@@ -327,6 +327,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_update_cradle_controls(delta)
+	# Input and hints choose on demand. With no carry, action, hand pose
+	# or ownership to release, both availability branches leave us idle.
+	if (not is_instance_valid(interactor) or not is_instance_valid(interactor.held)) and _settled_idle(): return
 	if not _available():
 		if _keeps_carry():
 			if not _action.is_empty(): _finish()

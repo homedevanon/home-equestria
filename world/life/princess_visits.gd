@@ -1,12 +1,12 @@
 extends Node
-## Princess visits (dev 2026-09-25). Canterlot is not built yet, so the princesses come to you:
-## - Celestia on 10 % of days, some time between 09:00 and 17:00;
+## Princess visits (dev 2026-09-25). Cantertown is not built yet, so the princesses come to you:
+## - Celeste on 10 % of days, some time between 09:00 and 17:00;
 ## - Luna on 20 % of nights, between 21:00 and 02:00, only while the player is awake.
 ## She either arrives on hoof from out of sight, or glides down from the sky in front of the
 ## player so he notices her. She comes up to him and speaks first, stays while they talk, then
 ## checks up on a few nearby ponies ("they like to check up on their subjects") and flies off.
 ## She is spawned only for the visit; pony_population skips her meanwhile (`visiting`).
-## F12 starts a visit now (Celestia by day, Luna by night), for testing.
+## F12 starts a visit now (Celeste by day, Luna by night), for testing.
 
 const CONFIG := preload("res://world/population/pony_population_config.gd")
 const HOUSE := preload("res://world/buildings/house_interior.gd")
@@ -24,11 +24,11 @@ const SUBJECTS := 3
 ## A whole chance visit, however often he walks off and she follows: after this she says goodbye.
 const MAX_VISIT := 420.0
 const GREETING := {
-	"celestia": "[Observed situation, not player speech] You have just arrived from Canterlot to visit the player. Give them a warm greeting in your own voice. Stick to what your context says about whether you have met and know their name, without making up past visits or familiarity. Introduce yourself if this is your first meeting, or go by what you actually remember. Use one or two short sentences and skip the action tags.",
+	"celeste": "[Observed situation, not player speech] You have just arrived from Cantertown to visit the player. Give them a warm greeting in your own voice. Stick to what your context says about whether you have met and know their name, without making up past visits or familiarity. Introduce yourself if this is your first meeting, or go by what you actually remember. Use one or two short sentences and skip the action tags.",
 	"luna": "[Observed situation, not player speech] It is late at night, and Anon is still up. You have come down from the night sky to visit him and just reached his side. Say hello in your own voice, maybe noting how late he is awake, or the night and stars. Keep it to a short sentence or two, without action tags.",
 }
 const FAREWELL := {
-	"celestia": "You would like to check on a few of your subjects nearby before heading back to Canterlot.",
+	"celeste": "You would like to check on a few of your subjects nearby before heading back to Cantertown.",
 	"luna": "Before returning to the night sky, you would like to check on a few of your subjects nearby.",
 }
 
@@ -44,7 +44,7 @@ func setup(host: Node) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F12 and visit.is_empty() and preload("res://world/dev_tools.gd").enabled():
 		var clock := get_node_or_null("/root/TimeOfDay")
-		start("luna" if clock != null and clock.is_night() else "celestia")
+		start("luna" if clock != null and clock.is_night() else "celeste")
 
 func _process(delta: float) -> void:
 	_tick += delta
@@ -54,8 +54,8 @@ func _process(delta: float) -> void:
 		if _cut_short(): return
 		_advance(dt); return
 	if game == null or game.get_node_or_null("LoadingCover") != null: return
-	# No chance visits during the arrival story (dev 2026-10-01: Celestia walked up to him in the
-	# Everfree while Twilight was finding him). The story calls her itself at Town Hall.
+	# No chance visits during the arrival story (dev 2026-10-01: Celeste walked up to him in the
+	# Everfree while Purple Smart was finding him). The story calls her itself at Town Hall.
 	var arrival: Variant = game.get("arrival")
 	if arrival is Node and is_instance_valid(arrival) and (arrival as Node).has_method("stage") and str((arrival as Node).call("stage")) != "done": return
 	var clock := get_node_or_null("/root/TimeOfDay")
@@ -63,7 +63,7 @@ func _process(delta: float) -> void:
 	var h := float(clock.hours)
 	if h >= DAY_WINDOW.x and h < DAY_WINDOW.y:
 		var key := "day:%d" % int(clock.day)
-		if h >= _roll(key, DAY_CHANCE, DAY_WINDOW) and start("celestia"): _mark_done(key)
+		if h >= _roll(key, DAY_CHANCE, DAY_WINDOW) and start("celeste"): _mark_done(key)
 	var late := h if h >= 12.0 else h + 24.0
 	var night_of := int(clock.day) if h >= 12.0 else int(clock.day) - 1
 	if late >= NIGHT_WINDOW.x and late < NIGHT_WINDOW.y and _player_awake():
@@ -206,7 +206,7 @@ func _advance(dt: float) -> void:
 			_leaving(actor)
 
 ## A landing a flying visitor can actually glide into near the player: flat, roofless ground
-## with a clear corridor from the sky and a clear final drop (dev saw Celestia circle over Town
+## with a clear corridor from the sky and a clear final drop (dev saw Celeste circle over Town
 ## Hall's square until the 30 s fallback set her down). Empty when no candidate passes.
 func _fly_plan(actor: Node3D, eye: Vector3, forward: Vector3) -> Dictionary:
 	if not actor.has_method("_ensure_flight"): return {}
@@ -296,7 +296,7 @@ func _spawn(packed: PackedScene) -> void:
 func _spawn_current(generation: int, context: Node, epoch: int) -> bool:
 	return is_inside_tree() and not is_queued_for_deletion() and is_instance_valid(game) and generation == _visit_generation and (epoch < 0 or (is_instance_valid(context) and int(context.get("epoch")) == epoch))
 
-## How far from him a visitor of ordinary size stops; a bigger pony (Celestia) stops further out.
+## How far from him a visitor of ordinary size stops; a bigger pony (Celeste) stops further out.
 const PERSONAL_GAP := 2.2
 ## Per re-aim (every half second), the most her goal turns round him toward where he looks (40 degrees: the
 ## straight walk between two such goals stays above 0.94 of the gap from him).
@@ -312,7 +312,7 @@ static func personal_gap(actor: Node) -> float:
 	var clearance: float = float((profile as Object).get("clearance")) if profile is Object and (profile as Object).get("clearance") != null else 1.2
 	return PERSONAL_GAP * maxf(1.0, clearance / 1.2)
 
-## Where she walks to greet him (thread 43671981: Celestia walked up from behind and stopped over
+## Where she walks to greet him (thread 43671981: Celeste walked up from behind and stopped over
 ## his shoulder, filling the screen): on the side she comes from, turned at most MAX_AIM_TURN toward
 ## where he is looking, halfway in from where she is to `gap` metres from him. Re-aimed every tick,
 ## the goal spirals round him into his view instead of cutting past him (tools/test_visit_arrival_spot.gd:
@@ -445,12 +445,12 @@ func _subjects(actor: Node3D) -> void:
 		if actor.has_method("set_action_gaze"): actor.set_action_gaze(null)
 		visit.subject = null
 
-## Fly off toward Canterlot (walk if there is no room to take off); gone once out of sight.
+## Fly off toward Cantertown (walk if there is no room to take off); gone once out of sight.
 func _leaving(actor: Node3D) -> void:
 	var camera := _camera()
 	if not visit.get("departed", false):
 		visit.departed = true
-		var home := WorldLayout.center("canterlot")
+		var home := WorldLayout.center("cantertown")
 		var direction := Vector3(home.x - actor.global_position.x, 0.0, home.z - actor.global_position.z).normalized()
 		if direction.length() < 0.1: direction = Vector3.FORWARD
 		var flying: bool = actor.has_method("request_flight") and actor.request_flight(actor.global_position + direction * 350.0, 0.0, true)

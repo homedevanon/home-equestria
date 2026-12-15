@@ -1,32 +1,37 @@
 # Home: Equestria
 
-A VR (and desktop) life-sim in Ponyville. Current version: **0.3.3.5-maredev** ([what's new](https://github.com/homedevanon/home-equestria/releases/tag/0.3.3.5-maredev)). The `main` branch holds the source of the current version. Opt-in Nightly builds: Settings > Updates > Builds > Nightly; their source is on the [`nightly` branch](https://github.com/homedevanon/home-equestria/tree/nightly).
+Home: Equestria is a life sim for desktop and VR. The current version is [**0.4.0-maredev**](https://github.com/homedevanon/home-equestria/releases/tag/0.4.0-maredev).
 
-### New here? Get the Universal Launcher
+### Install the game
 
 | System | Download |
 |---|---|
 | Windows | [HomeEquestria-Setup-windows.exe](https://github.com/homedevanon/home-equestria/releases/download/setup/HomeEquestria-Setup-windows.exe) |
-| Linux | [HomeEquestria-Setup-linux.x86_64](https://github.com/homedevanon/home-equestria/releases/download/setup/HomeEquestria-Setup-linux.x86_64) (make it executable first: `chmod +x HomeEquestria-Setup-linux.x86_64`) |
-| Quest standalone | The `quest.apk` from the [0.3.2-maredev release](https://github.com/homedevanon/home-equestria/releases/tag/0.3.2-maredev). Nothing else. |
+| Linux | [HomeEquestria-Setup-linux.x86_64](https://github.com/homedevanon/home-equestria/releases/download/setup/HomeEquestria-Setup-linux.x86_64) (run `chmod +x HomeEquestria-Setup-linux.x86_64` before opening it) |
+| Quest standalone | [HomeEquestria-Quest-0.4.0-maredev.apk](https://github.com/homedevanon/home-equestria/releases/download/0.4.0-maredev/HomeEquestria-Quest-0.4.0-maredev.apk) |
 
-Put the setup where you want the game, then open it. It installs into a `HomeEquestria` folder right next to itself (or press Change), downloads the newest version (about 7.8 GB: the 0.3.2 game, the 0.3.3.2 update and the small updates after it), checks every file against the signed release, and can add a desktop shortcut. After that the game updates itself.
+On Windows or Linux, open the setup in the folder where you want to install the game. It downloads the files, checks the signed release and creates a `HomeEquestria` folder. You can choose another location in the installer.
 
-Windows may say "Windows protected your PC": press "More info", then "Run anyway".
+On Quest, install the APK. Keep the headset online the first time you open it so the game can download and verify its data.
 
 ### Already playing?
 
-On 0.3.2-maredev or newer: press Update on the title screen or in the pause menu. On anything older: run the setup above; it installs 0.3.2 and the update.
+On desktop builds from 0.3.2-maredev onward, choose **Update** on the title screen or pause menu. For older desktop versions, run the setup above. The game stores your saves separately.
 
-### Other downloads
+### Run from source
+
+Clone `main` and download all three `source-data` ZIP files from the [0.4.0-maredev release](https://github.com/homedevanon/home-equestria/releases/tag/0.4.0-maredev). Extract all three beside `project.godot` to supply the terrain, foliage and other game data. Open the project in Godot 4.5.
+
+The [dev branch](https://github.com/homedevanon/home-equestria/tree/dev) may require newer data. For nightly builds, select **Settings → Updates → Builds → Nightly**. The matching source is on the [nightly branch](https://github.com/homedevanon/home-equestria/tree/nightly).
+
+### Older downloads
 
 | You want to... | Download |
 |---|---|
 | Install by hand on Windows | Windows from MEGA, **or** both `windows.zip` parts from the [0.3.2-maredev release](https://github.com/homedevanon/home-equestria/releases/tag/0.3.2-maredev) |
 | Install by hand on Linux | Linux from MEGA, **or** both `linux.tar.gz` parts from the [0.3.2-maredev release](https://github.com/homedevanon/home-equestria/releases/tag/0.3.2-maredev) |
-| Edit the game from source | `Source code` (or clone the repo) **plus** all four `source-data` zips from the [0.3.3.5-maredev release](https://github.com/homedevanon/home-equestria/releases/tag/0.3.3.5-maredev) (the 0.3.3.5 data, with the current terrain; the older 0.3.2 data zips have the old terrain), extracted into the repo root next to `project.godot` (they hold the ground, foliage and other generated data git leaves out) |
 
-MEGA (0.3.2-maredev full game):
+The 0.3.2-maredev full game is also available on MEGA.
 - Windows: https://mega.nz/file/v8JSxYDa#o34dtapXX6fGvze41fyo-o5yIzFIcyNtCVXdkvUbPzk
 - Linux: https://mega.nz/file/z8BjGahL#qqigwSfIJlJh-UQ-mtTaApRe4BDh89KRpnEDXwkJiko
 - Quest: https://mega.nz/file/uooWwB4a#U3AFeDz1XL5jpLP8fmRa_9UL5RIkM3HNWh5ibKeHBk0
@@ -35,4 +40,4 @@ The release pages explain every file, how to join the two-part downloads and the
 
 **Playing? Please also download `download-me` from the [0.3.2-maredev release](https://github.com/homedevanon/home-equestria/releases/tag/0.3.2-maredev).** It's a tiny file that does nothing; its download counter is the only way I can tell how many anons are playing from MEGA (MEGA has no counter). One click each, thank you!
 
-Bug reports: https://scrumboy.com/1s42pi65 or https://github.com/homedevanon/home-equestria/issues
+[Report a bug on the player board](https://scrumboy.com/1s42pi65) or [open a GitHub issue](https://github.com/homedevanon/home-equestria/issues).

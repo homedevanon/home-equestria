@@ -6,7 +6,7 @@ extends "res://world/life/day/day_action.gd"
 ## over (met, stood up, lapsed, cancelled), or fails when she cannot get there.
 
 ## Hours late by nature, added to the step's start (appointment_steps.gd); everypony else is early.
-const LATE := {"rainbow_dash": 0.2, "pinkie_pie": 0.1}
+const LATE := {"blue_fast": 0.2, "ponka_po": 0.1}
 const TRAVEL_LIMIT_S := 600.0
 var _point := Vector3.INF
 var _from := Vector3.INF

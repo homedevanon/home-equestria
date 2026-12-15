@@ -1,7 +1,7 @@
 extends Node3D
 ## A letter as a thing in the hand (docs/LETTERS_PLAN_2026_10_29.md section 7), the root of
 ## letter_item.tscn for "letter:<id>" items, like book_item.gd for books: folded, it is the
-## Ponyville kit's letter (activity/letter.scn) lying flat; opened, it is one sheet of paper whose
+## Horseville kit's letter (activity/letter.scn) lying flat; opened, it is one sheet of paper whose
 ## two faces are the open book's printed page quads (open_book.gd _page_quad, scaled to the sheet)
 ## carrying the handwriting (letter_ink.gd). The sheet's frame follows the book's: the writing
 ## faces +Y, the head of the page is -Z, +X the reader's right. Where the open sheet is held

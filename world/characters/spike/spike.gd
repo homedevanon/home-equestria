@@ -1,5 +1,5 @@
 extends CharacterBody3D
-## Spike, Twilight's baby dragon assistant (dev 2026-10-18: "add spike. full feature parity").
+## Spike, Purple Smart's baby dragon assistant (dev 2026-10-18: "add spike. full feature parity").
 ##
 ## He walks on two legs, so the ponies' four-legged motor and solver (pony_locomotion.gd) cannot
 ## drive him. This body answers the same calls instead: the navigator's motion contract
@@ -945,10 +945,10 @@ func claw_frame() -> Transform3D:
 	var basis := global_basis.orthonormalized().scaled(Vector3.ONE * 0.6 * body_scale)
 	return Transform3D(basis, hand.origin + global_basis.orthonormalized() * Vector3(0, 0.0, -0.03) * body_scale)
 
-## Writes a quick note on a scroll and sends it to Princess Celestia with his fire, as he does
-## for Twilight's friendship reports: the letter appears in his claw, he scribbles, then one
+## Writes a quick note on a scroll and sends it to Princess Celeste with his fire, as he does
+## for Purple Smart's friendship reports: the letter appears in his claw, he scribbles, then one
 ## green breath turns it to sparks. False while he is held, asleep or busy.
-const LETTER := "res://world/props/ponyville_kit/activity/letter.scn"
+const LETTER := "res://world/props/horseville_kit/activity/letter.scn"
 var _letter_busy := false
 func send_letter() -> bool:
 	if _letter_busy or _held or sleeping or thrown.active() or gesture_playing() or _action_left > 0.0: return false
@@ -971,14 +971,14 @@ func _letter_run() -> void:
 			left -= 0.05
 	follow.call()
 	if breathe_fire(holder):
-		# Sent: Princess Celestia answers the next morning (world/ai/celestia_reply.gd; player thread
-		# report 2026-10-29, a letter that never got a reply stayed on Twilight's mind for days).
-		get_tree().call_group("celestia_reply", "letter_sent", str(identity.id) if identity != null else "spike")
+		# Sent: Princess Celeste answers the next morning (world/ai/celeste_reply.gd; player thread
+		# report 2026-10-29, a letter that never got a reply stayed on Purple Smart's mind for days).
+		get_tree().call_group("celeste_reply", "letter_sent", str(identity.id) if identity != null else "spike")
 	else: holder.queue_free()
 	if not await SHUTDOWN.seconds(self, 2.0): return
 	_letter_busy = false
 
-## Princess Celestia's answer coming back (world/ai/celestia_reply.gd): one green belch, and the
+## Princess Celeste's answer coming back (world/ai/celeste_reply.gd): one green belch, and the
 ## reply scroll grows out of the flame into his claw; he holds it up a moment, then tucks it away.
 ## False while he is held, asleep or busy, so the reply waits for him.
 func receive_letter() -> bool:

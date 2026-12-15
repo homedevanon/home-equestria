@@ -1,12 +1,12 @@
 extends SceneTree
-## Ponyville Overhaul with its compat pack, booted in the real game (2026-11-24). The loader mounts the
+## Horseville Overhaul with its compat pack, booted in the real game (2026-11-24). The loader mounts the
 ## packs of the --bundled-dir fixture (the normal bundled packs plus ponyville_overhaul and
 ## ponyville_overhaul_compat), a fresh world loads behind its loading cover, and the ponies are counted
 ## for --watch seconds. Checks: both packs are mounted and not held; the overhaul's town code ran (its
 ## watch node under the root); ponies are out at the end; no parse or script error comes from a file of
 ## the two packs (--pack-files: a text file of their res:// paths, one per line, written by the fixture
 ## script). Every distinct engine error is printed with its count either way.
-## Run: captures/ponyville-overhaul-2026-11-24/tools/boot_overhaul_fixture.sh (fixture, isolated data,
+## Run: captures/horseville-overhaul-2026-11-24/tools/boot_overhaul_fixture.sh (fixture, isolated data,
 ## owned runner). Needs XDG_DATA_HOME containing smoke-a-test. Marker: OVERHAUL_BOOT_DONE.
 ## --overhaul=off: the fixture lists the overhaul switched off (make_overhaul_fixture.py --off); the
 ## checks turn round: the overhaul and its patch packs stay unmounted, its files are not visible, its
@@ -73,7 +73,7 @@ func run() -> void:
 		if row.is_empty() and file == "ponyville_overhaul_fixes.pck": continue
 		if on: check(not row.is_empty() and bool(row.mounted) and not bool(row.held), "%s is mounted and not held" % file)
 		else: check(not row.is_empty() and not bool(row.mounted), "%s is listed and not mounted" % file)
-	check(FileAccess.file_exists("res://world/towns/ponyville/overhaul_migration.gd") == on, "the overhaul's files are %s" % ["visible" if on else "not visible"])
+	check(FileAccess.file_exists("res://world/towns/horseville/overhaul_migration.gd") == on, "the overhaul's files are %s" % ["visible" if on else "not visible"])
 	var watch := float(arg("watch", "60"))
 	var started := Time.get_ticks_msec()
 	var loaded := await _load_world(arg("world", "overhaul_compat_boot"))

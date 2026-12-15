@@ -49,7 +49,7 @@ const SPAWN_RANGE := 240.0
 const EARSHOT := 45.0
 const GATHER_SECONDS := 75.0
 ## Before Trixie is even on her way (dev 2026-10-17: "the great and powerful trixie captures
-## ponyville's audience with her magic! ponies start walking BEFORE trixie arrives"): her magic
+## horseville's audience with her magic! ponies start walking BEFORE trixie arrives"): her magic
 ## flares over the stage and the town starts walking over for this long first. About three
 ## minutes from the first firework to the curtain with the gathering (dev 2026-10-28), so a player
 ## who sees the fireworks or the flashing map icon has time to get there.
@@ -271,7 +271,7 @@ func paid_show(paid: int, asked: bool) -> String:
 	if not _start_paid(): return "[You cannot put on a show right now.]"
 	state.paid_bits = credit - SHOW_PRICE
 	_save()
-	return "[Paid! Your stage show at the schoolhouse stage starts in about three minutes; your magic is already calling Ponyville over. Tell Anon to come watch, then head for the stage.]"
+	return "[Paid! Your stage show at the schoolhouse stage starts in about three minutes; your magic is already calling Horseville over. Tell Anon to come watch, then head for the stage.]"
 
 ## Trixie's own [magic_show] tag (pony_action_executor.gd, dev 2026-10-28): a show Anon paid for
 ## spends SHOW_PRICE of her credit; without one she may still call a show once the week's cooldown
@@ -413,7 +413,7 @@ func _spawn_trixie() -> void:
 	var on_stage: bool = show.phase in ["perform", "bows"]
 	var at := stage_mark() if on_stage else stage_centre - facing() * 9.0
 	if not on_stage: at.y = WorldTerrain.instance.height_at(at) if WorldTerrain.instance != null else stage_ground
-	var region := "ponyville"
+	var region := "horseville"
 	var actor: Node3D = await game._spawn_resident(TRIXIE, str(population.config.assignments.get(TRIXIE, region)), at, packed, region, requester)
 	if not owns_show(session):
 		if is_instance_valid(actor) and is_instance_valid(game) and game.is_inside_tree(): game._despawn_resident(TRIXIE, actor)

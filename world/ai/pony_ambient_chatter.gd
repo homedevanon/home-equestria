@@ -1,7 +1,7 @@
 extends RefCounted
 ## Cheap per-pony dice; only a winning moment reaches the dialogue provider.
 const HEARING := preload("res://world/ai/pony_group_conversation.gd").RANGE
-## A pony this close to the one who starts talking is in the conversation, no dice: Twilight must not
+## A pony this close to the one who starts talking is in the conversation, no dice: Purple Smart must not
 ## greet Lemon Hearts at her elbow as a lone remark that Lemon answers a minute later (dev 2026-10-14).
 const FACE_TO_FACE := 4.0
 ## Command owners a conversation may pause: wandering, the living world, outings, chat stops.

@@ -1,8 +1,8 @@
 extends RefCounted
-## An apple sapling from Applejack's farm stall (P5 of docs/MECHANICS_ARCHITECTURE_2026_11_01.md,
+## An apple sapling from Applesack's farm stall (P5 of docs/MECHANICS_ARCHITECTURE_2026_11_01.md,
 ## 8.1). Plant it in Anon's row at Sweet Apple Acres (world/mechanics/stations/planting_plot.gd),
 ## water it on three days and it grows into a real orchard tree that joins the apple harvest.
-## Tagged plant/plantable (world/inventory/item_tags.json), so it is also a gift (Applejack likes
+## Tagged plant/plantable (world/inventory/item_tags.json), so it is also a gift (Applesack likes
 ## plantable things), sellable and something a pony can ask for.
 ## Identity and looks only: no preloads, so the item catalogue can load it safely. The look reuses
 ## an orchard tree species (world/foliage/grassy_catalogue.gd, the same meshes the orchard uses)
@@ -11,7 +11,7 @@ const ID := "goods:apple-sapling"
 const PRICE := 15
 const STACK := 4
 const BUCKET := "res://world/props/household/fishing-bucket.scn"
-const FARM := "res://world/props/ponyville/farm_dressing.gd"
+const FARM := "res://world/props/horseville/farm_dressing.gd"
 const CATALOGUE := "res://world/foliage/grassy_catalogue.gd"
 ## The pot: the 0.36 m fishing bucket at this scale (about 0.19 m tall).
 const POT_SCALE := 0.6

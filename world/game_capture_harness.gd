@@ -85,7 +85,7 @@ func _run_capture() -> void:
 
 	# --character <res-path> drops a character into the world and frames the shots
 	# on it. Scale is the thing this is really for: a pony only looks right
-	# measured against Ponyville's doorways, not against an empty grid.
+	# measured against Horseville's doorways, not against an empty grid.
 	var char_path: String = host._arg_value(args, "--character")
 	var char_pos := Vector3.ZERO
 	if char_path != "":
@@ -104,7 +104,7 @@ func _run_capture() -> void:
 			# included. Shooting the bare model hides exactly the faults that
 			# only appear once something drives the skeleton.
 			var p: CharacterBody3D = PONY.new()
-			p.name = "RainbowDash"
+			p.name = "BlueFast"
 			p.model_scene = packed
 			host.add_child(p)
 			host._pending_character = p
@@ -377,7 +377,7 @@ func _run_perf_stereo() -> void:
 
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
-	var look_in_xr: bool = bool(_zone_config("ponyville").get("look_in_xr", false)) or "--profile-look" in args
+	var look_in_xr: bool = bool(_zone_config("horseville").get("look_in_xr", false)) or "--profile-look" in args
 	print("[perf] desktop pixel proxy '%s': %dx%d x%d views, preset %s, look_in_xr=%s, shadows=%s, rays=%s" % [
 		label, vps[0].size.x, vps[0].size.y, eyes, Quality.preset_name(), look_in_xr,
 		sun.shadow_enabled, false])

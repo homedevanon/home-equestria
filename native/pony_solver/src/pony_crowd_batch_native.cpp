@@ -80,6 +80,9 @@ struct Names {
 	StringName requested = "requested";
 	StringName kind = "kind";
 	StringName sleep_blend = "_sleep_blend";
+	StringName clip_output = "clip_output";
+	StringName slope = "_slope";
+	StringName posture_pivot_slope = "_posture_pivot_slope";
 	StringName mixer_hold = "_mixer_hold";
 	StringName clip_blend = "_clip_blend";
 	StringName motion_paused = "motion_paused";
@@ -98,6 +101,8 @@ struct Names {
 	StringName clip_step = "_clip_step";
 	StringName script_clip_step = "_script_clip_step";
 	StringName full_step = "_crowd_full_step";
+	StringName hybrid_face = "_hybrid_face";
+	StringName clock_after_step = "_clock_after_step";
 	StringName batched = "_crowd_batched";
 	StringName tried = "_crowd_tried";
 	StringName tree_exiting = "tree_exiting";
@@ -140,30 +145,53 @@ bool affection_started(Object *pony) {
 
 // The posture facts the off-beat paths read (pony_posture.gd active(), settled(); resting_hold()).
 struct PostureFacts {
-	bool present = false;
+	Object *object = nullptr;
 	bool active = false;
 	bool resting_hold = false; // also needs `not _held`, which every fast path has
 	double sleep_blend = 0.0;
 };
 
-PostureFacts posture_facts(Object *pony) {
+PostureFacts posture_facts(Object *pony, bool need_inactive_hold = false) {
 	const Names &n = names();
 	PostureFacts facts;
 	Object *posture = object_of(pony->get(n.posture));
 	if (posture == nullptr) {
 		return facts;
 	}
-	facts.present = true;
+	facts.object = posture;
 	const double progress = double(posture->get(n.progress));
 	const String requested = posture->get(n.requested);
 	facts.active = progress > 0.0 || requested != n.stand;
+	if (!facts.active && !need_inactive_hold) {
+		return facts;
+	}
 	const String phase = posture->get(n.phase);
 	if (phase == n.hold) {
 		const String kind = posture->get(n.kind);
 		facts.resting_hold = (progress == 1.0 && requested == kind) || (progress == 0.0 && requested == n.stand);
 	}
-	facts.sleep_blend = double(posture->get(n.sleep_blend));
+	if (facts.active && facts.resting_hold) {
+		facts.sleep_blend = double(posture->get(n.sleep_blend));
+	}
 	return facts;
+}
+
+// pony_locomotion.gd _clip_posture_step(): only the branches with no pivot
+// change and no mixer advance. The state machine always runs in script on its beat.
+bool still_posture(const PonyFields &f, const PostureFacts &posture) {
+	if (f.core == nullptr || !posture.resting_hold || (posture.sleep_blend > 0.0 && posture.sleep_blend < 1.0) ||
+			!(f.core->clip_blend >= 1.0 && f.core->mixer_hold <= 0.0)) {
+		return false;
+	}
+	if (f.core->rest_frozen) {
+		return true; // returns after updating clip age and clearing the gait pivot flag
+	}
+	if (!f.core->posture_pivot_settled) {
+		return false;
+	}
+	const Variant slope = posture.object->get(names().slope);
+	const Variant settled = f.object->get(names().posture_pivot_slope);
+	return slope.get_type() == Variant::BASIS && slope == settled;
 }
 
 void add_double(Object *object, const StringName &name, double delta) {
@@ -453,7 +481,7 @@ void PonyCrowdBatchNative::clock_after_step(const PonyFields &f, Object *pony, u
 		return;
 	}
 	const PostureFacts posture = posture_facts(pony);
-	const bool resting = posture.present && posture.active;
+	const bool resting = posture.active;
 	const bool paused = CORE_GET(f, motion_paused);
 	if (!(paused || CORE_GET(f, coarse_motion) || resting || pony->has_meta(hidden_meta))) {
 		return;
@@ -491,15 +519,16 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 	const PonyFields f(pony, core_fields);
 
 	// hybrid_mare.gd: `if _clock_asleep and _clock_skip(delta): return`.
-	if (CORE_GET(f, clock_asleep)) {
-		if (int64_t(frames) < int64_t(CORE_GET(f, clock_next)) && !(CORE_GET(f, rig_rest_affection) && affection_started(pony))) {
-			CORE_ADD(f, far_tick_delta, delta);
-			if (CORE_GET(f, clock_coarse)) {
-				CORE_ADD(f, coarse_motion_delta, delta);
-			}
-			return true;
+	const bool waking = CORE_GET(f, clock_asleep);
+	if (waking && int64_t(frames) < int64_t(CORE_GET(f, clock_next))) {
+		if (CORE_GET(f, rig_rest_affection) && affection_started(pony)) {
+			return false;
 		}
-		return false; // her beat: the script wakes her and runs the step
+		CORE_ADD(f, far_tick_delta, delta);
+		if (CORE_GET(f, clock_coarse)) {
+			CORE_ADD(f, coarse_motion_delta, delta);
+		}
+		return true;
 	}
 
 	// --- Decide (reads only). ---
@@ -584,8 +613,8 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 			return false;
 		}
 	}
-	const PostureFacts posture = posture_facts(pony);
-	const bool posture_animating = far && posture.present && posture.active &&
+	const PostureFacts posture = posture_facts(pony, hero_div > 2);
+	const bool posture_animating = far && posture.active &&
 			(!posture.resting_hold || double(CORE_GET(f, mixer_hold)) > 0.0 || double(CORE_GET(f, clip_blend)) < 1.0 ||
 					(posture.sleep_blend > 0.0 && posture.sleep_blend < 1.0));
 	const bool gate = far_tick > 1 && far && !posture_animating;
@@ -593,32 +622,45 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 	if (impostor && object_of(pony->get(n.impostor)) == nullptr) {
 		return false;
 	}
-	if (gate) {
-		if (crowdbatch::on_beat(int64_t(frames), phase, far_tick)) {
-			return false; // her work beat
-		}
-	} else {
-		// The ungated path past the beat tests: a posture tick or a frozen rest goes to the script.
+	const bool work_beat = gate && crowdbatch::on_beat(int64_t(frames), phase, far_tick);
+	if (waking && !work_beat) {
+		return false; // a schedule change: keep the script's wake path
+	}
+	if (work_beat && (CORE_GET(f, motion_paused) || CORE_GET(f, single_step) ||
+			f.core == nullptr || !pony->has_method(n.hybrid_face))) {
+		return false;
+	}
+	if (work_beat || !gate) {
+		// A frozen rig leaving rest needs _set_rest_frozen(false). A hold can stay
+		// native only if its posture step has no pose, blend or slope work.
 		const bool paused_return = CORE_GET(f, motion_paused) && !CORE_GET(f, single_step);
-		if (!paused_return && (posture.active || CORE_GET(f, rest_frozen))) {
+		if (!paused_return && (posture.active ? !still_posture(f, posture) : CORE_GET(f, rest_frozen))) {
 			return false;
 		}
 	}
 
 	// --- Act (the script's writes, in its order). ---
+	if (waking) {
+		CORE_SET(f, clock_asleep, false);
+	}
 	if (impostor) {
 		animate_impostor(pony, delta);
 	}
 	CORE_SET(f, clock_woke, false);
+	CORE_SET(f, clock_gate, gate);
 	if (gate) {
-		// pony_locomotion.gd: the FAR work-beat gate, off both beats.
-		CORE_SET(f, clock_gate, true);
 		CORE_ADD(f, far_tick_delta, delta);
+	}
+	if (gate && !work_beat) {
+		// pony_locomotion.gd: the FAR work-beat gate, off both beats.
 		if (!CORE_GET(f, motion_paused) && !posture.active) {
 			if (CORE_GET(f, coarse_motion) || pony->has_meta(hidden_meta)) {
 				CORE_ADD(f, coarse_motion_delta, delta);
 			} else if (offbeat_half && ((int64_t(frames) + phase) & 1) == 1) {
 				CORE_ADD(f, offbeat_hold, delta);
+				// No clip or callback. Shown, moving at full cadence, unpaused and
+				// without a posture, she fails _clock_sleepable() without a second scan.
+				return true;
 			} else {
 				const double hold = double(CORE_GET(f, offbeat_hold));
 				clip_step(f, pony, delta + hold, frames);
@@ -629,9 +671,21 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 		clock_after_step(f, pony, frames);
 		return true;
 	}
-	CORE_SET(f, clock_gate, false);
+	// A FAR work beat consumes all time since the last beat for the body, hoof and
+	// watchers. Motion only catches up the deltas that have not already moved her.
+	// Keep the script's addition order, including the grouping of the two holds.
+	const double frame_delta = delta;
+	if (work_beat) {
+		delta = double(CORE_GET(f, far_tick_delta));
+	}
 	CORE_SET(f, far_tick_delta, 0.0);
-	const double motion_delta = delta + double(CORE_GET(f, offbeat_hold));
+	double motion_delta = frame_delta;
+	if (work_beat) {
+		motion_delta += double(CORE_GET(f, coarse_motion_delta)) + double(CORE_GET(f, offbeat_hold));
+		CORE_SET(f, coarse_motion_delta, 0.0);
+	} else {
+		motion_delta += double(CORE_GET(f, offbeat_hold));
+	}
 	CORE_SET(f, offbeat_hold, 0.0);
 	CORE_ADD(f, watch_delta, delta);
 	if ((hero_div > 1 || detail_div > 1) && hero_div > 2 && !posture.resting_hold) {
@@ -643,12 +697,43 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 	CORE_SET(f, single_step, false);
 	// hoof_hold.prepare(delta) with no hoof held.
 	hoof->set(n.hoof_delta, std::min(delta, 0.05));
-	CORE_SET(f, posture_delta, 0.0);
-	// _far_tick(delta, motion_delta) off her logic beat.
+	// _clip_posture_tick(delta) and _far_tick(delta, motion_delta) share these
+	// counters. Only the gait path clears _posture_delta.
+	if (!posture.active) {
+		CORE_SET(f, posture_delta, 0.0);
+	}
 	CORE_SET(f, tick, int64_t(CORE_GET(f, tick)) + 1);
 	CORE_ADD(f, logic_delta, delta);
+	if (posture.active) {
+		posture.object->set(n.clip_output, true);
+	}
 	CORE_SET(f, logic_steps, int64_t(CORE_GET(f, logic_steps)) + 1);
-	clip_step(f, pony, motion_delta, frames);
+	if (posture.active) {
+		// No callbacks here. Preserve the full elapsed body time, including FAR
+		// work beats. A frozen sleeper's mixer clock stops, her clip age does not.
+		f.core->clip_age += delta;
+		f.core->clip_pivot_settled = false;
+		if (!f.core->rest_frozen) {
+			f.core->mixer_hold -= delta;
+		}
+		if (work_beat) {
+			clock_after_step(f, pony, frames);
+			return true;
+		}
+	} else {
+		clip_step(f, pony, motion_delta >= 0.0 ? motion_delta : delta, frames);
+	}
+	if (work_beat) {
+		// A clip can emit a hoof-plant signal. Use the original face and sleep checks
+		// on the resulting state, including a tier change, wake or newly active pin.
+		if (int64_t(CORE_GET(f, sim_tier)) != tier_far && !CORE_GET(f, motion_paused) && object_of(pony->get(n.eye_motion)) != nullptr) {
+			pony->call(n.hybrid_face, frame_delta);
+		}
+		if (CORE_GET(f, clock_gate) && int64_t(CORE_GET(f, sim_tier)) == tier_far) {
+			pony->call(n.clock_after_step);
+		}
+		return true;
+	}
 	// hybrid_mare.gd face step off the logic beat: only the time.
 	if (object_of(pony->get(n.eye_motion)) != nullptr && !CORE_GET(f, motion_paused) && int64_t(CORE_GET(f, sim_tier)) != tier_far) {
 		add_double(pony, n.face_delta, delta);

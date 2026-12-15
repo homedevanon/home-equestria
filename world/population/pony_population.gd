@@ -2,16 +2,23 @@ extends Node
 ## Resident streaming: one asynchronous spawn at a time. Only the body streams: an unloaded
 ## resident lives on as her living-world record (world/life/essence.gd), and spawns where it is.
 const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CAPITAL := preload("res://world/cantertown/addresses.gd")
 const CONFIG = preload("res://world/population/pony_population_config.gd")
 const DISTRIBUTION = preload("res://world/population/population_distribution.gd")
 const ACTIVATE_DISTANCE := 240.0
 const RELEASE_DISTANCE := 360.0
+## Standalone Quest (world/performance/quest_profile.gd, cut "resident_reach"): residents come out
+## from 150 m and go back in past 210 m. Past 150 m a pony is under 15 pixels tall in the headset;
+## each one out still costs the main thread its walk, schedule and animation.
+const QUEST := preload("res://world/performance/quest_profile.gd")
+const QUEST_ACTIVATE_DISTANCE := 150.0
+const QUEST_RELEASE_DISTANCE := 210.0
 const BACKGROUND_SCRIPT := "res://world/characters/background/background_pony.gd"
-## Spawned first, in this order, before everypony else in range (dev 2026-09-24: Rainbow Dash
+## Spawned first, in this order, before everypony else in range (dev 2026-09-24: Blue Fast
 ## lives in the sky, has no house in town and used to come out last or never).
-const FIRST := ["rainbow_dash", "twilight_sparkle", "fluttershy", "pinkie_pie", "applejack", "rarity"]
+const FIRST := ["blue_fast", "purple_smart", "flustershy", "ponka_po", "applesack", "charity"]
 const NIGHT_REST := preload("res://world/life/night_rest.gd")
-## A sky home (Rainbow Dash's Cloudominium) sits ~330 m east of the town centre: she comes out
+## A sky home (Blue Fast's Cloudominium) sits ~330 m east of the town centre: she comes out
 ## and stays out from farther than the ground residents.
 const SKY_ACTIVATE_DISTANCE := 700.0
 const SKY_RELEASE_DISTANCE := 900.0
@@ -34,7 +41,7 @@ var live: Dictionary = {}
 ## Residents away on a visit (world/life/princess_visits.gd owns them meanwhile): never
 ## spawned or released here.
 var visiting: Dictionary = {}
-## Temporary Ponyville stays; original roster homes and house ownership never change.
+## Temporary Horseville stays; original roster homes and house ownership never change.
 var overnight_visitors: Node
 ## Streamed-out positions, plus rows a loaded save restored (game_saves.gd restore_residents).
 ## A row with "resume" was out in the world at save time: see resuming().
@@ -59,18 +66,19 @@ var _generation := 0
 var _spawning := ""
 var _homes := {}
 var _home_signature := 0
-## Ponyville residents each own one of the town's houses (dev, 2026-09-22). Kept in homes.json
+## Horseville residents each own one of the town's houses (dev, 2026-09-22). Kept in homes.json
 ## beside the world's population config, so adding or removing a pony never moves anyone else.
-const HOME_REGION := "ponyville"
+const HOME_REGION := "horseville"
 var houses: Dictionary = {} # resident id -> HouseInterior.place_id()
 var _houses_loaded := false
 var _house_signature := 0
+var _capital_signature := -1
 ## Thread fix 2026-11-19 (docs/THREAD_FIX_RESIDENCY_2026_11_19.md). Addresses the player chose for a
 ## pony ([move_house]): resident id -> place id, in home_choices.json beside homes.json (the same
 ## world-level lifetime). A dedicated home that lets its pony live elsewhere (the library, the cottage,
-## Pinkie's tower) takes her back on load unless her saved address is one of these or the house the
+## Ponka Po's tower) takes her back on load unless her saved address is one of these or the house the
 ## player shares with her household: one broken session (an old chess mod's library) no longer
-## keeps Twilight and Spike out for good. Rollback: HEAL_CANONICAL_HOMES = false.
+## keeps Purple Smart and Spike out for good. Rollback: HEAL_CANONICAL_HOMES = false.
 const HEAL_CANONICAL_HOMES := true
 ## Metres from a house's door step (outside()) that count as being at the house.
 const AT_DOOR_M := 2.5
@@ -83,6 +91,11 @@ var _owners: Dictionary = {}
 var boards: Node
 
 func _ready() -> void:
+	# A skipped opening can start the mail courier on the main thread while
+	# the first resident loads on a worker. Both compile the same base and
+	# its preloads. Warm it once, after mods mount, even without the cover.
+	var shared_script := load(BACKGROUND_SCRIPT) as Script
+	if shared_script != null: _startup_scripts.append(shared_script)
 	add_to_group("pony_populations")
 
 func _exit_tree() -> void:
@@ -215,12 +228,15 @@ func residence_region(id: String) -> String:
 func is_overnight_visitor(id: String) -> bool:
 	return is_instance_valid(overnight_visitors) and overnight_visitors.active(id)
 
-## The resident's assigned home, including dedicated homes outside Ponyville.
+## The resident's assigned home, including dedicated homes outside Horseville.
 func home_house(id: String) -> Node3D:
 	if is_overnight_visitor(id): return null
 	if not config.assignments.has(id) or not is_inside_tree(): return null
 	_assign_houses()
 	var place: String = houses.get(id, "")
+	if place.begins_with(CAPITAL.PREFIX):
+		var street := get_tree().get_first_node_in_group("cantertown_homes")
+		return street.residence(place,self) if street else null
 	var known: Variant = _house_by_place.get(place) if ASSIGN_ONCE_PER_FRAME else null
 	if is_instance_valid(known) and (known as Node3D).is_inside_tree() and (known as Node3D).call(&"place_id") == place: return known as Node3D
 	for house: Node3D in get_tree().get_nodes_in_group("house_interiors"):
@@ -279,13 +295,27 @@ func _assign_houses() -> void:
 		if frame == _assign_frame: return
 		_assign_frame = frame
 	var town: Array = get_tree().get_nodes_in_group("house_interiors")
+	for room: Node in get_tree().get_nodes_in_group("capital_addresses"):
+		if room.is_in_group("house_interiors"): town.erase(room)
 	var path := config_path.get_base_dir().path_join("homes.json")
 	if not _houses_loaded:
 		_houses_loaded = true
 		var stored: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
-		if stored is Dictionary: houses = stored; _houses_version += 1
+		if stored is Dictionary:
+			houses = preload("res://world/names/id_alias.gd").canon_value(stored)
+			_houses_version += 1
 		var chosen: Variant = JSON.parse_string(FileAccess.get_file_as_string(_choices_path())) if FileAccess.file_exists(_choices_path()) else null
-		if chosen is Dictionary: home_choices = chosen
+		if chosen is Dictionary: home_choices = preload("res://world/names/id_alias.gd").canon_value(chosen)
+	var city_ids: Array = config.residents(CAPITAL.REGION)
+	var city_stamp := hash(city_ids)
+	if city_stamp != _capital_signature or _house_signature == 0:
+		_capital_signature = city_stamp
+		if CAPITAL.assign(city_ids,houses):
+			_houses_version += 1
+			_house_signature = 0
+			if SAVE_FILE.write(path,houses) != OK: push_warning("[homes] Could not store city addresses")
+		for residence: Node in get_tree().get_nodes_in_group("capital_addresses"):
+			residence.refresh_population(self)
 	if town.is_empty(): return
 	var healed := false
 	# Dedicated homes choose reservation only after this world's saved addresses load.
@@ -305,14 +335,14 @@ func _assign_houses() -> void:
 		for house: Node3D in _configure_always:
 			if is_instance_valid(house): house.configure_owner(houses)
 	var ids: Array = config.residents(HOME_REGION)
-	# Authored homes outside Ponyville (Zecora's hut) participate in the same
+	# Authored homes outside Horseville (Zecora's hut) participate in the same
 	# bed/house assignment service without moving their residents into town.
 	for house:Node3D in town:
 		var owner:String=str(house.get_meta("reserved_for",""))
-		# Only from outside a Ponyville plot house (2026-11-24): a pony moved out of Ponyville
+		# Only from outside a Horseville plot house (2026-11-24): a pony moved out of Horseville
 		# leaves her reserved town house instead of living there while her region is elsewhere.
-		if owner!="" and config.assignments.has(owner) and owner not in ids and not str(house.get_path()).contains("PonyvilleTown/plot"):ids.append(owner)
-	var signature := hash([ids, town.size()])
+		if owner!="" and config.assignments.has(owner) and owner not in city_ids and owner not in ids and not str(house.get_path()).contains("HorsevilleTown/plot"):ids.append(owner)
+	var signature := hash([ids, city_stamp, town.size()])
 	if signature == _house_signature: return
 	_house_signature = signature
 	var occupants := {}
@@ -325,8 +355,9 @@ func _assign_houses() -> void:
 		var owner: String = reserved[place]
 		if owner in ids and houses.get(owner, "") != place: houses[owner] = place; changed = true
 	for id in houses.keys():
+		if id in city_ids: continue
 		if reserved.has(houses[id]) and reserved[houses[id]] == id and id in ids: continue
-		# Sky homes (Rainbow Dash's Cloudominium) take nopony's house on the ground; her walk-in
+		# Sky homes (Blue Fast's Cloudominium) take nopony's house on the ground; her walk-in
 		# Cloudominium (world/buildings/cloudominium/home.gd) is reserved for her just above.
 		if preload("res://world/life/night_rest.gd").SKY_HOMES.has(id): houses.erase(id); changed = true; continue
 		if not id in ids or not occupants.has(houses[id]): houses.erase(id); changed = true
@@ -444,6 +475,7 @@ func _heal_canonical(town: Array) -> bool:
 		var row := _owner_row(house)
 		var owner := str(row.get("owner", ""))
 		if owner.is_empty() or not bool(row.get("releases", false)) or not config.assignments.has(owner): continue
+		if config.assignments[owner] == CAPITAL.REGION: continue
 		var place: String = house.place_id()
 		var current := str(houses.get(owner, ""))
 		if current.is_empty() or current == place or _deliberate(owner, current): continue
@@ -486,12 +518,12 @@ func house_at(point: Vector3) -> Node3D:
 		if distance <= gap: best = house; gap = distance
 	return best
 
-## An empty Ponyville plot house nopony lives in and nopony holds: one Anon may be given, or a
+## An empty Horseville plot house nopony lives in and nopony holds: one Anon may be given, or a
 ## pony may move into. Never a dedicated home, a business or the player's own house.
 func empty_plot(house: Node3D) -> bool:
 	if not is_instance_valid(house) or not house.is_inside_tree() or not house.has_method("place_id"): return false
 	if house.has_meta("reserved_for") or bool(house.get_meta("shared_player_home", false)): return false
-	if not str(house.get_path()).contains("PonyvilleTown/plot"): return false
+	if not str(house.get_path()).contains("HorsevilleTown/plot"): return false
 	_assign_houses()
 	return residents_of(house.place_id()).is_empty()
 
@@ -543,7 +575,7 @@ func move_household(id: String, house: Node3D) -> String:
 	reassign_houses()
 	var bonds := _bonds()
 	if bonds != null and bonds.has_method("_save"):
-		# Anon's shared home follows the partners who move: her household, and anypony with no Ponyville
+		# Anon's shared home follows the partners who move: her household, and anypony with no Horseville
 		# address who shares it (a Mirror Pool copy of her: its bond row is a copy of hers), unless a
 		# partner who stays behind still lives there with him. A partner who stays keeps hers.
 		var records: Variant = (bonds.get("data") as Dictionary).get("records", {}) if bonds.get("data") is Dictionary else {}
@@ -565,22 +597,22 @@ func move_household(id: String, house: Node3D) -> String:
 		(context as Node).call("record", "home", "%s moved home to %s, after talking it over with Anon." % [" and ".join(names), house.label()], family, family)
 	return ""
 
-## `ground`: for a sky-home pony (Rainbow Dash) her place down in town instead of her cloud:
+## `ground`: for a sky-home pony (Blue Fast) her place down in town instead of her cloud:
 ## where she spends the day and where the morning flight lands (dev 2026-09-25: she never left
 ## the Cloudominium because "coming down" flew her to home_position, which was the cloud).
 func home_position(id: String, ground := false) -> Vector3:
 	if is_overnight_visitor(id): return overnight_visitors.lodging(id)
 	var region_id: String = config.assignments.get(id, "")
 	if region_id == "": return Vector3.INF
-	# Rainbow Dash lives in the Cloudominium: at its front door on the cloud, or an open spot on
+	# Blue Fast lives in the Cloudominium: at its front door on the cloud, or an open spot on
 	# its cloud floor (NightRest finds them once the building is loaded; until then she waits
 	# instead of starting on the ground).
 	if not ground and NIGHT_REST.SKY_HOMES.has(id) and region_id == HOME_REGION:
 		var rest: Node = host.get_node_or_null("NightRest") if is_instance_valid(host) else null
 		return rest.sky_spawn(id) if rest != null else Vector3.INF
-	# A Ponyville resident starts at her own front door; the planner sends her home to rest.
+	# A Horseville resident starts at her own front door; the planner sends her home to rest.
 	# A sky-home pony's town place is never her door up on the cloud.
-	var house: Node3D = null if NIGHT_REST.SKY_HOMES.has(id) else home_house(id)
+	var house: Node3D = null if NIGHT_REST.SKY_HOMES.has(id) and region_id == HOME_REGION else home_house(id)
 	if house != null: return house.outside()
 	_refresh_homes()
 	# Authored map spawns/hot spots override automatic neighbourhoods when their
@@ -613,9 +645,24 @@ func _sorted_residents(region_id: String) -> Array:
 		return listed
 	return ids as Array
 
+func on_train_trip(id: String) -> bool:
+	return is_instance_valid(host) and "express" in host and is_instance_valid(host.express) and host.express.on_trip(id)
+
+func on_train(id: String) -> bool:
+	return is_instance_valid(host) and "express" in host and is_instance_valid(host.express) and host.express.owns(id)
+
+## A loaded coach beyond the close-up range has just lost its benches.
+## The journey continues as a timetable entry without a stranded body.
+func stow_traveller(id:String, actor:Node3D) -> void:
+	if not is_instance_valid(actor) or live.get(id,{}).get("actor")!=actor:return
+	live.erase(id)
+	host._despawn_resident(id,actor)
+
 func candidate_position(id: String) -> Vector3:
+	if on_train(id):return host.express.position_for(id)
+	if on_train_trip(id) and host.express.visits.walkers.has(id) and is_instance_valid(life):return life.position_for(id)
 	if "balloon" in host and is_instance_valid(host.balloon) and host.balloon.owns(id):return host.balloon.position_for(id)
-	# Out in the world when the loaded game was saved: right where she was (tester: Dash saved
+	# Out in the world when the loaded game was saved: right where she was (tester: Blue Fast saved
 	# beside the player came back at her cloud home).
 	if resuming(id): return saved[id].position
 	# First appearance of the session: at home in the Cloudominium, wherever the life
@@ -678,12 +725,15 @@ func _resume(id: String, actor: Node3D, resume: Dictionary) -> void:
 		executor.submit([move], targets, turn, origin)
 
 func activate_distance(id: String) -> float:
-	return SKY_ACTIVATE_DISTANCE if NIGHT_REST.SKY_HOMES.has(id) else ACTIVATE_DISTANCE
+	if NIGHT_REST.SKY_HOMES.has(id): return SKY_ACTIVATE_DISTANCE
+	return QUEST_ACTIVATE_DISTANCE if QUEST.cut(&"resident_reach") else ACTIVATE_DISTANCE
 
 func release_distance(id: String) -> float:
-	return SKY_RELEASE_DISTANCE if NIGHT_REST.SKY_HOMES.has(id) else RELEASE_DISTANCE
+	if NIGHT_REST.SKY_HOMES.has(id): return SKY_RELEASE_DISTANCE
+	return QUEST_RELEASE_DISTANCE if QUEST.cut(&"resident_reach") else RELEASE_DISTANCE
 
 func begin_startup() -> void:
+	DISTRIBUTION.restore_cantertown(self)
 	_startup = true
 	_startup_began = Time.get_ticks_msec()
 	_startup_failures.clear()
@@ -782,11 +832,12 @@ func reconcile() -> void:
 	for id: String in config.assignments:
 		if not available.has(id): continue  # kept while the catalogue is unreadable (catalogue_ok())
 		if live.has(id) or visiting.has(id) or _clock < float(retry_at.get(id, 0.0)): continue
-		if cap > 0 and live.size() >= cap and not bonds.has(id): continue
+		if cap > 0 and live.size() >= cap and not bonds.has(id) and not on_train(id): continue
 		var pos := candidate_position(id)
 		var distance := flat_distance(pos, anchor.global_position)
 		if distance < activate_distance(id): candidates.append({"id": id, "distance": distance, "position": pos})
 	candidates.sort_custom(func(a, b):
+		if on_train(a.id) != on_train(b.id):return on_train(a.id)
 		var ba: float = bonds.get(a.id, 0.0); var bb: float = bonds.get(b.id, 0.0)
 		if ba != bb: return ba > bb
 		var ra: int = FIRST.find(a.id); var rb: int = FIRST.find(b.id)
@@ -795,6 +846,7 @@ func reconcile() -> void:
 	)
 	for candidate: Dictionary in candidates:
 		if cap <= 0 or live.size() < cap: _spawn(candidate); return
+		if on_train(candidate.id):bonds[candidate.id]=INF
 		if _make_room_for(candidate.id, bonds): _spawn(candidate); return
 
 ## Bonds first (thread 43720475, 2026-11-19: a player on a pony cap "doesn't want to spawn without
@@ -903,6 +955,10 @@ func _spawn(candidate: Dictionary) -> void:
 	candidate.position = candidate_position(id)
 	if generation != _generation or flat_distance(candidate.position, anchor.global_position) >= activate_distance(id):
 		_spawning = ""; _timer = 0.0; return
+	# Offscreen walking follows the rock. Start placement above the real deck
+	# where a Cantertown street crosses it, keeping all nine dry-floor probes.
+	if not on_train_trip(id) and region_id == "cantertown" and DISTRIBUTION.CANTERTOWN.active():
+		candidate.position = DISTRIBUTION.CANTERTOWN.street_floor(candidate.position)
 	var actor: Node3D = await host._spawn_resident(id, region_id, candidate.position, loaded, "", self)
 	if _closing or not is_inside_tree() or is_queued_for_deletion(): return
 	if is_instance_valid(actor):
@@ -913,9 +969,13 @@ func _spawn(candidate: Dictionary) -> void:
 			_sky_started[id] = true
 			status.erase(id)
 			if saved.has(id) and saved[id].region == region_id: actor.rotation = saved[id].rotation
-			if from_save: _step_off_prop(actor)
+			var aboard:=on_train(id)
+			if from_save and not aboard and not on_train_trip(id): _step_off_prop(actor)
 			if is_instance_valid(life): life.attach(id, actor)
-			if saved.has(id) and saved[id].has("resume"):
+			if aboard or (on_train_trip(id) and host.express.visits.walkers.has(id)):
+				if saved.has(id): saved[id].erase("resume")
+				if aboard:host.express.welcome(id,actor)
+			elif saved.has(id) and saved[id].has("resume"):
 				var resume: Dictionary = saved[id].resume
 				saved[id].erase("resume")
 				_resume(id, actor, resume)

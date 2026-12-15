@@ -100,7 +100,7 @@ func capabilities() -> Array:
 		result.append_array(["approach", "follow", "go_to", "step", "lead", "stay", "resume_routine"])
 	if actor.has_method("request_flight") and actor.identity.has_wings() and bool(actor.identity.get("can_fly")):
 		result.append_array(["fly_to","hover","land","loop_de_loop","barrel_roll","circle_over","air_show"])
-		if str(actor.identity.id) == "rainbow_dash": result.append("sonic_rainboom")
+		if str(actor.identity.id) == "blue_fast": result.append("sonic_rainboom")
 	if is_instance_valid(navigator) and (_sky_home() != null or _home_house() != null): result.append("go_home")
 	# Her own bed (or her cloud nap); [go_to_bed: here] is checked when it runs (thread report 2026-11-03).
 	# Not while she is too big for her own doorway and outside (night_rest.gd door_fits, thread fix "beds").
@@ -161,16 +161,20 @@ func submit(actions: Array, targets: Dictionary, turn: int, ai_origin := false) 
 			action["remaining"] = 20.0; action["duration_s"] = 20.0
 		# Riding in the balloon (balloon.gd pauses this executor's physics): postures apply at
 		# once; walking or flying waits until it lands.
-		if actor.has_meta("balloon_passenger"):
+		var railway:=actor.has_meta("express_passenger")
+		if railway and action.type in ["stand", "lie_down", "teleport_to_horseville", "cuddle", "buck_player"]:
+			_report(action, "failed", "Seated on the train. Wait until the station.")
+			continue
+		if railway or actor.has_meta("balloon_passenger"):
 			if action.type in ["sit", "stand", "lie_down"]:
 				var posed: bool = actor.request_posture(action.type)
 				_report(action, "completed" if posed else "failed", "Posture while riding" if posed else str(actor.posture_status().refusal))
 				continue
 			if action.type in ["call_pony", "send_pony", "approach", "follow", "go_to", "step", "lead", "stay", "sit_on_seat", "fly_to", "hover", "land", "loop_de_loop", "barrel_roll", "circle_over", "sonic_rainboom", "air_show", "magic_show", "go_home", "go_to_bed", "resume_routine", "use"]:
-				_report(action, "failed", "Riding in the balloon; that waits until it lands")
+				_report(action, "failed", "Riding on the train. Wait until the station." if railway else "Riding in the balloon; that waits until it lands")
 				continue
 		match action.type:
-			"teleport_to_ponyville":
+			"teleport_to_horseville":
 				if is_instance_valid(coordinator): coordinator.dispatch_arrival(character_id, action)
 				else: _report(action, "failed", "Arrival story coordinator unavailable")
 			"call_pony", "send_pony":
@@ -203,7 +207,7 @@ func submit(actions: Array, targets: Dictionary, turn: int, ai_origin := false) 
 					_report(action, "completed" if called_off else "failed", "Meeting called off" if called_off else "You have no meeting with Anon to call off")
 			"send_letter":
 				var sent: bool = actor.send_letter()
-				_report(action, "completed" if sent else "failed", "Letter written and sent to Princess Celestia" if sent else "Busy; cannot write a letter right now")
+				_report(action, "completed" if sent else "failed", "Letter written and sent to Princess Celeste" if sent else "Busy; cannot write a letter right now")
 			"magic_show":
 				var show := _trixie_show()
 				var started: bool = show != null and show.ai_start()
@@ -330,10 +334,10 @@ func _physics_step(delta: float) -> void:
 		_report(movement, "blocked", interruption + "; intention retained")
 		return
 	_paused = false
-	# go_home (dev 2026-09-25): a sky home (Rainbow Dash's Cloudominium) hands her to NightRest,
+	# go_home (dev 2026-09-25): a sky home (Blue Fast's Cloudominium) hands her to NightRest,
 	# which flies her up to rest a few minutes and brings her back down; everyone else walks to
 	# the inside of her own house as an ordinary go_to. Once its walk-in interior is built that is
-	# Dash's own house too: house travel flies her up to its door (dev 2026-09-28).
+	# Blue Fast's own house too: house travel flies her up to its door (dev 2026-09-28).
 	if movement.type == "go_home" and not movement.has("home_goal"):
 		var rest := _sky_home()
 		if rest != null:
@@ -345,7 +349,7 @@ func _physics_step(delta: float) -> void:
 		if house == null: _end_move("failed", "No home to go to"); return
 		# The room itself, like any go_to to a house (place_directory resolve(): house travel takes the
 		# door). inside() is only the first point through the doorway; going there left her standing
-		# in her own doorway with the trip never confirmed (2026-10-24, tools/fluttershy/route_probe.gd).
+		# in her own doorway with the trip never confirmed (2026-10-24, tools/flustershy/route_probe.gd).
 		movement.home_goal = house.center()
 	# go_to_bed (thread report 2026-11-03: "lay down in your bed" got "Fine, five minutes" and she never
 	# moved): NightRest walks her to the bed, climbs her in and keeps her lying there (night_rest.gd

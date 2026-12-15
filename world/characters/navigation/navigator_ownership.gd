@@ -13,8 +13,8 @@ static func admit_owner(nav: Node, value: String) -> bool:
 	denied.append(value)
 	if denied.size() > 16: denied.pop_front()
 	# Logged once per reservation and owner: her routine asks again every tick while a scene holds
-	# her (Anon 2026-12-03: "[presence] Scootaloo is reserved by scootaloo_scooter:18: refused
-	# life:scootaloo spammed in console").
+	# her (Anon 2026-12-03: "[presence] Skataloo is reserved by scootaloo_scooter:18: refused
+	# life:skataloo spammed in console").
 	var key := "%s|%s" % [str(nav.reserved_by), value]
 	if str(nav.get_meta(&"presence_refusal_logged", "")) == key: return false
 	nav.set_meta(&"presence_refusal_logged", key)

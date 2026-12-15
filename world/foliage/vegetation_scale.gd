@@ -19,8 +19,12 @@ const APPLIED_META := &"human_scale_v1"
 const GROUNDCOVER_META := &"groundcover_scale_v2"
 
 
+# Both the launch flags and the player-build filter are fixed for the life
+# of the process. Reading them per planted tree allocates an argument list.
+static var _source_scale: bool = "--vegetation-source-scale" in preload("res://world/dev_tools.gd").user_args()
+
 static func source_scale_requested() -> bool:
-	return "--vegetation-source-scale" in preload("res://world/dev_tools.gd").user_args()
+	return _source_scale
 
 
 static func scale_class(name: String, category := "") -> String:

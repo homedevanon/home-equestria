@@ -79,7 +79,7 @@ func open_world(id:String,base:="user://worlds")->bool:
 	# Debug seed only at world creation. Continue, checkpoint restoration and
 	# damaged-world recovery must never overwrite earned relationship changes.
 	if loaded.status=="missing" and "--dashie" in preload("res://world/dev_tools.gd").user_args():
-		impressions.core.set_score("rainbow_dash","romance",100)
+		impressions.core.set_score("blue_fast","romance",100)
 		state.player_impressions={"core":impressions.core.get_save_state(),
 			"notes":impressions.notes.duplicate(true),"sessions":impressions.sessions.duplicate(true),
 			"applied":impressions.applied.duplicate(true)}

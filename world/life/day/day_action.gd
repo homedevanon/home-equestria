@@ -7,7 +7,7 @@ extends RefCounted
 ##
 ## ctx: {"id", "actor", "nav", "step", "runner", "population", "night_rest", "tree"}
 
-const SPOTS := preload("res://world/props/ponyville_kit/kit_spots.gd")
+const SPOTS := preload("res://world/props/horseville_kit/kit_spots.gd")
 const PLACES := preload("res://world/navigation/place_directory.gd")
 var seconds := 0.0        # time spent in this step (real seconds)
 
@@ -50,7 +50,7 @@ func place_point(ctx: Dictionary, target: String) -> Vector3:
 		return house.center() if house != null else ctx.population.home_position(ctx.id, true) if ctx.population.has_method("home_position") else Vector3.INF
 	return PLACES.resolve(ctx.tree, target)
 
-## A label for talk and debug: "Sugarcube Corner", "home", "Fluttershy".
+## A label for talk and debug: "Sugarcube Corner", "home", "Flustershy".
 static func label(tree: SceneTree, target: String) -> String:
 	if target.begins_with("spot:"): return target.trim_prefix("spot:").replace("_", " ")
 	if target == "home": return "home"

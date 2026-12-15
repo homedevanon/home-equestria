@@ -5,9 +5,9 @@ var game: Node3D
 var material: Object
 var _view := 0
 const VIEWS := [
-	{"name":"Ponyville, facing Mount Canter", "at":Vector2(137,-227), "lift":2.0, "target":Vector3(780,1200,-2850)},
-	{"name":"Ponyville beach", "at":Vector2(1168,2388), "lift":3.0, "target":Vector3(2000,-80,3400)},
-	{"name":"Canterlot ledge", "at":Vector2(780,-1990), "lift":8.0, "target":Vector3(117,-20,-164)},
+	{"name":"Horseville, facing Mount Canter", "at":Vector2(137,-227), "lift":2.0, "target":Vector3(780,1200,-2850)},
+	{"name":"Horseville beach", "at":Vector2(1168,2388), "lift":3.0, "target":Vector3(2000,-80,3400)},
+	{"name":"Cantertown ledge", "at":Vector2(780,-1990), "lift":8.0, "target":Vector3(117,-20,-164)},
 	{"name":"Mount Canter from the air", "at":Vector2(780,-600), "lift":900.0, "target":Vector3(780,1400,-2850)},
 	{"name":"Yaket Range", "at":Vector2(5600,-3800), "lift":700.0, "target":Vector3(8000,1800,-6300)},
 	{"name":"Northern fjords", "at":Vector2(1490,-5200), "lift":600.0, "target":Vector3(1490,1600,-7000)}

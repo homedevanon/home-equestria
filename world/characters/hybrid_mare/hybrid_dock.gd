@@ -8,7 +8,7 @@ const TAIL_MOUNT:=preload("res://world/characters/hybrid_mare/dock_tail_mount.gd
 ## A pony whose tail is not seated at the reference (stallions, a mare whose collar cannot be
 ## measured) has her dock moved to her tail, then this far back: the median of the 46 hand fits
 ## that preceded the tail seat, so the dock clears the body instead of sitting buried in it (dev
-## 2026-11-04: Cheerilee and Shoeshine). Those hand fits are in the archive (dock-seat-2026-11-11).
+## 2026-11-04: Teacherlee and Shoeshine). Those hand fits are in the archive (dock-seat-2026-11-11).
 const VISIBILITY_FALLBACK:=Vector3(0.0,0.0,0.04)
 ## Rear midline in rest pose, sampled at X=0 every RUMP_STEP_Y from RUMP_FIRST_Y
 ## (tools/characters/measure_rump.gd). Run it again when a body changes. The rump curves forward as
@@ -232,7 +232,7 @@ static func effective_fit(pony:Node,data:Dictionary)->Dictionary:
 		if _approved_fit.is_empty():_approved_fit=read_fit(APPROVED_FIT_PATH)
 		# Only adapt the accepted reference shape. A new user gizmo edit retains
 		# direct control and is not silently altered by an offset fitted to older art.
-		if same_fit(data,_approved_fit) and pony.identity.id!="rainbow_dash" and not pony.identity.filly:offset+=VISIBILITY_FALLBACK
+		if same_fit(data,_approved_fit) and pony.identity.id!="blue_fast" and not pony.identity.filly:offset+=VISIBILITY_FALLBACK
 	if offset.length_squared()<1e-12:return data
 	var adapted:=data.duplicate(true)
 	var position:=vector(data.position)+offset

@@ -11,6 +11,7 @@ extends CharacterBody3D
 ## controllers, so they need nothing from this script except that the body
 ## moves the XROrigin under them.
 
+const BED_USE := preload("res://world/life/bed_use.gd")
 const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
 var companion_pace := preload("res://player/companion_pace.gd").new()
 @export var walk_speed := 4.0
@@ -29,9 +30,7 @@ var drunk_drift := Vector3.ZERO
 ## push-to-talk, so a longer B hold is speech and keeps you lying (playtester 2026-10-20: "the talk
 ## button and the sleep button weren't the same").
 var _b_hold := 0.0
-var _sleep_hold := 0.0
 var _slept_hold := false
-const SLEEP_HOLD := 1.5
 const STAND_TAP := 0.6
 var _stick_forward := false
 var _forward_tap_at := -1.0
@@ -153,19 +152,21 @@ func _process_step(delta: float) -> void:
 		# Ancestry is broken (not the pose); never feed Jolt a NaN capsule.
 		velocity = Vector3.ZERO
 		return
-	if knockdown.step(self,delta,%XRControllerRight.is_button_pressed(jump_action)):
-		%HeadCollider.global_transform=cam.global_transform
-		return
-
-	# Head collider rides on the camera (kept from xr-kit).
-	%HeadCollider.global_transform = cam.global_transform
+	var down: bool = knockdown.step(self,delta,%XRControllerRight.is_button_pressed(jump_action))
+	# Sample after knockdown moves the rig. Avoid re-sending an identical
+	# shape transform while tracking is stationary or held at a finite pose.
+	var head := %HeadCollider as CollisionShape3D
+	if head.global_transform != cam.global_transform: head.global_transform = cam.global_transform
+	if down: return
 
 	# The body capsule stands under the headset. Camera position is expressed
 	# in Body space so room-scale walking moves the capsule, not just the view.
 	var cam_local: Vector3 = to_local(cam.global_position)
 	var head_h: float = clampf(cam_local.y, 0.6, 2.2)
-	_capsule.height = head_h
-	%BodyCollider.position = Vector3(cam_local.x, head_h * 0.5, cam_local.z)
+	var body_collider := %BodyCollider as CollisionShape3D
+	var center := Vector3(cam_local.x, head_h * 0.5, cam_local.z)
+	if _capsule.height != head_h: _capsule.height = head_h
+	if body_collider.position != center: body_collider.position = center
 
 	if seat != null:
 		# Seated, the turn stick still turns the view about the head (dev 2026-09-28: "can't turn
@@ -217,6 +218,7 @@ func _process_step(delta: float) -> void:
 	else:
 		var speed := run_speed if running else walk_speed
 		if companion_pace.enabled: speed = companion_pace.speed(self, delta)
+		else: speed *= meal_pace
 		var drift := drunk_drift if dir.length_squared() > 0.01 else Vector3.ZERO
 		velocity.x = dir.x * speed + drift.x
 		velocity.z = dir.z * speed + drift.z
@@ -413,6 +415,7 @@ func sit_on(target: Node3D) -> bool:
 	_stand_armed = false
 	_jump_buffer = 0.0
 	_rest_trigger = true
+	_slept_hold = %XRControllerRight.is_button_pressed(jump_action)
 	_set_avatar_seated(true)
 	for hand in [%PhysicsHandLeft, %PhysicsHandRight]:
 		if not hand.held_object: hand.reset_hand()
@@ -457,46 +460,34 @@ func _seated_tick() -> void:
 	if not is_instance_valid(seat):
 		stand_up()
 		return
-	_couch_by_touch()
+	var bed := BED_USE.mattress(seat)
+	if not bed: _couch_by_touch()
+	var settled := is_instance_valid(_couch_rest) and float(_couch_rest.amount) >= 0.99
 	var b_pressed: bool = %XRControllerRight.is_button_pressed("by_button")
-	var wants_up: bool
-	if is_instance_valid(_couch_rest) and float(_couch_rest.amount) >= 0.99:
-		# Lying down: the stick shifts you along the bed toward her; only B gets you up
-		# (dev 2026-09-29). Rolling off the mattress is still ended by player_rest.
-		if not controls_locked: _couch_rest.shift(_walk, get_physics_process_delta_time())
-		# A tap of B (under STAND_TAP) stands; a longer B hold is talking. Holding A SLEEP_HOLD seconds
-		# sleeps (dev 2026-09-29 sleep mechanic; moved off the talk button 2026-10-20).
-		wants_up = false
-		if has_meta("shared_nap_surface") and not controls_locked and _walk.length() > .7: wants_up = true
-		var step := get_physics_process_delta_time()
-		if b_pressed and _stand_armed and not controls_locked: _b_hold += step
+	var a_pressed: bool = %XRControllerRight.is_button_pressed(jump_action)
+	if a_pressed and not _slept_hold and not controls_locked:
+		BED_USE.choose_time(self)
+	_slept_hold = a_pressed
+	if controls_locked:
+		_b_hold = 0.0
+		_stand_armed = false
+		return
+	if settled: _couch_rest.shift(_walk, get_physics_process_delta_time())
+	var wants_up := false
+	if bed or is_instance_valid(_couch_rest):
+		# Use a deliberate short B press for standing. A long B press belongs to speech.
+		if b_pressed and _stand_armed:
+			_b_hold += get_physics_process_delta_time()
 		elif not b_pressed:
-			if _b_hold > 0.0 and _b_hold < STAND_TAP and not controls_locked: wants_up = true
+			wants_up = _b_hold > 0.0 and _b_hold < STAND_TAP
 			_b_hold = 0.0
-		var a_pressed: bool = %XRControllerRight.is_button_pressed(jump_action)
-		if a_pressed and not controls_locked:
-			_sleep_hold += step
-			if _sleep_hold >= SLEEP_HOLD and not _slept_hold:
-				_slept_hold = true
-				var sleeper: Node = get_tree().get_first_node_in_group("player_sleep")
-				if sleeper != null: sleeper.sleep()
-		else:
-			# Locked (asleep, map open) or released: a new deliberate hold is needed.
-			_sleep_hold = 0.0
-			if not a_pressed: _slept_hold = false
+		if has_meta("shared_nap_surface") and _walk.length() > .7: wants_up = true
 	else:
-		_sleep_hold = 0.0
-		wants_up = not controls_locked and (_walk.length() > 0.7 or b_pressed)
-	# The press that sat you down (or a stick still held) must be released first.
+		wants_up = _walk.length() > 0.7 or b_pressed
 	if wants_up and _stand_armed: stand_up()
-	elif not wants_up: _stand_armed = true
+	elif not b_pressed and not wants_up: _stand_armed = true
 
-## Deliberate cushion touch: empty right hand on the mattress, squeeze trigger after release.
-## Beds too (dev 2026-09-28: "cuddle a mare in vr on a bed"): aim at any bed and pull the right
-## trigger to sit on it, touch the mattress and pull again to lie back. A willing companion
-## nearby climbs in and lies against you (world/relationships/shared_bed.gd); grip + trigger on
-## her poses the cuddle. Trigger on the mattress sits you up. Lying down, the move stick shifts
-## you along the mattress and only B stands you up; sat up, the stick or B stands.
+## A trigger at a sofa can still sit the player up. Beds keep the player reclined.
 func _couch_by_touch() -> void:
 	var controller: XRController3D = %XRControllerRight
 	if not controller.get_is_active():
@@ -529,7 +520,7 @@ func _seat_by_trigger() -> void:
 	var seating := get_tree().get_first_node_in_group("pony_seating")
 	if seating == null or not seating.has_method("player_seat_near"): return
 	var target: Node3D = seating.player_seat_near(hit.position, 0.9, self, hit.collider)
-	if target != null: sit_on(target)
+	if target != null: BED_USE.use(self, target)
 	# A full fist (grip and trigger) is a grab, never a nap: reaching low for a pony's leg lay the
 	# player down in the grass instead (Quest player, 2026-11-12). Trigger alone still lies down.
 	elif not is_instance_valid(seat) and hit.position.y < global_position.y + .25 and hand.global_position.y < global_position.y + .4 \
@@ -605,9 +596,22 @@ func _on_jump_button(action: StringName) -> void:
 		_reset_run_taps()
 		%XRControllerRight.trigger_haptic_pulse("haptic", 0.0, 0.25, 0.08, 0.0)
 
+var meal_pace := 1.0
+var meal_wings := false
+var sandals_worn := false
+
+func set_meal_effects(pace:float, wings:bool) -> void:
+	meal_pace=pace
+	var ended:=meal_wings and not wings
+	meal_wings=wings
+	wing_sandals_equipped=sandals_worn or wings
+	if ended and not sandals_worn and wing_flight.active:
+		wing_flight.landing=true
+
 func set_wing_sandals_equipped(value: bool) -> void:
-	wing_sandals_equipped = value
-	if not value: wing_flight.finish()
+	sandals_worn=value
+	wing_sandals_equipped = value or meal_wings
+	if not wing_sandals_equipped: wing_flight.finish()
 
 func toggle_wing_flight() -> bool:
 	if controls_locked or flying or is_instance_valid(seat): return false

@@ -1,7 +1,7 @@
 extends RefCounted
 ## dev 2026-09-26 (docs/PERF_REPORT_2026_09_26.md, item 2): every house drew its window pieces
 ## (reveal, sash, glass and their room faces, ~90 per house) as separate draw calls, 1,620 draws
-## in one view of Ponyville. When a house has been set up (house_interior.gd), its visible, static
+## in one view of Horseville. When a house has been set up (house_interior.gd), its visible, static
 ## window and door-frame pieces are merged into one mesh per material and render setting: about
 ## five draws per house. The door leaf (it opens) and skinned meshes stay as they are. Pieces with a
 ## collider child keep their node and collision and lose only their mesh. The glass boxes are kept in the house's `window_glass_boxes` meta for the furnisher.
@@ -28,6 +28,12 @@ static func merge(house: Node3D) -> int:
 	var groups := {}
 	var order: Array = []
 	var boxes: Array = []
+	# Movable cottage windows share two baked draws. Keep the entire clear
+	# opening reserved for furniture even when a leaf is swung out.
+	var bank := house.get_node_or_null("Casements") as Node3D
+	if bank != null and bank.has_meta(&"closed_boxes"):
+		for box: AABB in bank.get_meta(&"closed_boxes"):
+			boxes.append(bank.global_transform * box)
 	var merged := 0
 	var to_house := house.global_transform.affine_inverse()
 	for node: MeshInstance3D in house.find_children("*", "MeshInstance3D", true, false):

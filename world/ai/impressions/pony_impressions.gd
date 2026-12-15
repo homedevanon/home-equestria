@@ -9,7 +9,7 @@ const PROMPT='''After everything you say, add private feeling tags for your own 
 ## budget doubled to match; setbacks are unchanged.
 const GAIN:=2
 const CAPS:={"friendship":[10,40],"romance":[2,4]}   # axis -> [per reply, per sitting]
-## Love is slow on purpose (dev 2026-11-03: "i had one chat with rarity and the way to crush is up
+## Love is slow on purpose (dev 2026-11-03: "i had one chat with charity and the way to crush is up
 ## to 16 of 30 ... it needs to be realistically hard"). It only grows from Friend on, without the
 ## kindness doubling, and at most this much per game day: before a crush, then after one.
 ## 2026-11-19 (THREAD_FIX_RELATIONSHIP): 6 a day was the most a day could ever give, yet the game

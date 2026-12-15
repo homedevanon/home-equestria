@@ -10,12 +10,12 @@ const NAVIGATOR := preload("res://world/characters/navigation/pony_navigator.gd"
 ## The Mane 6 (hybrid scenes) that stand in town by default; --roster a,b,c picks a subset,
 ## --character <path> spawns one legacy scene instead.
 const ROSTER := {
-	"rainbow_dash": "res://world/characters/hybrid_mare/hybrid_mare.tscn",
-	"twilight_sparkle": "res://world/characters/mane6/twilight_sparkle.tscn",
-	"rarity": "res://world/characters/mane6/rarity.tscn",
-	"pinkie_pie": "res://world/characters/mane6/pinkie_pie.tscn",
-	"applejack": "res://world/characters/mane6/applejack.tscn",
-	"fluttershy": "res://world/characters/mane6/fluttershy.tscn",
+	"blue_fast": "res://world/characters/hybrid_mare/hybrid_mare.tscn",
+	"purple_smart": "res://world/characters/mane6/purple_smart.tscn",
+	"charity": "res://world/characters/mane6/charity.tscn",
+	"ponka_po": "res://world/characters/mane6/ponka_po.tscn",
+	"applesack": "res://world/characters/mane6/applesack.tscn",
+	"flustershy": "res://world/characters/mane6/flustershy.tscn",
 }
 
 var host: Node3D
@@ -173,7 +173,7 @@ func _spawn_world_character(path: String, offset: Vector2) -> void:
 		rig.basis = Basis(Vector3.UP, randf() * TAU if offset != Vector2.ZERO else atan2(-d.x, -d.z))
 		if rig.has_method("begin_grab"):
 			# Locomotion mare: give her the navigator so she wanders town.
-			rig.name = String(identity.id).to_pascal_case() if identity != null else "RainbowDash"
+			rig.name = String(identity.id).to_pascal_case() if identity != null else "BlueFast"
 			var navigator: Node = NAVIGATOR.new()
 			navigator.name = "Navigator"
 			navigator.wander_enabled = true
@@ -207,7 +207,7 @@ func _spawn_world_character(path: String, offset: Vector2) -> void:
 		return
 	_roster_reserved.append(pos)
 	var pony: CharacterBody3D = PONY.new()
-	pony.name = "RainbowDash"
+	pony.name = "BlueFast"
 	pony.model_scene = packed
 	host.add_child(pony)
 	pony.global_position = pos

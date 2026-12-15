@@ -175,7 +175,7 @@ static func title_text(entry: Dictionary) -> String:
 	return name if not name.is_empty() else kind_text(entry)
 
 
-## One line for Continue: "Clover Hollow · Ponyville · Day 5, 14:20 · Quit save, today 21:03".
+## One line for Continue: "Clover Hollow · Horseville · Day 5, 14:20 · Quit save, today 21:03".
 static func line(entry: Dictionary) -> String:
 	var parts: Array[String] = [str(entry.get("world_name", ""))]
 	if not str(entry.get("place", "")).is_empty(): parts.append(str(entry.place))

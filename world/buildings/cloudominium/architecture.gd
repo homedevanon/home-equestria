@@ -1,5 +1,5 @@
 extends Node3D
-## Rainbow Dash's Cloudominium architecture inside the shell's room frame (dev 2026-09-28).
+## Blue Fast's Cloudominium architecture inside the shell's room frame (dev 2026-09-28).
 ## References: art/references/cloudominium-2026-09-28/ (sources.json). Entrance hall: pale
 ## Ionic columns, the gold bolt pair over the door, black iron swirl stair rail and gallery
 ## ring, recessed round ceiling lights. Living room: the pale curved stair along the wall.

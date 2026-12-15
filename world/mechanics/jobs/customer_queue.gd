@@ -1,6 +1,6 @@
 extends RefCounted
 ## The shared customer lease (P4 of docs/MECHANICS_ARCHITECTURE_2026_11_01.md, section 7.3): every
-## job that borrows a living resident (a Hayburger customer, a spa client, Applejack collecting
+## job that borrows a living resident (a Hayburger customer, a spa client, Applesack collecting
 ## apples, a cider stand customer) takes her navigator the same way and gives it back the same way.
 ## claim() saves the four navigation fields (plus any extra ones the venue names), takes the command
 ## owner and sets the lease metas; release() restores exactly what was saved, removes only the metas

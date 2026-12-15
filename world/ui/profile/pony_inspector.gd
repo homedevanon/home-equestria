@@ -30,7 +30,9 @@ func setup(ui:Node,context:Node):
 		var rig:Node=body.get_parent() if body.name=="Body" else body
 		for node in rig.find_children("*","CollisionObject3D",true,false):_excluded.append(node.get_rid())
 		if rig is CollisionObject3D:_excluded.append(rig.get_rid())
-	panel=preload("res://world/ui/profile/pony_profile_view.gd").new();add_child(panel)
+	panel=preload("res://world/ui/profile/pony_profile_view.gd").new()
+	panel.desktop=owner_ui.get("_desktop")==true
+	add_child(panel)
 	panel.closed.connect(close);panel.back.connect(back)
 	panel.pay.connect(_pay);panel.hire_show.connect(_hire_show)
 	panel.ask_her.connect(_ask_her);panel.end_it.connect(_end_it)
@@ -80,7 +82,12 @@ func _changed(id:String):
 	if is_instance_valid(selected) and selected.identity.id==id:_populate()
 func _populate():
 	if not is_instance_valid(selected) or not is_instance_valid(store) or not is_instance_valid(store.impressions):return
-	panel.show_profile(selected.identity.id,selected.identity,_facts(selected.identity.id))
+	var id := str(selected.identity.id)
+	var info := _facts(id)
+	var state: Variant = store.get("state")
+	if state is Dictionary:
+		info.discoveries = preload("res://world/mechanics/gifts/gift_memory.gd").recent(state.get("gift_log"),id)
+	panel.show_profile(id,selected.identity,info)
 
 ## Only gather player-facing relationship facts used by the summary.
 func _facts(id: String) -> Dictionary:

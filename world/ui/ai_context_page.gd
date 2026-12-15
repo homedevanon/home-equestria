@@ -403,7 +403,7 @@ func _add_ponies(ponies: Array, first: int) -> void:
 	for i in ponies.size(): _pony_card(_pony_columns[(first + i) % _pony_columns.size()], ponies[i])
 
 
-## A pony's card: her cutie mark on her coat in a ring of her subtitle colour, her name in its fill,
+## A pony's card: her flank mark on her coat in a ring of her subtitle colour, her name in its fill,
 ## how much of the journal is hers, and the start of her story summary.
 func _pony_card(parent: Control, pony: Dictionary) -> void:
 	var id := str(pony.id)

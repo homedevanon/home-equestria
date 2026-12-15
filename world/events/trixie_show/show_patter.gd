@@ -9,7 +9,7 @@ extends RefCounted
 
 const SITUATION := "[Observed situation, not player speech] You are on the schoolhouse stage, putting on your magic show for a crowd of ponies%s. "
 const PURPOSE := {
-	"speech_open": "Alone on stage as the spotlights hit you, kick off your show in two sentences. Introduce yourself as The Great and Powerful Trixie with full showmare flair and welcome Ponyville.",
+	"speech_open": "Alone on stage as the spotlights hit you, kick off your show in two sentences. Introduce yourself as The Great and Powerful Trixie with full showmare flair and welcome Horseville.",
 	"speech_promise": "Keep going with your opening speech in two or three sentences. Promise the crowd wonders they have never seen before, dare any doubters to keep watching, and finish by announcing your first trick, %s.",
 	"interlude": "The crowd is cheering for your last trick (%s). Take a bow and soak it in, then tease what you have coming up next (%s) in two short sentences.",
 	"cards": "You float a full deck of cards into spinning rings and stars above the stage. Brag about it to the crowd in one short sentence.",

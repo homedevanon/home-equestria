@@ -41,6 +41,8 @@ func situation_block(id: String) -> String:
 	# What human Anon has on (clothing_profile.gd): without it a pony denies his suit and tie.
 	var outfit := _anon_outfit_line()
 	if not outfit.is_empty(): lines.append(outfit)
+	var warmth := preload("res://world/cooking/meal_effects.gd").charm(host.get_tree())
+	if not warmth.is_empty(): lines.append(warmth)
 	# The player-body line rides in the fixed head (solo_head), not in every live block.
 	# First meeting or not, and whether she knows his name (player_bonds.gd knowledge_line).
 	if is_instance_valid(host.world_context) and is_instance_valid(host.world_context.player_bonds) and host.world_context.player_bonds.has_method("knowledge_line"):
@@ -575,7 +577,7 @@ func _player_group_prompt(scale := 1.0) -> String:
 		parts.append(MEMORY.FEEL_INSTRUCTION)
 	else:
 		parts.append("Only this completed conversation history was heard by EVERY participant: " + heard_transcript(host.group.shared_heard(host.characters)))
-	parts.append("""Group exchange protocol overrides all earlier output-format instructions. You voice several ordinary ponies, not a staged performance. Each speaker knows only her own observations, public knowledge, the commonly heard history and the lines before hers; public background reveals no private thoughts or conversations. Never invent a player response, completed action, object, shared secret or offscreen event. Nobody has to speak; no recurring pet names or theatrical name-addressing.
+	parts.append("""Group exchange protocol overrides all earlier output-format instructions. You voice several ordinary ponies, not a staged performance. Each speaker knows only her own observations, public knowledge, the commonly heard history and the lines before hers; public background reveals no private thoughts or conversations. Each speaker keeps her own voice and dialect: one pony's accent or dropped endings stay in her own lines. Never invent a player response, completed action, object, shared secret or offscreen event. Nobody has to speak; no recurring pet names or theatrical name-addressing.
 REPLY FORMAT (plain text, never JSON): one line per spoken beat, written as
 speaker_id: spoken words [tags]
 for example

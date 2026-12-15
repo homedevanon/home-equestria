@@ -1,7 +1,7 @@
 extends RefCounted
 ## The menus' one look (dev 2026-10-27: "redesign everything in a cool, design, charming and
 ## whimsical way, without it being forced or too much"): a twilight card (world/ui/menu_card.gd)
-## under cream text, the title's pink and lilac on everything that can be pressed, Celestia for
+## under cream text, the title's pink and lilac on everything that can be pressed, Celeste for
 ## headings and Atkinson Hyperlegible for everything that is read. Pages set
 ## `theme = MENU_STYLE.theme()`; type variations name the few special looks:
 ##   Label: Heading, Subheading, Muted, Faint, Warn

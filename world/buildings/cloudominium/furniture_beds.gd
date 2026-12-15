@@ -29,22 +29,7 @@ static func bedside_table(parent:Node3D,label_text:String,at:Transform3D)->Node3
 
 ## The reference's pile of books lying flat, gently askew (seeded, the same every visit).
 static func book_stack(parent: Node3D, at: Transform3D, count: int, seed_text: String) -> Node3D:
-	var piece := Node3D.new()
-	piece.name = "BookStack"
-	piece.transform = at
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(seed_text)
-	var covers: Array[String] = ["book", "#4f9a5b", "book", "#c9a236", "#3e6fb8", "book", "#8a3e8f"]
-	var mesh := SHAPES.new()
-	var y := 0.0
-	for i in count:
-		var size := Vector3(rng.randf_range(0.2, 0.26), rng.randf_range(0.035, 0.05), rng.randf_range(0.15, 0.19))
-		mesh.tint = Color.WHITE.lerp(Color("c9b8ff"), rng.randf())
-		mesh.book(SHAPES.place(Vector3(rng.randf_range(-0.012, 0.012), y, rng.randf_range(-0.012, 0.012)), rng.randf_range(-0.22, 0.22)), size, covers[i % covers.size()])
-		y += size.y
-	mesh.commit(piece, "Books")
-	parent.add_child(piece)
-	return piece
+	return preload("res://world/books/shelf_books.gd").stack(parent,at,seed_text,count,Vector3(.198,.036,.218))
 
 ## The original framed photo, including its authored standing support.
 static func picture_frame(parent:Node3D,at:Transform3D)->Node3D:

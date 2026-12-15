@@ -4,7 +4,7 @@ extends AnimatableBody3D
 ## Mirrored pairs choose their swing direction; target stays 0..open_limit() (at most PI/2).
 @export var swing_direction: float = 1.0
 ## How far the leaf swings, at most a right angle. A house whose wall stands closer sets less
-## (player bug board #33, 2026-10-28: Fluttershy's front door opened into her cottage wall).
+## (player bug board #33, 2026-10-28: Flustershy's front door opened into her cottage wall).
 @export var max_open := PI * .5
 
 @export var navigation_box:=AABB()

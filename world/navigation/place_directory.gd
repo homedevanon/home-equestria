@@ -3,27 +3,27 @@ extends RefCounted
 ## there), labelled landmarks, town buildings, painted hot spots and world regions.
 ## Ids are stable strings the LLM can repeat; `resolve()` turns one into a point.
 const HOUSE_KIND := "house"
-const TOWN_BUILDINGS := {"town_hall": "Ponyville Town Hall", "sugarcube_corner": "Sugarcube Corner"}
+const TOWN_BUILDINGS := {"town_hall": "Horseville Town Hall", "sugarcube_corner": "Sugarcube Corner"}
 ## The river bridges. Their scenery label is the shared word "bridge", which the build step
 ## leaves out of ai_observable, so they are listed here by node name (tools/rnl_scenery/plan.py).
 const BRIDGES := {"bridge_01": "South bridge", "bridge_02": "Market road bridge", "bridge_03": "East bridge", "bridge_04": "Cottage bridge"}
 const MARKET_STALL := "Town/Market/kiosk_01_02"
 ## World-map regions whose homestead stands in the loaded town: asked for by name, a pony walks to
 ## the homestead, not to the region's map spawn (Sweet Apple Acres' is ~1 km east of the barn the
-## Apples live by, so AJ, Apple Bloom and Twilight walked the opposite way; player report
+## Apples live by, so AJ, Apple Bloom and Purple Smart walked the opposite way; player report
 ## 2026-10-28). "alt" adds the words ponies use for it ("the farm", "the orchard").
 const REGION_HOMESTEADS := {"sweet_apple_acres": {"landmark": "landmark:appleacres_barned_01", "alt": "farm orchard apple farm"}}
-## Scenery that shares one name gets its own (thread 43716663, 2026-11-16: Applejack's "the windmill"
+## Scenery that shares one name gets its own (thread 43716663, 2026-11-16: Applesack's "the windmill"
 ## was the Apples' one, both were labelled "Windmill", and every walk went to Carrot Top's). Keyed by
 ## scenery id; the place id ("landmark:windmill_01") stays, so saves, day tables and meetings keep it.
 ## "alt" adds words a pony may use for it; never "farm" (that is Sweet Apple Acres itself, REGION_HOMESTEADS).
 ## Rollback: QUALIFY_SHARED_NAMES = false.
 const LANDMARK_NAMES := {
 	"windmill_01": {"label": "Carrot Top's windmill", "alt": "carrot windmill"},
-	"windmill_02": {"label": "Sweet Apple Acres windmill", "alt": "apples applejack windmill"}}
+	"windmill_02": {"label": "Sweet Apple Acres windmill", "alt": "apples applesack windmill"}}
 const QUALIFY_SHARED_NAMES := true
 ## Two landmarks still sharing a name (a mod's objects, say) farther apart than this are told apart by
-## the nearest uniquely named place ("TV by Fluttershy's cottage"); closer ones are one place.
+## the nearest uniquely named place ("TV by Flustershy's cottage"); closer ones are one place.
 const SAME_PLACE_M := 25.0
 static var _cache: Array = []
 static var _by_id: Dictionary = {}
@@ -95,13 +95,13 @@ static func _refresh_index(tree: SceneTree) -> void:
 			var market := scenery.get_node_or_null(MARKET_STALL) as Node3D
 			if market != null and not market.is_queued_for_deletion():
 				# Meet in the customer aisle, not inside a counter or tent.
-				out.append({"id":"landmark:ponyville_market", "label":"Ponyville Market", "kind":"landmark",
+				out.append({"id":"landmark:horseville_market", "label":"Horseville Market", "kind":"landmark",
 					"position":market.to_global(Vector3(0, 0, -4)), "node":market, "open_ground":true})
 			for key in BRIDGES:
 				var bridge := scenery.get_node_or_null("Bridges/" + key) as Node3D
 				if bridge != null: out.append({"id": "landmark:" + key, "label": BRIDGES[key], "kind": "landmark", "position": bridge.global_position, "node": bridge})
 	# The hot-air balloon (world/vehicles/balloon/balloon.gd) while it rests on the ground: meet in
-	# front of its ramp. Aloft it is no destination (dev 2026-10-15: Dash proposed the balloon and
+	# front of its ramp. Aloft it is no destination (dev 2026-10-15: Blue Fast proposed the balloon and
 	# had no place to walk to).
 	for balloon: Node in tree.get_nodes_in_group("hot_air_balloons"):
 		if balloon is Node3D and balloon.is_inside_tree() and bool(balloon.get("landed")):
@@ -176,7 +176,7 @@ static func name_words(text: String) -> PackedStringArray:
 ## The listed place id a free-form name means, or "" (dev 2026-10-15: models write
 ## [go_to: Sugarcube Corner] or [go_to: balloon] instead of the exact id, and the tag was dropped
 ## while she still said "let's go"). `labels` maps id -> label text. A word few places share
-## ("balloon") outweighs a common one ("ponyville"); at least half the name's words must match
+## ("balloon") outweighs a common one ("horseville"); at least half the name's words must match
 ## unless the whole name matches run together ("sugar cube corner").
 ## `refuse_ambiguous` (model tags, pony_action_schema.gd validate): a name that fits two differently
 ## named landmarks equally ("windmill" for Carrot Top's and Sweet Apple Acres) is "" instead of the
@@ -229,7 +229,7 @@ static func match_name(raw: String, ids: Array, labels: Dictionary, refuse_ambig
 	return best
 
 ## Two ids named alike: one label is the other's start (the Town Hall's building and its interior,
-## "Ponyville Town Hall" and "Ponyville Town Hall" + its alt words; coordinator _place_labels joins
+## "Horseville Town Hall" and "Horseville Town Hall" + its alt words; coordinator _place_labels joins
 ## label and alt into one string).
 static func _same_name(labels: Dictionary, a: String, b: String) -> bool:
 	var one := "".join(name_words(str(labels.get(a, a))))
@@ -253,6 +253,9 @@ static func resolve(tree: SceneTree, id: String) -> Vector3:
 	var e := find(tree, id)
 	if e.is_empty(): return Vector3.INF
 	if e.kind == HOUSE_KIND and is_instance_valid(e.get("node")): return e.node.center()
+	if id.begins_with("region:"):
+		var entry := WorldLayout.raised_arrival(id.trim_prefix("region:"))
+		if entry.is_finite(): return entry
 	var at: Vector3 = e.position
 	if is_instance_valid(WorldTerrain.instance) and (e.kind.begins_with("region") or not e.has("node") or e.get("open_ground", false)):
 		var h: float = WorldTerrain.instance.height_at(at)

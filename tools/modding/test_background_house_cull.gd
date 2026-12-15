@@ -1,6 +1,6 @@
 extends SceneTree
 ## Background House Culling (anon mod, /mlp/ 2026-12-05, u.pone.rs/zkofwfoa.pck) against the bundled
-## Ponyville Overhaul's background houses: mounts both packs, runs the mod's _apply on each of the 7
+## Horseville Overhaul's background houses: mounts both packs, runs the mod's _apply on each of the 7
 ## house types and counts the Exterior triangles before and after. The mod's script is compiled from
 ## its pack with the Mods.on_node hook taken out (no Mods autoload in a SceneTree script).
 ## Args: <ponyville_overhaul.pck> <background_house_cull.pck>. Prints HOUSE_CULL_OK when every type
@@ -23,7 +23,7 @@ func _initialize() -> void:
 	var holder := Node3D.new(); holder.name = "BackgroundHouses"; root.add_child(holder)
 	var all_ok := true
 	for t: String in SCENES:
-		var path := "res://world/towns/ponyville/background/house_%s_bg.scn" % t
+		var path := "res://world/towns/horseville/background/house_%s_bg.scn" % t
 		var packed := load(path) as PackedScene
 		if packed == null: print("[cull] %s missing" % t); all_ok = false; continue
 		var house := packed.instantiate()

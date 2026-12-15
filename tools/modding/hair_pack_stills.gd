@@ -22,7 +22,7 @@ func count(node: Node) -> String:
 func run() -> void:
 	var out := OS.get_environment("EQ_HAIR_DIR")
 	DirAccess.make_dir_recursive_absolute(out)
-	var probe := "res://world/characters/mane6/pinkie_pie_devkit_hair.glb"
+	var probe := "res://world/characters/mane6/ponka_po_devkit_hair.glb"
 	var probe2 := "res://world/characters/background/berry_punch_hair.scn"
 	print("HAIRMTIME before glb=%d scn=%d" % [FileAccess.get_modified_time(probe), FileAccess.get_modified_time(probe2)])
 	var pack := OS.get_environment("EQ_HAIR_PACK")

@@ -2,7 +2,7 @@
  "about": "Teases, insults, pushback, Rainbow Crash and cooldowns, with the expected result per shove setting.",
  "cases": [
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "Look at you, blank flank!",
    "reply": "Hey! Quit it!",
    "mood": "shy",
@@ -17,7 +17,7 @@
    "heavy": false
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "Look at you, blank flank!",
    "reply": "Hey! Quit it!",
    "mood": "shy",
@@ -32,7 +32,7 @@
    "keep_cooldown": true
   },
   {
-   "pony": "rainbow_dash",
+   "pony": "blue_fast",
    "said": "You're such a slowpoke, Rainbow",
    "reply": "Excuse me?! Take that back!",
    "mood": "annoyed",
@@ -47,7 +47,7 @@
    "heavy": true
   },
   {
-   "pony": "fluttershy",
+   "pony": "flustershy",
    "said": "You're so stupid",
    "reply": "Th-that's not very nice...",
    "mood": "sad",
@@ -62,8 +62,8 @@
    }
   },
   {
-   "pony": "rarity",
-   "said": "Nice flank, Rarity",
+   "pony": "charity",
+   "said": "Nice flank, Charity",
    "reply": "Why thank you, darling! I do keep myself in shape.",
    "mood": "happy",
    "friendship": 1,
@@ -76,7 +76,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "Look at you, blank flank!",
    "reply": "Hey! Quit it!",
    "mood": "shy",
@@ -91,13 +91,13 @@
    }
   },
   {
-   "pony": "fluttershy",
+   "pony": "flustershy",
    "said": "Look at you, blank flank!",
    "reply": "Oh my... um...",
    "mood": "shy",
    "friendship": 0,
    "romance": 0,
-   "current": "twilight_sparkle",
+   "current": "purple_smart",
    "name": "tease said to another pony",
    "expect": {
     "a_lot": false,
@@ -106,7 +106,7 @@
    }
   },
   {
-   "pony": "pinkie_pie",
+   "pony": "ponka_po",
    "said": "",
    "reply": "Hey, quit it, you dork! That tickles!",
    "mood": "annoyed",
@@ -122,7 +122,7 @@
    "heavy": true
   },
   {
-   "pony": "applejack",
+   "pony": "applesack",
    "said": "What's going on?",
    "reply": "Apple Bloom, quit it! Stop pulling my tail!",
    "mood": "annoyed",
@@ -136,7 +136,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "Are you blushing?",
    "reply": "N-no I'm not! I'm not blushing!",
    "mood": "neutral",
@@ -150,7 +150,7 @@
    }
   },
   {
-   "pony": "rainbow_dash",
+   "pony": "blue_fast",
    "rainbow_crash": "Nice landing, Rainbow Crash!",
    "name": "Rainbow Crash",
    "expect": {
@@ -161,7 +161,7 @@
    "heavy": true
   },
   {
-   "pony": "rainbow_dash",
+   "pony": "blue_fast",
    "rainbow_crash": "Rainbow Crash strikes again!",
    "name": "Rainbow Crash again: cooldown",
    "expect": {
@@ -172,7 +172,7 @@
    "keep_cooldown": true
   },
   {
-   "pony": "applejack",
+   "pony": "applesack",
    "said": "",
    "reply": "Hey! Quit it, you big jerk!",
    "mood": "annoyed",
@@ -188,7 +188,7 @@
    "heavy": true
   },
   {
-   "pony": "rarity",
+   "pony": "charity",
    "said": "",
    "reply": "Leave me alone, I'm thinking.",
    "mood": "annoyed",
@@ -203,7 +203,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "Spike is being such a dork today",
    "reply": "Ugh, tell me about it! He hid my quills again.",
    "mood": "annoyed",
@@ -217,7 +217,7 @@
    }
   },
   {
-   "pony": "rarity",
+   "pony": "charity",
    "said": "This stupid rain ruined my mane",
    "reply": "I know! It's simply dreadful!",
    "mood": "annoyed",
@@ -231,8 +231,8 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
-   "said": "Twilight, you're such an egghead!",
+   "pony": "purple_smart",
+   "said": "Purple Smart, you're such an egghead!",
    "reply": "Hey! Take that back!",
    "mood": "annoyed",
    "friendship": -1,
@@ -246,7 +246,7 @@
    "heavy": true
   },
   {
-   "pony": "rarity",
+   "pony": "charity",
    "said": "How was the market?",
    "reply": "Ugh, she was so rude to me at the market! Can you believe it?",
    "mood": "annoyed",
@@ -260,7 +260,7 @@
    }
   },
   {
-   "pony": "applejack",
+   "pony": "applesack",
    "said": "Did your brother help today?",
    "reply": "Nope. I told him to back off and let me work.",
    "mood": "annoyed",
@@ -274,7 +274,7 @@
    }
   },
   {
-   "pony": "rarity",
+   "pony": "charity",
    "said": "",
    "touch": "[Observed physical event, not spoken dialogue] Anon booped your nose three times.",
    "reply": "She would never let you do that, so how rude of you!",

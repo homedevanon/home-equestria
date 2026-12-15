@@ -21,14 +21,14 @@ extends Node
 ## taken out again the same way until Derpy collects them. The door, flag and letters make their
 ## sounds (interaction_sounds.gd props cues) on each change only, never when the box is built or a
 ## world loads. Snow and rain wetness reach the box through snow_materials.gd adopt().
-const KIT_SPOTS := preload("res://world/props/ponyville_kit/kit_spots.gd")
-const FITS := preload("res://world/props/ponyville_kit/kit_fits.gd")
+const KIT_SPOTS := preload("res://world/props/horseville_kit/kit_spots.gd")
+const FITS := preload("res://world/props/horseville_kit/kit_fits.gd")
 const FLIGHT := preload("res://player/wing_flight.gd")
 const SWOOP := preload("res://world/letters/courier/courier_swoop.gd")
 const SOUNDS := preload("res://world/audio/interaction_sounds.gd")
 const SNOW := preload("res://world/seasons/snow_materials.gd")
 const LETTER_TOOL := preload("res://world/letters/paper/letter_tool.gd")
-const LETTER := "res://world/props/ponyville_kit/activity/letter.scn"
+const LETTER := "res://world/props/horseville_kit/activity/letter.scn"
 const MODELS := "res://world/letters/courier/mailbox/%s.scn"
 const MAILBOX_REACH := 25.0
 const DESKTOP_REACH := 2.4

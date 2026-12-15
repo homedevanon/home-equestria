@@ -3,7 +3,7 @@ extends "res://world/life/day/day_action.gd"
 ## The day runner owns the 0.5 s cadence; the shared prop holder follows the muzzle.
 const CARRY := preload("res://world/life/day/pony_snack.gd")
 const MAGIC := preload("res://world/characters/magic/unicorn_magic.gd")
-const CAN := "res://world/props/ponyville_kit/activity/watering_can.scn"
+const CAN := "res://world/props/horseville_kit/activity/watering_can.scn"
 const TRAVEL_LIMIT := 180.0
 const ALIGN_LIMIT := 6.0
 const INSPECT_SECONDS := 2.0

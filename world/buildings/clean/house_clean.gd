@@ -1,5 +1,5 @@
 extends RefCounted
-## Cleaned-up Ponyville house exteriors (dev 2026-11-13, "fix the textures and models we have").
+## Cleaned-up Horseville house exteriors (dev 2026-11-13, "fix the textures and models we have").
 ## The generated house shells are flat boxes with the beams, windows and stones painted on in one
 ## smeared texture. A design that has res://world/buildings/clean/house_<x>_clean.scn (modelled in
 ## Blender from the old shell's own measurements, packed by tools/buildings/clean/

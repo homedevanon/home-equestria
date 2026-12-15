@@ -53,7 +53,7 @@ func run() -> void:
 	var floor_body := StaticBody3D.new(); world.add_child(floor_body)
 	var floor_shape := CollisionShape3D.new(); floor_shape.shape = BoxShape3D.new()
 	floor_shape.shape.size = Vector3(8, .2, 8); floor_shape.position.y = -.1; floor_body.add_child(floor_shape)
-	var bed: Node3D = load("res://world/props/ponyville/pony_bed.scn").instantiate()
+	var bed: Node3D = load("res://world/props/horseville/pony_bed.scn").instantiate()
 	var centered := "--centered-compact" in OS.get_cmdline_user_args()
 	var pony_scale := 1.7 if "--same-height" in OS.get_cmdline_user_args() else 1.0
 	bed.scale.x = 1.05 / 2.042466 if centered else .41616
@@ -72,7 +72,7 @@ func run() -> void:
 	var rows: Array[Dictionary] = []
 	for style: String in ["head_down", "side"]:
 		var pony: CharacterBody3D = load("res://world/characters/hybrid_mare/hybrid_mare.tscn").instantiate()
-		pony.identity = load("res://world/characters/mane6/pinkie_pie.tres")
+		pony.identity = load("res://world/characters/mane6/ponka_po.tres")
 		pony.position = Vector3(.285 if centered else 0.0, float(bed.get_meta("mattress_top", .6)) + .025, -.20 if centered else .15) * pony_scale
 		world.add_child(pony)
 		pony.set_body_scale(pony_scale)

@@ -21,7 +21,7 @@ static func parse(path: String, max_bytes := 0) -> Variant:
 	if file == null or (max_bytes > 0 and file.get_length() > max_bytes): return null
 	var parser := JSON.new()
 	if parser.parse(file.get_as_text()) != OK: return null
-	return parser.data
+	return parser.data if path.begins_with("res://") else preload("res://world/names/id_alias.gd").canon_value(parser.data)
 
 
 static func write(path: String, doc: Variant, max_bytes := 0) -> Error:

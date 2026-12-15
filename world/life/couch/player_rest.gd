@@ -1,6 +1,7 @@
 extends Node
 ## Translate the rig during a deliberate recline; tracked camera/hands keep their local poses.
 ## The same scalar animation drives Anon's ordinary IK targets, never bone lengths.
+const BED_USE := preload("res://world/life/bed_use.gd")
 const SETTLE = preload("res://world/life/couch/settle.tres")
 var couch: Node3D
 var player: Node3D
@@ -78,7 +79,7 @@ func _physics_process(delta: float) -> void:
 		return
 	# Tracked head/hands stay live during sleep, but physical movement must not
 	# invoke stand_up(), whose exit placement rebases the entire room-scale rig.
-	if not _desktop and amount >= 1.0:
+	if not _desktop and amount >= 1.0 and not BED_USE.mattress(seat):
 		if bool(player.get("controls_locked")) or player.get_meta("shared_rest_sleeping", false):
 			_roomscale_exit_suspended = true
 			return

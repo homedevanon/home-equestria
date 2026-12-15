@@ -1,8 +1,8 @@
 extends "res://world/buildings/authored_home.gd"
 const BED_SLOT := preload("res://world/buildings/bed_slot.gd")
-## Metre-scale adapter for Pinkie's authored stairs and cupcake-tower bedroom.
+## Metre-scale adapter for Ponka Po's authored stairs and cupcake-tower bedroom.
 const PLACE := "house:sugarcube_tower"
-const RESIDENT := "pinkie_pie"
+const RESIDENT := "ponka_po"
 @export var stair_path: Array[Vector3] = []
 @export var ground_path_count := 0
 @export var room_bounds := Rect2(-1.0, -1.5, 1.8, 2.8)

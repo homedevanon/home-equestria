@@ -39,7 +39,7 @@ func _ready() -> void:
 
 func begin(game: Node) -> void:
 	# Optional start spot and hour, to profile where a player saw low fps (Anon 2026-12-01: "i am
-	# still getting subpar fps", Ponyville centre at 08:00): --profile-at X,Z --profile-hour 8
+	# still getting subpar fps", Horseville centre at 08:00): --profile-at X,Z --profile-hour 8
 	var args := OS.get_cmdline_user_args()
 	var at := _arg(args, "--profile-at", "")
 	if at != "" and is_instance_valid(game.player):

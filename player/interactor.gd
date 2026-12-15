@@ -1,4 +1,5 @@
 extends Node3D
+const BED_USE := preload("res://world/life/bed_use.gd")
 const FLIGHT_INPUT := preload("res://player/wing_flight.gd")
 ## Player-side reach: what you are looking at, and what you can do to it.
 ##
@@ -237,6 +238,7 @@ func _interact() -> bool:
 	# Carrying a pony (busy below), the door in view still opens: past her, world only.
 	if is_instance_valid(held) and _toggle_door_past_held(): return true
 	if is_instance_valid(desktop_actions) and desktop_actions.busy(): return false
+	if not is_instance_valid(held) and preload("res://world/household/hands.gd").use_at(get_tree(),_body()): return true
 	if _try_seat(): return true
 	if _ray.is_colliding() and _ray.get_collider().has_method("toggle_door"):
 		_ray.get_collider().toggle_door()
@@ -270,19 +272,20 @@ func door_past_held() -> Object:
 	_ray.force_raycast_update()
 	return door if door != null and door.has_method("toggle_door") else null
 
-## E while seated stands up; E looking at a seat (within 1 m of where you look) sits down.
+## The bed picker owns mattress interactions. Getting out uses the dedicated stand action.
 func _try_seat() -> bool:
 	var body: Node = get_parent()
 	while body != null and not body.has_method("sit_on"): body = body.get_parent()
 	if body == null: return false
 	if is_instance_valid(body.get("seat")):
+		if BED_USE.mattress(body.seat): return true
 		body.stand_up()
 		return true
 	if not _ray.is_colliding() or _ray.get_collider() is CharacterBody3D: return false
 	var seating := get_tree().get_first_node_in_group("pony_seating")
 	if seating == null or not seating.has_method("player_seat_near"): return false
 	var seat: Node3D = seating.player_seat_near(_ray.get_collision_point(), 1.0, body, _ray.get_collider())
-	return seat != null and body.sit_on(seat)
+	return BED_USE.use(body, seat)
 
 func _looking_at_pony() -> Node3D:
 	var hit: Object = _ray.get_collider() if _ray.is_colliding() else null

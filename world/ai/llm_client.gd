@@ -2,6 +2,7 @@ extends Node
 const CAPTURE := preload("res://world/ai/ai_capture.gd")
 const PROMPT_OVERRIDES := preload("res://world/ai/prompt_overrides.gd")
 const REPLY_FILTERS := preload("res://world/ai/reply_filters.gd")
+const NAMES := preload("res://world/names/names.gd")
 const OUTPUT_LIMIT_ERROR := "model output limit reached"
 ## The provider's safety filter declined this prompt. The bounded retry policy below applies;
 ## callers use a fallback if every attempt fails, without rewriting the player's prompt.
@@ -117,7 +118,7 @@ static func recent_messages(messages: Array) -> Array:
 		bytes += next_bytes
 	if start > 0: start = mini(messages.size() - 1, ceili(start / float(HISTORY_STEP)) * HISTORY_STEP)
 	# Her opening lines stay (build_request puts EARLIER_CUE in front). Skipping every leading
-	# assistant line here dropped a whole history of her own lines: a tester's Rainbow Dash had 13
+	# assistant line here dropped a whole history of her own lines: a tester's Blue Fast had 13
 	# messages within budget, 12 of them hers (restored witnessed speech, greetings), and only the
 	# cue was sent (paste_SWa1FKZL, thread 43671981, "sent_history_messages":1).
 	return messages.slice(start).duplicate(true)
@@ -325,7 +326,9 @@ func build_request(system: String, messages: Array, limits: Dictionary = {}) -> 
 	# user message only, in each protocol's own image format.
 	if not str(limits.get("image_jpeg", "")).is_empty() and provider != "gemini":
 		attach_image(body.messages, str(limits.image_jpeg), provider == "anthropic")
-	return {"url": url, "headers": headers, "body": JSON.stringify(body)}
+	# Last, after the player's prompt edits: the AI reads the display names and the world and cast
+	# blocks and expand the setting before the request leaves the game.
+	return {"url": url, "headers": headers, "body": NAMES.prompt_json(JSON.stringify(body))}
 
 ## Player sampling overrides (llm_options.gd) under their generationConfig names; Gemini has no min_p.
 const GEMINI_OPTIONS := {"temperature": "temperature", "top_p": "topP", "top_k": "topK", "seed": "seed",
@@ -546,7 +549,8 @@ func _finish(reply: String, error: String, outcome: String) -> void:
 	busy = false
 	last_outcome = outcome
 	_record_status(outcome, error)
-	if done.is_valid(): done.call(reply, error)
+	# Resolve action targets while leaving the model’s spoken words intact.
+	if done.is_valid(): done.call(NAMES.reply_text(reply), error)
 	if not busy: idle.emit()
 
 

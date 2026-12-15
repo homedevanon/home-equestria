@@ -1,5 +1,5 @@
 extends Node3D
-## Rainbow Dash's Cloudominium with a walk-in two-storey interior (dev 2026-09-28).
+## Blue Fast's Cloudominium with a walk-in two-storey interior (dev 2026-09-28).
 ## shell.gd opens the real tower; architecture, furniture, materials and home adapter build
 ## inside the shared frame described in layout.gd.
 const SHELL := preload("res://world/buildings/cloudominium/shell.gd")

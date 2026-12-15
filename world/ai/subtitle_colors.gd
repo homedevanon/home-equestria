@@ -18,7 +18,7 @@ const OUTLINE_LUMINANCE := 0.2
 static var _data: Dictionary = {}
 
 
-## The sheet's colours for a pony id ("twilight_sparkle") or name ("Princess Luna"), {} when the
+## The sheet's colours for a pony id ("purple_smart") or name ("Princess Luna"), {} when the
 ## sheet does not name her.
 static func for_pony(id: String, name := "") -> Dictionary:
 	var keys: Array[String] = []

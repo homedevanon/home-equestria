@@ -1,5 +1,5 @@
 extends Node3D
-## Where Anon fits the spare wheel on Applejack's broken apple wagon (wagon_wheel.gd): a station node
+## Where Anon fits the spare wheel on Applesack's broken apple wagon (wagon_wheel.gd): a station node
 ## (world/mechanics/stations/station_input.gd) at the wagon's middle, under the wagon, shown only
 ## while the broken cart is.
 ##   desktop: holding the wheel and looking at the wagon, a click (the briefcase's click chain hands

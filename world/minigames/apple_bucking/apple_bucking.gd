@@ -8,7 +8,7 @@ signal harvest_completed(tree_id: String, receipt: String)
 signal claim_lost(body: RigidBody3D, owner: Node)
 const SFX := preload("res://world/audio/interaction_sounds.gd")
 const STATE := preload("res://world/minigames/apple_bucking/harvest_state.gd")
-const COLLECTOR := preload("res://world/minigames/apple_bucking/applejack_collector.gd")
+const COLLECTOR := preload("res://world/minigames/apple_bucking/applesack_collector.gd")
 const HANDS := preload("res://world/minigames/apple_bucking/apple_bucking_hands.gd")
 const APPLE: PackedScene = preload("res://world/inventory/assets/apple.tscn")
 const CELL: float = 16.0
@@ -50,7 +50,7 @@ func setup(game: Node) -> void:
 	host = game
 	_clock = get_node_or_null("/root/TimeOfDay")
 	_settings = get_node_or_null("/root/Settings")
-	collector = COLLECTOR.new(); collector.name = "ApplejackCollector"
+	collector = COLLECTOR.new(); collector.name = "ApplesackCollector"
 	add_child(collector); collector.setup(self)
 	hands = HANDS.new(); hands.name = "BuckingHands"
 	add_child(hands); hands.setup(self)
@@ -212,7 +212,7 @@ func refresh() -> void:
 	var now: Dictionary = STATE.calendar(when, length)
 	if count > 0 and _invited_cycle != int(now.season):
 		_invited_cycle = int(now.season)
-		invitation_available.emit({"id":"apple_bucking", "pony_id":"applejack",
+		invitation_available.emit({"id":"apple_bucking", "pony_id":"applesack",
 			"text":"The apples are ripe. Buck a trunk and I'll gather them into the baskets.", "markers":activity_markers()})
 	if _notice != null:
 		# A farm sign, not an instruction board (dev 2026-09-30); the trunk prompt shows how.

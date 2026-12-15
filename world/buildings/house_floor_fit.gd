@@ -8,6 +8,7 @@ const INTERIOR:=preload("res://world/buildings/interior_surface.gdshader")
 
 
 static func _dress_floor(context: Node3D, house:Node3D) -> void:
+	if house.has_meta("horseville_cottage"): return
 	var t:=float(absi(hash(str(house.name)+str(roundi(context.global_position.x))+str(roundi(context.global_position.z))))%1000)/1000.0
 	var tint:=Color(0.58,0.44,0.34).lerp(Color(1.12,1.04,0.94),t)
 	var mat:=ShaderMaterial.new();mat.shader=INTERIOR

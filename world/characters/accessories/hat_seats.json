@@ -56,7 +56,7 @@
 			"detective-hat": -0.045,
 			"wizard_hat": -0.04
 		},
-		"res://world/characters/background/cheerilee_hair.scn": {
+		"res://world/characters/background/teacherlee_hair.scn": {
 			"cowpony-hat": -0.006,
 			"detective-hat": 0.028,
 			"wizard_hat": -0.011
@@ -491,27 +491,27 @@
 			"detective-hat": 0.022,
 			"wizard_hat": 0.0
 		},
-		"res://world/characters/mane6/applejack_devkit_hair.glb": {
+		"res://world/characters/mane6/applesack_devkit_hair.glb": {
 			"cowpony-hat": -0.01,
 			"detective-hat": 0.029,
 			"wizard_hat": 0.0
 		},
-		"res://world/characters/mane6/fluttershy_devkit_hair.glb": {
+		"res://world/characters/mane6/flustershy_devkit_hair.glb": {
 			"cowpony-hat": -0.036,
 			"detective-hat": -0.004,
 			"wizard_hat": -0.04
 		},
-		"res://world/characters/mane6/pinkie_pie_devkit_hair.glb": {
+		"res://world/characters/mane6/ponka_po_devkit_hair.glb": {
 			"cowpony-hat": -0.045,
 			"detective-hat": -0.011,
 			"wizard_hat": -0.013
 		},
-		"res://world/characters/mane6/rarity_devkit_hair.glb": {
+		"res://world/characters/mane6/charity_devkit_hair.glb": {
 			"cowpony-hat": -0.035,
 			"detective-hat": -0.013,
 			"wizard_hat": -0.04
 		},
-		"res://world/characters/mane6/twilight_sparkle_devkit_hair.glb": {
+		"res://world/characters/mane6/purple_smart_devkit_hair.glb": {
 			"cowpony-hat": -0.013,
 			"detective-hat": 0.023,
 			"wizard_hat": 0.0

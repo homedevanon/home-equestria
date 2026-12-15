@@ -91,7 +91,7 @@ static func strike_last_sentence(text: String) -> String:
 		return text.substr(0, start) + STRIKE + text.substr(start, end - start) + STRIKE + text.substr(end)
 	return text
 
-## The name after "Dear" on the first line: "Dear Twilight," -> "Twilight", "Dear Princess Luna"
+## The name after "Dear" on the first line: "Dear Purple Smart," -> "Twilight", "Dear Princess Luna"
 ## -> "Princess Luna"; at most four words, up to the first comma or sentence mark. "" if none.
 static func greeting_name(text: String) -> String:
 	var first := ""
@@ -184,7 +184,7 @@ static func append(text: String, words_in: String) -> String:
 		text += piece
 	return _greeting_break(text).left(MAX_CHARS)
 
-## A spoken greeting runs straight on ("Dear Twilight, hello there."): the greeting keeps its own
+## A spoken greeting runs straight on ("Dear Purple Smart, hello there."): the greeting keeps its own
 ## first line, as a written one has.
 static func _greeting_break(text: String) -> String:
 	var lower := text.to_lower()

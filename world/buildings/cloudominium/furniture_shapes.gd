@@ -1,5 +1,5 @@
 extends RefCounted
-## Geometry for Rainbow Dash's Cloudominium furnishings (dev 2026-09-28), in real metres.
+## Geometry for Blue Fast's Cloudominium furnishings (dev 2026-09-28), in real metres.
 ## One mesh per piece, one surface per material, true normals for the game's ink outline:
 ## cloud lobes and cushions (superellipsoids), turned parts (lathe), tubes, flat cut-outs
 ## (prisms), cloth sheets and rugs. materials.gd paints most surfaces in the mesh's own space

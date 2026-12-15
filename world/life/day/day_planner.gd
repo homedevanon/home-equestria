@@ -159,7 +159,7 @@ static func _fits(when: Dictionary, id: String, info: Dictionary) -> bool:
 		if str(when.station_needs) not in needs: return false
 	return true
 
-## "visit Fluttershy for tea" with the place/pony names filled in by `label`.
+## "visit Flustershy for tea" with the place/pony names filled in by `label`.
 static func describe(step: Dictionary, label: Callable) -> String:
 	var text := str(step.phrase).replace("{target}", str(label.call(step.target)) if not str(step.target).is_empty() else "")
 	text = text.replace("{item}", str(step.item))

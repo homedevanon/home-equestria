@@ -27,7 +27,7 @@
       0,
       0.4
     ],
-    "scene": "res://world/towns/ponyville/house_a.tscn",
+    "scene": "res://world/towns/horseville/house_a.tscn",
     "ground_offset": 0.0,
     "floor_rectangles": [
       [
@@ -76,7 +76,7 @@
       0.066,
       0.33
     ],
-    "scene": "res://world/towns/ponyville/house_b.tscn",
+    "scene": "res://world/towns/horseville/house_b.tscn",
     "ground_offset": 0.0,
     "floor_rectangles": [
       [
@@ -132,7 +132,7 @@
       0.13,
       0.31
     ],
-    "scene": "res://world/towns/ponyville/house_c.tscn",
+    "scene": "res://world/towns/horseville/house_c.tscn",
     "ground_offset": 0.0,
     "floor_rectangles": [
       [
@@ -196,7 +196,7 @@
       0.10056507012506169,
       0.1277953453361988
     ],
-    "scene": "res://world/towns/ponyville/house_d.tscn",
+    "scene": "res://world/towns/horseville/house_d.tscn",
     "ground_offset": 0.0,
     "floor_rectangles": [
       [

@@ -22,7 +22,7 @@ static func normalize(raw: String, name: String = "") -> String:
 		if not name.is_empty() and text.begins_with(prefix): text = text.trim_prefix(prefix)
 	text = _trim_end(text)
 	if RULES.FACTS and not name.is_empty():
-		# Her name closing the line: "would you be my marefriend, Twilight?" (full or first name).
+		# Her name closing the line: "would you be my marefriend, Purple Smart?" (full or first name).
 		for suffix: String in [", " + name.to_lower(), ", " + name.to_lower().get_slice(" ", 0)]:
 			if text.ends_with(suffix): text = _trim_end(text.trim_suffix(suffix))
 	for word: String in ["if", "maybe", "perhaps", "hypothetically", "imagine", "suppose", "supposing", "quote", "quoted", "saying", "said", "asked", "wonder", "wondering", "might", "unless", "whether"]:

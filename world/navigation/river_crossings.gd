@@ -1,20 +1,20 @@
 extends RefCounted
-## Ponyville's town river and the bridges over it, for pony trips (world/characters/navigation/
+## Horseville's town river and the bridges over it, for pony trips (world/characters/navigation/
 ## pony_navigator.gd). A long pony lead picks straight legs; one that meets the river stops on
 ## the bank (the arrival escort stalled at X 103, Z -47 on 2026-09-30). When the straight way
 ## from a pony to her goal crosses water, route() gives the approach points of the cheapest
 ## bridge, 5 m off each end on dry bank, in walking order.
 ##
-## Water: the town canal grid (world/water/ponyville_canals.json, 1 m cells, NaN = dry), the
+## Water: the town canal grid (world/water/horseville_canals.json, 1 m cells, NaN = dry), the
 ## same data the water surface is built from. Bridges: the fitted deck ends of the four placed
-## bridges in world/props/ponyville/rnl_scenery.json (tools/rnl_scenery/plan.py; the two stone
+## bridges in world/props/horseville/rnl_scenery.json (tools/rnl_scenery/plan.py; the two stone
 ## footbridges were rejected by the layout and do not exist). Verified by
 ## tools/navigation/probe_river_paths.gd, which walk-grid-routes every approach pair.
 ## Re-fitted square to the water with dry ends on 2026-10-22 (tools/rnl_scenery/fit_bridges.py;
 ## tools/rnl_scenery/probe_bridges.gd checks these against the placed nodes). The Cottage bridge
-## (bridge_04, 2026-10-25, player board #2) joins Fluttershy's bank to the island between the
+## (bridge_04, 2026-10-25, player board #2) joins Flustershy's bank to the island between the
 ## south and north channels, which the Market road and East bridges reach from the other sides.
-const CANALS := "res://world/water/ponyville_canals.json"
+const CANALS := "res://world/water/horseville_canals.json"
 const BRIDGE_ENDS := {
 	"bridge_01": [Vector2(58.43, -56.46), Vector2(71.57, -29.54)],   # South bridge
 	"bridge_02": [Vector2(194.96, -76.94), Vector2(197.04, -47.06)], # Market road bridge
@@ -108,7 +108,7 @@ static func approaches() -> Dictionary:
 
 
 # --- Sim core (2026-12-07): day-trip bridge planning off the main thread --------------------------
-## An additive block, so a pack that rewrites route() (Ponyville Overhaul's thirteen-bridge chains)
+## An additive block, so a pack that rewrites route() (Horseville Overhaul's thirteen-bridge chains)
 ## merges it unchanged; the day runner uses it only for the game's own scripts (sim_core_policy.gd).
 ## request_route() scans the canal grid on a WorkerThreadPool task (it only reads the grid _load()
 ## filled on the main thread), take_route() hands the flat bridge points back (null while pending, at

@@ -20,7 +20,7 @@ uniform sampler2D layer4 : filter_linear_mipmap, repeat_enable, source_color;
 uniform sampler2D layer5 : filter_linear_mipmap, repeat_enable, source_color;
 
 // Six layers, not four. Ponydale's town square is painted almost entirely with
-// "ponyville dirt", a layer with only 1.6% coverage map-wide -- dropping it by
+// "horseville dirt", a layer with only 1.6% coverage map-wide -- dropping it by
 // global coverage left the square with zero weight in every sampled channel,
 // which resolved to pure black. Low-coverage layers are not low-importance;
 // they are exactly the authored detail (paths, plazas) players walk on.

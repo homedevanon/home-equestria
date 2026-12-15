@@ -1,5 +1,5 @@
 extends Node3D
-## Twilight's telescope in the Golden Oak loft (M-ACT-04; thread 43657217: "maybe a telescope for a
+## Purple Smart's telescope in the Golden Oak loft (M-ACT-04; thread 43657217: "maybe a telescope for a
 ## closer glance" at the moon): an eyepiece view like the photo camera's (photo_camera.gd), on the
 ## static brass telescope that golden_oak/interior.gd builds (reference_furniture.gd telescope()).
 ## - VR: put an eye to the eyepiece (kneel; it is at pony height) and that eye alone sees the
@@ -34,7 +34,7 @@ const WALK_OFF := 0.6
 const HINT := "Click · Look through the telescope"
 const OVERLAY_SHADER := """
 shader_type canvas_item;
-// Twilight's telescope on the desktop (telescope_view.gd): a round window, darker toward its rim.
+// Purple Smart's telescope on the desktop (telescope_view.gd): a round window, darker toward its rim.
 void fragment() {
 	float r = length(UV - 0.5);
 	float window = 1.0 - smoothstep(0.45, 0.49, r);
@@ -44,7 +44,7 @@ void fragment() {
 """
 const FINDER_SHADER := """
 shader_type spatial;
-// Twilight's telescope in VR (telescope_view.gd): drawn for one eye only, the view in a round window.
+// Purple Smart's telescope in VR (telescope_view.gd): drawn for one eye only, the view in a round window.
 render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 uniform sampler2D view : source_color, filter_linear, repeat_disable;
 uniform int eye = 0;

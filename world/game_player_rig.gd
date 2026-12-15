@@ -99,6 +99,8 @@ func _spawn_player() -> void:
 			render_profiler.name = "RenderProfiler"; host.add_child(render_profiler)
 			var measure: Node = load("res://world/debug/pony_measure.gd").new()
 			measure.name = "PonyMeasure"; host.add_child(measure)
+		# Standalone Quest profile (world/performance/quest_profile.gd): nothing happens off the headset.
+		preload("res://world/performance/quest_profile.gd").world_ready(host)
 		# Performance capture (--perf-capture, world/performance/perf_capture.gd): nothing is made unless asked for.
 		preload("res://world/performance/perf_capture.gd").install(host)
 		var interactor: Node = INTERACTOR.new()
@@ -218,4 +220,6 @@ func _try_start_xr() -> bool:
 		return false
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	host.get_viewport().use_xr = true
+	# Standalone Quest profile: refresh rate, CPU/GPU levels (world/performance/quest/frame.gd).
+	preload("res://world/performance/quest_profile.gd").xr_started(iface, host.get_viewport())
 	return true

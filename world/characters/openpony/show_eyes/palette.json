@@ -210,9 +210,9 @@
     "stallion": false
   },
   {
-    "id": "cheerilee",
-    "name": "Cheerilee",
-    "identity": "res://world/characters/background/cheerilee.tres",
+    "id": "teacherlee",
+    "name": "Teacherlee",
+    "identity": "res://world/characters/background/teacherlee.tres",
     "iris": [
       0.67058825,
       0.84313726,
@@ -1302,9 +1302,9 @@
     "stallion": false
   },
   {
-    "id": "scootaloo",
-    "name": "Scootaloo",
-    "identity": "res://world/characters/background/scootaloo.tres",
+    "id": "skataloo",
+    "name": "Skataloo",
+    "identity": "res://world/characters/background/skataloo.tres",
     "iris": [
       0.69803923,
       0.5568628,
@@ -1596,9 +1596,9 @@
     "stallion": false
   },
   {
-    "id": "sweetie_belle",
-    "name": "Sweetie Belle",
-    "identity": "res://world/characters/background/sweetie_belle.tres",
+    "id": "squeaky_belle",
+    "name": "Squeaky Belle",
+    "identity": "res://world/characters/background/squeaky_belle.tres",
     "iris": [
       0.68235296,
       0.84313726,
@@ -1792,9 +1792,9 @@
     "stallion": false
   },
   {
-    "id": "rainbow_dash",
-    "name": "Rainbow Dash",
-    "identity": "res://world/characters/hybrid_mare/rainbow_dash.tres",
+    "id": "blue_fast",
+    "name": "Blue Fast",
+    "identity": "res://world/characters/hybrid_mare/blue_fast.tres",
     "iris": [
       0.768627,
       0.168627,
@@ -1806,9 +1806,9 @@
     "stallion": false
   },
   {
-    "id": "applejack",
-    "name": "Applejack",
-    "identity": "res://world/characters/mane6/applejack.tres",
+    "id": "applesack",
+    "name": "Applesack",
+    "identity": "res://world/characters/mane6/applesack.tres",
     "iris": [
       0.380392,
       0.729412,
@@ -1820,9 +1820,9 @@
     "stallion": false
   },
   {
-    "id": "fluttershy",
-    "name": "Fluttershy",
-    "identity": "res://world/characters/mane6/fluttershy.tres",
+    "id": "flustershy",
+    "name": "Flustershy",
+    "identity": "res://world/characters/mane6/flustershy.tres",
     "iris": [
       0.00784314,
       0.67451,
@@ -1834,9 +1834,9 @@
     "stallion": false
   },
   {
-    "id": "pinkie_pie",
-    "name": "Pinkie Pie",
-    "identity": "res://world/characters/mane6/pinkie_pie.tres",
+    "id": "ponka_po",
+    "name": "Ponka Po",
+    "identity": "res://world/characters/mane6/ponka_po.tres",
     "iris": [
       0.490196,
       0.815686,
@@ -1848,9 +1848,9 @@
     "stallion": false
   },
   {
-    "id": "rarity",
-    "name": "Rarity",
-    "identity": "res://world/characters/mane6/rarity.tres",
+    "id": "charity",
+    "name": "Charity",
+    "identity": "res://world/characters/mane6/charity.tres",
     "iris": [
       0.223529,
       0.466667,
@@ -1862,9 +1862,9 @@
     "stallion": false
   },
   {
-    "id": "twilight_sparkle",
-    "name": "Twilight Sparkle",
-    "identity": "res://world/characters/mane6/twilight_sparkle.tres",
+    "id": "purple_smart",
+    "name": "Purple Smart",
+    "identity": "res://world/characters/mane6/purple_smart.tres",
     "iris": [
       0.4,
       0.184314,
@@ -1876,9 +1876,9 @@
     "stallion": false
   },
   {
-    "id": "celestia",
-    "name": "Princess Celestia",
-    "identity": "res://world/characters/princesses/celestia.tres",
+    "id": "celeste",
+    "name": "Princess Celeste",
+    "identity": "res://world/characters/princesses/celeste.tres",
     "iris": [
       0.6627450980392157,
       0.4196078431372549,

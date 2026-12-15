@@ -145,7 +145,7 @@ func help_cost(schema: Script) -> Dictionary:
 	var help: Dictionary = schema.get_script_constant_map().get("TAG_HELP", {})
 	var caps: Array = help.keys()
 	var without: Array = caps.filter(func(c: Variant) -> bool: return str(c) != "board_game")
-	var names := ["player", "twilight_sparkle", "spike"]
+	var names := ["player", "purple_smart", "spike"]
 	var all_rules := str(schema.call("tag_rules", caps, names, "(none)"))
 	var other_rules := str(schema.call("tag_rules", without, names, "(none)"))
 	return {"line": str(help.get("board_game", "")).to_utf8_buffer().size(), "near_table": all_rules.to_utf8_buffer().size() - other_rules.to_utf8_buffer().size(),

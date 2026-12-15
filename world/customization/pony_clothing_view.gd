@@ -66,7 +66,7 @@ func _draw() -> void:
 		draw_rect(button, Color("667b5c")); text("Take off", button.position + Vector2(26, 26), 19, Color("fff2d9"))
 	text("IN YOUR BRIEFCASE", Vector2(34, CARRIED_TOP - 14), 21, Color("cbd0c0"))
 	var carried := _carried()
-	if carried.is_empty(): text("No pony wear. Rarity's Boutique sells some.", Vector2(40, CARRIED_TOP + 30), 21, Color("909889"))
+	if carried.is_empty(): text("No pony wear. Charity's Boutique sells some.", Vector2(40, CARRIED_TOP + 30), 21, Color("909889"))
 	for i in mini(carried.size(), CARRIED_ROWS * 2):
 		var rect := carried_rect(i)
 		draw_rect(rect, Color("39413e"))

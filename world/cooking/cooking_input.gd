@@ -33,6 +33,12 @@ static func offer(ui: Node, side: String) -> Dictionary:
 			if Vector2(local.x, local.z).length() <= .22 and local.y >= .02 and local.y <= .38:
 				if _clear(ui, palm, item.global_position, [item.get_rid()]):
 					return {"target": station.pan, "station": station, "role": "pan", "point": item.global_position}
+		elif not ui.hand_busy(side) and station.book_available(ui):
+			var point: Vector3 = station.pan.global_position + station.pan.global_basis.y * .065
+			var gap := palm.distance_to(point)
+			if gap < .21 and gap < distance and _clear(ui,palm,point,[station.pan.get_rid()]):
+				best = {"target":station.pan,"station":station,"role":"recipes","point":point}
+				distance = gap
 		elif not ui.hand_busy(side) and station.can_heat(ui):
 			var point: Vector3 = station.knob.global_position
 			var gap := palm.distance_to(point)
@@ -56,7 +62,8 @@ static func _aimed(ui: Node) -> Dictionary:
 	var role := str(hit.collider.get_meta("cooker_role", ""))
 	if role == "pan":
 		var item: RigidBody3D = ui.held.get("desktop")
-		if not station.can_accept(ui, item): return {}
+		if not ui.hand_busy("desktop") and station.book_available(ui): role = "recipes"
+		elif not station.can_accept(ui, item): return {}
 	elif role == "knob":
 		if ui.hand_busy("desktop") or not station.can_heat(ui): return {}
 	else: return {}
@@ -70,6 +77,10 @@ static func activate(ui: Node, side: String) -> bool:
 	var pick: Dictionary = offer(ui, side)
 	if pick.is_empty(): return false
 	if pick.role == "pan": return pick.station.deposit(ui, side)
+	if pick.role == "recipes":
+		var opened: bool = load("res://world/cooking/book.gd").open(ui,pick.station)
+		if opened: ui._haptic(side)
+		return opened
 	var success: bool = pick.station.toggle(ui)
 	if success: ui._haptic(side)
 	return success
@@ -79,7 +90,9 @@ static func hint(ui: Node) -> Dictionary:
 		var pick: Dictionary = offer(ui, side)
 		if pick.is_empty(): continue
 		var action: String
-		if pick.role == "pan":
+		if pick.role == "recipes":
+			action = "Cook from recipes" if side == "desktop" else "Grip · Cook from recipes"
+		elif pick.role == "pan":
 			action = "Add ingredient"
 			if side != "desktop":
 				var item: Node = ui.held[side]

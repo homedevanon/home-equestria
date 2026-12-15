@@ -438,7 +438,7 @@ static func log_path() -> String:
 ## release download path first, then only its file hosts. to_file streams the body to disk.
 ## Failures carry "code" (HTTP status) and "result" (HTTPRequest result); a redirect through a
 ## release's download path names its tag ("tag").
-func _fetch(url: String, to_file: String, limit: int, accept: String, follow := true) -> Dictionary:
+func _fetch(url: String, to_file: String, limit: int, accept: String, download_body := true) -> Dictionary:
 	var tag := ""
 	for hop in 5:
 		if not (url == API or url == API_NIGHTLY or (hop == 0 and _api_asset(url)) or _allowed(url, hop > 0)): return {"error": "refused address %s" % url.get_slice("?", 0)}
@@ -455,10 +455,13 @@ func _fetch(url: String, to_file: String, limit: int, accept: String, follow := 
 				continue
 		var code := int(reply[1])
 		if code in [301, 302, 303, 307, 308] and int(reply[0]) in [HTTPRequest.RESULT_SUCCESS, HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED]:
-			if not follow: return {"body": PackedByteArray(), "code": code, "tag": tag}
 			url = ""
 			for header: Variant in reply[2]:
 				if str(header).to_lower().begins_with("location:"): url = str(header).substr(9).strip_edges()
+			# latest/download redirects even for missing files. Probe the tagged URL
+			# and stop only at the redirect to the actual file, before its first byte.
+			if not download_body and _allowed(url, true) and _host(url) in FILE_HOSTS:
+				return {"body": PackedByteArray(), "code": code, "tag": tag}
 			continue
 		if int(reply[0]) != HTTPRequest.RESULT_SUCCESS or code != 200:
 			var why := "HTTP %d from %s" % [code, _host(url)] if int(reply[0]) == HTTPRequest.RESULT_SUCCESS else _network_problem(int(reply[0]), _host(url))
@@ -531,8 +534,7 @@ func _download_and_install() -> String:
 	if plan.is_empty(): return "This release has no download for this system."
 	var all_parts: Array[Dictionary] = []
 	for step: Dictionary in plan: all_parts.append_array(step.parts)
-	# Files the release listing did not name (the API was rate limited, or a nightly's whole patch,
-	# which stays on the stable release) are asked for by download address.
+	# A cached or rate-limited check may lack some or all of the asset list.
 	var missing: Array[Dictionary] = []
 	for part: Dictionary in all_parts:
 		if not _assets.has(str(part.name)) and not _assets.has(str(part.name) + ".001"): missing.append(part)
@@ -714,7 +716,7 @@ func _find_assets(parts: Array[Dictionary]) -> String:
 	var base := (DOWNLOADS + _tag + "/") if _tag != "" else LATEST_DOWNLOAD
 	for part: Dictionary in parts:
 		var found := await _look(base, str(part.name))
-		# A nightly names the stable release's whole patch, which is uploaded there only.
+		# Older Nightlies can depend on a whole patch or steps hosted on Stable.
 		if found == 0 and base != LATEST_DOWNLOAD: found = await _look(LATEST_DOWNLOAD, str(part.name))
 		if found < 0: return "Could not reach the release files (details in %s). Press again to retry." % log_path()
 	return ""

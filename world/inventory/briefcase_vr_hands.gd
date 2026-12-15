@@ -225,11 +225,14 @@ func _update_hand_step(side: String, sample: Dictionary, _delta: float):
 		if host.holding_case==side:host._release_case()
 		host._poke_armed[side]=false;host._last_tip[side]=tip;return
 	host._last_tip[side]=tip
-	if host.case.visible and host.case.amount>.95:
+	if host.case.visible and host.case.opened and host.case.amount>.95:
 		var over:Vector3=host.case.panel_point(tip)
 		var index:int=host.case.ui.slot_at(Vector2(over.x,over.y))
-		if index>=0 and over.z>=-.025 and over.z<.12:
-			if not host.held.has(side) or host.inventory.can_put(host.held[side].get_meta("token"),index):host._next_hover=index
+		if over.z>=-.025 and over.z<.12:
+			host._lid_pointer=Vector2(over.x,over.y)
+		else: index=host.case.pockets.at(tip)
+		if index>=0 and (not host.held.has(side) or host.inventory.can_put(host.held[side].get_meta("token"),index)):
+			host._next_hover=index
 	if not host.hand_busy(side) and host.customizer.opened:
 		var point:Vector3=host.customizer.panel_point(tip)
 		if point.z>.025:host._poke_armed[side]=true
@@ -261,7 +264,7 @@ func _update_hand_step(side: String, sample: Dictionary, _delta: float):
 		host._pressed[side] = true; return
 	if grip and not host._pressed[side] and host._cooking_armed[side] and not host.hand_busy(side):
 		var cooking_offer: Dictionary = COOKING.offer(host, side)
-		if cooking_offer.get("role", "") == "knob" and COOKING.activate(host, side):
+		if cooking_offer.get("role", "") in ["knob", "recipes"] and COOKING.activate(host, side):
 			host._cooking_armed[side] = false; host._pressed[side] = true; return
 	if side=="right" and host.hotbar.visible and host.hotbar.hover(host.hotbar.slot_at(pose.origin,tip)):host._haptic(side)
 	if host.held.has(side):
@@ -327,13 +330,14 @@ func _update_hand_step(side: String, sample: Dictionary, _delta: float):
 		if let_go:
 			var p:Vector3=host.case.panel_point(tip)
 			var index:int=host.case.ui.slot_at(Vector2(p.x,p.y))
-			var quick:int=host.hotbar.slot_at(item.global_position,pose.origin)
+			var quick:int=host.case.pockets.drop_at(item.global_position) if host.case.visible else host.hotbar.slot_at(item.global_position,pose.origin)
 			if quick>=HOTBAR.SLOTS:quick=-1
 			if quick>=0 and host.inventory.can_put(item.get_meta("token"),quick):
 				host._store_held(side,quick)
 			elif host.case.visible and host.case.amount>.95 and absf(p.z)<.13 and index>=0 and host.inventory.can_put(item.get_meta("token"),index):
 				host._store_held(side,index)
 			elif host.case.visible and _over_tray(item.global_position):host._store_held(side)
+			elif host._shelve_held(side): pass
 			elif COOKING.activate(host, side): pass
 			elif item.has_meta("world_pick"):host._release_to_world(side)
 			else:host._drop(side)
@@ -345,9 +349,12 @@ func _update_hand_step(side: String, sample: Dictionary, _delta: float):
 			if host.case.visible and pose.origin.distance_to(host.case.handle_world())<.11:
 				host.holding_case=side;host._case_offset=pose.affine_inverse()*host.case.global_transform;host._claim(side,true);host._haptic(side)
 			elif host.grab_router != null or not host._take_nearby(side,pose,sample.get("aim",pose)):
-				var p:Vector3=host.case.panel_point(tip)
-				if host.case.visible and host.case.amount>.95 and p.z>-.025 and p.z<.10:
-					host.take_slot(side,host.case.ui.slot_at(Vector2(p.x,p.y)),pose)
+				if host.case.visible and host.case.amount>.95:
+					var p:Vector3=host.case.panel_point(tip)
+					var i: int = host.case.pockets.at(tip)
+					if i<0: i=host.case.pockets.at(pose.origin)
+					if i<0 and p.z>-.025 and p.z<.10: i=host.case.ui.slot_at(Vector2(p.x,p.y))
+					if i>=0: host.take_slot(side,i,pose)
 		elif not grip and float(sample.trigger)<.3 and host.case.visible:
 			if host.case.amount>.95:
 				var p:Vector3=host.case.panel_point(tip)
@@ -363,6 +370,7 @@ func _update_hand_step(side: String, sample: Dictionary, _delta: float):
 
 
 func _over_tray(at: Vector3) -> bool:
+	if host._desktop: return false
 	var p: Vector3 = host.case.to_local(at)
 	return absf(p.x)<.46 and absf(p.z)<.34 and p.y>-.10 and p.y<.48 and host.case.visible and host.case.opened
 
@@ -372,30 +380,33 @@ func _laser_input(side:String,sample:Dictionary) -> bool:
 	var down:=float(sample.trigger)>(.3 if host._ray_pressed[side] else .65)
 	var pressed:bool=down and not host._ray_pressed[side]
 	host._ray_pressed[side]=down
-	if not host.case.visible or host.case.amount<.95 or host.holding_case==side or (host.hand_busy(side) and not host.held.has(side)):
+	if not host.case.visible and host.has_meta("shop_pointer"):
+		var service: Node=host.get_meta("shop_pointer")
+		if is_instance_valid(service) and service.point_xr(side,sample,pointer,pressed):
+			host._hud_trigger_claim[side]=true
+			return true
+		return false
+	if not host.case.visible or not host.case.opened or host.case.amount<.95 or host.holding_case==side or (host.hand_busy(side) and not host.held.has(side)):
 		pointer.hide();return false
 	var aim:Transform3D=sample.get("aim",sample.pose)
-	var point:Vector3=host.case.ray_point(aim.origin,-aim.basis.z)
-	if not point.is_finite():
+	if not aim.is_finite(): return false
+	var contact: Dictionary=host.case.trace(aim.origin,-aim.basis.z)
+	if contact.is_empty():
 		pointer.hide()
 		if pressed and host.held.has(side) and host.held[side].has_meta("ray_hold"):
 			host._drop(side);return true
 		return false
-	var pixel:=Vector2(point.x,point.y)
-	pointer.aim(aim.origin,host.case.world_point(pixel,.006))
+	var pixel: Vector2=contact.pixel
+	pointer.aim(aim.origin,contact.world)
+	host._lid_pointer=pixel
 	host._next_hover=host.case.ui.slot_at(pixel)
-	if not pressed:return false
-	if host.case.ui.CLOSE.has_point(pixel):
-		if host.held.has(side) and not host._return_held(side):return true
-		host._release_case();host.case.close()
-	elif host.held.has(side):
-		host._return_held(side)
-	elif host._next_hover>=0:
-		host.case.ui.selected=host._next_hover
-		_select_slot(side,host._next_hover,sample.pose)
-	else:host.activate(pixel,side,sample.pose)
-	host._haptic(side);return true
-
+	if not pressed: return down
+	# Activating this panel never drops either hand. The Put away button
+	# and the physical tray are the deliberate ways to return an item.
+	host._hud_trigger_claim[side] = true
+	host._bag.activate(pixel,side,sample.pose,true)
+	host._haptic(side)
+	return true
 
 func _stash_target(side:String,sample:Dictionary)->Dictionary:
 	if host._desktop or not host.held.has(side) or host._map_open() or host.customizer.opened:return {}
@@ -467,15 +478,17 @@ func _book_hand(side: String, item: RigidBody3D, sample: Dictionary, _pose: Tran
 	var pull:=float(sample.trigger)>.7
 	if pull and not host._book_trigger[side]:
 		if not book.opened:book.open_book()
+		elif book.get("is_scroll")==true:book.roll_sheet(1,true)
 		else:book.turn(1)
 		host._haptic(side)
-	host._book_trigger[side]=float(sample.trigger)>.3
+	if pull or float(sample.trigger) < .3: host._book_trigger[side] = pull
 	var c:Node=host.controllers.get(side)
 	if book.opened and c!=null and c.has_method("get_vector2"):
-		var x:float=c.get_vector2("primary").x
+		var stick:Vector2=c.get_vector2("primary")
+		var x:float=-stick.y if book.get("is_scroll")==true else stick.x
 		var flick:=1 if x>.7 else -1 if x<-.7 else 0
 		if flick!=0 and host._book_stick[side]==0 and book.turn(flick):host._haptic(side)
-		host._book_stick[side]=flick if absf(x)>.35 else 0
+		if flick != 0 or absf(x) < .35: host._book_stick[side]=flick
 		var shut:=bool(c.is_button_pressed("by_button"))
 		if shut and not host._book_close[side]:book.close_book()
 		host._book_close[side]=shut

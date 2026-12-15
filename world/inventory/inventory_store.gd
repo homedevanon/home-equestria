@@ -895,23 +895,7 @@ func set_bites(token: String, bites: int) -> bool:
 	return _commit(next, checked)
 
 func move_slot(source: int, target: int) -> bool:
-	if source == target or source < 0 or target < 0 or source >= SLOT_COUNT or target >= SLOT_COUNT: return false
-	# Stow equipped items before rearranging their stacks.
-	for loan: Dictionary in loans.values():
-		if loan.get("equipped", false) and int(loan.slot) in [source, target]: return false
-	var next := slots.duplicate(true)
-	if next[source].is_empty(): return false
-	if not next[target].is_empty() and next[source].id == next[target].id and not next[source].has("bites") and not next[target].has("bites"):
-		var amount := mini(next[source].count, CATALOG.stack(next[source].id) - next[target].count)
-		if amount <= 0: return false
-		next[source].count -= amount
-		next[target].count += amount
-		if next[source].count == 0: next[source] = {}
-	else:
-		var old: Dictionary = next[source]
-		next[source] = next[target]
-		next[target] = old
-	return _commit(next, loans)
+	return preload("res://world/inventory/bag_order.gd").transfer(self,source,target)
 
 func _commit(next: Array, checked: Dictionary, next_bits: int = bits) -> bool:
 	if not writable: return false

@@ -2,13 +2,13 @@ extends Node3D
 ## Anon's row at Sweet Apple Acres (P5 of docs/MECHANICS_ARCHITECTURE_2026_11_01.md, 8.2): the
 ## planting plot, station "saa_plot" (kind grow in world/mechanics/data/stations.json). Eight slots
 ## continue the orchard grid east of its last column. Plant anything tagged `plantable` (the apple
-## sapling from Applejack's stall) by holding it at an empty slot's stake (VR, half a second) or
+## sapling from Applesack's stall) by holding it at an empty slot's stake (VR, half a second) or
 ## looking at the slot and clicking (desktop); water it with the spray bottle (or a wet day, or a
 ## pony's watering step), one watering a day; three watered days in a growing season and at least
 ## three days after planting it grows into a real orchard tree (farm_dressing.add_tree) that joins
 ## the apple harvest (apple_bucking._add_row, the harvest ledger keyed "saa:pNN").
 ## Facts: planted (memory), watered (counts only), grew (memory); the first tree also makes the
-## "made" fact "Applejack named the new trees Anon's row." (gossip material; the sign reads it).
+## "made" fact "Applesack named the new trees Anon's row." (gossip material; the sign reads it).
 ## Saved in world_context.state.stations.plots.saa_plot = {"slots": [8 slot rows], "named": bool}
 ## through stations.plot_state(); a slot row is {} or {"item", "by", "planted_day", "watered": [days],
 ## "stage": 0..3, "tree_id", "grown_day"}.
@@ -37,9 +37,9 @@ const LOOK_REACH := 3.0
 const WITNESS_RANGE := 30.0
 const NEAR := 25.0
 const HOLD_TICK := 0.1
-const STAKE := "res://world/props/ponyville_kit/rail_fence_post.scn"
-const SOIL := "res://world/props/ponyville_kit/crop_row.scn"
-const SIGNPOST := "res://world/props/ponyville_kit/signpost.scn"
+const STAKE := "res://world/props/horseville_kit/rail_fence_post.scn"
+const SOIL := "res://world/props/horseville_kit/crop_row.scn"
+const SIGNPOST := "res://world/props/horseville_kit/signpost.scn"
 const SIGN_AT := Vector3(108.6, 0.0, -478.0)
 const SIGN_HOW := "Water daily: spray bottle"
 const SPRAY_ID := "spray-bottle"
@@ -215,7 +215,7 @@ func plant(index: int, worker: String, item_id: String) -> String:
 	_changed()
 	var who := "Anon" if worker == "player" else worker.replace("_", " ").capitalize()
 	var whose := "his" if worker == "player" else "Anon's"
-	_fact("planted", {"actor": worker, "target": "applejack", "item": str(row.item), "ref": STATION_ID, "place": tree_id(index),
+	_fact("planted", {"actor": worker, "target": "applesack", "item": str(row.item), "ref": STATION_ID, "place": tree_id(index),
 		"key": "plant:%s:%d" % [tree_id(index), _day()]},
 		"%s planted %s in %s row at Sweet Apple Acres." % [who, _phrase(str(row.item)), whose], _witnesses(index, worker))
 	_show(index)
@@ -276,13 +276,13 @@ func grow_check() -> int:
 		_fact("grew", {"actor": str(row.get("by", "player")), "item": str(row.item), "ref": STATION_ID, "place": tree_id(index),
 			"key": "grew:%s:%d" % [tree_id(index), int(row.planted_day)]},
 			"Anon's sapling grew into an apple tree." if str(row.get("by", "player")) == "player" else "A sapling in Anon's row grew into an apple tree.",
-			["player", "applejack"])
+			["player", "applesack"])
 		_show(index)
 		if not bool(block.get("named", false)):
 			block.named = true
 			_changed()
-			_fact("made", {"actor": "applejack", "item": "", "ref": STATION_ID, "place": "anons_row", "key": "named:anons_row"},
-				"Applejack named the new trees Anon's row.", ["applejack", "player"])
+			_fact("made", {"actor": "applesack", "item": "", "ref": STATION_ID, "place": "anons_row", "key": "named:anons_row"},
+				"Applesack named the new trees Anon's row.", ["applesack", "player"])
 			_update_sign()
 	return grown
 
@@ -525,10 +525,10 @@ func _population() -> Node:
 	if is_instance_valid(population): return population
 	return get_tree().get_first_node_in_group("pony_populations") if is_inside_tree() else null
 
-## The worker, Anon, Applejack and the ponies within WITNESS_RANGE of the slot.
+## The worker, Anon, Applesack and the ponies within WITNESS_RANGE of the slot.
 func _witnesses(index: int, worker: String) -> Array:
 	var who: Array = []
-	for id: String in [worker, "player", "applejack"]:
+	for id: String in [worker, "player", "applesack"]:
 		if not id in who and STATIONS.FACTS._witness_ok(id): who.append(id)
 	var at := _slots[index].global_position if index < _slots.size() else slot_point(index)
 	var people := _population()

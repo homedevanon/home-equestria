@@ -3,15 +3,15 @@
 	"name": "Everypony",
 	"base": "default",
 	"homes": {
-		"dr_fauna": "ponyville",
+		"dr_fauna": "horseville",
 		"fiddly_twang": "appleloosa",
-		"photo_finish": "canterlot",
-		"sea_swirl": "ponyville",
-		"shimmy_shake": "ponyville",
-		"silver_spanner": "ponyville",
-		"somnambula": "canterlot",
-		"tempest_shadow": "canterlot",
-		"twist": "ponyville"
+		"photo_finish": "cantertown",
+		"sea_swirl": "horseville",
+		"shimmy_shake": "horseville",
+		"silver_spanner": "horseville",
+		"somnambula": "cantertown",
+		"tempest_shadow": "cantertown",
+		"twist": "horseville"
 	},
-	"rest": "ponyville"
+	"rest": "horseville"
 }

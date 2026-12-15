@@ -230,6 +230,7 @@ func sample(id: String, observer: Node3D, characters: Dictionary, player: Node3D
 		"cover": "Indoor/outdoor status is unknown.", "events": [], "landmarks": [],
 		"asleep": observer.get("sleeping") == true,
 		"cradle": CRADLE_REST.situation(observer),
+		"express": observer.get_meta("express_passenger").situation(observer) if observer.has_meta("express_passenger") and is_instance_valid(observer.get_meta("express_passenger")) else "",
 		"riding": observer.has_meta("balloon_passenger"),
 		"aloft": observer.has_meta("balloon_passenger") and is_instance_valid(observer.get_meta("balloon_passenger")) and not bool(observer.get_meta("balloon_passenger").get("landed"))}
 	var previous: Dictionary = _observations.get(id, {})
@@ -474,6 +475,8 @@ func describe(sample: Dictionary, player_name: String, now: float) -> PackedStri
 	# Landmarks appear once, with their bearing, in "Nearby places" below (they were listed twice).
 	# An unknown cover carries no decision value and is left out.
 	if str(sample.cover) != "Indoor/outdoor status is unknown.": lines.append("- " + sample.cover)
+	if not str(sample.get("express", "")).is_empty():
+		lines.append("- " + sample.express)
 	if sample.get("doorway", false):
 		# The older wording ("if someone needs to get through") had ponies hearing knocks at the door
 		# in every indoor chat (2026-10-28 player report). Nobody is at the door unless an event says so.

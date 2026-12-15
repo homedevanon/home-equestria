@@ -94,7 +94,7 @@ func _make_materials() -> void:
 	_material("plaster", Color("f3dec2"), 0.95, PLASTER_TEXTURE, 0.5)
 	_material("timber", Color("b88868"), 0.86, TIMBER_TEXTURE, 0.65)
 	_material("floor", Color("c7a077"), 0.87, WOOD_FLOOR, 0.3)
-	# Ponyville restyle (dev 2026-09-30: "the sleek modern blue style is just not ponyville"):
+	# Horseville restyle (dev 2026-09-30: "the sleek modern blue style is just not horseville"):
 	# the old burgundy vinyl is now red cushion cloth, the wine wainscot is dark wood panelling.
 	_material("vinyl", Color("b0503d"), 0.9)
 	_material("wine", Color("7d553a"), 0.85, TIMBER_TEXTURE, 0.65)
@@ -641,7 +641,7 @@ func _label(parent: Node3D, node_name: String, words: String, at: Vector3, font_
 	label.no_depth_test = false
 	label.shaded = true
 	label.double_sided = false
-	# Sign titles in the show's hand-lettered Ponyville face; menus stay in the default font.
+	# Sign titles in the show's hand-lettered Horseville face; menus stay in the default font.
 	if node_name in ["HouseName", "MenuTitle", "SelfServiceLabel"]: label.font = SIGN_FONT
 	parent.add_child(label)
 	CURRENCY.apply(label)

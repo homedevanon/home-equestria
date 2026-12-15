@@ -2,9 +2,9 @@
 
 [ext_resource type="Script" path="res://world/characters/hybrid_mare/hybrid_mare.gd" id="1_hybrid"]
 [ext_resource type="PackedScene" path="res://world/characters/hybrid_mare/body.glb" id="2_body"]
-[ext_resource type="Resource" path="res://world/characters/hybrid_mare/rainbow_dash.tres" id="3_identity"]
+[ext_resource type="Resource" path="res://world/characters/hybrid_mare/blue_fast.tres" id="3_identity"]
 
-[node name="RainbowDash" type="PonyLocomotionCore"]
+[node name="BlueFast" type="PonyLocomotionCore"]
 script = ExtResource("1_hybrid")
 identity = ExtResource("3_identity")
 model_scene = ExtResource("2_body")

@@ -7,6 +7,7 @@ const LOCAL_PLACES := preload("res://world/ui/named_map_places.gd")
 const PLACE_FONT := preload("res://world/ui/fonts/CelestiaMediumRedux.ttf")
 ## The menus' look (world/ui/menu_style.gd): names on rounded dusk tags in cream, Atkinson Bold.
 const STYLE := preload("res://world/ui/menu_style.gd")
+const NAMES := preload("res://world/names/names.gd")
 var _local_refresh_at := 0
 const PONY_DATA := preload("res://world/ui/pony_map_data.gd")
 const ATLAS := preload("res://docs/reference/equestria-map.jpg")
@@ -18,7 +19,14 @@ const CYAN := Color("73ecff")
 # by default it shows you the whole world"). Whole map still frames everything.
 const OPEN_RADIUS_M := 250.0
 const MAX_ZOOM := 6.0 # Close enough to display the 0.25 m aerial pixels in full.
+# Place updates replace the list. Panning, zooming and tile completion
+# leave the relative label order alone while the player is stationary.
 var markers: Array = []
+var _order_source: Array = []
+var _order_position := Vector2.INF
+var _order_selected := ""
+var _order_hovered := ""
+var _order: Array = []
 var pony_markers: Array = []
 var pony_data := PONY_DATA.new()
 var center := Vector2.ZERO
@@ -60,7 +68,10 @@ func _ready() -> void:
 	_aerial.changed.connect(_aerial_changed)
 	add_child(_aerial)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	# The Overhaul's farm has moved. Its farmhouse supplies the real label.
+	var relocated_farm := FileAccess.file_exists("res://world/towns/horseville/density/houses.json")
 	for region in WorldLayout.regions():
+		if relocated_farm and region.id == "sweet_apple_acres": continue
 		if region.get("phase"): continue
 		markers.append({"id": str(region.id), "name": str(region.name), "kind": str(region.kind),
 			"position": Vector2(float(region.center[0]), float(region.center[2]))})
@@ -209,12 +220,36 @@ func _gui_input(event: InputEvent) -> void:
 			_drag_distance += event.relative.length()
 			center -= event.relative / zoom; following = false
 		var marker := marker_at(event.position)
-		hovered_id = str(marker.get("id", "")); tooltip_text = str(marker.get("name", "")) + (" · " + str(marker.tracking) if marker.has("tracking") else "")
+		var previous := hovered_id
+		hovered_id = str(marker.get("id", ""))
+		tooltip_text = str(marker.get("name", "")) + (" · " + str(marker.tracking) if marker.has("tracking") else "")
 		if marker.has("position"): tooltip_text += " · X %.1f  Z %.1f" % [marker.position.x, marker.position.y]
-		queue_redraw(); accept_event()
+		if _dragging or previous != hovered_id: queue_redraw()
+		accept_event()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT: _dragging = false
+
+func _label_order() -> Array:
+	if is_same(markers, _order_source) and markers.size() == _order.size() and _order_position == live_position \
+			and _order_selected == selected_id and _order_hovered == hovered_id:
+		return _order
+	_order_source = markers
+	_order_position = live_position
+	_order_selected = selected_id
+	_order_hovered = hovered_id
+	var ordered := markers.duplicate()
+	ordered.sort_custom(func(a, b):
+		var ap: bool = a.id == selected_id or a.id == hovered_id
+		var bp: bool = b.id == selected_id or b.id == hovered_id
+		if ap != bp: return ap
+		if bool(a.get("local_place", false)) != bool(b.get("local_place", false)): return bool(a.get("local_place", false))
+		var ac: bool = bool(a.get("local_place", false)) and a.kind == "landmark"
+		var bc: bool = bool(b.get("local_place", false)) and b.kind == "landmark"
+		if ac != bc: return ac
+		return a.position.distance_squared_to(live_position) < b.position.distance_squared_to(live_position))
+	_order = ordered
+	return _order
 
 func _draw() -> void:
 	_drawn_ponies = pony_markers; _drawn_live = live_position if has_position else Vector2.INF; _drawn_heading = live_heading
@@ -227,16 +262,7 @@ func _draw() -> void:
 		var top_left := WorldLayout.canon_to_world(Vector2.ZERO)
 		var metres: float = WorldLayout.data().canon.m_per_px
 		draw_texture_rect(ATLAS, Rect2(world_to_map(top_left), ATLAS.get_size() * metres * zoom), false, Color(0.78, 0.81, 0.81))
-	var ordered := markers.duplicate()
-	ordered.sort_custom(func(a, b):
-		var ap: bool = a.id == selected_id or a.id == hovered_id
-		var bp: bool = b.id == selected_id or b.id == hovered_id
-		if ap != bp: return ap
-		if bool(a.get("local_place", false)) != bool(b.get("local_place", false)): return bool(a.get("local_place", false))
-		var ac: bool = bool(a.get("local_place", false)) and a.kind == "landmark"
-		var bc: bool = bool(b.get("local_place", false)) and b.kind == "landmark"
-		if ac != bc: return ac
-		return a.position.distance_squared_to(live_position) < b.position.distance_squared_to(live_position))
+	var ordered := _label_order()
 	var labels: Array[Rect2] = []
 	if has_position: labels.append(Rect2(world_to_map(live_position) - Vector2(16, 17), Vector2(69, 34)))
 	var area := Rect2(Vector2(5, 5), size - Vector2(10, 10))
@@ -285,7 +311,9 @@ func _draw() -> void:
 				draw_texture_rect_region(PONY_DATA.atlas, Rect2(pixel - Vector2.ONE * side * 0.5, Vector2.ONE * side), Rect2(rect[0], rect[1], rect[2], rect[3]), Color(1, 1, 1, alpha))
 		var place_font: Font = PLACE_FONT if local else font
 		var font_size: int = LOCAL_PLACES.FONT_SIZE if local else label_font_size
-		var text_size := place_font.get_string_size(marker.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+		# Drawn by hand, so not translated: the display names go in here (world/names/names.gd).
+		var shown := NAMES.rename_text(str(marker.name))
+		var text_size := place_font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 		if compact and placed >= 4 and not chosen: continue
 		var box := place_label(pixel, text_size + Vector2(12, 6), size, labels)
 		if not box.has_area():
@@ -296,7 +324,7 @@ func _draw() -> void:
 		placed += 1
 		labels.append(box.grow(3))
 		_tag(box, chosen, alpha)
-		draw_string(place_font, pos + Vector2(6, font_size + 2), marker.name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(GOLD if chosen else STYLE.CREAM, alpha))
+		draw_string(place_font, pos + Vector2(6, font_size + 2), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(GOLD if chosen else STYLE.CREAM, alpha))
 	_draw_ponies(font, area)
 	if cursor.x >= 0:
 		draw_arc(cursor, 9, 0, TAU, 24, CYAN, 2.0, true); draw_circle(cursor, 2, CYAN)
@@ -423,7 +451,7 @@ func _draw_ponies(font: Font, area: Rect2) -> void:
 			var side:=radius*sqrt(2.0)
 			draw_texture_rect_region(PONY_DATA.atlas,Rect2(pixel-Vector2.ONE*side*.5,Vector2.ONE*side),Rect2(rect[0],rect[1],rect[2],rect[3]))
 		if chosen and not compact:
-			var label: String=marker.name
+			var label: String=NAMES.rename_text(str(marker.name))
 			var width:=font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,label_font_size).x
 			var at:=pixel+Vector2(radius+5,-label_font_size*.5)
 			at.x=clampf(at.x,4,maxf(4,size.x-width-12)); at.y=clampf(at.y,4,maxf(4,size.y-label_font_size-8))

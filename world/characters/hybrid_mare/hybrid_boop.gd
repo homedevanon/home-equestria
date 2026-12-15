@@ -41,7 +41,7 @@ const NOSE_RADIUS := 0.03
 ## Collision layer bit for her face (3 = value 4): hands stop on it, the player's body and her
 ## own capsule ignore it.
 const FACE_LAYER := 4
-## Per identity (PonyIdentity.heart_colors); Dash defaults.
+## Per identity (PonyIdentity.heart_colors); Blue Fast defaults.
 var heart_colors: Array[Color] = [Color("ff5c8a"), Color("ff2f5f"), Color("ff86b0")]
 
 @export var tip_reach := 0.055

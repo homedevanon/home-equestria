@@ -186,7 +186,7 @@ func _begin_group(ids: Array[String], ambient := false) -> void:
 	if not host.group.active(): return
 	var request: String = "Respond to the player's latest words: " + host._player_text
 	# Whom he is speaking to (addressee.gd): the model otherwise guessed from the shared transcript,
-	# which can miss the line he is answering (Strawberry Sunrise answered Dash's "Wanna race?").
+	# which can miss the line he is answering (Strawberry Sunrise answered Blue Fast's "Wanna race?").
 	if not host._address_hint.is_empty(): request += "\n" + host._address_hint
 	if ambient: request = ambient_request(ids)
 	if ambient and host._group_request != "": request = host._group_request
@@ -222,7 +222,7 @@ func ambient_request(ids: Array[String]) -> String:
 	return request
 
 
-## Before a word is said (dev 2026-10-14: Twilight greeted Lemon Hearts while they faced opposite ways):
+## Before a word is said (dev 2026-10-14: Purple Smart greeted Lemon Hearts while they faced opposite ways):
 ## they stop, turn their bodies to each other (a group to its circle) and look at each other; the
 ## starter walks up first when she is a few steps away. Friends walking together keep walking.
 func _turn_to_each_other(ids: Array[String]) -> void:

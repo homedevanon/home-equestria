@@ -21,7 +21,7 @@ func _init() -> void:
 	# A full release older than this script (0.3.2 + the 0.3.3 patch) gets this autoload from
 	# override.cfg, which puts it LAST: that release's Settings has already mounted the packs and the
 	# mods by now. Mounting the patch again here put the game's files back over every mod file it
-	# also holds (GitHub #22: the Ponyville Overhaul's sculpt index and terrain sculptor, so its
+	# also holds (GitHub #22: the Horseville Overhaul's sculpt index and terrain sculptor, so its
 	# buildings stood above or below the base game's town ground).
 	if ResourceLoader.has_cached(MOD_LOADER):
 		print("[patch] packs and mods already mounted; nothing to do")

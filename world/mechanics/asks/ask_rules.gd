@@ -1,6 +1,6 @@
 extends RefCounted
 ## Want and reward grammar for favours (P2b, docs/MECHANICS_ARCHITECTURE_2026_11_01.md 5.2). Pure
-## rules: the model's words ("2 apples", "fetch Fluttershy", "go to the town hall", "help at the
+## rules: the model's words ("2 apples", "fetch Flustershy", "go to the town hall", "help at the
 ## cider stand"; "10 bits", "a cupcake", "thanks") become one normalised string each, checked
 ## against what is really possible (her purse, what she really has, the places she knows). Every
 ## ask source uses the same forms, so asks.gd, the notebook and the prompt read one grammar:
@@ -59,7 +59,7 @@ static func parse_want(text: String, context: Dictionary) -> Dictionary:
 	if found != null:
 		var place := PLACES.match_name(found.get_string(1), context.get("locations", []), context.get("place_labels", {}))
 		if not place.is_empty(): return _ok("place:" + place)
-	# Fetch a pony: "fetch Fluttershy"; "bring me 2 apples" carries on as items.
+	# Fetch a pony: "fetch Flustershy"; "bring me 2 apples" carries on as items.
 	found = RegEx.create_from_string(FETCH_VERB).search(lower)
 	if found != null:
 		var pony := match_pony(found.get_string(1), context.get("ask_ponies", {}))
@@ -255,7 +255,7 @@ static func _event_rows() -> Dictionary:
 
 # --- Plain words (notebook and prompt) --------------------------------------------------------
 
-## "2 apples for 10 bits", "fetch Fluttershy", "help at the cider stand (5 mugs) for thanks".
+## "2 apples for 10 bits", "fetch Flustershy", "help at the cider stand (5 mugs) for thanks".
 static func describe(want: String, reward: String, labels := {}) -> String:
 	var text := want_words(want, labels)
 	return text if reward == "thanks" else "%s for %s" % [text, reward_words(reward)]

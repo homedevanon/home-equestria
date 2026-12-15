@@ -31,7 +31,7 @@ static func region(id: String) -> Dictionary:
 	return {}
 
 
-## Region of the native zone `zone_id` (e.g. "ponyville"), or empty.
+## Region of the native zone `zone_id` (e.g. "horseville"), or empty.
 static func region_of_zone(zone_id: String) -> Dictionary:
 	for r in regions():
 		if r.get("zone") == zone_id:
@@ -40,13 +40,22 @@ static func region_of_zone(zone_id: String) -> Dictionary:
 
 
 ## Where the player and roster stand in a region (`spawn` [x, z]); the region centre when
-## the layout has none. Ponyville's is the plaza spot the roster ring is built around.
+## the layout has none. Horseville's is the plaza spot the roster ring is built around.
 static func spawn(id: String) -> Vector2:
 	var r := region(id)
 	if r.has("spawn") and (r.spawn as Array).size() >= 2:
 		return Vector2(float(r.spawn[0]), float(r.spawn[1]))
 	var c := center(id)
 	return Vector2(c.x, c.z)
+
+
+## An authored approach can stand on paving over a ravine. Its height is
+## available before the destination terrain streams into a small window.
+static func raised_arrival(id: String) -> Vector3:
+	var r := region(id)
+	if not r.has("spawn_height"): return Vector3.INF
+	var p := spawn(id)
+	return Vector3(p.x,float(r.spawn_height),p.y)
 
 
 static func center(id: String) -> Vector3:
@@ -100,12 +109,12 @@ static func sea_level() -> float:
 static func canon_to_world(px: Vector2) -> Vector2:
 	var c: Dictionary = data().canon
 	var m := float(c.m_per_px)
-	return Vector2((px.x - float(c.ponyville_px[0])) * m + float(c.ponyville_world[0]),
-		(px.y - float(c.ponyville_px[1])) * m + float(c.ponyville_world[1]))
+	return Vector2((px.x - float(c.horseville_px[0])) * m + float(c.horseville_world[0]),
+		(px.y - float(c.horseville_px[1])) * m + float(c.horseville_world[1]))
 
 
 static func world_to_canon(xz: Vector2) -> Vector2:
 	var c: Dictionary = data().canon
 	var m := float(c.m_per_px)
-	return Vector2((xz.x - float(c.ponyville_world[0])) / m + float(c.ponyville_px[0]),
-		(xz.y - float(c.ponyville_world[1])) / m + float(c.ponyville_px[1]))
+	return Vector2((xz.x - float(c.horseville_world[0])) / m + float(c.horseville_px[0]),
+		(xz.y - float(c.horseville_world[1])) / m + float(c.horseville_px[1]))

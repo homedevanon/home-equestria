@@ -2,7 +2,7 @@ extends Node
 ## The market (docs/MECHANICS_ARCHITECTURE_2026_11_01.md): who owns each shop display. WP1 has only
 ## the seller lookup that ledger.gd uses to pay the shopkeeper; the pony economy (restock costs,
 ## offers, [sell]/[buy]) extends this module in WP8. Owners come from world/mechanics/data/shops.json
-## (canon-safe Ponyville residents; everything else is a business till until dev names someone).
+## (canon-safe Horseville residents; everything else is a business till until dev names someone).
 ## WP8 (P7, section 10.4): the pony economy. Shopkeepers keep what they take (purses capped by the
 ## ledger), pay the town half an item's value to refill a slot at 06:00 (a slot she cannot pay for
 ## stays empty that day), residents get a little daily income and trade a few times off-screen
@@ -169,10 +169,11 @@ func table() -> Dictionary:
 	var food_constants := _constants(foods_node)
 	var display: Variant = food_constants.get("DISPLAY")
 	var presets: Dictionary = (display as Script).get_script_constant_map().get("PRESETS", {}) if display is Script else {}
-	for spec: Variant in food_constants.get("PLACEMENTS", []):
+	var displays: Array = food_constants.get("PLACEMENTS", []) + food_constants.get("COUNTERS", [])
+	for spec: Variant in displays:
 		if not spec is Dictionary: continue
 		var rows: Array = []
-		var slugs: Array = presets.get(str((spec as Dictionary).get("preset", "")), [])
+		var slugs: Array = spec.get("menu",presets.get(str((spec as Dictionary).get("preset", "")), []))
 		for index: int in slugs.size(): rows.append(["%d:food:%s" % [index, slugs[index]], "food:" + str(slugs[index])])
 		built[str(spec.id)] = {"world": "food", "rows": rows}
 	# Kept once both worlds exist (game.gd makes them right after the hub).
@@ -405,7 +406,16 @@ func pony_buy(pony_id: String, display_ids: Array, offscreen := false, witnesses
 	var purse := _ledger_purse(pony_id)
 	var liked: Array = []
 	var plain: Array = []
-	for value: Variant in display_ids:
+	var delivery := {}
+	var shopping := display_ids.duplicate()
+	# Only a deliberate household purchase can select bulky furniture. Keep the
+	# ordinary groceries, gifts and their stock order exactly as before.
+	var furniture := "horseville:market:furniture"
+	var crib_price := list_price("goods:crib")
+	if ("horseville:market:pantry" in shopping or furniture in shopping) and purse >= crib_price and is_instance_valid(belongings) and belongings.has_method("crib_delivery"):
+		delivery = belongings.crib_delivery(pony_id)
+		if not delivery.is_empty() and not furniture in shopping: shopping.append(furniture)
+	for value: Variant in shopping:
 		var display := str(value)
 		var seller := seller_for(display)
 		if seller == pony_id: continue
@@ -414,6 +424,10 @@ func pony_buy(pony_id: String, display_ids: Array, offscreen := false, witnesses
 			var price := list_price(id)
 			if price <= 0 or price > purse: continue
 			var entry := [display, str(row[0]), id, price, seller]
+			if id == "goods:crib":
+				if not delivery.is_empty(): liked.push_front(entry)
+				continue
+			if display not in display_ids: continue
 			if is_instance_valid(gifts) and gifts.has_method("liking") and int(gifts.call("liking", pony_id, ITEM_CATALOG.canonical(id))) >= 1: liked.append(entry)
 			else: plain.append(entry)
 	var choices: Array = liked + plain
@@ -429,7 +443,10 @@ func pony_buy(pony_id: String, display_ids: Array, offscreen := false, witnesses
 			if not offscreen: restock_keys(display, [key])
 			return {}
 		if not ITEM_CATALOG.has_tag(item, "food") and is_instance_valid(belongings) and belongings.has_method("add"):
-			belongings.call("add", pony_id, item, "shop")
+			if item == "goods:crib":
+				belongings.call("add", pony_id, item, "shop", delivery)
+			else:
+				belongings.call("add", pony_id, item, "shop")
 		var text := "" if offscreen else "%s bought %s%s." % [_name(pony_id), phrase(item), (" at " + place) if not place.is_empty() else ""]
 		_fact("bought", {"actor": pony_id, "target": seller, "item": item, "count": 1, "amount": price, "ref": display}, text, witnesses if not text.is_empty() else [])
 		return {"item": item, "price": price, "seller": seller, "display": display}
@@ -482,7 +499,7 @@ func residents() -> Array[String]:
 
 ## Once a day: every resident's small income from the town (capped at the ledger's PURSE_CAP), then
 ## OFFSCREEN_TRADES deterministic buyer -> keeper purchases at item value with a "bought" fact, the
-## first one mirrored as gossip ("Lyra bought a scarf from Rarity.").
+## first one mirrored as gossip ("Lyra bought a scarf from Charity.").
 func daily(day := -1) -> void:
 	if not economy_on(): return
 	if day < 0: day = _day()

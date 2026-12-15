@@ -7,7 +7,7 @@ const PLACES := preload("res://world/navigation/place_directory.gd")
 const BITS := preload("res://world/ai/bit_payments.gd")
 const MECHANICS := preload("res://world/mechanics/mechanics.gd")
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
-## Model-requested trips whose failure she tells Anon about (dev 2026-10-15: Dash's balloon walk
+## Model-requested trips whose failure she tells Anon about (dev 2026-10-15: Blue Fast's balloon walk
 ## failed silently while she kept saying "come on").
 const TOLD_MOVES := ["go_to", "lead", "follow", "go_home", "go_to_bed", "approach"]
 const FAILURE_NOTICE_S := 60.0
@@ -29,7 +29,7 @@ const CALL_TIMEOUT := 90.0
 ## grant is the arrival story's own home ownership (arrival_story.gd grant_home), so it is saved,
 ## his bed, "Your home" on the map and "Anon's house" for ponies (playtester 2026-10-20: Mayor
 ## Mare walked him to an empty house and said it was his, but nothing made it so).
-const HOUSE_GRANTERS := ["mayor_mare", "celestia"]
+const HOUSE_GRANTERS := ["mayor_mare", "celeste"]
 var executors: Dictionary = {}
 var awareness := AWARENESS.new()
 var _call_serial := 0
@@ -56,7 +56,7 @@ func context(id: String, targets: Dictionary) -> Dictionary:
 	if runtime != null and runtime.claimed(id):
 		capabilities = capabilities.filter(func(type: String) -> bool: return not runtime.blocks_action(id, type))
 	var story := _arrival_story()
-	if story != null and story.can_teleport_to_ponyville(id, executor.actor): capabilities.append("teleport_to_ponyville")
+	if story != null and story.can_teleport_to_horseville(id, executor.actor): capabilities.append("teleport_to_horseville")
 	# Asking again moves his home (arrival_story.gd can_offer_home; thread fix 2026-11-19).
 	if story != null and id in HOUSE_GRANTERS and (story.can_offer_home() if story.has_method("can_offer_home") else story.has_method("can_grant_home") and story.can_grant_home()): capabilities.append("give_house")
 	# She moves home into the house she and Anon both stand in or at (pony_population.gd move_target).
@@ -96,12 +96,12 @@ func commit(id: String, actions: Array, targets: Dictionary, turn: int) -> Strin
 			if executors.has(id) and is_instance_valid(executors[id]):
 				executors[id]._report(action, "failed", "Not now: you are in the middle of " + str(runtime.title_for(id)))
 			continue
-		if str(action.get("type", "")) == "teleport_to_ponyville":
+		if str(action.get("type", "")) == "teleport_to_horseville":
 			var story := _arrival_story()
 			# Her own story line may already have started this same journey during the speech.
 			if story != null and story.teleport_pending(): continue
 		var error := SCHEMA.validate(action, available)
-		if error != "" and str(action.get("type", "")) == "teleport_to_ponyville" and _arrival_story() != null and executors.has(id):
+		if error != "" and str(action.get("type", "")) == "teleport_to_horseville" and _arrival_story() != null and executors.has(id):
 			error += " (" + _arrival_story().teleport_block_reason(id, executors[id].actor) + ")"
 		if error != "": return error
 		allowed.append(action)
@@ -135,7 +135,7 @@ func _region_here(id: String, action: Dictionary) -> String:
 	if not place.begins_with("region:") or not executors.has(id) or not is_instance_valid(executors[id].actor): return ""
 	var region := WorldLayout.region(place.trim_prefix("region:"))
 	# A region with a homestead in town (Sweet Apple Acres) means that homestead, and one with an
-	# authored spawn (Ponyville's plaza) means that spot: both are real places to walk to.
+	# authored spawn (Horseville's plaza) means that spot: both are real places to walk to.
 	if region.is_empty() or PLACES.REGION_HOMESTEADS.has(str(region.id)) or region.has("spawn"): return ""
 	return str(region.get("name", region.id)) if WorldLayout.distance_to(region, executors[id].actor.global_position) <= 0.0 else ""
 
@@ -188,13 +188,13 @@ func dispatch_house(id: String, action: Dictionary) -> void:
 				var hint := ""
 				if not str(result.get("offer", "")).is_empty(): hint = "; it becomes his when he reaches %s" % result.offer
 				elif not str(result.get("nearest", "")).is_empty(): hint = "; nearest empty one: %s" % result.nearest
-				else: hint = "; no Ponyville house stands empty right now"
+				else: hint = "; no Horseville house stands empty right now"
 				executor._report(action, "accepted", "It isn't his yet. He can pick any empty house, and it's his once you two stand at it or he claims it at the EMPTY HOUSE sign on its door" + hint)
 			_: executor._report(action, "failed", str(result.get("reason", "No house was given")))
 		return
 	var house: Node3D = story.grant_home(id, str(action.get("house_id", ""))) if story != null and id in HOUSE_GRANTERS and story.has_method("grant_home") else null
 	if house == null:
-		executor._report(action, "failed", "No house was given because Anon already has a home or no free Ponyville house is loaded nearby")
+		executor._report(action, "failed", "No house was given because Anon already has a home or no free Horseville house is loaded nearby")
 		return
 	executor._report(action, "completed", "%s is now Anon's permanent home. It's saved, marked on his map, and ponies can visit" % house.label())
 
@@ -229,7 +229,7 @@ func dispatch_arrival(id: String, action: Dictionary) -> void:
 	var executor: Node = executors.get(id)
 	if not is_instance_valid(executor): return
 	var story := _arrival_story()
-	if story == null or not story.request_teleport_to_ponyville(id, executor.actor, int(story.game.world_context.epoch)):
+	if story == null or not story.request_teleport_to_horseville(id, executor.actor, int(story.game.world_context.epoch)):
 		executor._report(action, "failed", "Forest rescue transport is unavailable here")
 		return
 	executor._report(action, "accepted", "Arrival story owns transport; arrival is not yet confirmed")

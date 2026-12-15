@@ -1,0 +1,98 @@
+{
+  "data_-1_-2.f32": [
+    "res://world/terrain/data/terrain3d-01-02.res",
+    "f4c7ddc19783e21b001602fe87fcf65a3708beb4749ecb7eefcad7b31792cd00"
+  ],
+  "data_-1_-3.f32": [
+    "res://world/terrain/data/terrain3d-01-03.res",
+    "727eea5b393db4992f3351be97d2a43e30c5e78110882675e2696c2924ce8432"
+  ],
+  "data_-1_-4.f32": [
+    "res://world/terrain/data/terrain3d-01-04.res",
+    "646055c4d43ac06d5d8eb203d26e983c3c2ac09ba7d784a5ba3e142d06bc7ca0"
+  ],
+  "data_0_-2.f32": [
+    "res://world/terrain/data/terrain3d_00-02.res",
+    "d42246d399bb41bef1ad9d62c1bee20c7595991ce6a5f8fbe9dbee5345d1015f"
+  ],
+  "data_0_-3.f32": [
+    "res://world/terrain/data/terrain3d_00-03.res",
+    "ef3ece19147d3707ac3ee71eef5f2619720715f1f42c4167f42a7f9f489bdf82"
+  ],
+  "data_0_-4.f32": [
+    "res://world/terrain/data/terrain3d_00-04.res",
+    "7b21ff8ddcb6214837cce274517cd0396a31cc2db9511630d75c1588fab886a4"
+  ],
+  "data_1_-2.f32": [
+    "res://world/terrain/data/terrain3d_01-02.res",
+    "3f037cb6057338bc74f2867a4a81045b194b0263fbcbf4359d8addb9bb32fcb0"
+  ],
+  "data_1_-3.f32": [
+    "res://world/terrain/data/terrain3d_01-03.res",
+    "3864bd0093f00f29313a93b5bc9d442b962d825faedbc1dbe4128e43d1be11f5"
+  ],
+  "data_1_-4.f32": [
+    "res://world/terrain/data/terrain3d_01-04.res",
+    "a8fa12fa6128473e4de6efb88cc61448b97c03daf1b18c565d43889eb0cf02f5"
+  ],
+  "data_2_-2.f32": [
+    "res://world/terrain/data/terrain3d_02-02.res",
+    "373806c2cfc4c7b277fd5f2c44e6d1ee820c95ce29868f04d917d36718402995"
+  ],
+  "data_2_-3.f32": [
+    "res://world/terrain/data/terrain3d_02-03.res",
+    "df0d6da305425b0e7032e605a718ff849979343fa83349a1c6c35a97dbd4cb6b"
+  ],
+  "data_2_-4.f32": [
+    "res://world/terrain/data/terrain3d_02-04.res",
+    "ceff24e3011c76630e13d0b54ab6f13a6dce2cc01008256d00c9542c1a713d19"
+  ],
+  "data_half_-1_-2.f32": [
+    "res://world/terrain/data_half/terrain3d-01-02.res",
+    "d6a3151afbaf0193f2a0865c17a86671cdb7cba32ff0441c8a7b327ef78f54c2"
+  ],
+  "data_half_-1_-3.f32": [
+    "res://world/terrain/data_half/terrain3d-01-03.res",
+    "cbb4fc4b7a8725304facb605bbe231ea96c6ea9afe1cee7e8f862fa26e8d976b"
+  ],
+  "data_half_-1_-4.f32": [
+    "res://world/terrain/data_half/terrain3d-01-04.res",
+    "0e997e14fc2ec00a3770d7fbb1a6e92ed4072af1a287c5c30ca68adc551fa57a"
+  ],
+  "data_half_0_-2.f32": [
+    "res://world/terrain/data_half/terrain3d_00-02.res",
+    "81c5bd85a606f9b96b127d552b689eefe04bc18cf5a96276c21c5e2964775a83"
+  ],
+  "data_half_0_-3.f32": [
+    "res://world/terrain/data_half/terrain3d_00-03.res",
+    "dd861a7e9b334ca5e18d4e6ab6eb86a0375f48a9641a0f6371f32da14cdc309f"
+  ],
+  "data_half_0_-4.f32": [
+    "res://world/terrain/data_half/terrain3d_00-04.res",
+    "29d396507a0ccb8e462da07a24001192a9cd81ab4f04967ffdb2ba67d9ad8130"
+  ],
+  "data_half_1_-2.f32": [
+    "res://world/terrain/data_half/terrain3d_01-02.res",
+    "01465bd9a1f690680140a73f1a7cc16f6a1baa9192e8ca960612d741907c92e8"
+  ],
+  "data_half_1_-3.f32": [
+    "res://world/terrain/data_half/terrain3d_01-03.res",
+    "bb5ad3d7dc2a90805f842beba8f1647d4e447fd968d51c5a037c22bff961bf8f"
+  ],
+  "data_half_1_-4.f32": [
+    "res://world/terrain/data_half/terrain3d_01-04.res",
+    "03013f87b623746525a475d1888f4c787ccc61ebe6dcbfdcf89320da4c5847e6"
+  ],
+  "data_half_2_-2.f32": [
+    "res://world/terrain/data_half/terrain3d_02-02.res",
+    "500d86929a093c45c94fe8da2ff8c8dc0b435bbc296b6b78d33005ae9061d320"
+  ],
+  "data_half_2_-3.f32": [
+    "res://world/terrain/data_half/terrain3d_02-03.res",
+    "23762a42b84336c92c7654917e9d9fc5ea033c36ded73e57093795fa76b4d138"
+  ],
+  "data_half_2_-4.f32": [
+    "res://world/terrain/data_half/terrain3d_02-04.res",
+    "39b650ab5115ee734c5543336e45ae3545683f4191a7e71e8029756f4d73ae0b"
+  ]
+}

@@ -18,7 +18,7 @@ const CAPTION := preload("res://world/ui/speech_caption.gd")
 const CHATTER := preload("res://world/ai/chatter_voice.gd")
 ## Sidebar order, captions and pictures; a tab missing here is listed at the end.
 const GROUPS := [
-	["Story & AI", [["AI Settings", "chat"], ["Prompts", "quill"], ["Saved notes", "note"]]],
+	["Story & AI", [["AI Settings", "chat"], ["Prompts", "quill"], ["Names", "tag"], ["Saved notes", "note"]]],
 	["Look & sound", [["Graphics", "sun"], ["Audio", "music"], ["Reading", "book"], ["World", "globe"], ["Who lives where", "pony"]]],
 	["Play", [["Controls", "keyboard"], ["Controls map", "map"], ["VR comfort", "headset"], ["Accessibility", "access"], ["Mods", "gem"]]],
 ]
@@ -31,7 +31,7 @@ const MODS_WARNING := "No mod is checked by the game's developers. Mods can run 
 
 ## Called after anything visible changes; a SubViewport panel passes its refresh().
 var redraw := Callable()
-# 2026-12-03: modChad's modManager 1.1.1 (bundled, on by default) extends this page and calls
+# 2026-12-03: modChad's modManager 1.1.2 (bundled, on by default) extends this page and calls
 # these members: font_size, _row_idle, _row_hover, _build_mods(list), _button, _note,
 # _mod_notes, _one_scenario_switch, _mod_updates, _open_mods_folder, _redraw. Keep their
 # names and signatures, or his pack breaks. ponyville_overhaul_compat replaces this file, so
@@ -60,6 +60,8 @@ var _lighting_controls: Control
 var provider: Control
 ## Settings → Prompts (world/ui/prompt_settings.gd), shown in place of the rows like AI Settings.
 var prompts: Control
+## Settings → Names (world/ui/names_settings.gd), shown in place of the rows like Prompts.
+var names_page: Control
 var feedback_notes: Control
 ## Settings → Controls map (world/ui/controls_map/controls_map.gd): photos with callout wires.
 var controls_map: Control
@@ -128,6 +130,10 @@ func setup(page_size: Vector2, text_size: int, back_text: String, in_xr := false
 	_content.add_child(prompts); prompts.setup(self, true)
 	prompts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	prompts.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	names_page = preload("res://world/ui/names_settings.gd").new()
+	_content.add_child(names_page); names_page.setup(self)
+	names_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	feedback_notes = preload("res://world/ui/feedback_notes.gd").new()
 	_content.add_child(feedback_notes); feedback_notes.setup(self, true)
 	feedback_notes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -196,6 +202,7 @@ func relayout(page_size: Vector2) -> void:
 		_room = room
 		_values.clear(); _sliders.clear(); _row_cards.clear(); _quality_note = null; _lighting_controls = null
 		for t in _lists.size():
+			if _lists[t].has_meta(&"self_sizing_panel"): continue
 			for child in _lists[t].get_children():
 				# A row's own signal may be what resized the window (Window size): it is taken out
 				# now and freed once that signal is done.
@@ -266,6 +273,7 @@ func _icon_texture(kind: String) -> Texture2D:
 
 
 func _row(list: VBoxContainer, label_text: String, key: String) -> void:
+	if key == "video/cpu_workers" and (OS.has_feature("mobile") or OS.has_feature("web")): return
 	if key.begins_with("action:"):
 		var action := key.get_slice(":", 1)
 		# The controls map is a page of its own, not a Settings action.
@@ -488,24 +496,61 @@ static func _option_index(key: String) -> int:
 ## (kept in user://mods/mods.cfg; entry-only mods switch at once, Mods.switch()) and a muted line
 ## saying why it is held, superseded, waiting for another mod or patched. A patch pack has no
 ## switch of its own: it is listed under the pack it patches and follows it.
+var _mods_source := "bundled"
+var _mods_defaults := true
+
+
+## The base controls stay available even if the player disables Mod Manager.
 func _build_mods(list: VBoxContainer) -> void:
-	var loader := preload("res://world/modding/mod_loader.gd")
-	_note(list, "Mods can run code on your computer. Only install mods from people you trust. Most mods switch on and off at once; the rest apply the next time the game starts.")
-	_button(list, "Open mods folder", _open_mods_folder).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var rows := loader.pack_rows()
-	var shipped := rows.filter(func(row: Dictionary) -> bool: return bool(row.bundled) and str(row.patch_of).is_empty())
-	var own := rows.filter(func(row: Dictionary) -> bool: return not bool(row.bundled) and str(row.patch_of).is_empty())
-	# The player's own mods first, then the ones the game came with, told apart plainly (dev
-	# 2026-11-11: a player may wonder why there are mods he did not install).
-	_mods_heading(list, "Your mods", "Installed by you: %d" % own.size())
-	if own.is_empty():
-		_note(list, "You have not installed any mods. Put .pck mods in the mods folder, then restart the game.")
-	for row: Dictionary in own: _mod_row(list, row)
-	if shipped.is_empty(): return
-	_mods_heading(list, "Included with the game", "%d community mods that are part of the game" % shipped.size())
-	_note(list, "You did not install these. They are mods made by players that the game includes, and they update with it. Switch off any you do not want.")
-	_mod_updates(list, shipped)
-	for row: Dictionary in shipped: _mod_row(list, row)
+	var rows := preload("res://world/modding/mod_loader.gd").pack_rows()
+	var tabs := HFlowContainer.new()
+	list.add_child(tabs)
+	for pair: Array in [["bundled", "Bundled Mods"], ["user", "User Mods"]]:
+		var tab := _button(tabs, str(pair[1]), func() -> void:
+			_mods_source = str(pair[0])
+			_rebuild_mods(list))
+		tab.theme_type_variation = "Tab"
+		tab.toggle_mode = true
+		tab.set_pressed_no_signal(_mods_source == pair[0])
+	var bundled := _mods_source == "bundled"
+	var group := rows.filter(func(row: Dictionary) -> bool: return bool(row.bundled) == bundled and str(row.patch_of).is_empty())
+	if bundled:
+		_mod_defaults_bar(list, group, _mods_defaults, func(value: bool) -> void:
+			_mods_defaults = value
+			_rebuild_mods(list))
+		_mod_updates(list, group)
+		group = group.filter(func(row: Dictionary) -> bool: return bool(row.default_on) == _mods_defaults)
+	else:
+		_button(list, "Open mods folder", _open_mods_folder).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_note(list, "Only install mods from people you trust. New files load when you restart.")
+	if group.is_empty(): _note(list, "No mods in this section.")
+	for row: Dictionary in group: _mod_row(list, row)
+
+
+func _rebuild_mods(list: VBoxContainer) -> void:
+	for child in list.get_children():
+		list.remove_child(child)
+		child.queue_free()
+	_build_mods(list)
+	_scroll.scroll_vertical = 0
+	refresh()
+	_redraw()
+
+
+## Both settings views group by factory default, independently of saved switches.
+func _mod_defaults_bar(list: VBoxContainer, shipped: Array, current: bool, select: Callable) -> void:
+	var bar := HFlowContainer.new()
+	bar.add_theme_constant_override("h_separation", 8)
+	list.add_child(bar)
+	var enabled := shipped.filter(func(row: Dictionary) -> bool: return bool(row.default_on)).size()
+	for on: bool in [true, false]:
+		var title := "Default ON" if on else "Default OFF"
+		var button := _button(bar, "%s  ·  %d" % [title, enabled if on else shipped.size() - enabled], select.bind(on))
+		button.theme_type_variation = "Chip"
+		button.add_theme_font_size_override("font_size", font_size - 2)
+		button.toggle_mode = true
+		button.set_pressed_no_signal(on == current)
+		button.tooltip_text = "Shows mods that start %s in a new profile. Your switches stay saved." % ("on" if on else "off")
 
 
 ## A section title in the heading font with a quiet line under it, set off from the rows above.
@@ -641,7 +686,7 @@ func _build_updates(list: VBoxContainer) -> void:
 	var updater: Node = preload("res://world/update/updater.gd").shared(self)
 	updater.attach(list, Callable(), font_size)
 	_button(list, "Check for updates now", func() -> void: updater.check()).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	updater.changed.connect(_redraw)
+	if not updater.changed.is_connected(_redraw): updater.changed.connect(_redraw)
 
 
 ## Five presses of the Updates tab, each within 1.5 s of the last, show the Debug tab and turn the
@@ -671,7 +716,7 @@ func _build_debug(list: VBoxContainer) -> void:
 		["Weather", weather_buttons],
 		["Time", [["Dawn 6:00", "time 6"], ["Morning 9:00", "time 9"], ["Noon 12:00", "time 12"], ["Afternoon 16:00", "time 16"],
 			["Sunset 19:00", "time 19"], ["Dusk 20:30", "time 20.5"], ["Night 23:00", "time 23"]]],
-		["Player", [["Noclip on / off", "noclip"], ["Fly on / off", "fly"], ["Unstuck", "unstuck"], ["Ponyville spawn", "home"]]],
+		["Player", [["Noclip on / off", "noclip"], ["Fly on / off", "fly"], ["Unstuck", "unstuck"], ["Horseville spawn", "home"]]],
 		["Bits", [["Add 1000 bits", "bits 1000"], ["Bits to 999999", "bits"]]],
 		["Tools", [["Texture lab (ground textures)", "textures"]]],
 	]
@@ -684,7 +729,7 @@ func _build_debug(list: VBoxContainer) -> void:
 			_button(flow, str(entry[0]), _debug_run.bind(str(entry[1])))
 	var commands := Label.new(); commands.text = "Commands"; commands.add_theme_font_size_override("font_size", font_size + 2)
 	list.add_child(commands)
-	_debug_field(list, "Pony name, e.g. rainbowdash", "Spawn pony", func(text: String) -> String: return "spawn " + text)
+	_debug_field(list, "Pony name, e.g. bluefast", "Spawn pony", func(text: String) -> String: return "spawn " + text)
 	_debug_field(list, "Any command: help, show, ponese …", "Run", func(text: String) -> String: return text)
 	_row(list, "Performance capture", "debug/perf_capture")
 	var hide_button := _button(list, "Hide the Debug tab", func() -> void:
@@ -831,6 +876,7 @@ func _show_tab(index: int) -> void:
 	_scroll.scroll_vertical = 0
 	feedback_notes.hide()
 	controls_map.hide()
+	names_page.hide()
 	var shown: Control = _scroll
 	if current_tab() == "Controls map":
 		_scroll.hide(); provider.hide(); prompts.hide(); controls_map.open(); shown = controls_map
@@ -840,6 +886,8 @@ func _show_tab(index: int) -> void:
 		_scroll.hide(); provider.hide(); prompts.open(); shown = prompts
 	elif current_tab() == "Saved notes":
 		_scroll.hide(); provider.hide(); prompts.hide(); feedback_notes.open(); shown = feedback_notes
+	elif current_tab() == "Names":
+		_scroll.hide(); provider.hide(); prompts.hide(); names_page.open(); shown = names_page
 	else:
 		provider.hide(); prompts.hide(); _scroll.show()
 	_tab_title.text = current_tab()
@@ -945,6 +993,10 @@ func focusables() -> Array:
 		return out
 	if current_tab() == "Saved notes":
 		out.append_array(feedback_notes.controls)
+		out.append_array(footer.get_children())
+		return out
+	if current_tab() == "Names":
+		out.append_array(names_page.controls)
 		out.append_array(footer.get_children())
 		return out
 	if current_tab() == "Controls map":

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Town talk grounded in the real town (thread 43671981 report 2026-11-03: the director notes'
-## ELSEWHERE line was invented with no world state. Applejack "set up a cider stand in the market"
+## ELSEWHERE line was invented with no world state. Applesack "set up a cider stand in the market"
 ## while she was at home and other ponies repeated it as fact for hours; Spike sorted quills four
 ## times in 25 minutes; "small orgy of cuteness" was copied from the pony's own reply).
 ## - town_now(): a short TOWN NOW list for the notes turn: a few real off-screen ponies and what their
@@ -24,7 +24,7 @@ const PHRASE_WORDS := 4
 const SAMPLE := 24
 ## Capitalized words that never name a pony (sentence starts, places, days).
 const NOT_NAMES := ["the", "a", "an", "some", "someone", "somepony", "everypony", "nopony", "anon", "apparently", "word", "rumour",
-	"rumor", "heard", "talk", "town", "ponyville", "market", "square", "today", "tonight", "this", "that", "there", "over", "down",
+	"rumor", "heard", "talk", "town", "horseville", "market", "square", "today", "tonight", "this", "that", "there", "over", "down",
 	"up", "at", "in", "on", "by", "from", "and", "but", "two", "three", "few", "several", "all", "princess", "miss", "mr", "mrs",
 	# where_now(): first names that are everyday words ("I feel lucky" is not Lucky Clover).
 	"lucky", "golden", "cherry", "lemon", "rose", "star", "sunny", "night", "cloud", "green", "silver", "royal", "grand", "sugar",

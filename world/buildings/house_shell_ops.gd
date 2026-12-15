@@ -15,6 +15,8 @@ static func _clear_ramp(context: Node3D, house:Node3D, terrain_ramp:Node) -> voi
 	# Recovery must recognize the actual fitted entrance support, including the
 	# terrain replacement, without treating every surface of its house as safe.
 	ramp.set_meta(&"house_entrance_support", true)
+	# Rebuilt thresholds already meet the back of the ramp. Cutting them removes support.
+	if house.has_meta("horseville_cottage"): return
 	var x0:=minf(pts[0].x,pts[5].x);var x1:=maxf(pts[0].x,pts[5].x)
 	var outline:=PackedVector2Array()
 	for i in 5:outline.append(Vector2(pts[i].z,pts[i].y))
@@ -49,6 +51,7 @@ static func _prefab_transform(node: Node3D, ancestor: Node3D) -> Transform3D:
 	return local
 
 static func _open_wing(context: Node3D, house:Node3D) -> void:
+	if house.has_meta("horseville_cottage"): return
 	if (context.floors as Array[Rect2]).size()<2:return
 	var shared:=(context.floors as Array[Rect2])[0].grow(.003).intersection((context.floors as Array[Rect2])[1].grow(.003))
 	if shared.size==Vector2.ZERO:return

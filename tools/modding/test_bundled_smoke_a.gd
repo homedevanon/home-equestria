@@ -270,11 +270,11 @@ func _check_grooming() -> void:
 	if mod == null or bonds == null:
 		check(false, "grooming's reward can be exercised (mod %s, bonds %s)" % [mod, bonds]); return
 	bonds.register("apple_bloom", false)
-	bonds.register("applejack", true)
-	var record: Dictionary = bonds.record_for("applejack")
+	bonds.register("applesack", true)
+	var record: Dictionary = bonds.record_for("applesack")
 	record.stage = "dating"
-	bonds.call("_save", "applejack", record)
-	var adult_tags := _groom_tags(mod, "applejack", "mane")
+	bonds.call("_save", "applesack", record)
+	var adult_tags := _groom_tags(mod, "applesack", "mane")
 	var filly_tags := _groom_tags(mod, "apple_bloom", "coat")
 	check(adult_tags.contains("friendship") and adult_tags.contains("romance"), "an adult who is fond of Anon gets friendship and love from a grooming (%s)" % adult_tags)
 	check(filly_tags.contains("friendship") and not filly_tags.contains("romance"), "a filly gets friendship only (%s)" % filly_tags)
@@ -285,7 +285,7 @@ func _check_grooming() -> void:
 	root.add_child(driver as Node)
 	root.move_child(driver as Node, 0)
 	var young := PLAYER_FORM.is_young(PLAYER_FORM.active(self))
-	var young_tags := _groom_tags(mod, "applejack", "tail")
+	var young_tags := _groom_tags(mod, "applesack", "tail")
 	check(young and young_tags.contains("friendship") and not young_tags.contains("romance"), "a young player gets friendship only, even from a mare he is dating (%s)" % young_tags)
 	(driver as Node).queue_free()
 	result.grooming = {"adult": adult_tags, "filly": filly_tags, "young": young_tags}
@@ -344,7 +344,7 @@ func _check_flowing_manes() -> void:
 	var patch: Node = root.get_node_or_null("Mods/flowing_manes/Warmup")
 	result.flowing = {"warm_seen_under_cover": warm_seen_under_cover, "patch": patch != null}
 	if patch == null:
-		result.notes.append("flowing_manes: no warm-up running; its shaders are made when Celestia or Luna appears")
+		result.notes.append("flowing_manes: no warm-up running; its shaders are made when Celeste or Luna appears")
 		check(false, "flowing manes' hair shaders are warmed while the loading cover is up (no warm-up node)")
 		return
 	var warmed: Array = patch.get("warmed")
@@ -451,7 +451,7 @@ func _check_princess_teleport() -> void:
 	var placed: bool = mod.call("place_beside", pony, anon, "No safe clear floor in front of you.")
 	check(not placed and pony.global_position == Vector3(5, 0, 5) and pony.visible, "a refused placement leaves her where she stood, visible, to walk (placed %s at %s)" % [placed, pony.global_position])
 	space.queue_free()
-	result.princess_teleport.lore_bytes = _lore_bytes("princess_teleport_celestia")
+	result.princess_teleport.lore_bytes = _lore_bytes("princess_teleport_celeste")
 
 
 # ---------------------------------------------------------------- idle life (MOD-04)

@@ -1,6 +1,6 @@
 extends "res://world/characters/background/background_pony.gd"
 ## The player's own pony (AnonPony, docs/ANONPONY_DESIGN_2026_10_01.md, section 4): an ordinary
-## background pony body with no AI, driven by player/pony_form.gd. It reuses the fitted cutie-mark
+## background pony body with no AI, driven by player/pony_form.gd. It reuses the fitted flank-mark
 ## patches and the tail-anchor preload of background_pony.gd; the shared locomotion and hybrid
 ## player-specific movement policy is implemented through overrides here.
 
@@ -8,7 +8,7 @@ extends "res://world/characters/background/background_pony.gd"
 ## curb would stop him (times body_scale). Never stricter than the base tolerance.
 const PLAYER_MAX_DROP := 0.35
 ## Collision this far below still counts as ground she is falling to (_recover_support); the
-## base support ray reaches only 8 m, and Dash's cloud house stands higher than that.
+## base support ray reaches only 8 m, and Blue Fast's cloud house stands higher than that.
 const FALL_PROBE_DEPTH := 500.0
 ## Player response (dev 2026-10-01: walking "WAY more responsive like nearly instant"): the NPC
 ## rates turn at 1.8 and 0.45 rad/s and reach a trot in about a second. Speed changes and turns
@@ -170,7 +170,7 @@ func _safe_ahead(speed: float) -> bool:
 ## The base support recovery (pony_support_recovery.gd) moves a pony more than 0.6 m above her
 ## floor straight onto it, and with no floor within 8 m holds the terrain height: right for an NPC
 ## stranded by a late zone load, but for the player it cut every real fall short (tester: jumping
-## off Dash's cloud house teleported her straight down). While collision lies below her she falls
+## off Blue Fast's cloud house teleported her straight down). While collision lies below her she falls
 ## under gravity; sunk under a surface, or with nothing below at all, the base recovery applies.
 func _recover_support() -> void:
 	if _falling_to_ground(): return

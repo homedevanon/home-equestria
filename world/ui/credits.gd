@@ -3,7 +3,7 @@ extends RefCounted
 ## https://ponysfm.com/rnl-ponyville-sfm-gmod
 ## https://steamcommunity.com/sharedfiles/filedetails/?id=3756728897
 ## Suroguner's schoolhouse contribution is listed on the Workshop release.
-const RNL_PONYVILLE := [
+const RNL_HORSEVILLE := [
 	{"name": "Rhineeheart", "role": "Lead developer, concept and design\nModelling, textures and map logic"},
 	{"name": "Snazzy_summary", "role": "Development consultant\nModelling, textures and map logic"},
 	{"name": "LessMAN", "role": "Modelling, optimization and textures\nTools and production workflow"},
@@ -47,7 +47,7 @@ static func entries(section: String) -> Array[Dictionary]:
 	if section == "assets":
 		result.append({"title": BOARD_CREDIT, "text": "Made by anons of /mlp/ for /mlp/."})
 		var names := PackedStringArray(["Original map and assets"])
-		for entry: Dictionary in RNL_PONYVILLE:
+		for entry: Dictionary in RNL_HORSEVILLE:
 			names.append(str(entry.name) + "\n" + str(entry.role))
 		result.append({"title": "RnL Ponyville", "text": "\n\n".join(names)})
 		for entry: Dictionary in CONTRIBUTORS:

@@ -20,7 +20,7 @@ extends Node
 ## back, and after OUTBOX_WAIT_MINUTES Derpy collects it: flying to the box while he watches
 ## (mailbox_swoop.gd "pickup"), otherwise quietly. Either way the letter goes on as one she took
 ## from his hand (_dispatched()).
-## Created by relationship_runtime.gd setup; polls like celestia_reply.gd.
+## Created by relationship_runtime.gd setup; polls like celeste_reply.gd.
 const SWOOP := preload("res://world/letters/courier/courier_swoop.gd")
 const DROP_SWOOP := preload("res://world/letters/courier/mailbox_swoop.gd")
 const MAILBOX := preload("res://world/letters/courier/player_mailbox.gd")
@@ -498,6 +498,13 @@ func _remember_errand(id: String, to: String) -> void:
 
 ## The reverse swoop: no home mailbox, so Derpy brings a due reply to his free hand.
 func _hand_over(id: String) -> bool:
+	# Keep a due letter in drops until the player's hands are free after
+	# waking. Outgoing flights, existing mailboxes and deadlines still work.
+	var context := _context()
+	if context != null:
+		var arrival: Variant = context.state.get("arrival")
+		if arrival is Dictionary and arrival.get("stage") in ["wake", "tutorial", "found", "teleport"]:
+			return false
 	var camera := _camera()
 	var inventory := briefcase()
 	if camera == null or inventory == null: return false

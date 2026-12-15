@@ -1,14 +1,15 @@
 extends RefCounted
+const NAMES := preload("res://world/names/names.gd")
 ## Who Anon is talking to (dev 2026-10-15: "the ai sometimes misunderstands who im talking to").
 ## Pure functions over plain data, so tools/test_addressee.gd replays the real failing save lines.
 ##
 ## Order, first match wins:
-## 1. Names said as an address ("Hi Lyra", "Come on Derpy", "Dash, how...", "..., Tinky?"), including
+## 1. Names said as an address ("Hi Lyra", "Come on Derpy", "Blue Fast, how...", "..., Tinky?"), including
 ##    first or last names, nicknames and one-letter speech-to-text slips ("Darpy"). A name used as a
-##    subject or object ("Twilight saved me", "raising Dinky") is only a mention, never an address.
+##    subject or object ("Purple Smart saved me", "raising Dinky") is only a mention, never an address.
 ## 2. "you two", "everypony", "any of you": everyone present (the group path, starting with 3/4/5 below).
 ## 3. Follow-up without a name: the pony who just spoke with him, still close, keeps the floor
-##    (Twilight said "There's a dictionary I need to buy", Anon said "So then come on, let's go!" while
+##    (Purple Smart said "There's a dictionary I need to buy", Anon said "So then come on, let's go!" while
 ##    looking at the Mayor, and the Mayor answered). A bare greeting ("Hello!") goes to his gaze instead.
 ## 4. The pony in his gaze cone.  5. The nearest pony who can hear him.
 ## No model call: the result is one short line in the group request, about 30 tokens.
@@ -28,12 +29,12 @@ const ADDRESS := 3
 const ADDRESS_WORDS := ["hi", "hey", "hello", "howdy", "heya", "hiya", "yo", "bye", "goodbye", "morning", "night",
 	"evening", "afternoon", "thanks", "okay", "ok", "oh", "so", "wait", "please", "sorry", "listen", "look", "dear",
 	"well", "yes", "yeah", "no", "nope", "um", "uh", "hmm", "ah", "ugh", "aw", "aww", "goodnight", "cheers", "welcome"]
-## A name opening a sentence and followed by one of these is an address ("Twilight come with me").
+## A name opening a sentence and followed by one of these is an address ("Purple Smart come with me").
 const ADDRESS_FOLLOWERS := ["come", "let's", "lets", "look", "wait", "stop", "follow", "please", "get", "go", "sit",
 	"stand", "you", "you're", "your", "u", "what", "where", "how", "why", "who", "when", "if", "just", "want", "wanna",
 	"i", "i'm", "we", "we're", "guess", "check", "hold", "help", "give", "take", "watch", "don't", "thank", "thanks",
 	"hi", "hey", "hello", "listen", "be", "tell", "stay", "put", "bring", "try"]
-## These open a question only with a person after them: "Dash can you...", not "Twilight can do magic".
+## These open a question only with a person after them: "Blue Fast can you...", not "Purple Smart can do magic".
 const QUESTION_WORDS := ["can", "could", "would", "will", "do", "did", "are", "were", "have", "is", "should"]
 ## A name at the end of a sentence after one of these is its object, not an address ("raising Dinky?").
 const OBJECT_WORDS := ["to", "from", "with", "for", "of", "about", "at", "by", "like", "than", "and", "or", "the",
@@ -43,12 +44,12 @@ const OBJECT_WORDS := ["to", "from", "with", "for", "of", "about", "at", "by", "
 const GREETINGS := ["hi", "hello", "hey", "howdy", "heya", "hiya", "yo", "greetings"]
 ## Fan nicknames and speech-to-text spellings, by pony id. A profile's own "aliases" add to these.
 const NICKNAMES := {
-	"rainbow_dash": ["dashie", "rd", "dash", "rainbow"], "twilight_sparkle": ["twi", "twily", "twilie", "twiley", "twyla"],
-	"applejack": ["aj", "apple jack"], "pinkie_pie": ["pinky", "pinks", "pinkie", "pinky pie"],
-	"fluttershy": ["flutters", "flutter shy"], "celestia": ["sunbutt", "tia", "celly", "princess celestia"],
+	"blue_fast": ["dashie", "rd", "dash", "rainbow"], "purple_smart": ["twi", "twily", "twilie", "twiley", "twyla"],
+	"applesack": ["aj", "apple jack"], "ponka_po": ["pinky", "pinks", "pinkie", "pinky pie"],
+	"flustershy": ["flutters", "flutter shy"], "celeste": ["sunbutt", "tia", "celly", "princess celeste"],
 	"luna": ["lulu", "princess luna"], "big_mcintosh": ["big mac", "big mack", "mac"], "derpy_hooves": ["ditzy", "derp"],
 	"octavia_melody": ["tavi", "octavia"], "vinyl_scratch": ["vinyl", "dj pon3", "dj pon-3"], "bon_bon": ["bonbon"],
-	"scootaloo": ["scoots", "scoot"], "sweetie_belle": ["sweetie"], "apple_bloom": ["applebloom", "bloom"],
+	"skataloo": ["scoots", "scoot"], "squeaky_belle": ["sweetie"], "apple_bloom": ["applebloom", "bloom"],
 	"trixie": ["trix", "trixie"], "mayor_mare": ["mayor", "madam mayor", "miss mayor"], "dinky_doo": ["dinky"],
 	"starlight_glimmer": ["starlight"], "nurse_redheart": ["nurse", "redheart"],
 	"spike": ["spikey", "spikey wikey", "spikey-wikey", "spike the dragon", "dragon"]}
@@ -72,11 +73,16 @@ const GROUP_ADDRESS := ["you two", "you three", "you both", "both of you", "all 
 
 
 ## The words a pony answers to: her name, its distinctive parts, profile aliases and fan nicknames.
+## Her display name (world/names/names.gd: "Purple Smart", "Celeste") counts as well as the game's
+## own name; both resolve to the same id. Parts of a display name are not added: "smart" and
+## "fast" are ordinary words.
 static func names_for(id: String, profile: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	var raw: Array = [str(profile.get("name", id)), id.replace("_", " ")]
 	raw.append_array(profile.get("aliases", []))
 	raw.append_array(NICKNAMES.get(id, []))
+	for shown: String in [NAMES.display_name(id), NAMES.short_name(id), NAMES.default_name(id)]:
+		if not shown.is_empty(): raw.append(shown)
 	for value: Variant in raw:
 		var phrase := " ".join(_words(str(value)))
 		if phrase != "" and phrase not in out: out.append(phrase)
@@ -123,7 +129,7 @@ static func name_scores(text: String, candidates: Array) -> Dictionary:
 	var result := {}
 	var vocative_end := -2
 	# Exact names first; a one-letter slip ("Darpy") counts only for a word no name matched exactly,
-	# only in an address position and below an exact address ("Pinky" is Pinkie, not Dinky or Linky).
+	# only in an address position and below an exact address ("Pinky" is Ponka Po, not Dinky or Linky).
 	for fuzzy: bool in [false, true]:
 		for i in words.size():
 			if fuzzy and words[i] in _exact_words(result): continue

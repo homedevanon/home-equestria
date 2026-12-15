@@ -20,12 +20,14 @@ const MAX_GROWTH := 6.0
 ## Text colours darker than this (relative luminance) are lifted toward white over the outline.
 const MIN_LUMINANCE := 0.35
 const CAPTION := preload("res://world/ui/speech_caption.gd")
+const NAMES := preload("res://world/names/names.gd")
 
 var text := "":
 	set(value):
 		text = value
 		if is_instance_valid(label):
-			label.text = value
+			# Leave the spoken line intact, including any name inferred by the model.
+			NAMES.show_speech(label, value)
 			_queue_layout()
 var label: Label
 var ink: MeshInstance3D
@@ -93,8 +95,10 @@ func _update_fallback(show_words: bool) -> void:
 				text if caption_full.is_empty() else caption_full)
 		else:
 			fallback_label.hide_line()
-	var words := ((_fallback_speaker + ": ") if not _fallback_speaker.is_empty() else "") + text if show_words else ""
 	if is_instance_valid(fallback_label3d):
+		var speaker := NAMES.rename_text(_fallback_speaker)
+		var words := (speaker + ": " if not speaker.is_empty() else "") + NAMES.speech_text(text) if show_words else ""
+		fallback_label3d.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		if fallback_label3d.text != words: fallback_label3d.text = words
 		fallback_label3d.visible = show_words
 		# Her colour while it carries her words, over its black outline as above her head.

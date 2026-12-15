@@ -111,20 +111,20 @@
 			"aura": "#CB4DB6",
 			"source": "mlpvector.club appearance 69 (Vinyl Scratch / DJ Pon-3)"
 		},
-		"rarity": {
-			"name": "Rarity",
+		"charity": {
+			"name": "Charity",
 			"aura": "#82C1DC",
-			"source": "mlpvector.club appearance 6 (Rarity)"
+			"source": "mlpvector.club appearance 6 (Charity)"
 		},
-		"twilight_sparkle": {
-			"name": "Twilight Sparkle",
+		"purple_smart": {
+			"name": "Purple Smart",
 			"aura": "#EA428B",
-			"source": "mlpvector.club appearance 1 (Twilight Sparkle)"
+			"source": "mlpvector.club appearance 1 (Purple Smart)"
 		},
-		"celestia": {
-			"name": "Princess Celestia",
+		"celeste": {
+			"name": "Princess Celeste",
 			"aura": "#FEFD96",
-			"source": "mlpvector.club appearance 34 (Princess Celestia)"
+			"source": "mlpvector.club appearance 34 (Princess Celeste)"
 		},
 		"luna": {
 			"name": "Princess Luna",

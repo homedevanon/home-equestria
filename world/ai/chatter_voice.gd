@@ -53,7 +53,7 @@ static func pony_kind(profile: Dictionary) -> String:
 ## Stable per-pony voice: bank, pitch and formant (vocal tract) scale, pace.
 static func identity_voice(profile: Dictionary) -> Dictionary:
 	var id := str(profile.get("id", "background"))
-	var seed_value := stable_hash(id)
+	var seed_value := stable_hash(preload("res://world/names/id_alias.gd").legacy_id(id))
 	var data := manifest()
 	var banks: Dictionary = data.get("banks", {})
 	var kind := pony_kind(profile)

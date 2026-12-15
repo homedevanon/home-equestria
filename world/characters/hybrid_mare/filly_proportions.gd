@@ -9,7 +9,7 @@ extends PonyFillyProportionsNative
 ## the head bone: the intact head is enlarged as a node frame and the body neck loft is fitted
 ## offline, so do not scale this bone to enlarge the face), head_width (1.0; narrows the posed head
 ## along the model-rest X axis, leaving its pivot and source rig intact) and wing_scale (1.0;
-## folded wings, identity.wing_scale; Scootaloo's are comically small), and the bones found in
+## folded wings, identity.wing_scale; Skataloo's are comically small), and the bones found in
 ## _ready(): _neck, _head, _local_width_basis, _wings. native_step() is the pass below in C++.
 ## Rollback: NATIVE_STEP = false (or `--native-body=off`; `--native-body=on` or
 ## `--native-body=filly` turns it on for one run).

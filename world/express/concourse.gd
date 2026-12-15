@@ -1,0 +1,74 @@
+extends Node3D
+## Refit the original station, preserving its art, name, town parent and
+## inventory-bearing props. The closed building keeps a fitted wall.
+const KIT := preload("res://world/express/workshop.gd")
+const GRADE := preload("res://world/express/easement.gd")
+const STOP := "RNLScenery/West/Station"
+const FLOOR := 1.12
+var names: Array[Label3D]=[]
+var entry:Node3D
+
+static func attach(town: Node) -> Node3D:
+	var cluster:=town.get_node_or_null(STOP) as Node3D
+	if cluster==null or GRADE.valley()=="unknown": return null
+	var station:=cluster.get_node_or_null("trainstation_01") as Node3D
+	if station==null: return null
+	if cluster.has_node("Platform"):return cluster.get_node("Platform")
+	var refit: Node3D=load("res://world/express/concourse.gd").new()
+	refit.name="Platform"
+	cluster.add_child(refit)
+	refit.global_transform=station.global_transform.orthonormalized()
+	refit.build(cluster,station)
+	return refit
+
+func build(cluster: Node3D, station: Node3D) -> void:
+	var art:=KIT.new("platform")
+	var closed := station.get_node_or_null("Solid") as StaticBody3D
+	if closed:
+		for shape: CollisionShape3D in closed.find_children("*","CollisionShape3D",true,false):
+			if shape.shape is BoxShape3D and shape.shape.size.y>6.7:
+				shape.disabled=true
+	for key: String in art.parts:
+		art.mount(self,key,370. if key in ["Deck","Frame"] else 188.,key not in ["Frame","Stops"])
+	var structure:=KIT.FURNITURE.shell(self,art.spec)
+	structure.set_meta("audio_material","wood")
+	var count:=0
+	for line: Array in art.spec.benches:
+		KIT.bench(self,"Waiting"+str(count),Vector3(line[0],FLOOR,-line[1]),.0,.558,2.911,.608,3,true)
+		count+=1
+	# The inset bench is part of Mesh1. Its seat is 66 cm above this apron.
+	KIT.bench(self,"Sheltered",Vector3(.247,FLOOR,-1.688),0.,.66,3.017,.733,3,true)
+	for j in 2:
+		var cargo:=cluster.get_node_or_null(["barrel_small_01","crate_small_01"][j]) as Node3D
+		if cargo:
+			var point:Array=art.spec.cargo[j]
+			var where:=Vector3(point[0],FLOOR,-point[1])
+			var low:=10.
+			for vis: MeshInstance3D in cargo.find_children("*","MeshInstance3D",true,false):
+				var frame:=global_transform.affine_inverse()*vis.global_transform
+				low=minf(low,(frame*vis.get_aabb()).position.y)
+			if low<9.:where.y+=to_local(cargo.global_position).y-low
+			cargo.global_position=to_global(where)
+		var sign_at: Array=art.spec.stations[j]
+		for side in [-1.,1.]:
+			var at := Vector3(sign_at[0],3.245,-sign_at[1]+side*.132)
+			names.append(KIT.label(self,KIT.station(false),at,2.758,.423,"fff4c1",true,PI if side<0. else .0))
+	# Both layouts use the street by the outside cabinet. The station
+	# centre is inside the closed ticket office.
+	entry=station.get_node_or_null("NavigationAnchor")
+	if not entry:
+		entry=Node3D.new()
+		entry.name="NavigationAnchor"
+		station.add_child(entry)
+	var height:= -.274 if GRADE.valley()=="mill" else -.122
+	entry.global_position=to_global(Vector3(-12.043,height,3.454))
+	entry.add_to_group("express_village_entry")
+	var registry:=get_node_or_null("/root/Names")
+	if registry:registry.changed.connect(_rename)
+	_rename("")
+
+func _rename(_key: String) -> void:
+	var village:=KIT.station(false)
+	for plaque in names:KIT.set_copy(plaque,village)
+	entry.set_meta("station_name",village+" Station")
+	entry.get_parent().set_meta("ai_label",village+" train station")

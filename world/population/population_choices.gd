@@ -18,11 +18,11 @@ const TEMPLATE_CHOICES := "user://population/choices.json"
 const PRESET_DIR := "res://world/population/presets"
 const USER_PRESET_DIR := "user://population/presets"
 const BUILTIN_PRESETS := ["show_default", "everypony", "fewer_ponies"]
-## Beta: the arrival story brings Twilight anyway, so she cannot be moved or removed.
-const LOCKED := ["twilight_sparkle"]
+## Beta: the arrival story brings Purple Smart anyway, so she cannot be moved or removed.
+const LOCKED := ["purple_smart"]
 const ROSTER := "res://world/characters/background/roster.json"
-const TRIBES := {"twilight_sparkle": "alicorn", "rainbow_dash": "pegasus", "rarity": "unicorn",
-	"pinkie_pie": "earth", "applejack": "earth", "fluttershy": "pegasus", "celestia": "alicorn",
+const TRIBES := {"purple_smart": "alicorn", "blue_fast": "pegasus", "charity": "unicorn",
+	"ponka_po": "earth", "applesack": "earth", "flustershy": "pegasus", "celeste": "alicorn",
 	"luna": "alicorn", "zecora": "other", "spike": "other"}
 
 ## pony_identity.gd Race, in its order.
@@ -122,7 +122,7 @@ func ponies() -> Array[Dictionary]:
 	return out
 
 ## The identity resource a catalogue pony's scene carries (pony_identity.gd: display_name, race,
-## filly, coat_fill, cutie_mark), or null. Asked only for a pony the game's lists do not know, which
+## filly, coat_fill, flank_mark), or null. Asked only for a pony the game's lists do not know, which
 ## is a mod's resident; her scene is read once per session and never instanced.
 static func scene_identity(id: String) -> Resource:
 	if _identities.has(id): return _identities[id]
@@ -317,7 +317,7 @@ func _running() -> Node:
 		if str(node.get("config_path")).simplify_path() == population_path.simplify_path(): return node
 	return null
 
-## Free Ponyville homes in the running world (houses nopony lives in), -1 when unknown.
+## Free Horseville homes in the running world (houses nopony lives in), -1 when unknown.
 func free_homes() -> int:
 	var population := _running()
 	if population == null or not population.is_inside_tree() or not population.has_method("empty_plot"): return -1
@@ -325,7 +325,7 @@ func free_homes() -> int:
 	var plots := 0
 	var free := 0
 	for house: Node in houses:
-		if not str(house.get_path()).contains("PonyvilleTown/plot"): continue
+		if not str(house.get_path()).contains("HorsevilleTown/plot"): continue
 		plots += 1
 		if bool(population.call("empty_plot", house)): free += 1
 	return free if plots > 0 else -1
@@ -340,17 +340,17 @@ func warnings() -> PackedStringArray:
 	for house: Node in population.get_tree().get_nodes_in_group("house_interiors"):
 		var owner := str(house.get_meta("reserved_for", "")) if house.has_meta("reserved_for") else ""
 		if not owner.is_empty(): reserved[owner] = true
-		elif str(house.get_path()).contains("PonyvilleTown/plot"): plots += 1
+		elif str(house.get_path()).contains("HorsevilleTown/plot"): plots += 1
 	if plots == 0: return out
 	var households := {}
 	for id: String in config.assignments:
-		if str(config.assignments[id]) != "ponyville" or preload("res://world/life/night_rest.gd").SKY_HOMES.has(id): continue
+		if str(config.assignments[id]) != "horseville" or preload("res://world/life/night_rest.gd").SKY_HOMES.has(id): continue
 		var family: Array = HOUSEHOLDS.members(id)
 		var own := false
 		for member: String in family: own = own or reserved.has(member)
 		if not own: households[str(family[0])] = true
 	if households.size() > plots:
-		out.append("There are more Ponyville households (%d) than town houses (%d), so some ponies will share a house." % [households.size(), plots])
+		out.append("There are more Horseville households (%d) than town houses (%d), so some ponies will share a house." % [households.size(), plots])
 	if free_homes() == 0:
-		out.append("No house in Ponyville is free, so a player who has no home yet cannot be given one.")
+		out.append("No house in Horseville is free, so a player who has no home yet cannot be given one.")
 	return out

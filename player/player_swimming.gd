@@ -37,7 +37,7 @@ const RESCUE_RADII: Array[float] = [1.5, 2.5, 3.5, 5.0, 7.0, 10.0, 14.0, 20.0, 2
 ## A rescue farther than this across moves straight there instead of climbing over.
 const RESCUE_CLIMB_ACROSS := 4.0
 ## W2-NAV-TERRAIN hook 3 (M-NAV-04): true ranks a gorge top by horizontal distance first, height
-## second. Measured 2026-11-08 (tools/water/test_river_exit.gd, river_ponyville_sea): true lifted
+## second. Measured 2026-11-08 (tools/water/test_river_exit.gd, river_horseville_sea): true lifted
 ## the swimmer 36-39 m onto a nearer, higher top; the older cost (false) lifts 23-25 m. Kept false;
 ## the lasting fix is widening that river ribbon to its bank (water footprint).
 const NEAREST_GORGE_TOP := false

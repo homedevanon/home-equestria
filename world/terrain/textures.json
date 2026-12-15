@@ -60,7 +60,7 @@
 			"name": "town_dirt",
 			"file": "res://world/terrain/textures_gen/pv_town_dirt.png",
 			"aliases": [
-				"ponyville_dirt.png"
+				"horseville_dirt.png"
 			],
 			"uv_scale": 0.2,
 			"tile_m": 5,
@@ -311,6 +311,6 @@
 			"height_alpha": true
 		}
 	],
-	"_comment_ponyville_2026_10_13": "Ids 0-5 use hand-painted Ponyville textures (tools/ground_textures/paint.py in the private root) matching the Golden Oak reference; height_alpha keeps the PNG alpha as Terrain3D blend height so lawn edges break up over paths.",
+	"_comment_horseville_2026_10_13": "Ids 0-5 use hand-painted Horseville textures (tools/ground_textures/paint.py in the private root) matching the Golden Oak reference; height_alpha keeps the PNG alpha as Terrain3D blend height so lawn edges break up over paths.",
 	"_comment_wild_2026_10_17": "redacted"
 }

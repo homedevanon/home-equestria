@@ -27,9 +27,18 @@ static func upload(image:Image)->ImageTexture:
 	# Android templates ship no texture encoder at all (Quest): halve the edges instead, a
 	# quarter of the raw bytes.
 	if OS.has_feature("android"):
+		var bc:=preload("res://world/performance/quest_profile.gd").cut(&"runtime_bc") and ClassDB.class_exists("PonyTextureCodec")
 		if image.get_width()>=512 and image.get_height()>=512:
-			image.resize(image.get_width()/2,image.get_height()/2,Image.INTERPOLATE_BILINEAR)
+			# Edges stay a multiple of 4 for the block codec.
+			image.resize((image.get_width()/2+3)/4*4,(image.get_height()/2+3)/4*4,Image.INTERPOLATE_BILINEAR)
 			image.generate_mipmaps()
+		# Standalone Quest (cut "runtime_bc"): the Adreno samples BC formats (the boot line's
+		# "bptc" check is the same Vulkan feature), so the game's own BC1/BC3 codec packs the
+		# halved image to an eighth or a quarter of RGBA8. A GPU without BC gets RGBA8 back from
+		# the engine at upload: the same memory as before, never less sharp.
+		if bc and image.get_width()%4==0 and image.get_height()%4==0:
+			var packed:Image=ClassDB.class_call_static("PonyTextureCodec","compress",image)
+			if packed!=null:image=packed
 		return ImageTexture.create_from_image(image)
 	# Export templates have no BC encoder: the game's own native codec (PonyTextureCodec in
 	# native/pony_solver) compresses there instead; the editor keeps Godot's encoder.

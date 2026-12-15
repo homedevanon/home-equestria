@@ -1,5 +1,5 @@
 extends StaticBody3D
-## A fixed rubbish bin (player board card 69): one beside Anon's front door and one in the Ponyville
+## A fixed rubbish bin (player board card 69): one beside Anon's front door and one in the Horseville
 ## market, placed by world/props/rubbish_bins.gd. It is the fishing bucket the portable rubbish bucket
 ## already uses (world/props/household/fishing-bucket.scn), standing still; no new model.
 ##

@@ -2,7 +2,35 @@ extends InteriorRangeNative
 ## interior range extracted from house_interior.gd.
 ## State and callback dispatch stay on the owning instance; authored transforms and order are unchanged.
 
+## Keep the half-second checks while any watched hinge moves. A sleeping
+## hinge already signals every wake (hand, visitor, passage request, target).
+## Each timer runs once before it can sleep, including on an open-door load.
+## Unknown doors keep polling, as do fixtures with no leaves.
+class DoorTimer extends Timer:
+	func _ready() -> void:
+		var quality := get_node_or_null("/root/Quality")
+		if quality != null and quality.has_signal(&"preset_changed"):
+			quality.connect(&"preset_changed", wake)
 
+	func wake(_event: Variant = null) -> void:
+		# Never postpone a pending sample when a leaf starts and stops quickly.
+		if is_inside_tree() and is_stopped(): start()
+
+	func rest_if_settled(leaves: Array) -> void:
+		if leaves.is_empty(): return
+		for item: Variant in leaves:
+			if not is_instance_valid(item): return
+			var leaf: Node = item
+			var hinge := leaf.get_script() as Script
+			if hinge == null or hinge.resource_path != "res://world/buildings/hinged_door.gd": return
+			if not leaf.has_signal(&"motion_changed"): return
+			if not leaf.is_connected(&"motion_changed", wake):
+				leaf.connect(&"motion_changed", wake)
+				# PullHandles can be rebuilt even on a stationary door.
+				leaf.child_entered_tree.connect(wake)
+				leaf.tree_exiting.connect(wake)
+			if leaf.is_physics_processing(): return
+		stop()
 
 
 static func limit_range(root:Node,end:float,fade:bool) -> void:
@@ -32,13 +60,18 @@ static func _apply_interior_range(context: Node3D) -> void:
 	context._set_interior_range(false)
 	var timer:=context.get_node_or_null("InteriorRangeTimer") as Timer
 	if timer==null:
-		timer=Timer.new();timer.name="InteriorRangeTimer";timer.wait_time=0.5;timer.autostart=true;context.add_child(timer)
+		timer=DoorTimer.new();timer.name="InteriorRangeTimer";timer.wait_time=0.5;timer.autostart=true;context.add_child(timer)
 		timer.timeout.connect(context._tend_interior_range)
+	elif timer is DoorTimer:
+		# Re-furnishing reset the room to its closed cap above.
+		timer.wake()
 
 static func _tend_interior_range(context: Node3D) -> void:
 	var leaf:=(context.door() as Node)
 	var open:bool=leaf!=null and leaf.has_method("opening_angle") and absf(float(leaf.opening_angle()))>0.3
 	if open!=(context._range_door_open as bool):context._set_interior_range(open)
+	var timer := context.get_node_or_null("InteriorRangeTimer") as DoorTimer
+	if timer != null: timer.rest_if_settled([leaf])
 
 static func _set_interior_range(context: Node3D, open:bool) -> void:
 	context._range_door_open=open
@@ -62,7 +95,7 @@ static func _set_interior_range(context: Node3D, open:bool) -> void:
 ##   seen from the room or through a window, and the room's lining stops at LINING_RANGE
 ##   (mare_home_lining.gd; the far-window glow covers the panes from 55-59 m). Shut, they stop at
 ##   that range too; open, they get their own ranges back.
-## Read from the house side every half second (no change to hinged_door.gd): a door opened far
+## Read from the house side every half second while moving: a door opened far
 ## away shows its back within half a second, while the leaf is still nearly closed.
 const PULL_RANGE := 40.0
 const PULL_FADE := 8.0
@@ -73,7 +106,7 @@ const BACK_PARTS := ["LeafThickness", "InsideArtwork"]
 
 static func start_door_detail(context: Node3D) -> void:
 	if context.get_node_or_null("DoorDetailTimer") != null: return
-	var timer := Timer.new(); timer.name = "DoorDetailTimer"; timer.wait_time = 0.5; timer.autostart = true
+	var timer := DoorTimer.new(); timer.name = "DoorDetailTimer"; timer.wait_time = 0.5; timer.autostart = true
 	context.add_child(timer)
 	timer.timeout.connect(Callable(context, "_tend_door_detail"))
 
@@ -87,8 +120,10 @@ const NATIVE_DOOR_DETAIL := true
 static func tend_door_detail(context: Node3D, doors: Dictionary) -> void:
 	if NATIVE_DOOR_DETAIL:
 		InteriorRangeNative.native_tend_door_detail(context, doors)
-		return
-	_script_tend_door_detail(context, doors)
+	else:
+		_script_tend_door_detail(context, doors)
+	var timer := context.get_node_or_null("DoorDetailTimer") as DoorTimer
+	if timer != null: timer.rest_if_settled(doors.keys())
 
 static func _script_tend_door_detail(context: Node3D, doors: Dictionary) -> void:
 	var house: Node = context.get_parent()

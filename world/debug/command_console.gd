@@ -1,11 +1,12 @@
 extends CanvasLayer
 ## Desktop and VR keyboard developer commands. No process loop, provider calls or work while closed.
 const CATALOGUE := preload("res://world/population/pony_population_config.gd")
+const NAMES := preload("res://world/names/names.gd")
 const PLACEMENT := preload("res://world/navigation/roster_placement.gd")
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const OWNER := preload("res://player/desktop_action_owner.gd")
 const DEV := preload("res://world/dev_tools.gd")
-const HELP := "spawn <pony id or name> — bring that pony nearby (spawn alone lists every id)\nbits [amount] — add that many bits (no amount: set balance to 999999)\nnoclip — fly through walls and ground (again: walk)\nfly — fly with collisions (again: walk)\nunstuck — stand on the ground where you are\nhome — back to the Ponyville spawn\ntime <hour> — set the clock (0–24, e.g. time 7.5)\nshow [tomorrow] — Trixie puts on a stage show at the schoolhouse now (or tomorrow at 17:00)\nseason <spring|summer|autumn|winter|next> — change the season now\nweather <kind|next> — change the weather now (weather alone: next kind)\nlightning — a lightning strike\nhelp — show commands\nclear — clear output\nclose — close console"
+const HELP := "spawn <pony id or name> — bring that pony nearby (spawn alone lists every id)\nbits [amount] — add that many bits (no amount: set balance to 999999)\nnoclip — fly through walls and ground (again: walk)\nfly — fly with collisions (again: walk)\nunstuck — stand on the ground where you are\nhome — back to the Horseville spawn\ntime <hour> — set the clock (0–24, e.g. time 7.5)\nshow [tomorrow] — Trixie puts on a stage show at the schoolhouse now (or tomorrow at 17:00)\nseason <spring|summer|autumn|winter|next> — change the season now\nweather <kind|next> — change the weather now (weather alone: next kind)\nlightning — a lightning strike\ntextures — texture lab: try pack textures on the grass, mountains and snow live\nhelp — show commands\nclear — clear output\nclose — close console"
 var game: Node
 var player_body: Node
 var field: LineEdit
@@ -32,7 +33,7 @@ func setup(host: Node) -> void:
 	output = RichTextLabel.new(); output.custom_minimum_size = Vector2(660, 260)
 	output.scroll_following = true; output.bbcode_enabled = false; column.add_child(output)
 	output.add_theme_font_size_override("normal_font_size",22 if game.xr_active else 16)
-	field = LineEdit.new(); field.placeholder_text = "help / spawn rainbowdash / bits"; field.max_length = 160
+	field = LineEdit.new(); field.placeholder_text = "help / spawn bluefast / bits"; field.max_length = 160
 	field.add_theme_font_size_override("font_size",24 if game.xr_active else 18)
 	field.text_submitted.connect(_submit); column.add_child(field)
 	if game.xr_active:
@@ -114,7 +115,7 @@ func resolve_pony(value: String) -> String:
 	if _catalogue.is_empty(): _catalogue = CATALOGUE.catalogue()
 	var key := name_key(value)
 	for id: String in _catalogue:
-		if key == name_key(id) or key == name_key(CATALOGUE.pony_name(id)): return id
+		if key == name_key(id) or key == name_key(CATALOGUE.pony_name(id)) or key == name_key(NAMES.display_name(id, id)): return id
 	return ""
 
 ## Every spawnable pony id, sorted (e.g. drwhooves for Dr Hooves).
@@ -124,6 +125,13 @@ func pony_ids() -> Array:
 	ids.sort()
 	return ids
 
+## Every spawnable pony as the key of the name the player sees (bluefast for Blue Fast), sorted.
+func shown_pony_keys() -> Array:
+	var keys: Array = []
+	for id: String in pony_ids(): keys.append(name_key(NAMES.display_name(id, id)))
+	keys.sort()
+	return keys
+
 ## Up to three ids closest to a name that matched none: containing it first, then by letter pairs.
 func nearest_ponies(value: String) -> Array:
 	var key := name_key(value)
@@ -131,7 +139,7 @@ func nearest_ponies(value: String) -> Array:
 	var scored: Array = []
 	for id: String in pony_ids():
 		var best := 0.0
-		for candidate: String in [name_key(id), name_key(CATALOGUE.pony_name(id))]:
+		for candidate: String in [name_key(id), name_key(CATALOGUE.pony_name(id)), name_key(NAMES.display_name(id, id))]:
 			var score := 2.0 if candidate.contains(key) or key.contains(candidate) else key.similarity(candidate)
 			best = maxf(best, score)
 		if best >= 0.4: scored.append([best, id])
@@ -153,7 +161,7 @@ func execute(text: String) -> String:
 	var command := text.get_slice(" ", 0).to_lower()
 	var argument := text.substr(command.length()).strip_edges()
 	match command:
-		"help": return HELP + "\nPony ids: " + ", ".join(pony_ids())
+		"help": return HELP + "\nPonies: " + ", ".join(shown_pony_keys())
 		"clear": output.clear(); return ""
 		"close", "exit": close(); return ""
 		"bits":
@@ -177,7 +185,12 @@ func execute(text: String) -> String:
 			if not is_finite(ground): return _place(game.spawn.global_position, "Back at the spawn (no ground found here).")
 			return _place(Vector3(at.x, ground + 0.5, at.z), "On the ground.")
 		"home":
-			return _place(game.spawn.global_position, "Back at the Ponyville spawn.")
+			return _place(game.spawn.global_position, "Back at the Horseville spawn.")
+		"textures":
+			if game.xr_active: return "The texture lab is desktop only."
+			close(); _close_settings()
+			preload("res://world/debug/texture_lab.gd").open_for(game)
+			return "Texture lab open (Esc closes it)."
 		"season":
 			var weather: Node = game.get_node_or_null("Weather")
 			var state: Node = get_tree().get_first_node_in_group("season_state")
@@ -216,7 +229,7 @@ func execute(text: String) -> String:
 			if runtime.active(): return "A show is already on."
 			return "Trixie is on her way to the schoolhouse stage." if runtime.start(true) else "Trixie cannot perform right now."
 		"spawn":
-			if argument.is_empty(): return "Spawnable pony ids (spaces or underscores both work):\n" + ", ".join(pony_ids())
+			if argument.is_empty(): return "Spawnable ponies (spaces or underscores both work):\n" + ", ".join(shown_pony_keys())
 			var id := resolve_pony(argument)
 			if id.is_empty():
 				var near := nearest_ponies(argument)
@@ -269,7 +282,7 @@ func _spawn(id: String) -> String:
 	var existing: Node3D
 	for actor: Node3D in game.mares:
 		if is_instance_valid(actor) and actor.identity != null and actor.identity.id == id: existing = actor; break
-	var region: String = str(WorldLayout.nearest(wanted).get("id", "ponyville"))
+	var region: String = str(WorldLayout.nearest(wanted).get("id", "horseville"))
 	var navigation: Node = game._resident_service(region, wanted)
 	if navigation == null: return "No loaded navigation near you."
 	if not navigation.ready_for_paths: return "Ground navigation is still loading; try again shortly."
@@ -283,7 +296,7 @@ func _spawn(id: String) -> String:
 		existing.reset_motion(Transform3D(existing.global_basis, point))
 		existing.set_meta("navigation_region", region)
 		_register_resident(id, existing, region)
-		return "Brought " + CATALOGUE.pony_name(id) + " nearby."
+		return "Brought " + NAMES.display_name(id, CATALOGUE.pony_name(id)) + " nearby."
 	var path: String = _catalogue[id]
 	if ResourceLoader.load_threaded_request(path, "PackedScene") != OK: return "Could not load that pony."
 	_loading_path = path
@@ -305,7 +318,7 @@ func _spawn(id: String) -> String:
 	population.visiting.erase(id)
 	if not is_instance_valid(actor): return "Could not find safe nearby ground for that pony."
 	_register_resident(id, actor, region)
-	return "Spawned " + CATALOGUE.pony_name(id) + "."
+	return "Spawned " + NAMES.display_name(id, CATALOGUE.pony_name(id)) + "."
 
 func _register_resident(id: String, actor: Node3D, region: String) -> void:
 	# Home assignment stays intact; current physical location belongs to the visit.

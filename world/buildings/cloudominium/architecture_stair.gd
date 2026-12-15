@@ -1,5 +1,5 @@
 extends RefCounted
-## Rainbow Dash's curved stair, landing and black wrought-iron railings (dev 2026-09-28).
+## Blue Fast's curved stair, landing and black wrought-iron railings (dev 2026-09-28).
 ## References (art/references/cloudominium-2026-09-28/): the entrance hall's black iron swirl
 ## stair rail and upper gallery ring; the living room's pale curved stair along the wall.
 ## Visible treads ride over one continuous ramp collider, the accepted Golden Oak method

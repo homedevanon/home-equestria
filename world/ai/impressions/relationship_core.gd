@@ -546,7 +546,7 @@ func reset_scenario_spend() -> void:
 # ---------------------------------------------------------------------------
 
 ## Current standing per character/axis, labels only.
-## e.g. "Twilight (twi) — Friendship: Annoying; Emotional Closeness: Comfortable"
+## e.g. "Purple Smart (twi) — Friendship: Annoying; Emotional Closeness: Comfortable"
 func get_relationship_context() -> String:
 	var lines: Array[String] = []
 	var tags := _data.keys()
@@ -814,7 +814,7 @@ func _cap_sentence() -> String:
 	return sentence
 
 
-## "Twilight (twi)" when a display name is resolvable, otherwise just the tag.
+## "Purple Smart (twi)" when a display name is resolvable, otherwise just the tag.
 func _format_character(tag: String) -> String:
 	return tag
 

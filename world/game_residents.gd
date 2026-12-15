@@ -14,7 +14,7 @@ func _init(owner_node: Node3D) -> void:
 
 
 func _population_busy(actor: Node3D) -> bool:
-	if actor.has_meta("balloon_passenger"):return true
+	if actor.has_meta("balloon_passenger") or actor.has_meta("express_passenger"):return true
 	var identity: Resource = actor.get("identity")
 	return host.director != null and identity != null and host.director.engaged(String(identity.id))
 
@@ -57,8 +57,11 @@ func _spawn_resident(id: String, region_id: String, at: Vector3, packed: PackedS
 	host.spawn_failure = ""
 	var current_region:String=host.life.core.state.residents.get(id,{}).get("region",region_id) if is_instance_valid(host.life) else region_id
 	if navigation_region != "": current_region = navigation_region
-	var navigation: WalkGridService = host._resident_service(current_region, at)
-	if navigation == null or not navigation.ready_for_paths:
+	var express:=host.get("express") as Node
+	var aboard:bool=is_instance_valid(express) and express.owns(id)
+	# A coach has its own floor. Don't bake a regional grid in the mountains.
+	var navigation: WalkGridService = null if aboard else host._resident_service(current_region, at)
+	if not aboard and (navigation == null or not navigation.ready_for_paths):
 		host.spawn_failure = "no navigation for %s yet" % current_region
 		return null
 	preload("res://world/debug/hitch_monitor.gd").mark("pony spawn " + id)
@@ -68,15 +71,26 @@ func _spawn_resident(id: String, region_id: String, at: Vector3, packed: PackedS
 	if profile == null: profile = ROSTER_PLACEMENT.PROFILE.new()
 	var selected := Vector3.INF
 	var wanted := at
-	var authored := navigation.layers != null and (not navigation.layers.spawns.is_empty() or not navigation.layers.hot_spots.is_empty())
+	var authored := navigation != null and navigation.layers != null and (not navigation.layers.spawns.is_empty() or not navigation.layers.hot_spots.is_empty())
 	var camera: Node3D = host._find_camera(host.player)
-	# Rainbow Dash's home is the Cloudominium: she starts at its door on the cloud floor (the
+	# Blue Fast's home is the Cloudominium: she starts at its door on the cloud floor (the
 	# pegasus-only layer), which the ground rays below do not see and which may be past their
 	# 260 m reach; streamed back in from inside it, she appears at that door too.
 	var rest: Node = host.get_node_or_null("NightRest")
 	if rest != null and preload("res://world/life/night_rest.gd").SKY_HOMES.has(id):
 		selected = rest.sky_spawn_at(id, at)
 	if is_instance_valid(host.balloon) and host.balloon.owns(id):selected=host.balloon.position_for(id)
+	if aboard:selected=express.position_for(id)
+	# The station has three walkable levels in the same columns. Probe
+	# the saved deck first so a roof does not redirect her into the canal.
+	if is_instance_valid(express) and express.visits.walkers.has(id):
+		var platform:=host.get_world_3d().direct_space_state
+		for j in range(9):
+			var span:=Vector3.ZERO if j==0 else Vector3(cos(j*PI*.25),0.,sin(j*PI*.25))*.89
+			var here:=ROSTER_PLACEMENT.support(platform,at+span,profile)
+			if here.is_finite() and absf(here.y-at.y)<.64:
+				selected=here
+				break
 	# Each attempt is bounded (nine support rays plus clearance), spread over frames.
 	var misses := {"too far": 0, "no ground hit": 0, "no support": 0, "crowded": 0}
 	for attempt in (0 if selected.is_finite() else 36):
@@ -91,7 +105,7 @@ func _spawn_resident(id: String, region_id: String, at: Vector3, packed: PackedS
 		# the top of the entire zone. Exact support/clearance still uses physics.
 		var terrain_y := WorldTerrain.instance.height_at(point) if is_instance_valid(WorldTerrain.instance) else NAN
 		# Saved positions can sit on native plazas/bridges above the heightmap.
-		# Starting below that floor spawned Canterlot residents underneath it.
+		# Starting below that floor spawned Cantertown residents underneath it.
 		# The existing support check still rejects buildings, roofs and water.
 		var from_y := maxf(terrain_y + 1.5, wanted.y + 3.0) if is_finite(terrain_y) and not authored else maxf(wanted.y + 100.0, navigation.bounds.end.y + 2.0)
 		if home!=null:from_y=point.y+.35

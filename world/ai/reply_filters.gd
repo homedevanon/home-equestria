@@ -3,7 +3,7 @@ extends RefCounted
 ##
 ## In-band refusals: some providers (Gemini 3.8 Flash) answer a declined turn with assistant
 ## boilerplate as ordinary text and finish reason STOP, so llm_client.classify() saw a valid reply
-## and Fluttershy said "I am unable to generate sexually explicit content or participate in erotic
+## and Flustershy said "I am unable to generate sexually explicit content or participate in erotic
 ## roleplay." A sentence counts as boilerplate only with two signals (a refusal verb AND assistant
 ## vocabulary: "this request", "explicit content", "erotic roleplay", "my guidelines", "as an AI") or
 ## one phrase no pony says ("as an AI language model", "violates my content policy"). In-character

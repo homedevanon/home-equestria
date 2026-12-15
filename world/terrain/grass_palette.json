@@ -1,7 +1,7 @@
 {
-  "region": "ponyville",
+  "region": "horseville",
   "original_grass": true,
-  "original_source": "res://world/zones/ponyville/grassx.png",
+  "original_source": "res://world/zones/horseville/grassx.png",
   "favorite": "T014",
   "library_id": "juliovii/ftpgrass-dirt/Stylized_HandpaintedGrass_01",
   "surface_slot": 0,

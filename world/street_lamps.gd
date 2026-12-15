@@ -1,6 +1,8 @@
 extends RefCounted
 ## Runtime upgrade of streamed lamps, including old bakes with nonpersistent groups.
 const GROUP := "night_lights"
+const OUTDOORS := "town_lamp_posts"
+const POST_DISTANCE := 155.0
 const GLOW_SHADER := preload("res://shaders/street_lamp_glow.gdshader")
 ## Look 2026-11-10: lamp halos use a real glow sprite, twice the old size. Rollback: LOOK_HALO = false.
 const LOOK_HALO := true
@@ -49,6 +51,9 @@ static func _has_light(node: Node, recursive := true) -> bool:
 static func _setup(light: OmniLight3D) -> void:
 	light.light_cull_mask &= ~(1<<16)
 	light.add_to_group(GROUP, true)
+	var mount:=light.get_parent()
+	if mount and mount.name==&"LanternLightMount" and str(mount.get_parent().name).begins_with("streetlamp_"):
+		light.add_to_group(OUTDOORS)
 	light.shadow_enabled = false
 	light.distance_fade_enabled = true
 	light.distance_fade_begin = fade_begin()
@@ -90,9 +95,18 @@ static func fade_begin() -> float:
 	var quality: Node = loop.root.get_node_or_null("Quality") if loop != null else null
 	return float(quality.get_value("lamp_fade_begin", 45.0)) if quality != null else 45.0
 
+# The mesh flare is gone at 100 m and the clustered light fades even sooner.
+# Keep a margin beyond both ends for fast flight between profile samples.
+static func refresh_posts(tree:SceneTree, eye:Vector3, level:float) -> void:
+	for light: OmniLight3D in tree.get_nodes_in_group(OUTDOORS):
+		if not light.is_inside_tree():continue
+		var r:=maxf(POST_DISTANCE,light.distance_fade_begin+light.distance_fade_length+50.)
+		var visible_now:=level>.001 and (not eye.is_finite() or eye.distance_squared_to(light.global_position)<r*r)
+		if light.visible!=visible_now:light.visible=visible_now
+
 static func apply(light: OmniLight3D, level: float) -> void:
 	light.light_energy = float(light.get_meta("night_energy", 3.0)) * level
-	light.visible = level > 0.001
+	if not light.is_in_group(OUTDOORS): light.visible = level > 0.001
 	var glow := light.get_node_or_null("Glow") as MeshInstance3D
 	if glow != null: glow.set_instance_shader_parameter("glow_level", level)
 	light.remove_meta("night_needs_update")

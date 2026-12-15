@@ -245,7 +245,7 @@ func _place_near(at: Vector3) -> String:
 	var best_d := NEAR_PLACE_M
 	if is_inside_tree():
 		for e: Dictionary in PLACES.entries(get_tree()):
-			# A region ("Ponyville") is no meeting point; landmarks and houses are.
+			# A region ("Horseville") is no meeting point; landmarks and houses are.
 			if str(e.get("kind", "")).begins_with("region"): continue
 			var p: Variant = e.get("position")
 			if not p is Vector3 or not (p as Vector3).is_finite(): continue
@@ -335,7 +335,7 @@ func tick() -> void:
 func _met(r: Dictionary) -> void:
 	var pony := str(r.pony)
 	var why := str(r.get("note", ""))
-	# M-AI-16 (player board #49: Dash came "but said she never got the letter"): a meeting made by
+	# M-AI-16 (player board #49: Blue Fast came "but said she never got the letter"): a meeting made by
 	# letter says so, with what it was about; the letter itself stays pinned through the meeting.
 	var by_letter := str(r.source).begins_with("letter:")
 	var letter_note := ""

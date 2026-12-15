@@ -45,6 +45,10 @@ var _window_poll := 0.0
 var window_stats := {}
 signal regions_loaded(locations: Array)
 
+const RAIL_GROUND := preload("res://world/express/easement.gd")
+const STREAM_GROUND := preload("res://world/terrain/stream_ground.gd")
+const CANTER_GROUND := preload("res://world/cantertown/ground.gd")
+
 
 ## The single instance, created under `parent` when missing (ZoneManager.setup calls this).
 static func ensure(parent: Node) -> WorldTerrain:
@@ -101,10 +105,10 @@ func _init() -> void:
 
 func _ready() -> void:
 	instance = self
-	navigation_revision = data_revision()
+	navigation_revision = data_revision() + CANTER_GROUND.revision() + STREAM_GROUND.revision() + RAIL_GROUND.revision()
 	# Replacing the town changes walkable geometry even when the heightmap stays.
-	if FileAccess.file_exists("res://world/towns/ponyville/layout.json"):
-		navigation_revision += ":town:"+FileAccess.get_md5("res://world/towns/ponyville/layout.json")
+	if FileAccess.file_exists("res://world/towns/horseville/layout.json"):
+		navigation_revision += ":town:"+FileAccess.get_md5("res://world/towns/horseville/layout.json")
 	for dependency: String in ["rnl_hall.scn", "hall_interior.gd"]:
 		var path := "res://world/buildings/town_hall/" + dependency
 		if FileAccess.file_exists(path): navigation_revision += ":town-hall:" + FileAccess.get_md5(path)
@@ -112,8 +116,8 @@ func _ready() -> void:
 		var path := "res://world/buildings/barn/" + dependency
 		if FileAccess.file_exists(path): navigation_revision += ":barn:" + FileAccess.get_md5(path)
 	navigation_revision += ":houses:"+FileAccess.get_md5("res://tools/buildings/browser_houses.json")
-	if FileAccess.file_exists("res://world/towns/ponyville/stair_approaches.scn"):
-		navigation_revision += ":stairs:"+FileAccess.get_md5("res://world/towns/ponyville/stair_approaches.scn")
+	if FileAccess.file_exists("res://world/towns/horseville/stair_approaches.scn"):
+		navigation_revision += ":stairs:"+FileAccess.get_md5("res://world/towns/horseville/stair_approaches.scn")
 	navigation_revision += ":beds:"+FileAccess.get_md5("res://world/buildings/house_interior.gd")
 	navigation_revision += ":shell-repairs:"+FileAccess.get_md5("res://world/interiors/shell_repairs.gd")+FileAccess.get_md5("res://world/interiors/shell_repairs/g_collision.res")+FileAccess.get_md5("res://world/interiors/shell_repairs/c_collision.res")
 	navigation_revision += ":a-inner-wall:"+FileAccess.get_md5("res://world/interiors/shell_repairs/a_inner_wall.gd")+FileAccess.get_md5("res://world/interiors/shell_repairs/a_inner_collision.scn")+FileAccess.get_md5("res://world/interiors/shell_repairs/a_window_parts.gd")+FileAccess.get_md5("res://world/interiors/shell_repairs/a_window_parts.json")
@@ -121,6 +125,14 @@ func _ready() -> void:
 	for design: String in ["house_a", "house_b", "house_c", "house_d", "house_e", "house_f", "house_g", "house_h"]:
 		var lining := "res://world/interiors/linings/" + design + "_lining.scn"
 		if FileAccess.file_exists(lining): navigation_revision += ":lining:" + FileAccess.get_md5(lining)
+		var plan := "res://world/interiors/linings/" + design + "_lining.json"
+		if FileAccess.file_exists(plan): navigation_revision += ":room:" + FileAccess.get_md5(plan)
+		var closed := "res://world/interiors/horseville/scenery/" + design + "_bg.scn"
+		if FileAccess.file_exists(closed): navigation_revision += ":closed:" + FileAccess.get_md5(closed)
+	# Collision now follows each plot's lean. The closed models and their
+	# sloping porches take the place of the old scenery boxes.
+	for part: String in ["street_shell.gd", "house_lean.gd", "chimney.gd", "chimneys.res", "approaches.res", "cottage_access.gd", "room_plan.gd", "room_layout.gd", "fittings.gd", "bed_fitting.gd", "loft_plan.gd", "wall_bays.json"]:
+		navigation_revision += ":cottage:" + FileAccess.get_md5("res://world/interiors/horseville/" + part)
 	navigation_revision += ":linings-approved:" + FileAccess.get_md5("res://world/interiors/linings/approved.json")
 	# Furniture stands in every house and blocks walking there.
 	navigation_revision += ":furniture:"+FileAccess.get_md5("res://world/interiors/interior_furnisher.gd")+FileAccess.get_md5("res://world/interiors/interior_kit.json")
@@ -133,9 +145,9 @@ func _ready() -> void:
 		navigation_revision += ":cooking:" + FileAccess.get_md5("res://" + dependency)
 	navigation_revision += ":seats:"+FileAccess.get_md5("res://world/life/seating.gd")
 	# Walk-in shops replace filled scenery collision and add furnished rooms.
-	for dependency: String in ["boutique.gd", "shell.gd", "layout.gd", "architecture.gd", "window_reveals.gd", "interior.gd", "props.gd", "home.gd", "shelves.gd", "shelves.scn"]:
+	for dependency: String in ["boutique.gd", "shell.gd", "layout.gd", "architecture.gd", "window_reveals.gd", "interior.gd", "props.gd", "home.gd", "shelves.gd", "shelves.scn", "atelier/approach.scn", "atelier/canopy.res", "atelier/chaise.res", "atelier/clock.res", "atelier/lacquer.res", "atelier/landing.res", "atelier/mint.res", "atelier/salon.res"]:
 		navigation_revision += ":boutique:" + FileAccess.get_md5("res://world/buildings/boutique/" + dependency)
-	for dependency: String in ["res://world/buildings/sugarcube/rnl_bakery.scn", "res://world/buildings/sugarcube/bakery_interior.gd", "res://world/towns/ponyville/sugarcube.scn", "res://world/buildings/golden_oak/home.gd", "res://world/buildings/golden_oak/shell.gd", "res://world/buildings/cloudominium/home.gd"]:
+	for dependency: String in ["res://world/buildings/sugarcube/rnl_bakery.scn", "res://world/buildings/sugarcube/bakery_interior.gd", "res://world/towns/horseville/sugarcube.scn", "res://world/buildings/golden_oak/home.gd", "res://world/buildings/golden_oak/shell.gd", "res://world/buildings/cloudominium/home.gd"]:
 		if FileAccess.file_exists(dependency): navigation_revision += ":bakery:" + FileAccess.get_md5(dependency)
 	for dependency:String in ["furniture.gd", "furniture_beds.gd", "furniture_lounge.gd", "furniture_music.gd", "furniture_display.gd", "architecture_ornament.gd", "room_props.gd", "models/room_pack/rd_lamp.scn"]:
 		navigation_revision += ":cloudominium:"+FileAccess.get_md5("res://world/buildings/cloudominium/"+dependency)
@@ -143,15 +155,15 @@ func _ready() -> void:
 	navigation_revision += ":wagon:"+FileAccess.get_md5("res://world/buildings/trixie_wagon.gd")
 	navigation_revision += ":zecora-hut:"+FileAccess.get_md5("res://world/buildings/zecora/zecora_hut.gd")+FileAccess.get_md5("res://world/buildings/zecora/assets/shell.glb")
 	for dependency: String in ["cottage.gd", "cottage_home.gd", "geometry.json", "architecture.scn", "shell.res"]:
-		navigation_revision += ":fluttershy:" + FileAccess.get_md5("res://world/buildings/fluttershy/" + dependency)
+		navigation_revision += ":flustershy:" + FileAccess.get_md5("res://world/buildings/flustershy/" + dependency)
 	navigation_revision += ":river-dock:"+FileAccess.get_md5("res://world/minigames/fishing/fishing_dock.gd")+FileAccess.get_md5("res://world/minigames/fishing/dock_spec.json")
 	for prop: String in ["outdoor_props", "bench", "table", "streetlamp", "flowerbed", "daisy", "town_trees", "rnl_scenery", "pony_bed"]:
-		var prop_path := "res://world/props/ponyville/"+prop+".scn"
+		var prop_path := "res://world/props/horseville/"+prop+".scn"
 		if FileAccess.file_exists(prop_path): navigation_revision += ":props:"+FileAccess.get_md5(prop_path)
 	# The inherited placement defaults move collision without rebuilding the base scene.
-	# Ponyville kit dressing blocks walking around houses, roads and lawns.
-	navigation_revision += ":ponyville-kit:"+FileAccess.get_md5("res://world/props/ponyville_kit/placements.json")+FileAccess.get_md5("res://world/props/ponyville_kit/kit_dressing.gd")+FileAccess.get_md5("res://world/props/ponyville_kit/activity/fit.json")
-	navigation_revision += ":scenery-defaults:"+FileAccess.get_md5("res://world/props/ponyville/rnl_scenery_defaults.tscn")
+	# Horseville kit dressing blocks walking around houses, roads and lawns.
+	navigation_revision += ":horseville-kit:"+FileAccess.get_md5("res://world/props/horseville_kit/placements.json")+FileAccess.get_md5("res://world/props/horseville_kit/kit_dressing.gd")+FileAccess.get_md5("res://world/props/horseville_kit/activity/fit.json")
+	navigation_revision += ":scenery-defaults:"+FileAccess.get_md5("res://world/props/horseville/rnl_scenery_defaults.tscn")
 	for dependency: String in ["market_stalls.gd", "stalls/produce_collision.res", "stalls/bakery_collision.res", "stalls/pantry_collision.res", "stalls/goods_collision.res", "stalls/furniture_collision.res"]:
 		navigation_revision += ":market:" + FileAccess.get_md5("res://world/shop/" + dependency)
 	biomes = preload("res://world/biomes/biome_field.gd").new()
@@ -176,7 +188,7 @@ func _ready() -> void:
 	terrain.assets = _build_assets()
 	terrain.material.set_shader_param("macro_variation1", Color(0.90, 0.95, 0.86))
 	terrain.material.set_shader_param("macro_variation2", Color(1.0, 0.98, 0.92))
-	preload("res://world/terrain/gaea_material.gd").apply(terrain)
+	preload("res://world/terrain/gaea_material.gd").apply(terrain, _flat_normal_texture)
 	# The whole island past the loaded terrain, on every tier (2026-11-30).
 	var far_land := preload("res://world/terrain/far_landscape.gd").new()
 	far_land.name = "FarLandscape"; add_child(far_land)
@@ -187,6 +199,12 @@ func _ready() -> void:
 			print("[terrain] world terrain: %d regions on disk%s, window %.0f m (loaded on focus)" % [_region_files.size(), " (half-res)" if half_res else "", window_m])
 		else:
 			terrain.data_directory = active_data_dir()
+			var cells: Array = terrain.data.get_region_locations()
+			var mountain := CANTER_GROUND.apply(terrain.data, cells, half_res)
+			var fields := STREAM_GROUND.apply(terrain.data, cells, half_res)
+			fields |= RAIL_GROUND.apply(terrain.data, cells, half_res)
+			if mountain > 0 or fields & 1: terrain.data.update_maps(0, false, false)
+			if fields & 2: terrain.data.update_maps(1, false, false)
 			print("[terrain] world terrain: %d regions%s" % [terrain.data.get_region_count(), " (half-res)" if half_res else ""])
 	biome_surfaces = preload("res://world/biomes/surface_store.gd").new(terrain)
 	if not half_res: biome_surfaces.load_saved()  # baked into the half-res regions
@@ -201,7 +219,7 @@ func _ready() -> void:
 	if FileAccess.file_exists(sculpt_index): navigation_revision += ":" + FileAccess.get_md5(sculpt_index)
 	# Global WorldWater is outside each zone's mesh subtree. Its canal boundary
 	# still changes dry-bank routes, so include its authored input in zone caches.
-	navigation_revision += ":canals:" + FileAccess.get_md5("res://world/water/ponyville_canals.json")
+	navigation_revision += ":canals:" + FileAccess.get_md5("res://world/water/horseville_canals.json")
 	# Collision: heightmap shapes are cheap (4 MB per 1024 m region), so a small world or a
 	# headless run (no camera for the dynamic window to follow) gets full collision; the big
 	# world uses the dynamic window around the camera and the walk grid's height queries.
@@ -213,6 +231,11 @@ func _ready() -> void:
 		terrain.collision_mode = 3  # FULL_GAME
 	else:
 		terrain.collision_mode = 1  # DYNAMIC_GAME
+	# Mount the district before the first foliage and navigation queries.
+	if has_data():
+		var district := preload("res://world/cantertown/district.gd").new()
+		district.name = "Cantertown"
+		add_child(district)
 	if not headless and not ("--biome-foliage-off" in preload("res://world/dev_tools.gd").user_args()):
 		var foliage := preload("res://world/foliage/biome_foliage.gd").new()
 		foliage.name = "BiomeFoliage"; add_child(foliage)
@@ -274,6 +297,9 @@ func _apply_window(preset: int) -> void:
 			if not terrain.data.has_region(loc): missing.append(loc)
 		if not missing.is_empty():
 			_load_regions(missing)
+			CANTER_GROUND.apply(terrain.data,missing,half_res)
+			STREAM_GROUND.apply(terrain.data, missing, half_res)
+			RAIL_GROUND.apply(terrain.data, missing, half_res)
 			terrain.data.update_maps(); _apply_overlays(missing); regions_loaded.emit(missing)
 		print("[terrain] whole world resident: %d regions" % terrain.data.get_region_count())
 	_window_poll = 0.0
@@ -313,6 +339,9 @@ func focus(pos: Vector3) -> void:
 			added.append(loc)
 	if added.is_empty() and removed == 0: return
 	_load_regions(added)
+	CANTER_GROUND.apply(terrain.data,added,half_res)
+	STREAM_GROUND.apply(terrain.data, added, half_res)
+	RAIL_GROUND.apply(terrain.data, added, half_res)
 	var t1 := Time.get_ticks_usec()
 	# Deleted regions keep their CPU maps for the editor's save path; the game never saves.
 	var all: Dictionary = terrain.data.get_regions_all()
@@ -545,4 +574,7 @@ func _apply_quality(_preset: int) -> void:
 	var lods := int(quality.get_value("terrain_mesh_lods", 7))
 	if "mesh_size" in terrain and int(terrain.mesh_size) != size: terrain.mesh_size = size
 	if "mesh_lods" in terrain and int(terrain.mesh_lods) != lods: terrain.mesh_lods = lods
-	if terrain.material != null: terrain.material.set_shader_param("enable_projection", bool(quality.get_value("terrain_projection", true)))
+	if terrain.material != null:
+		terrain.material.set_shader_param("enable_projection", bool(quality.get_value("terrain_projection", true)))
+		if terrain.has_meta(&"gaea_paint"):
+			terrain.material.set_shader_param("highland_fine", int(quality.get("preset")) >= 2)

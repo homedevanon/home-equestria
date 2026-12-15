@@ -4,7 +4,7 @@ extends "res://world/life/day/actions/tend.gd"
 ## contact_box, judged on the posed skeleton); a missed or cut-short kick splits nothing.
 ## The kick is the accepted affection rear-leg buck (pony_affection.gd work_buck), with no
 ## player and no knockback. A FAR pony has no posed legs to judge, so her kick fails the step.
-const FITS := preload("res://world/props/ponyville_kit/kit_fits.gd")
+const FITS := preload("res://world/props/horseville_kit/kit_fits.gd")
 const HOOVES := ["pony_hoof_L_end", "pony_hoof_R_end"]
 ## A hoof is a few centimetres round: its end bone within this of the log box counts as a hit.
 const HOOF_RADIUS := .06

@@ -200,7 +200,7 @@ func _sample(frames := 4) -> Vector3:
 func _groups() -> Array:
 	var out := []
 	var houses: Array = []; var foundations: Array = []
-	for town in get_tree().root.find_children("PonyvilleTown", "", true, false):
+	for town in get_tree().root.find_children("HorsevilleTown", "", true, false):
 		for c in town.get_children():
 			if not (c is Node3D): continue
 			var n := str(c.name)

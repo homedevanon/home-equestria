@@ -7,7 +7,7 @@ func run() -> void:
 	var prefab := ""
 	for argument: String in OS.get_cmdline_user_args():
 		if argument.begins_with("--prefab="): prefab = argument.trim_prefix("--prefab=")
-	var house: Node3D = load(prefab if not prefab.is_empty() else "res://world/towns/ponyville/sugarcube.scn").instantiate()
+	var house: Node3D = load(prefab if not prefab.is_empty() else "res://world/towns/horseville/sugarcube.scn").instantiate()
 	house.scale = Vector3.ONE*14.0; root.add_child(house)
 	if prefab.is_empty():
 		var old_room := house.get_node_or_null("BakeryRoom")

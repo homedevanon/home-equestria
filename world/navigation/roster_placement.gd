@@ -37,7 +37,7 @@ static func building(node:Node)->bool:
 
 static func _building_walk(node:Node)->bool:
 	while is_instance_valid(node):
-		# Town houses are instanced as plot_NNNN under PonyvilleTown: their names never say
+		# Town houses are instanced as plot_NNNN under HorsevilleTown: their names never say
 		# "house", so roofs passed as ground and residents spawned on them (2026-09-22).
 		if node.has_meta("building_design") or node.has_meta("browser_source"):return true
 		var name:=str(node.name).to_lower()

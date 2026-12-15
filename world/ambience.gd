@@ -86,6 +86,7 @@ var _bird_levels: Dictionary = {}
 var _has_stepper := false
 var _last_listener := Vector3.INF
 var _travel := 0.0
+var _step_frame: Node3D
 var _rng := RandomNumberGenerator.new()
 var _seasons: Node
 var _season_timer := 0.0
@@ -279,8 +280,16 @@ func _process(delta: float) -> void:
 		for bird in _chorus:
 			if bird.playing: _hold_bird(bird)
 	if not _has_stepper:
-		var flat := Vector3(listener.global_position.x, 0.0, listener.global_position.z)
-		if _last_listener.is_finite():
+		var motor: CharacterBody3D = _movement.body if is_instance_valid(_movement) else null
+		var floor_node: Node3D
+		if is_instance_valid(motor) and motor.has_meta(&"rail_floor"):
+			floor_node = motor.get_meta(&"rail_floor") as Node3D
+		var flat := floor_node.to_local(listener.global_position) if is_instance_valid(floor_node) else listener.global_position
+		flat.y = 0.0
+		if floor_node != _step_frame or _seated():
+			_travel = 0.0
+			_step_frame = floor_node
+		elif _last_listener.is_finite():
 			var distance := flat.distance_to(_last_listener)
 			var grounded: bool = is_instance_valid(_movement) and is_instance_valid(_movement.body) and bool(_movement.body.is_on_floor())
 			if not grounded or distance > maxf(.75, delta * 25.0): _travel = 0.0
@@ -523,7 +532,12 @@ func _play_bird(bird: AudioStreamPlayer3D) -> void:
 	bird.play()
 
 
+func _seated() -> bool:
+	return is_instance_valid(_movement) and is_instance_valid(_movement.body) and is_instance_valid(_movement.body.get("seat"))
+
+
 func play_footstep(world_position: Vector3) -> void:
+	if _seated(): return
 	if _player_pony != null and is_instance_valid(_player_pony.get_ref()): return
 	# Never two footsteps closer than this, whatever reports them (dev,
 	# 2026-09-07: "more delayed in between each footstep").
@@ -545,6 +559,8 @@ func play_hoofstep(world_position: Vector3) -> void:
 
 
 func _pony_contact(at: Vector3, source: Node3D) -> void:
+	if source.has_meta(&"express_passenger"): return
+	if _player_pony != null and _player_pony.get_ref() == source and _seated(): return
 	# Gait feel: a walk lands softer than a trot, a gallop a little louder, and no two hooves
 	# land quite alike (the cue's pitch range varies the rest).
 	var moving: Variant = source.get("actual_speed")

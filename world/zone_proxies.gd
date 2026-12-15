@@ -81,8 +81,8 @@ func _profiled_process(_delta: float) -> void:
 		var scene := ResourceLoader.load_threaded_get(_pending_path) as PackedScene
 		if scene != null:
 			var node := scene.instantiate() as Node3D
-			if _pending == "canterlot":
-				preload("res://world/terrain/canterlot_corridor.gd").apply_proxy(node, _pending_path)
+			if _pending == "cantertown":
+				preload("res://world/terrain/cantertown_corridor.gd").apply_proxy(node, _pending_path)
 			_restore_grassy_shared_meshes(node)
 			preload("res://world/foliage/vegetation_materials.gd").apply(node)
 			_index_native_owners(_pending, node)

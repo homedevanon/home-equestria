@@ -1,6 +1,7 @@
 extends Node
 const SHUTDOWN_WAITS := preload("res://world/shutdown_waits.gd")
 const CAPTURE := preload("res://world/ai/ai_capture.gd")
+const NAMES := preload("res://world/names/names.gd")
 ## Renders a line to a WAV in user://tts/ and hands the path over:
 ## `synthesize(text, speaker_id, emotion, on_done)`, `on_done(path, error)`.
 ## Providers (ai_config "tts/provider"): "moss" = moss-tts POST /tts (reads inline
@@ -21,20 +22,8 @@ const EMOTION_IDS := {"neutral": 0, "happy": 1, "sad": 2, "angry": 3, "annoyed":
 	"fearful": 5, "surprised": 6, "calm": 7, "disgusted": 8, "whispering": 9, "shouting": 11}
 const EMOTION_LABELS := {0: "Neutral", 1: "Happy", 2: "Sad", 3: "Angry", 4: "Annoyed", 5: "Fearful",
 	6: "Surprised", 7: "Calm", 8: "Disgusted", 9: "Whispering", 11: "Shouting"}
-## moss-tts speaker ids to the Gradio host's dropdown labels (same table as tools/ai/tts_proxy.py).
-const SPEAKER_LABELS := {
-	0: "T1 - Apple Bloom (0)", 1: "T1 - Applejack (1)", 11: "T1 - Fluttershy (11)", 35: "T1 - Heavy (35)",
-	37: "T1 - Merasmus (37)", 17: "T1 - Pinkie (17)", 18: "T1 - Rainbow (18)", 19: "T1 - Rarity (19)",
-	20: "T1 - Scootaloo (20)", 41: "T1 - Soldier (41)", 22: "T1 - Spike (22)", 24: "T1 - Starlight (24)",
-	27: "T1 - Sweetie Belle (27)", 30: "T1 - Trixie (30)", 31: "T1 - Twilight (31)", 5: "T2 - Celestia (5)",
-	7: "T2 - Chrysalis (7)", 33: "T2 - Demo (33)", 10: "T2 - Discord (10)", 34: "T2 - Engineer (34)",
-	12: "T2 - Goldie Delicious (12)", 13: "T2 - Granny Smith (13)", 36: "T2 - Medic (36)", 38: "T2 - Pauling (38)",
-	39: "T2 - Scout (39)", 40: "T2 - Sniper (40)", 42: "T2 - Spy (42)", 26: "T2 - Sunset Shimmer (26)",
-	29: "T2 - Tirek (29)", 2: "T3 - Autumn Blaze (2)", 3: "T3 - Big Mac (3)", 4: "T3 - Cadance (4)",
-	6: "T3 - Cheerilee (6)", 8: "T3 - Cozy Glow (8)", 9: "T3 - Diamond Tiara (9)", 14: "T3 - Luna (14)",
-	15: "T3 - Maud (15)", 16: "T3 - Mrs. Cake (16)", 21: "T3 - Shining Armor (21)", 23: "T3 - Spitfire (23)",
-	25: "T3 - Sunburst (25)", 28: "T3 - Thorax (28)", 32: "T3 - Zecora (32)",
-}
+## moss-tts speaker ids to the Gradio host's dropdown labels (also passed to the proxy).
+const ROUTING := preload("res://world/names/id_alias.gd")
 const MAX_AUDIO_BYTES := 12 * 1024 * 1024
 const DIR := "user://tts"
 const CHATTER := preload("res://world/ai/chatter_voice.gd")
@@ -226,6 +215,8 @@ func build_body(text: String, speaker_id: int, emotion: String) -> Dictionary:
 		body["style_emotion_id"] = EMOTION_IDS[emotion]
 	if style_strength != 1.0:
 		body["style_strength"] = style_strength
+	if provider == "remote":
+		body["speaker_label"] = ROUTING.speaker_label(speaker_id)
 	if provider == "remote" and remote_url != "":
 		body["remote"] = remote_url
 	if can_stream() and _stream_characters and not _stream_character.is_empty():
@@ -293,13 +284,13 @@ func _deliver_failure(generation: int, error: String) -> void:
 ## The director splits long speech on sentence/word boundaries. Never silently clip a word
 ## here: other callers and unusual long words must either reach the provider whole or fail.
 func gradio_body(text: String, speaker_id: int, emotion_id: int) -> Dictionary:
-	return {"data": [spoken_text(text), "", "en", SPEAKER_LABELS.get(speaker_id, SPEAKER_LABELS[31]),
+	return {"data": [spoken_text(text), "", "en", ROUTING.speaker_label(speaker_id),
 		EMOTION_LABELS.get(emotion_id, "Neutral"), 0.5, 0.8, 0.92, 0, 1.05]}
 
 
-## The line without [emotion]/[face] tags, for servers that would read them aloud.
+## The voice speaks the same words as the caption, without control tags.
 func spoken_text(text: String) -> String:
-	return CONTROLS.sanitize(text)
+	return NAMES.speech_text(CONTROLS.sanitize(text))
 
 ## MOSS accepts one leading emotion; every other control is stripped at this last boundary.
 func voice_text(text: String) -> String:
@@ -517,7 +508,7 @@ func synthesize_profile(text: String, profile: Dictionary, emotion: String, on_d
 			if debug: print("[voice] TTS unavailable (", error.left(80), "); local chatter for ", profile.get("id", "background"))
 			if _start_chatter(text, profile, emotion, on_done): return
 		on_done.call(path, error)
-	_stream_character = str(profile.get("id", "")) if routed else ""
+	_stream_character = ROUTING.external_voice_id(str(profile.get("id", ""))) if routed else ""
 	var accepted := synthesize(text, int(profile.get("tts_speaker_id", 31)), emotion, finished, str(profile.get("openai_voice", "")))
 	_stream_character = ""
 	return accepted or busy

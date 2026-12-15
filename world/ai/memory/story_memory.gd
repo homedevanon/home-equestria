@@ -194,7 +194,7 @@ func context_for(pony: String, present: Array, cue: String, skip_player_chat := 
 	return text.left(budget)
 
 ## One spoken reply is stored a sentence per line; consecutive lines of the same speaker to the same
-## listener at the same place within two minutes read as one quote ("16:25, Pinkie Pie to Anon: "A B C"")
+## listener at the same place within two minutes read as one quote ("16:25, Ponka Po to Anon: "A B C"")
 ## instead of one timestamped line per sentence (PROMPT diet 2026-10-22: 2.2 KB of heard lines, mostly
 ## repeated prefixes). Chronological rows in, chronological rows out; stored lines are unchanged.
 static func merged_speech(rows: Array) -> Array:
@@ -478,7 +478,7 @@ Any setback must be fair, either foreshadowed or caused by earlier facts. Write 
 
 ## Anon turning down what she asked for settles it at once: her wants that share two or more words with
 ## her last line plus his answer close. A want otherwise stays ON YOUR MIND for a day unless a notes
-## turn writes DONE, and Twilight asked him to draw a helicopter again after every no (player report
+## turn writes DONE, and Purple Smart asked him to draw a helicopter again after every no (player report
 ## 2026-10-30). A wrong close only drops a want; the next notes turn can open it again.
 const DECLINE_RE := "(?i)\\b(no|nope|nah|refuse|won'?t|not (going to|gonna|doing)|stop (asking|it)|quit asking|forget (it|about)|drop it|enough|never)\\b"
 func declined(pony: String, asked: String, answer: String) -> int:

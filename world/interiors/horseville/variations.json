@@ -1,0 +1,82 @@
+{
+	"house_a": {
+		"wing_curtains": ["a94439", "e88862", "fff1c6"],
+		"paper": "reeds", "repeat_m": 2.15,
+		"boards": "oak",
+		"second": {
+			"plaster": "78cbbb", "panel": "497a70", "floor": "95743d",
+			"curtain": "e4a548", "pleat": "f1d17a", "lining": "fbf0bb",
+			"door": "468678", "inset": "32554e"
+		}
+	},
+	"house_b": {
+		"wing_curtains": ["9c4766", "d78da3", "ffebc8"],
+		"paper": "plumes", "repeat_m": 2.24,
+		"boards": "chevron",
+		"second": {
+			"plaster": "f2efd9", "panel": "64848f", "floor": "b28465",
+			"curtain": "70619c", "pleat": "b0a5cd", "lining": "f3d495",
+			"door": "526786", "inset": "38455c"
+		}
+	},
+	"house_c": {
+		"wing_curtains": ["c28647", "f3cc76", "fff2ca"],
+		"paper": "confetti", "repeat_m": 2.37,
+		"boards": "pine",
+		"second": {
+			"plaster": "f1a5ab", "panel": "98525f", "floor": "c38552",
+			"curtain": "af4257", "pleat": "e88073", "lining": "ffe39e",
+			"door": "8e4745", "inset": "632c3f"
+		}
+	},
+	"house_d": {
+		"wing_curtains": ["c78341", "ffe499", "bd5261"],
+		"paper": "orchard", "repeat_m": 1.92,
+		"boards": "oak",
+		"second": {
+			"plaster": "ffb880", "panel": "b77e44", "floor": "a56d3e",
+			"curtain": "9d4946", "pleat": "de795c", "lining": "f2d7a2",
+			"door": "437572", "inset": "315455"
+		}
+	},
+	"house_e": {
+		"wing_curtains": ["9e485a", "e58e94", "ffe1b6"],
+		"paper": "sweet_pea", "repeat_m": 1.92,
+		"boards": "worn",
+		"second": {
+			"plaster": "bcd980", "panel": "778b50", "floor": "ad863f",
+			"curtain": "e2a951", "pleat": "eed68e", "lining": "f7efd0",
+			"door": "516f43", "inset": "3e5131"
+		}
+	},
+	"house_f": {
+		"wing_curtains": ["307372", "81b9ac", "ffe8a5"],
+		"paper": "primrose", "repeat_m": 1.89,
+		"boards": "worn",
+		"second": {
+			"plaster": "f8e183", "panel": "ca8953", "floor": "c49058",
+			"curtain": "ba513d", "pleat": "eb8365", "lining": "faefaa",
+			"door": "448379", "inset": "2b5e56"
+		}
+	},
+	"house_g": {
+		"wing_curtains": ["c5803f", "f5bf67", "ffecbc"],
+		"paper": "swags", "repeat_m": 2.16,
+		"boards": "fir",
+		"second": {
+			"plaster": "8cced4", "panel": "6d9297", "floor": "9c714c",
+			"curtain": "507e95", "pleat": "83b5bc", "lining": "e9d6ae",
+			"door": "9a4f62", "inset": "67364a"
+		}
+	},
+	"house_h": {
+		"wing_curtains": ["537b53", "9bc57f", "f9e6ab"],
+		"paper": "wheat", "repeat_m": 1.73,
+		"boards": "pine",
+		"second": {
+			"plaster": "e59874", "panel": "994932", "floor": "a66e3f",
+			"curtain": "dd9a56", "pleat": "f3d48c", "lining": "f6e2a2",
+			"door": "943f38", "inset": "642e25"
+		}
+	}
+}

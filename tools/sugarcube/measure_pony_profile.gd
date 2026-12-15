@@ -1,5 +1,5 @@
 extends SceneTree
-## Actual Pinkie controller dimensions for fitting the authored tower route.
+## Actual Ponka Po controller dimensions for fitting the authored tower route.
 func _initialize() -> void: run.call_deferred()
 func run() -> void:
 	var world := Node3D.new()
@@ -13,7 +13,7 @@ func run() -> void:
 	ground.add_child(collision)
 	world.add_child(ground)
 	var pony: CharacterBody3D = load("res://world/characters/hybrid_mare/hybrid_mare.tscn").instantiate()
-	pony.identity = load("res://world/characters/mane6/pinkie_pie.tres")
+	pony.identity = load("res://world/characters/mane6/ponka_po.tres")
 	world.add_child(pony)
 	for i in 30:
 		await physics_frame

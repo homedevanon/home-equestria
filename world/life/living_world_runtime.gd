@@ -10,12 +10,12 @@ const HOUSE := preload("res://world/buildings/house_interior.gd")
 const REST_PLACEMENT := preload("res://world/navigation/rest_placement.gd")
 var _house_cursor:=0
 const PROFILES := {
-	"rainbow_dash": {"sociability": .8, "favorites": ["stroll", "explore"]},
-	"fluttershy": {"sociability": .45, "favorites": ["cloudwatch", "rest"]},
-	"pinkie_pie": {"sociability": .95, "favorites": ["company", "stroll"]},
-	"applejack": {"sociability": .75, "favorites": ["stroll", "company"]},
-	"rarity": {"sociability": .7, "favorites": ["company", "cloudwatch"]},
-	"twilight_sparkle": {"sociability": .6, "favorites": ["explore", "cloudwatch"]},
+	"blue_fast": {"sociability": .8, "favorites": ["stroll", "explore"]},
+	"flustershy": {"sociability": .45, "favorites": ["cloudwatch", "rest"]},
+	"ponka_po": {"sociability": .95, "favorites": ["company", "stroll"]},
+	"applesack": {"sociability": .75, "favorites": ["stroll", "company"]},
+	"charity": {"sociability": .7, "favorites": ["company", "cloudwatch"]},
+	"purple_smart": {"sociability": .6, "favorites": ["explore", "cloudwatch"]},
 	"spike": {"sociability": .8, "favorites": ["company", "stroll"]},
 }
 var core := CORE.new()
@@ -100,7 +100,8 @@ func attach(id: String, actor: Node3D, preserve_command := false) -> void:
 	if not preserve_command:
 		nav.stay()
 		nav.command_owner = OWNER + id
-		if host.has_method("_resident_service"):
+		var express:=host.get("express") as Node
+		if host.has_method("_resident_service") and not (is_instance_valid(express) and express.owns(id)):
 			var region:String=core.state.residents[id].region
 			nav._service=host._resident_service(region,actor.global_position)
 			actor.set_meta("navigation_region",region)
@@ -720,12 +721,12 @@ func _measure_town() -> void:
 	var box := Rect2()
 	var count := 0
 	for h: Node3D in houses:
-		if _house_region(h) != "ponyville": continue
+		if _house_region(h) != "horseville": continue
 		var p := Vector2(h.global_position.x, h.global_position.z)
 		box = Rect2(p, Vector2.ZERO) if count == 0 else box.expand(p)
 		count += 1
 	if count < 3: return
-	core.town_bounds["ponyville"] = box.grow(45.0)
+	core.town_bounds["horseville"] = box.grow(45.0)
 
 ## Scenery under the town root also contains distant homes (Zecora in Everfree).
 ## An owner's assignment disambiguates overlapping region footprints only when it

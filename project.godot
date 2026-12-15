@@ -34,6 +34,7 @@ Quality="*res://autoload/quality.gd"
 TimeOfDay="*res://autoload/time_of_day.gd"
 ZoneManager="*res://autoload/zone_manager.gd"
 Mods="*res://world/modding/mods.gd"
+Names="*res://world/names/names.gd"
 
 [debug]
 
@@ -162,6 +163,18 @@ season_leaf_turn={
 season_blossom={
 "type": "float",
 "value": 0.0
+}
+land_cover={
+"type": "sampler2D",
+"value": "res://world/terrain/land_cover.png"
+}
+land_cover_rect={
+"type": "vec4",
+"value": Vector4(-8196, -10244, 20488, 16392)
+}
+land_cover_amount={
+"type": "float",
+"value": 1.0
 }
 season_spring={
 "type": "float",

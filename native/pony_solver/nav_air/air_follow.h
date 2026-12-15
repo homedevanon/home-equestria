@@ -49,7 +49,7 @@ namespace nav_air {
 // ---------------------------------------------------------------- profile and motor model
 
 struct AirFlightProfile {
-	float max_speed = 20.0f; // authored top speed: capability (pony_flight.gd CRUISE; Rainbow Dash 350)
+	float max_speed = 20.0f; // authored top speed: capability (pony_flight.gd CRUISE; Blue Fast 350)
 	float accel = 7.0f; // pony_flight.gd ACCEL
 	float brake = 6.0f; // pony_flight.gd BRAKE
 	float lateral_accel = 10.0f; // initial value (AirFlightLimits default), not measured on a pony
@@ -72,7 +72,7 @@ struct AirFlightProfile {
 
 	// Speeds and accelerations scale with the body like pony_flight.gd; turn and glide limits do not.
 	static AirFlightProfile pegasus(float body_scale = 1.0f);
-	static AirFlightProfile rainbow_dash(float body_scale = 1.0f); // DASH_CRUISE 350, DASH_ACCEL 45, DASH_BRAKE 40
+	static AirFlightProfile blue_fast(float body_scale = 1.0f); // DASH_CRUISE 350, DASH_ACCEL 45, DASH_BRAKE 40
 	AirFlightLimits limits() const; // the air_shorten view of these limits
 };
 

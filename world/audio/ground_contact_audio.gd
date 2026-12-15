@@ -78,6 +78,11 @@ static func season_surface(tree: SceneTree, at: Vector3, normal: Vector3, kind: 
 		var params: Variant = weather.get("params")
 		if params is Dictionary: rain = float((params as Dictionary).get("rain", 0.0))
 	if kind == "dirt" and (rain > .22 or wet > MUD_WET): return "mud"
+	if tree != null:
+		var floor_layer := tree.get_first_node_in_group("woodland_floor")
+		if floor_layer != null:
+			var patch: String = floor_layer.surface_at(at)
+			if not patch.is_empty(): return patch
 	return kind
 
 

@@ -7,7 +7,7 @@ extends RefCounted
 ## - extend any game script (mod.json "extends": scripts that `extends "res://<game script>"`),
 ## - run its own code (mod.json "entry": a Node the Mods autoload adds, world/modding/mods.gd).
 ## Packs come from three places and mount in this order, after the game's packs:
-## 1. bundled mods: the install's mods/bundled/ folder with bundled_mods.json (world/modding/
+## 1. built-in modules from the game data, or a legacy mods/bundled/ fixture (world/modding/
 ##    bundled_mods.gd; dev 2026-11-08), each default on or off, in the manifest's order, a newer
 ##    downloaded update (user://mods/bundled_updates/) in place of the shipped file;
 ## 2. the mods folders (user://mods/, and mods/ beside the executable), in file name order;
@@ -24,6 +24,9 @@ extends RefCounted
 ## Scenario mods (mod.json "scenario", world/modding/scenario.gd): at most one runs; a second one
 ## switched on is held with a reason (_one_scenario()), and their switches apply at the next launch.
 
+const OLD_IDS := preload("res://world/names/id_alias.gd")
+const COMPAT_LAYER := preload("res://world/modding/legacy_layer.gd")
+static var _paths_registered := false
 const USER_DIR := "user://mods"
 const SETTINGS := "user://mods/mods.cfg"
 const MERGED := "user://mods/.merged"
@@ -40,9 +43,9 @@ const BUNDLED_PREFIX := "bundled/"
 ## Game scripts whose replacement breaks new worlds, saving and loading when it is out of date.
 const CORE_SCRIPTS := ["res://world/game.gd", "res://world/game_saves.gd"]
 ## Mods that became part of the game (mod id -> the game version that took them in): the mailbox at
-## the player's front door (world/letters/courier/) and Applejack's wagon wheel (world/mechanics/
+## the player's front door (world/letters/courier/) and Applesack's wagon wheel (world/mechanics/
 ## wagon_wheel/). A pack that still carries one of these ids is not mounted, or the feature would
-## run twice (two mailboxes, two letters from Applejack).
+## run twice (two mailboxes, two letters from Applesack).
 const BUILT_IN := {"mailbox": "0.3.2", "wagon_wheel": "0.3.2"}
 ## The scenario rules (mod.json "scenario"); loaded when first needed (it preloads this script).
 const SCENARIO_PATH := "res://world/modding/scenario.gd"
@@ -90,6 +93,10 @@ static var _base_bytes := {}
 ## `bundled`: the bundled-mods folder (null = BUNDLED.dir(); "" = none).
 static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Variant = null, bundled: Variant = null) -> void:
 	booted = true
+	if not _paths_registered:
+		OLD_IDS.load_index()
+		COMPAT_LAYER.mount_redirects(OLD_IDS.redirects())
+		_paths_registered = true
 	var clock := _Clock.new()
 	packs.clear(); mods.clear()
 	_snapshot_hooked()
@@ -105,15 +112,25 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 		if entry.get("debug_only", false) == true and not dev_tools: continue
 		var row := _new_row(BUNDLED_PREFIX + str(entry.file), str(entry.path), false)
 		row.bundled = true; row.bundle_id = entry.id; row.default_on = entry.default_on
+		row.offset = entry.offset
 		row.title = entry.title; row.author = entry.author; row.version = entry.version; row.patches = entry.patches
 		row.update_url = entry.update_url; row.caution = str(entry.get("caution", ""))
 		var update := BUNDLED.update_for(str(entry.id), str(entry.version), updates_dir)
 		if not update.is_empty():
-			row.path = update.path; row.version = update.version; row.update = update.source
+			row.path = update.path; row.offset = 0; row.version = update.version; row.update = update.source
 			print("[mods] %s %s: the downloaded update loads instead of the bundled %s" % [entry.id, update.version, entry.version])
 		# The bundled copy was checked against this game version when it was staged; an author's
 		# downloaded update was not, so it is judged by its own mod.json like any other pack.
-		if update.is_empty(): row.checked_game = str(entry.get("checked_game", ""))
+		if update.is_empty():
+			row.checked_game = str(entry.get("checked_game", ""))
+			# The generated library ships the town and board game adapters from
+			# this checkout. Its built-in entries retain the upstream mod.json
+			# versions, which predate the matching adapters. Never grant this to
+			# standalone packs, including replacements with the same mod ID.
+			if bundled_dir == BUNDLED.INTERNAL and int(row.offset) > 0 and entry.id in [
+				"board_games_compat", "ponyville_overhaul_compat", "ponyville_overhaul", "hair_lite"
+			]:
+				row.checked_game = game_version()
 		row.enabled = BUNDLED.is_on(str(entry.id), bool(entry.default_on))
 		if not FileAccess.file_exists(str(row.path)):
 			row.enabled = false; row.error = "missing from the game folder"
@@ -169,6 +186,16 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 	for row: Dictionary in ordered:
 		if not row.get("hooked_done", false): row.hooked = PackedStringArray()
 		row.erase("hooked_done")
+	# Standalone Quest profile (world/performance/quest_profile.gd): Quest copies of files the
+	# bundled layers replace mount here, after every layer and before a merge or an extension
+	# loads a script. Nothing happens off the headset (or the PC proxy lab).
+	var quest: Script = load("res://world/performance/quest_profile.gd")
+	if quest != null and bool(quest.call("active")):
+		var mounted_ids := PackedStringArray()
+		for row: Dictionary in packs:
+			if row.mounted:
+				for id: String in row.ids: mounted_ids.append(id)
+		quest.call("mount_overlay", mounted_ids)
 	# Source runs (development, mod authors): `-- --mod-src <id>` runs res://mods/<id> unpacked.
 	var args := OS.get_cmdline_user_args()
 	for i in args.size():
@@ -251,7 +278,7 @@ static func disabled_files() -> PackedStringArray:
 ## replacing world/game.gd), overrides, patches {mod id: version}, patch_of (the file of the pack
 ## this patch pack follows, or ""), patched_by [{file, title, version, bundled}],
 ## update ("" | "manifest" | "author": a downloaded update is loaded), update_url, game_version, error,
-## covered (an enabled patch pack replaces all its game files again, so it is not held as old),
+## checked_game (audited game version), covered (an enabled patch pack replaces all its game files again, so it is not held as old),
 ## scenario ({} or {id, name} of the scenario a mod in it declares, world/modding/scenario.gd),
 ## scenario_held (held because another scenario mod is on), declared ({mod id: {name, version,
 ## author, scenario, depends}} from the pack's mod.json files, also for a pack that is off), caution ("" or
@@ -287,7 +314,7 @@ static func pack_rows() -> Array[Dictionary]:
 			"enabled": row.enabled, "mounted": row.mounted, "switched_on": switched_on(str(row.file)), "switchable": switchable(row), "held": row.held,
 			"superseded_by": row.superseded_by, "reason": reason, "warning": warning, "overrides": (row.overrides as PackedStringArray).duplicate(),
 			"patches": (row.patches as Dictionary).duplicate(), "patch_of": row.patch_of, "patched_by": (row.patched_by as Array).duplicate(true), "update": row.update,
-			"update_url": row.update_url, "game_version": row.game_version, "error": row.error, "covered": row.covered,
+			"update_url": row.update_url, "game_version": row.game_version, "error": row.error, "covered": row.covered, "checked_game": row.get("checked_game", ""),
 			"scenario": scenario_of_row(row), "scenario_held": bool(row.get("scenario_held", false)),
 			"declared": (row.get("declared", {}) as Dictionary).duplicate(true), "caution": str(row.get("caution", "")),
 			"hooked": (row.get("hooked", PackedStringArray()) as PackedStringArray).duplicate()})
@@ -355,8 +382,11 @@ static func switch(file: String, enabled: bool) -> bool:
 	if is_scenario_row(row): return false
 	if enabled and not row.mounted:
 		var folders := _mod_folders()
-		if not ProjectSettings.load_resource_pack(row.path, false):
+		if not ProjectSettings.load_resource_pack(row.path, false, int(row.get("offset", 0))):
 			row.error = "could not be read as a resource pack"; return false
+		if not COMPAT_LAYER.apply(row, true):
+			row.error = "could not prepare the updated game paths"
+			return false
 		row.mounted = true
 		var declared: Array = (row.declared as Dictionary).keys()
 		for id: String in _mod_folders():
@@ -405,10 +435,15 @@ static func set_enabled(file: String, enabled: bool) -> void:
 ## the pack only, so a pack built from a source project that also holds res://mods/<id> is still
 ## recognised).
 static func _mount(row: Dictionary) -> void:
-	var folders := _mod_folders()
-	var built := _built_ids()
-	if not ProjectSettings.load_resource_pack(row.path, true):
+	# Declared modules need no repeated directory scan of the preceding layers.
+	var scan := (row.declared as Dictionary).is_empty()
+	var folders := _mod_folders() if scan else PackedStringArray()
+	var built := _built_ids() if scan else PackedStringArray()
+	if not ProjectSettings.load_resource_pack(row.path, true, int(row.get("offset", 0))):
 		row.error = "could not be read as a resource pack"; push_warning("[mods] could not load %s" % row.path); return
+	if not COMPAT_LAYER.apply(row):
+		row.error = "could not prepare the updated game paths"
+		return
 	row.mounted = true
 	if not (row.declared as Dictionary).is_empty():
 		for id: String in row.declared:
@@ -483,7 +518,7 @@ static func _allowed_old(config: ConfigFile) -> Dictionary:
 ## version its mod.json files declare (or, failing that, the version tools/modding/build_mod.gd
 ## stamped into its BUILT marker), and the first mod's name, author and version.
 static func _inspect(row: Dictionary) -> void:
-	var index := pack_index(str(row.path))
+	var index := COMPAT_LAYER.prepare(row, pack_index(str(row.path), int(row.get("offset", 0))))
 	row.index = index
 	var manifests := {}   # id -> {json, built}
 	var overrides: PackedStringArray = row.overrides
@@ -750,7 +785,7 @@ static func compile_check(row: Dictionary) -> String:
 	for path: String in row.overrides:
 		if path.get_extension() != "gd": continue
 		var text := ""
-		if index.has(path): text = pack_text(str(row.path), index[path])
+		if index.has(path): text = _checked_text(row, path, index[path])
 		if not text.is_empty(): scripts.append([path, text])
 	if scripts.is_empty(): return ""
 	_mount_new_files(row)
@@ -759,6 +794,12 @@ static func compile_check(row: Dictionary) -> String:
 		check.source_code = RegEx.create_from_string("(?m)^class_name\\s+\\w+\\s*").sub(str(item[1]), "", true)
 		if check.reload() != OK: return str(item[0])
 	return ""
+
+static func _checked_text(row: Dictionary, path: String, entry: Array) -> String:
+	var cooked: Dictionary = row.get("converted", {})
+	if cooked.has(path): return (cooked[path] as PackedByteArray).get_string_from_utf8()
+	return pack_text(str(row.path), entry)
+
 
 ## Mounts the files of a pack that the game does not have (none of its replacements) as a pack of
 ## their own in user://mods/.check/.
@@ -779,7 +820,9 @@ static func _mount_new_files(row: Dictionary) -> void:
 		var copy := folder.path_join("%s_%d" % [target.get_file().get_basename(), n]); n += 1
 		var file := FileAccess.open(copy, FileAccess.WRITE)
 		if file == null: continue
-		file.store_buffer(source.get_buffer(int(entry[1]))); file.close()
+		var cooked: Dictionary = row.get("converted", {})
+		file.store_buffer(cooked[path] if cooked.has(path) else source.get_buffer(int(entry[1])))
+		file.close()
 		packer.add_file(path, copy)
 	packer.flush()
 	if n > 0: ProjectSettings.load_resource_pack(target, true)
@@ -791,7 +834,7 @@ static func _refresh_checked(row: Dictionary) -> void:
 	for path: String in row.overrides:
 		if path.get_extension() != "gd" or not index.has(path) or not ResourceLoader.has_cached(path): continue
 		var script := ResourceLoader.get_cached_ref(path) as GDScript
-		var text := pack_text(str(row.path), index[path])
+		var text := _checked_text(row, path, index[path])
 		if script == null or text.is_empty(): continue
 		script.source_code = text
 		if script.reload() != OK: push_warning("[mods] %s: %s did not recompile from the pack" % [row.file, path])
@@ -809,16 +852,22 @@ static func _game_file(path: String) -> String:
 ## A pack's directory, {res:// path: [offset, size, flags]}, read from its header (Godot's
 ## PackedSourcePCK format 2 and 3); empty when the file is not a plain pack or its directory is
 ## encrypted.
-static func pack_index(path: String) -> Dictionary:
+static func pack_index(path: String, start := 0) -> Dictionary:
 	var out := {}
 	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null or file.get_length() < 40 or file.get_32() != 0x43504447: return out   # "GDPC"
+	if file == null or start < 0 or file.get_length() - start < 40: return out
+	file.seek(start)
+	if file.get_32() != 0x43504447: return out   # "GDPC"
 	var format := file.get_32()
 	file.get_32(); file.get_32(); file.get_32()   # Godot version
 	var flags := file.get_32()
 	if format < 2 or format > 3 or (flags & 1) != 0: return out
-	var base := file.get_64()   # the pack starts at 0, so a relative file base needs no shift
-	if format == 3: file.seek(file.get_64())
+	var base := file.get_64()
+	if (flags & 2) != 0: base += start
+	if format == 3:
+		var at := start + file.get_64()
+		if at < start or at > file.get_length() - 4: return out
+		file.seek(at)
 	else:
 		for i in 16: file.get_32()
 	var count := file.get_32()
@@ -1019,7 +1068,10 @@ static func apply_merges(list: Array) -> void:
 		var root := MODS_ROOT.path_join(mod.id).path_join("merge")
 		for source: String in _files_under(root):
 			if source.get_extension().to_lower() != "json": continue
-			var target := "res://" + source.trim_prefix(root + "/")
+			var target := OLD_IDS.canon_path("res://" + source.trim_prefix(root + "/"))
+			# A translated override has both a raw and an adapted mount.
+			# Read it once, preferring the file in the current namespace.
+			if root.path_join(target.trim_prefix("res://")) != source and FileAccess.file_exists(root.path_join(target.trim_prefix("res://"))): continue
 			var patch: Variant = parse(FileAccess.get_file_as_string(source))
 			if patch == null: push_warning("[mods] %s: %s is not valid JSON" % [mod.id, source]); continue
 			var base: Variant = merged.get(target, JSON.parse_string(FileAccess.get_file_as_string(target)) if FileAccess.file_exists(target) else null)

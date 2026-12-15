@@ -1,5 +1,5 @@
 extends RefCounted
-## AnonPony's cutie mark: a grey question mark (Anonfilly's mark), drawn at run time so no image
+## AnonPony's flank mark: a grey question mark (Anonfilly's mark), drawn at run time so no image
 ## file needs a Godot import. A hook (a ring segment), a short stem and a round dot, each a
 ## distance test with a 2 px antialiased edge, on a transparent 256 x 256 sheet with mipmaps.
 ##

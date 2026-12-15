@@ -4,6 +4,8 @@ extends Area3D
 ## 3 m, from the grab router and the hint poll (both every 0.08 s) through the two groups it joins
 ## then. The first grip on a tool or the canvas (VR), or E/click on the PaintPanel (desktop),
 ## loads the painting runtime by path; nothing here keeps the runtime's Script.
+const CLAY := preload("res://world/pottery/vase_code.gd")
+const KILN := "res://world/pottery/kiln.gd"
 const RUNTIME := "res://world/painting/easel_runtime.gd"
 const BUILD := preload("res://world/painting/easel_build.gd")
 const REGISTRY := preload("res://world/painting/painting_registry.gd")
@@ -94,9 +96,18 @@ func begin(_side: String = "") -> Node:
 
 ## E or a click on the PaintPanel (player/interactor.gd, briefcase_inventory.gd). On an emptied
 ## easel (bought canvases) E with a blank canvas in hand puts it up instead.
+func _vase(side: String) -> String:
+	if not is_instance_valid(inventory) or not inventory.get("held") is Dictionary: return ""
+	var item: Node = inventory.held.get(side)
+	if not is_instance_valid(item): return ""
+	var id := str(item.get_meta("item_id", ""))
+	return id if CLAY.valid(id) else ""
+
 func desktop_begin() -> bool:
 	if not is_instance_valid(inventory): inventory = _find_inventory()
 	if not is_instance_valid(inventory): return false
+	var pot := _vase("desktop")
+	if pot != "": return bool(load(KILN).open(inventory,easel,false,pot))
 	if bare():
 		if held_canvas("desktop") != null: return mount_canvas_from_hand("desktop")
 		_say("Put a blank canvas up on the easel first.")
@@ -165,7 +176,9 @@ func _blank() -> bool:
 
 ## VR: a free palm near a hanging tool or the canvas. The router picks the nearest offer.
 func grab_offer(side: String, sample: Dictionary) -> Dictionary:
-	if not _usable() or not sample.get("active", false) or bare(): return {}
+	if not _usable() or not sample.get("active", false): return {}
+	var pot := _vase("right" if side == "left" else "left")
+	if bare() and pot.is_empty(): return {}
 	var pose: Transform3D = sample.get("pose", Transform3D.IDENTITY)
 	var palm: Vector3 = sample.get("grip_position", pose.origin)
 	if not palm.is_finite(): return {}
@@ -185,9 +198,18 @@ func grab_offer(side: String, sample: Dictionary) -> Dictionary:
 			best = {"target": easel.get_node_or_null("Canvas"), "point": _face.origin, "kind": "canvas",
 				"text": side.capitalize() + " grip · " + ("Turn canvas" if _blank() else "Take painting off"),
 				"distance": 0.0 if distance < CANVAS_REACH else distance}
+	if not pot.is_empty() and not best.is_empty():
+		best.kind = "pottery"
+		best.text = side.capitalize() + " grip · Paint your vase"
+		best.target = easel
+		best.vase = pot
 	return best if is_instance_valid(best.get("target")) else {}
 
 func grab_take(side: String, offer: Dictionary, _sample: Dictionary) -> bool:
+	if offer.get("kind", "") == "pottery":
+		var pot := _vase("right" if side == "left" else "left")
+		if pot == "" or pot != offer.get("vase", "") or grab_offer(side,_sample).get("vase","") != pot: return false
+		return bool(load(KILN).open(inventory,easel,false,pot))
 	var live := begin(side)
 	if live == null: return false
 	if str(offer.get("kind", "")) == "canvas": return bool(live.call("canvas_grip", side))
@@ -204,6 +226,9 @@ func _tool_target(tool: String) -> Node3D:
 ## E with a canvas in hand. Polled only while the player is within WAKE_RADIUS.
 func interaction_hint() -> Dictionary:
 	if not _usable(): return {}
+	if _vase("desktop") != "" and DESKTOP_OWNER.available(inventory) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var pottery_hit := panel_hit(inventory)
+		if not pottery_hit.is_empty(): return {"target":easel,"text":"[E] Paint your vase","point":pottery_hit.position,"collider":pottery_hit.collider}
 	if bare() and not bool(inventory.get("_desktop")):
 		for side: String in ["left", "right"]:
 			var canvas := held_canvas(side)

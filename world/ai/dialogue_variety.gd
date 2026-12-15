@@ -3,7 +3,7 @@ extends RefCounted
 const PET_NAMES := ["darling", "sugarcube", "dear", "sweetie", "honey"]
 const PET_REASON := "Repeated term of address: "
 ## A pet name used as a term of address: set off by a comma or opening a sentence ("thank you,
-## darling." / "Darling, you ..."). "A darling filly", "Sweetie Belle" and "honey cakes" are not.
+## darling." / "Darling, you ..."). "A darling filly", "Squeaky Belle" and "honey cakes" are not.
 const VOCATIVE_AFTER := "(?i),\\s*(?:my\\s+)?%s\\b(?=\\s*(?:[,.!?;:\\[]|\u2026|$))"
 const VOCATIVE_OPENING := "(?i)(^|[.!?\u2026]\\s+|\\]\\s*)(?:my\\s+)?%s\\s*[,!]\\s*(\\p{L})"
 
@@ -86,8 +86,8 @@ static func reason(candidate: String, spoken: Array, player_text := "") -> Strin
 	return ""
 
 
-## Fixation guard (player thread report 2026-10-29: Twilight spent ~30 of 286 lines on her
-## one-sentence letter, Dash answered every kiss with "loser carries the pears"). reason() above only
+## Fixation guard (player thread report 2026-10-29: Purple Smart spent ~30 of 286 lines on her
+## one-sentence letter, Blue Fast answered every kiss with "loser carries the pears"). reason() above only
 ## rewrites one draft against her last six lines; this looks at her newest completed reply against her
 ## last FIXATION_WINDOW and returns one short note for her NEXT request, or "". It clears itself once
 ## her newest line moves on, and words Anon just said are exempt (he brought the topic up).
@@ -100,7 +100,7 @@ static var _word_regex: RegEx
 static var _tag_regex: RegEx
 
 ## Each word of a line: [raw lowercase words, content keys ("" for stop words, short words and names)].
-## A capitalised word not opening a sentence counts as a name ("Princess Celestia", "Rarity's").
+## A capitalised word not opening a sentence counts as a name ("Princess Celeste", "Charity's").
 static func _tokens(text: String, exempt: Dictionary) -> Array:
 	if _stop.is_empty():
 		for word in STOP_WORDS.split(" ", false): _stop[word] = true

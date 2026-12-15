@@ -438,7 +438,7 @@ func eligible(actor: Node3D) -> bool:
 	if "reserved_by" in nav and not str(nav.reserved_by).is_empty(): return false
 	var owner := str(nav.command_owner)
 	var routine := owner.is_empty() or owner == "rest_after_command" or owner.begins_with("life:") or owner.begins_with("bond:") or owner.begins_with("day:")
-	# M-AI-19 (thread 43686931: Fluttershy never joined him already lying in her bed): a chat owns her
+	# M-AI-19 (thread 43686931: Flustershy never joined him already lying in her bed): a chat owns her
 	# navigator as "social:talk", often while she walks up to talk, so her own cuddle() after the
 	# chat was refused. Her AI choosing to join (accept()) counts the chat as routine.
 	var chatting := _accepting and owner.begins_with("social:")

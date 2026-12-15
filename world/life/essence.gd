@@ -21,6 +21,9 @@ static func record(population: Node, id: String) -> Dictionary:
 	var c: RefCounted = core(population)
 	return c.state.get("residents", {}).get(id, {}) if c != null else {}
 
+static func on_trip(population: Node, id: String) -> bool:
+	return is_instance_valid(population) and population.has_method("on_train_trip") and population.on_train_trip(id)
+
 static func position(resident: Dictionary) -> Vector3:
 	return CORE.point(resident.position) if not resident.is_empty() else Vector3.INF
 
@@ -28,7 +31,7 @@ static func position(resident: Dictionary) -> Vector3:
 ## while it lasts). Nor about to come back where a loaded save had her
 ## (pony_population.resuming): her essence waits rather than walking off before she spawns.
 static func unloaded(population: Node, id: String) -> bool:
-	if population.live.has(id) or population.visiting.has(id): return false
+	if population.live.has(id) or population.visiting.has(id) or on_trip(population,id): return false
 	if population.has_method("resuming") and population.resuming(id): return false
 	return true
 
@@ -57,7 +60,7 @@ static func leave_outing(population: Node, id: String, reason: String) -> void:
 		c.cancel(resident.activity, reason)
 
 ## Places seen while their zone was loaded, so an unloaded pony can still head for Sugarcube
-## Corner or her house while the player is in Canterlot. Saved with the living world.
+## Corner or her house while the player is in Cantertown. Saved with the living world.
 static func remember(population: Node, key: String, at: Vector3) -> void:
 	var c: RefCounted = core(population)
 	if c == null or not at.is_finite(): return

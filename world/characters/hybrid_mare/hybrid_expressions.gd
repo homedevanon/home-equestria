@@ -181,7 +181,7 @@ func _script_advance(delta: float, resting: bool, interest: float = 0.0, speakin
 	var tactile:=Vector2.ZERO
 	# Talking (or holding a line face) she opens her eyes: a petting half-lid stays at most
 	# SPEAKING_TOUCH_LIDS, so an excited or untagged line is never said half-lidded (thread
-	# 43671981: Pinkie, head petted in VR, said "Ooh, you love cupcakes too?!" with sultry eyes).
+	# 43671981: Ponka Po, head petted in VR, said "Ooh, you love cupcakes too?!" with sultry eyes).
 	var talking: bool = speaking or not dialogue_face.is_empty()
 	for source:String in _touches:
 		var value:Vector2=_touches[source]

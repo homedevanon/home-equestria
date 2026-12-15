@@ -3,13 +3,13 @@ extends Node
 ## empty house simply wears an "EMPTY HOUSE" sign on its front door, readable at first glance. A house
 ## somepony lives in wears nothing). Before that, 2026-11-19 to 2026-11-24, a notice board stood beside
 ## every door path with the household's names (docs/THREAD_FIX_RESIDENCY_2026_11_19.md).
-## While Anon holds a house permit from the Mayor or Princess Celestia (arrival_story.gd request_home),
+## While Anon holds a house permit from the Mayor or Princess Celeste (arrival_story.gd request_home),
 ## aiming at an empty house's sign and pressing click or E (desktop), or gripping it (VR), makes that
 ## house his home (arrival_story.gd claim_home).
 ##
 ## The sign is the kit model door_sign.glb (Blender, 2026-11-24, 2498 triangles; source in the art folder
 ## door-sign-2026-11-24/door_sign_v2.blend): a chunky wooden board hung on twine from a pink heart
-## nail, EMPTY / HOUSE in raised cream letters in the town's own font (PonyvilleMedium), the words
+## nail, EMPTY / HOUSE in raised cream letters in the town's own font (HorsevilleMedium), the words
 ## part of the model. A child of the door leaf so it swings with the door, sized to the door's width.
 ## Cost: no per-frame callback. A 1 s Timer keeps signs on the nearest MAX_BOARDS empty houses within
 ## RANGE of the player (no shadow, hidden past RANGE) and frees the rest.
@@ -19,7 +19,7 @@ extends Node
 const ENABLED := true
 const FLIGHT := preload("res://player/wing_flight.gd")
 const APPEARANCE := preload("res://world/ui/pony_map_data.gd")
-const SIGN_SCENE := "res://world/props/ponyville_kit/door_sign.glb"
+const SIGN_SCENE := "res://world/props/horseville_kit/door_sign.glb"
 const SIGN_TEXT := "EMPTY HOUSE"
 const RANGE := 40.0
 const MAX_BOARDS := 12
@@ -92,7 +92,7 @@ func refresh_now() -> void:
 		if claimable and root.global_position.distance_to(player) <= NEAR + 1.8: claim_near = true
 	_set_near(claim_near)
 
-## A Ponyville home with a door step on the ground (not a shop, the hall or a cloud house).
+## A Horseville home with a door step on the ground (not a shop, the hall or a cloud house).
 func _shows(house: Node3D) -> bool:
 	if house == null or not is_instance_valid(house) or not house.is_inside_tree() or house.is_queued_for_deletion(): return false
 	if not house.has_method("place_id") or not house.has_method("outside"): return false
@@ -154,7 +154,7 @@ func _clear() -> void:
 
 ## The words on this house's door: SIGN_TEXT on an empty plot house, "" (no sign) on every other.
 func text_for(house: Node3D) -> String:
-	if not str(house.get_path()).contains("PonyvilleTown/plot"): return ""
+	if not str(house.get_path()).contains("HorsevilleTown/plot"): return ""
 	if str(house.get_meta("reserved_for", "")) == "player" or bool(house.get_meta("shared_player_home", false)): return ""
 	for id: String in population.residents_of(str(house.call("place_id"))):
 		if id != "player": return ""

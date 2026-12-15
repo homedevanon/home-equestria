@@ -1,5 +1,5 @@
 extends Node
-## Two cheap draw-call cuts for Ponyville (dev 2026-09-25, from the draw-call profile):
+## Two cheap draw-call cuts for Horseville (dev 2026-09-25, from the draw-call profile):
 ## - Small parts stop casting sun shadows: window sashes and reveals, door pieces, props under
 ##   SMALL_CASTER metres. Every caster is drawn again for each shadow cascade it is in, which
 ##   was 32-42 % of all draws in town.
@@ -26,6 +26,8 @@ const SMALL_CASTER := 1.6
 ## Anything lower than this casts a sliver at most.
 const FLAT_CASTER := 0.4
 const SHADOW_CELL := 64.0
+const SHUTDOWN := preload("res://world/shutdown_waits.gd")
+const SHADOW_SLICE_US := 3000
 ## _merge_kinds: this surface keeps its own shadow (shadow-only twin), the others merge.
 const KEEP_OWN := -1
 ## Shadow cells start at the first LOD with at most this share of their full triangles
@@ -51,7 +53,26 @@ const SHADOW_LOD_BIAS := 0.25
 const OCCLUDER_TRIANGLES := 1500
 
 static var _occluders := {}  # exterior mesh -> ArrayOccluder3D, shared by every house of that kind
-static var _lod_meshes := {}  # source mesh without LODs -> the same mesh with generated LODs
+## A surface read or upload cannot be interrupted. Check the time between
+## meshes, with a small cap on outstanding copies even on very fast CPUs.
+const LOD_SLICE_US := 850
+const LOD_IN_FLIGHT := 6
+var _lod_meshes := {} # instance ID -> replacement or null. Scoped to this town.
+var _lod_requested := false
+var _scan_nodes: Array[Node] = []
+var _scan_meshes: Array[ArrayMesh] = []
+var _scan_users := {}
+var _scan_started := 0
+var _scan_seen := 0
+var _scan_queued := 0
+var _scan_triangles := 0
+var _batched := false
+var _casting := false
+var _shadow_holder: Node3D
+var _shadow_started := 0
+var _building_hulls := false
+var _crowns: Array[Crown] = []
+var _crown_eye := Vector3.INF
 
 var town: Node3D
 var _by_house := {}  # house interior -> its occluder
@@ -62,10 +83,12 @@ var _tick := 0.0
 ## Main-thread ownership of worker results, materials and weak shadow targets.
 ## Every WorkerThreadPool task must be joined, even when already completed.
 var _lod_tasks: Dictionary = {}
-var _mesh_tasks: Dictionary = {}  # task -> {"source", "surfaces", "materials", "names", "result"}
+var _mesh_tasks: Dictionary = {}  # task -> {"source", "surfaces", "users", "result"}
 var statistics := {"shadows_trimmed": 0, "occluders": 0, "occluder_triangles": 0,
 	"shadow_cells": 0, "merged_casters": 0, "merged_triangles": 0, "late_trimmed": 0,
-	"flowerbed_boxes": 0, "batched_props": 0, "prop_batches": 0}
+	"flowerbed_boxes": 0, "batched_props": 0, "prop_batches": 0,
+	"lod_peak_us": 0, "lod_slices": 0, "lod_queued": 0, "lod_applied": 0,
+	"shadow_peak_us": 0, "shadow_slices": 0}
 
 func setup(town_root: Node3D) -> void:
 	town = town_root
@@ -80,10 +103,10 @@ func setup(town_root: Node3D) -> void:
 	var quality := get_node_or_null("/root/Quality")
 	if quality != null and not quality.preset_changed.is_connected(_on_quality_changed): quality.preset_changed.connect(_on_quality_changed)
 	# The window pieces merge on the frame after the houses are ready; merge the shadows after that.
-	get_tree().create_timer(1.0).timeout.connect(_merge_shadows)
-	get_tree().create_timer(1.5).timeout.connect(_queue_visible_lods)
+	get_tree().create_timer(1.0).timeout.connect(_merge_shadows.bind(true))
+	get_tree().create_timer(1.5).timeout.connect(_request_visible_lods)
 	# Late town content (the Overhaul's scenery, meshes other mods swap in) gets its LODs too.
-	get_tree().create_timer(12.0).timeout.connect(_queue_visible_lods)
+	get_tree().create_timer(12.0).timeout.connect(_request_visible_lods)
 
 ## The caster size floor: SMALL_CASTER (Ultra), or the quality tier's small_caster (Low..High 3 m, Very Low 5 m).
 static func small_caster() -> float:
@@ -93,7 +116,9 @@ static func small_caster() -> float:
 
 ## A lower tier trims more casters; shadows are never given back until the town is rebuilt.
 func _on_quality_changed(_preset: int) -> void:
-	if is_instance_valid(town): statistics.late_trimmed += trim_shadows(town)
+	if not is_instance_valid(town): return
+	statistics.late_trimmed += trim_shadows(town)
+	if _batched and not _casting: _merge_shadows.call_deferred(true)
 
 ## Stops shadows from every mesh under `root` that is under SMALL_CASTER, flat, or indoors.
 static func trim_shadows(root: Node) -> int:
@@ -139,16 +164,59 @@ func _check_late(node: Variant) -> void:
 	if is_instance_valid(node) and node.is_inside_tree() and not node.has_meta(BATCHED) and _trim(node as GeometryInstance3D, town, small_caster()):
 		statistics.late_trimmed += 1
 
+## Keep original casters live until their hidden replacements are complete.
+## Only live town builds yield. Offline render reviews use the same path synchronously.
+func _end_shadow_slice() -> void:
+	statistics.shadow_peak_us = maxi(statistics.shadow_peak_us, Time.get_ticks_usec() - _shadow_started)
+	statistics.shadow_slices += 1
+
+func _shadow_due() -> bool:
+	return _shadow_started != 0 and Time.get_ticks_usec() - _shadow_started >= SHADOW_SLICE_US
+
+func _yield_shadows() -> bool:
+	_end_shadow_slice()
+	if not await SHUTDOWN.frame(self): return false
+	_shadow_started = Time.get_ticks_usec()
+	return is_instance_valid(town) and town.is_inside_tree() and not town.is_queued_for_deletion()
+
+static func _show_batch(holder: Node3D, originals: Array[MeshInstance3D]) -> void:
+	for mi in originals:
+		if is_instance_valid(mi): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.visible = true
+
 ## One shadow-only mesh per SHADOW_CELL cell from every static caster left in town: plain opaque
 ## surfaces as positions only (one or two meshes per cell, one- and double-sided), alpha-cut
 ## surfaces with their UVs, one mesh per cell and material. LODs come from a worker thread.
-func _merge_shadows() -> void:
-	if not is_instance_valid(town): return
+func _merge_shadows(incremental := false) -> void:
+	if not is_instance_valid(town) or _casting: return
+	# With both directional shadows off, keep the regular scene's casters. The
+	# first switch to a tier with shadows builds their replacements just once.
+	# HouseImpostors waits for this holder before indexing the batched houses,
+	# including on tiers where it stays empty.
+	if _shadow_holder == null:
+		_shadow_holder = Node3D.new()
+		_shadow_holder.name = "MergedShadows"
+		town.add_child(_shadow_holder)
+	var settings := get_node_or_null("/root/Quality")
+	if settings != null and not settings.get_value("shadows_enabled", true):
+		if not _batched:
+			_batched = true
+			_batch_props()
+		return
+	_casting = true
+	_building_hulls = true
+	if incremental: _shadow_started = Time.get_ticks_usec()
 	var started := Time.get_ticks_msec()
+	var originals: Array[MeshInstance3D] = []
+	_shadow_holder.visible = false
+	if not _batched: _shadow_holder.name = "PendingShadows"
+	var sources := {}     # read each shared source surface back just once
 	var cells := {}       # [cell x, cell z, double, material id or 0] -> {"vertices", "uvs", "indices"}
 	var materials := {}   # material id -> the material, for alpha-cut groups
 	var own_twins: Array = []   # [mesh instance, surfaces that keep their own shadow]
 	for node in town.find_children("*", "MeshInstance3D", true, false):
+		if _shadow_due() and not await _yield_shadows(): return
+		if not is_instance_valid(node) or not node.is_inside_tree(): continue
 		var mi := node as MeshInstance3D
 		var kinds := _merge_kinds(mi)
 		if kinds.is_empty(): continue
@@ -163,19 +231,21 @@ func _merge_shadows() -> void:
 			var cell_size := SHADOW_CELL if id == 0 else CUT_CELL
 			var key := [floori(centre.x / cell_size), floori(centre.z / cell_size), double, id]
 			if not cells.has(key): cells[key] = {"vertices": PackedVector3Array(), "uvs": PackedVector2Array(), "indices": PackedInt32Array()}
-			_append(cells[key], mi, s, material != null, Transform3D.IDENTITY)
+			_append(cells[key], _surface_arrays(sources, mi.mesh, s), material != null, mi.global_transform)
 		if not own.is_empty(): own_twins.append([mi, own])
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		originals.append(mi)
 		statistics.merged_casters += 1
-	var holder := Node3D.new(); holder.name = "MergedShadows"; town.add_child(holder)
+	var holder := _shadow_holder
 	# Surfaces that cannot merge (blended glass, animated vertices) keep casting through a
 	# shadow-only twin of just those surfaces; the rest of their mesh merges. The town hall shell
 	# cast its whole 51.6k triangles for one glass surface (2026-10-23 GPU pass).
 	for twin_of: Array in own_twins:
+		if _shadow_due() and not await _yield_shadows(): return
+		if not is_instance_valid(twin_of[0]): continue
 		var source: MeshInstance3D = twin_of[0]
 		var mesh := ArrayMesh.new()
 		for s: int in twin_of[1]:
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, source.mesh.surface_get_arrays(s))
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _surface_arrays(sources, source.mesh, s))
 			mesh.surface_set_material(mesh.get_surface_count() - 1, source.get_active_material(s))
 		var twin := MeshInstance3D.new()
 		twin.name = "OwnShadow_" + str(source.name)
@@ -183,10 +253,14 @@ func _merge_shadows() -> void:
 		twin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		holder.add_child(twin)
 		twin.global_transform = source.global_transform
+	sources.clear()
 	var one_sided := StandardMaterial3D.new()
 	var two_sided := StandardMaterial3D.new(); two_sided.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var two_sided_copies := {}
+	var quality := get_node_or_null("/root/Quality")
+	var compact_opaque: bool = quality != null and quality.preset_name() in ["High", "Ultra"]
 	for key in cells:
+		if _shadow_due() and not await _yield_shadows(): return
 		var cell: Dictionary = cells[key]
 		if cell.indices.is_empty(): continue
 		var arrays := []
@@ -218,31 +292,174 @@ func _merge_shadows() -> void:
 		holder.add_child(shadow)
 		statistics.shadow_cells += 1
 		statistics.merged_triangles += cell.indices.size() / 3
-		_queue_lods(arrays, shadow, material)
+		_queue_lods(arrays, shadow, material, false, compact_opaque and key[3] == 0)
 	print("[render budget] shadows: %d casters merged into %d shadow meshes (%d triangles) in %d ms; %d late indoor/flat/small casters off" % [
 		statistics.merged_casters, statistics.shadow_cells, statistics.merged_triangles, Time.get_ticks_msec() - started, statistics.late_trimmed])
-	_merge_tree_shadows()
-	_batch_props()
+	_show_batch(holder, originals)
+	_building_hulls = false
+	cells.clear()
+	if incremental and not await _yield_shadows(): return
+	if not await _merge_tree_shadows(): return
+	if incremental:
+		_end_shadow_slice()
+		_shadow_started = 0
+		print("[render budget] shadow slices: %d, peak %d us" % [statistics.shadow_slices, statistics.shadow_peak_us])
+	if not _batched:
+		_batched = true
+		_batch_props()
+	holder.name = "MergedShadows"
 
 ## Town tree shadows (2026-10-23 GPU pass: ~80 separate shadow draws for 110 trees): every tree's
-## full-detail surfaces merge per material into a few shadow-only meshes per CUT_CELL, and the
+## surfaces merge per material into shadow-only meshes per TREE_SHADOW_CELL, and the
 ## trees themselves stop casting. Leaves keep their wind sway in the shadow: leaves.gdshader works in
 ## world space already; only the billboard card size needed the tree's scale, which each merged
 ## vertex carries in UV2.x for a variant of the shader (TREE_SHADOW_CARD).
 const TREE_SHADOW_CARD := ["vec3 card_offset = (mat3(MODEL_MATRIX) * facing_local * billboard_size_cm", "vec3 card_offset = (facing_world * UV2.x * billboard_size_cm"]
 static var _tree_shadow_shaders := {}
 
-func _merge_tree_shadows() -> void:
+## The five town canopies are independent triangles, not paired cards. Use
+## their actual enlarged far leaves in the shadow pass too. Keep the full cell
+## until its nearest point is distant, with hysteresis for walking or flying.
+class Crown:
+	var draw: MeshInstance3D
+	var full: ArrayMesh
+	var far_mesh: ArrayMesh
+	var bounds: AABB
+	var distant := false
+
+	func update(eye: Vector3) -> void:
+		var closest := eye.clamp(bounds.position, bounds.end)
+		var distance := eye.distance_squared_to(closest)
+		var want_far := distance > (64.0 * 64.0 if distant else 76.0 * 76.0)
+		if want_far == distant or not is_instance_valid(draw): return
+		distant = want_far
+		draw.mesh = far_mesh if distant else full
+
+func _update_crowns(eye: Vector3) -> void:
+	if _crowns.is_empty() or not eye.is_finite() or eye.distance_squared_to(_crown_eye) < 4.0: return
+	_crown_eye = eye
+	for crown in _crowns: crown.update(eye)
+
+static func _tree_group(material: Material) -> Dictionary:
+	return {"material":material, "v":PackedVector3Array(), "n":PackedVector3Array(),
+		"uv":PackedVector2Array(), "uv2":PackedVector2Array(), "i":PackedInt32Array()}
+
+static func _tree_arrays(group: Dictionary) -> Array:
+	var arrays := []; arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = group.v; arrays[Mesh.ARRAY_NORMAL] = group.n
+	arrays[Mesh.ARRAY_TEX_UV] = group.uv; arrays[Mesh.ARRAY_TEX_UV2] = group.uv2; arrays[Mesh.ARRAY_INDEX] = group.i
+	return arrays
+
+## Match depth inputs, not Resource identity. Some species use separate
+## materials with the same cutout and displacement but different leaf colours.
+## An unfamiliar shader, a twig override or a material pass keeps its old path.
+const CROWN_SHADER := "res://world/terrain/kits/grassy_fields/leaves.gdshader"
+const CROWN_DEPTH := preload("res://world/performance/crown_shadow.gdshader")
+const CROWN_INPUTS := [&"opacity_mask", &"billboard_size_cm", &"inflate_cm", &"billboard_scale",
+	&"cutoff", &"wind_intensity", &"wind_speed", &"wind_direction", &"wind_influence",
+	&"wind_directional_strength", &"review_time", &"effects_enabled", &"leaf_overlap",
+	&"evergreen", &"blossom_tree"]
+static var _reference_shadows := "--reference-town-shadows" in OS.get_cmdline_user_args()
+
+static func _crown_supported(material: Material) -> bool:
+	if _reference_shadows or not material is ShaderMaterial or material.next_pass != null: return false
+	var value := material as ShaderMaterial
+	if value.shader == null or value.shader.resource_path != CROWN_SHADER: return false
+	var density: Variant = value.get_shader_parameter(&"twig_density")
+	return (density == null or float(density) == 0.0) and value.get_shader_parameter(&"opacity_mask") is Texture2D
+
+static func _same_crown(a: ShaderMaterial, b: ShaderMaterial) -> bool:
+	if a == b: return true
+	if not _crown_supported(a) or not _crown_supported(b) or a.shader != b.shader: return false
+	for key: StringName in CROWN_INPUTS:
+		if a.get_shader_parameter(key) != b.get_shader_parameter(key): return false
+	return true
+
+## Share a depth material across cells only for the duration of this town.
+## The local table is dropped when assembly ends. The meshes keep the materials.
+static func _crown_material(source: ShaderMaterial, cache: Dictionary) -> ShaderMaterial:
+	var key := []
+	for input_name: StringName in CROWN_INPUTS: key.append(source.get_shader_parameter(input_name))
+	if cache.has(key): return cache[key]
+	var depth := ShaderMaterial.new()
+	depth.shader = CROWN_DEPTH
+	for i in CROWN_INPUTS.size():
+		if key[i] != null: depth.set_shader_parameter(CROWN_INPUTS[i], key[i])
+	cache[key] = depth
+	return depth
+
+## A distant mesh can carry over 6,000 positions for just 160 triangles.
+## Keep the original leaf number for autumn and spring. Leave the source
+## untouched, and never remap a shader that reads other vertex attributes.
+static func _pack_crown(arrays: Array) -> Array:
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	if indices.is_empty() or vertices.size() <= indices.size() * 2: return arrays
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var uv2: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var remap := PackedInt32Array()
+	remap.resize(vertices.size())
+	remap.fill(-1)
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var t := PackedVector2Array()
+	var scale := PackedVector2Array()
+	var mapped := PackedInt32Array()
+	mapped.resize(indices.size())
+	for at in indices.size():
+		var old := indices[at]
+		if remap[old] < 0:
+			remap[old] = v.size()
+			v.append(vertices[old])
+			n.append(normals[old])
+			t.append(uv[old])
+			scale.append(Vector2(uv2[old].x, (old >> 2) + 1))
+		mapped[at] = remap[old]
+	return _tree_arrays({"v":v, "n":n, "uv":t, "uv2":scale, "i":mapped})
+
+static func _tree_mesh(arrays: Array, material: Material, distant := false, cache := {}) -> ArrayMesh:
+	var mesh := ArrayMesh.new()
+	if _crown_supported(material):
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _pack_crown(arrays) if distant else arrays)
+		mesh.surface_set_material(0, _crown_material(material as ShaderMaterial, cache))
+	else:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(0, tree_shadow_only(_tree_shadow_material(material)))
+	return mesh
+
+## Pair by the authored sibling name and material, never by slot number
+## (some species put the trunk first). A partial cell keeps its old fallback.
+static func _append_distant(group: Dictionary, mi: MeshInstance3D, local: Transform3D, sources: Dictionary) -> bool:
+	var label := str(mi.name)
+	if not label.ends_with("_part0"): return false
+	var far_tree := mi.get_parent().get_node_or_null(label.trim_suffix("_part0") + "_far") as MeshInstance3D
+	if far_tree == null or far_tree.mesh == null or far_tree.visibility_range_begin <= 0.0: return false
+	var near_mat: ShaderMaterial = group.material
+	for slot in far_tree.mesh.get_surface_count():
+		var mat := far_tree.get_active_material(slot) as ShaderMaterial
+		if mat == null or mat.shader != near_mat.shader or mat.get_shader_parameter("opacity_mask") != near_mat.get_shader_parameter("opacity_mask"): continue
+		if not group.has("far"): group.far = _tree_group(mat)
+		if not _same_crown(group.far.material, mat): return false
+		var xf := far_tree.global_transform
+		_append_tree(group.far, _surface_arrays(sources, far_tree.mesh, slot), local * xf, xf.basis.get_scale().x)
+		return true
+	return false
+
+func _merge_tree_shadows() -> bool:
 	var trees := town.get_node_or_null("TownTrees")
-	if trees == null: return
-	var holder := Node3D.new(); holder.name = "MergedTreeShadows"; town.add_child(holder)
+	if trees == null: return true
+	var holder := Node3D.new(); holder.name = "MergedTreeShadows"; holder.visible = false; town.add_child(holder)
+	var originals: Array[MeshInstance3D] = []
 	var to_holder := holder.global_transform.affine_inverse()
-	var groups := {}   # [cell x, cell z, material id] -> {material, v, n, uv, uv2, i}
-	var casters := 0
+	var groups := {}
+	var sources := {}
+	var depth_materials := {}
 	for node in trees.find_children("*", "MeshInstance3D", true, false):
+		if _shadow_due() and not await _yield_shadows(): return false
+		if not is_instance_valid(node) or not node.is_inside_tree(): continue
 		var mi := node as MeshInstance3D
 		if mi.mesh == null or mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF: continue
-		# The full-detail tree casts for every distance; its far LOD stops casting too.
 		if mi.visibility_range_begin <= 0.0:
 			var xf: Transform3D = to_holder * mi.global_transform
 			var tree_scale := mi.global_transform.basis.get_scale().x
@@ -251,27 +468,36 @@ func _merge_tree_shadows() -> void:
 				var material := mi.get_active_material(surface)
 				if material == null: continue
 				var key := [floori(centre.x / TREE_SHADOW_CELL), floori(centre.z / TREE_SHADOW_CELL), material.get_instance_id()]
-				if not groups.has(key): groups[key] = {"material": material, "v": PackedVector3Array(), "n": PackedVector3Array(),
-					"uv": PackedVector2Array(), "uv2": PackedVector2Array(), "i": PackedInt32Array()}
-				_append_tree(groups[key], mi.mesh.surface_get_arrays(surface), xf, tree_scale)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		casters += 1
+				if not groups.has(key): groups[key] = _tree_group(material)
+				var group: Dictionary = groups[key]
+				_append_tree(group, _surface_arrays(sources, mi.mesh, surface), xf, tree_scale)
+				if _leaf_cards(material) and not group.has("incomplete") and not _append_distant(group, mi, to_holder, sources):
+					group.incomplete = true
+		originals.append(mi)
 	for key: Array in groups:
+		if _shadow_due() and not await _yield_shadows(): return false
 		var group: Dictionary = groups[key]
-		var arrays := []; arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = group.v; arrays[Mesh.ARRAY_NORMAL] = group.n
-		arrays[Mesh.ARRAY_TEX_UV] = group.uv; arrays[Mesh.ARRAY_TEX_UV2] = group.uv2; arrays[Mesh.ARRAY_INDEX] = group.i
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var shadow_material := tree_shadow_only(_tree_shadow_material(group.material))
-		mesh.surface_set_material(0, shadow_material)
+		var arrays := _tree_arrays(group)
+		var mesh := _tree_mesh(arrays, group.material, false, depth_materials)
 		var shadow := MeshInstance3D.new()
 		shadow.name = "TreeShadow_%d_%d" % [key[0], key[1]]
 		shadow.mesh = mesh
 		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		holder.add_child(shadow)
-		_queue_lods(arrays, shadow, shadow_material, _leaf_cards(group.material))
-	print("[render budget] tree shadows: %d tree meshes into %d shadow meshes" % [casters, groups.size()])
+		if group.has("far") and not group.has("incomplete") and group.far.i.size() < group.i.size():
+			var crown := Crown.new()
+			crown.draw = shadow
+			crown.full = mesh
+			crown.bounds = holder.global_transform * mesh.get_aabb()
+			crown.far_mesh = _tree_mesh(_tree_arrays(group.far), group.far.material, true, depth_materials)
+			crown.far_mesh.custom_aabb = mesh.get_aabb().merge(crown.far_mesh.get_aabb()).grow(2.0)
+			_crowns.append(crown)
+		else:
+			_queue_lods(arrays, shadow, mesh.surface_get_material(0), _leaf_cards(group.material))
+	_crown_eye = Vector3.INF
+	_show_batch(holder, originals)
+	print("[render budget] tree shadows: %d tree meshes into %d shadow meshes, %d paired crowns" % [originals.size(), groups.size(), _crowns.size()])
+	return true
 
 static func _append_tree(into: Dictionary, arrays: Array, xf: Transform3D, tree_scale: float) -> void:
 	# Packed arrays come out of a Dictionary as copies: work on locals, store them back.
@@ -282,10 +508,17 @@ static func _append_tree(into: Dictionary, arrays: Array, xf: Transform3D, tree_
 	var uvs: Variant = arrays[Mesh.ARRAY_TEX_UV]
 	var base := v.size()
 	v.append_array(xf * source)
-	for k in source.size():
-		n.append((xf.basis * (normals as PackedVector3Array)[k]).normalized() if normals is PackedVector3Array else Vector3.UP)
-		uv.append((uvs as PackedVector2Array)[k] if uvs is PackedVector2Array else Vector2.ZERO)
-		uv2.append(Vector2(tree_scale, 0.0))
+	if normals is PackedVector3Array and xf.basis.is_conformal():
+		n.append_array(Transform3D(xf.basis.orthonormalized(), Vector3.ZERO) * (normals as PackedVector3Array))
+	else:
+		for k in source.size():
+			n.append((xf.basis * (normals as PackedVector3Array)[k]).normalized() if normals is PackedVector3Array else Vector3.UP)
+	if uvs is PackedVector2Array: uv.append_array(uvs)
+	else: uv.resize(base + source.size())
+	var sizes := PackedVector2Array()
+	sizes.resize(source.size())
+	sizes.fill(Vector2(tree_scale, 0.0))
+	uv2.append_array(sizes)
 	var indices: Variant = arrays[Mesh.ARRAY_INDEX]
 	if indices is PackedInt32Array and (indices as PackedInt32Array).size() > 0:
 		for k: int in (indices as PackedInt32Array): index.append(base + k)
@@ -349,16 +582,24 @@ static func _tree_shadow_material(material: Material) -> Material:
 	copy.shader = _tree_shadow_shaders[original]
 	return copy
 
-func _queue_lods(arrays: Array, shadow: MeshInstance3D, material: Material, cards := false) -> int:
+func _queue_lods(arrays: Array, shadow: MeshInstance3D, material: Material, cards := false, compact := false) -> int:
 	var result: Array[Dictionary] = []
 	# Workers own data only. No scene nodes/materials or deferred swap callbacks
 	# can survive scene removal or run after the RenderingServer is destroyed.
 	var work := _add_card_lods.bind(arrays, result) if cards else _add_lods.bind(arrays, result)
+	var buffers := {}
+	if compact:
+		var double := (material as BaseMaterial3D).cull_mode == BaseMaterial3D.CULL_DISABLED
+		work = _add_opaque_lods.bind(arrays, result, buffers, double, not _reference_shadows)
+	elif not _reference_shadows and _shadow_holder != null and shadow.get_parent() == _shadow_holder \
+			and material is BaseMaterial3D and material.next_pass == null and not cards \
+			and arrays[Mesh.ARRAY_TEX_UV] is PackedVector2Array and arrays[Mesh.ARRAY_TEX_UV2] == null:
+		work = _add_cutout_lods.bind(arrays, result, buffers)
 	var task: int = WorkerThreadPool.add_task(work, false, "Shadow cell LODs")
-	_lod_tasks[task] = {"arrays":arrays, "result":result, "shadow":weakref(shadow), "material":material, "cards":cards}
+	_lod_tasks[task] = {"arrays":arrays, "buffers":buffers, "result":result, "shadow":weakref(shadow), "material":material, "cards":cards}
 	return task
 
-func _poll_lods() -> void:
+func _poll_lods(deadline := 0) -> void:
 	if _lod_tasks.is_empty(): return
 	for task: int in _lod_tasks.keys():
 		if not WorkerThreadPool.is_task_completed(task):
@@ -368,9 +609,12 @@ func _poll_lods() -> void:
 		var target: WeakRef = job.shadow
 		var shadow: MeshInstance3D = target.get_ref() as MeshInstance3D
 		var result: Array[Dictionary] = job.result
-		if shadow != null and not result.is_empty():
+		if shadow != null and not job.buffers.is_empty():
+			_upload_shadow(shadow, job.buffers, job.material, true)
+		elif shadow != null and not result.is_empty():
 			_swap_lods(shadow, job.arrays, result[0], job.material, not job.get("cards", false))
 		_lod_tasks.erase(task)
+		if deadline and Time.get_ticks_usec() >= deadline: return
 
 func _exit_tree() -> void:
 	# Runtime stays asynchronous: only teardown waits for unfinished work. Drop
@@ -382,38 +626,79 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(task)
 	_mesh_tasks.clear()
 
-## Every static town mesh without LODs, once per mesh: copy its surfaces on the main thread,
-## generate LODs on a worker, then swap the LOD'd copy onto every user (_poll_mesh_lods).
-func _queue_visible_lods() -> void:
+	_scan_nodes.clear()
+	_scan_meshes.clear()
+	_scan_users.clear()
+	_lod_meshes.clear()
+
+func _request_visible_lods() -> void:
+	_lod_requested = true
+
+## The live town takes one bounded slice per frame. A late scan waits for the
+## first to finish. Offline render tools can explicitly submit the whole queue.
+func _queue_visible_lods(deadline := 0) -> void:
 	if not is_instance_valid(town): return
-	var users := {}  # mesh -> [weakref to each MeshInstance3D / MultiMeshInstance3D using it]
-	for node in town.find_children("*", "GeometryInstance3D", true, false):
+	if _scan_started == 0:
+		if not _mesh_tasks.is_empty(): return
+		_lod_requested = false
+		_scan_started = Time.get_ticks_usec()
+		_scan_nodes = town.find_children("*", "GeometryInstance3D", true, false)
+		_scan_seen = 0
+		_scan_queued = 0
+		_scan_triangles = 0
+	while not _scan_nodes.is_empty():
+		if deadline and Time.get_ticks_usec() >= deadline: return
+		var node: Variant = _scan_nodes.pop_back()
+		if not is_instance_valid(node): continue
+		# Merged shadow cells have a dedicated worker. Rebuilding their results
+		# with ordinary visible-mesh LODs also destroys the leaf card grouping.
+		if node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: continue
 		var source := _lod_source(node)
 		if source == null: continue
-		if not users.has(source): users[source] = []
-		(users[source] as Array).append(weakref(node))
-	var queued := 0; var queued_triangles := 0
-	for mesh: ArrayMesh in users:
-		if _lod_meshes.has(mesh):
-			_use_lod_mesh(mesh, _lod_meshes[mesh], users[mesh]); continue
-		var surfaces := []; var materials := []; var names := []
-		var triangles := 0
-		var usable := mesh.get_blend_shape_count() == 0
-		for s in mesh.get_surface_count():
-			if mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES or not (RenderingServer.mesh_get_surface(mesh.get_rid(), s).get("lods", []) as Array).is_empty():
-				usable = false; break
-			var arrays := mesh.surface_get_arrays(s)
-			# Empty under the headless renderer (no vertex data kept): nothing to build LODs from.
-			if arrays.size() < Mesh.ARRAY_MAX:
-				usable = false; break
-			triangles += ((arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() if arrays[Mesh.ARRAY_INDEX] != null else (arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()) / 3
-			surfaces.append(arrays); materials.append(mesh.surface_get_material(s)); names.append(mesh.surface_get_name(s))
-		if not usable or triangles < VISIBLE_LOD_MIN_TRIANGLES: continue
-		var result: Array[Dictionary] = []
-		var task: int = WorkerThreadPool.add_task(_surface_lods.bind(surfaces, result), false, "Town mesh LODs")
-		_mesh_tasks[task] = {"source": mesh, "surfaces": surfaces, "materials": materials, "names": names, "result": result, "users": users[mesh]}
-		queued += 1; queued_triangles += triangles
-	print("[render budget] visible LODs: %d meshes (%d triangles) queued, %d meshes seen" % [queued, queued_triangles, users.size()])
+		var id := source.get_instance_id()
+		if _lod_meshes.has(id) and _lod_meshes[id] == null: continue
+		if not _scan_users.has(id):
+			_scan_users[id] = []
+			_scan_meshes.append(source)
+			_scan_seen += 1
+		(_scan_users[id] as Array).append(weakref(node))
+	while not _scan_meshes.is_empty():
+		if deadline and (_mesh_tasks.size() >= LOD_IN_FLIGHT or Time.get_ticks_usec() >= deadline): return
+		var mesh: ArrayMesh = _scan_meshes.pop_back()
+		var id := mesh.get_instance_id()
+		var users: Array = _scan_users[id]
+		_scan_users.erase(id)
+		if _lod_meshes.has(id):
+			_use_lod_mesh(mesh, _lod_meshes[id], users)
+			continue
+		_lod_meshes[id] = null
+		_submit_mesh(mesh, users)
+	print("[render budget] visible LODs: %d meshes (%d triangles) queued, %d candidates over %d ms" % [
+		_scan_queued, _scan_triangles, _scan_seen, (Time.get_ticks_usec() - _scan_started) / 1000])
+	_scan_started = 0
+
+func _submit_mesh(mesh: ArrayMesh, users: Array) -> void:
+	if mesh.get_blend_shape_count() != 0: return
+	# ArrayMesh keeps counts on the CPU. Most town pieces are tiny, so reject
+	# them before reading vertex/index buffers back from the GPU.
+	var triangles := 0
+	for s in mesh.get_surface_count():
+		if mesh.surface_get_primitive_type(s) != Mesh.PRIMITIVE_TRIANGLES: return
+		var indices := mesh.surface_get_array_index_len(s)
+		triangles += (indices if indices > 0 else mesh.surface_get_array_len(s)) / 3
+	if triangles < VISIBLE_LOD_MIN_TRIANGLES: return
+	var surfaces := []
+	for s in mesh.get_surface_count():
+		if not (RenderingServer.mesh_get_surface(mesh.get_rid(), s).get("lods", []) as Array).is_empty(): return
+		var arrays := mesh.surface_get_arrays(s)
+		if arrays.size() < Mesh.ARRAY_MAX: return # No vertex data with the dummy renderer.
+		surfaces.append(arrays)
+	var result: Array[Dictionary] = []
+	var task: int = WorkerThreadPool.add_task(_surface_lods.bind(surfaces, result), false, "Town mesh LODs")
+	_mesh_tasks[task] = {"source":mesh, "surfaces":surfaces, "result":result, "users":users}
+	_scan_queued += 1
+	_scan_triangles += triangles
+	statistics.lod_queued += 1
 
 static func _lod_source(node: Node) -> ArrayMesh:
 	if node is MeshInstance3D and (node as MeshInstance3D).skin == null: return (node as MeshInstance3D).mesh as ArrayMesh
@@ -436,10 +721,10 @@ static func _surface_lods(surfaces: Array, result: Array[Dictionary]) -> void:
 		var levels := {}
 		for i in importer.get_surface_lod_count(0):
 			levels[importer.get_surface_lod_size(0, i)] = importer.get_surface_lod_indices(0, i)
-		lods[s] = levels
-	result.append(lods)
+		if not levels.is_empty(): lods[s] = levels
+	if not lods.is_empty(): result.append(lods)
 
-func _poll_mesh_lods() -> void:
+func _poll_mesh_lods(deadline := 0) -> void:
 	if _mesh_tasks.is_empty(): return
 	for task: int in _mesh_tasks.keys():
 		if not WorkerThreadPool.is_task_completed(task): continue
@@ -449,15 +734,19 @@ func _poll_mesh_lods() -> void:
 		var result: Array[Dictionary] = job.result
 		if result.is_empty() or not is_instance_valid(town): continue
 		var source: ArrayMesh = job.source
+		if source.get_surface_count() != job.surfaces.size(): continue
 		var mesh := ArrayMesh.new()
 		mesh.resource_name = source.resource_name
 		for s in (job.surfaces as Array).size():
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job.surfaces[s], [], result[0].get(s, {}))
-			mesh.surface_set_material(s, job.materials[s])
-			mesh.surface_set_name(s, job.names[s])
+			mesh.surface_set_material(s, source.surface_get_material(s))
+			mesh.surface_set_name(s, source.surface_get_name(s))
 		mesh.custom_aabb = source.custom_aabb
-		_lod_meshes[source] = mesh
+		_lod_meshes[source.get_instance_id()] = mesh
+		_lod_meshes[mesh.get_instance_id()] = null
 		_use_lod_mesh(source, mesh, job.users)
+		statistics.lod_applied += 1
+		if deadline and Time.get_ticks_usec() >= deadline: return
 
 static func _use_lod_mesh(source: ArrayMesh, mesh: ArrayMesh, users: Array) -> void:
 	for ref: WeakRef in users:
@@ -535,8 +824,9 @@ static func _lod_input(arrays: Array) -> Array:
 	prepared[Mesh.ARRAY_NORMAL] = normals
 	return prepared
 
-static func _swap_lods(shadow: MeshInstance3D, arrays: Array, lods: Dictionary, material: Material, shift := true) -> void:
-	if not is_instance_valid(shadow) or lods.is_empty(): return
+## Shared choice for the ordinary swap and the opaque worker. No changes to
+## the selected base level, distance keys or upper bound on retained detail.
+static func _shadow_levels(arrays: Array, lods: Dictionary, shift := true) -> Dictionary:
 	# A shadow needs only the caster's silhouette (dev 2026-10-23 triangle pass): start from the
 	# first generated LOD at or below SHADOW_DETAIL of the full triangles and keep the coarser
 	# ones for distance. A cell whose LODs never get that low keeps its full mesh.
@@ -560,12 +850,44 @@ static func _swap_lods(shadow: MeshInstance3D, arrays: Array, lods: Dictionary, 
 			if (lods[other] as PackedInt32Array).size() < indices.size(): coarser[other] = lods[other]
 		lods = coarser
 		break
+	return {"arrays":arrays, "lods":lods}
+
+## Use the ordinary simplifier and level choice before packing. Neither
+## cutout UVs nor opaque positions are altered for simplification.
+static func _add_cutout_lods(arrays: Array, result: Array[Dictionary], buffers: Dictionary) -> void:
+	_add_lods(arrays, result)
+	var level := _shadow_levels(arrays, result[0])
+	buffers.merge(preload("res://world/performance/opaque_shadow.gd").compact_cutout(level.arrays, level.lods))
+
+static func _add_opaque_lods(arrays: Array, result: Array[Dictionary], buffers: Dictionary, double: bool, weld := false) -> void:
+	_add_lods(arrays, result)
+	if not weld and result[0].is_empty(): return
+	var level := _shadow_levels(arrays, result[0])
+	var count := (level.arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
+	if not weld and count == (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size(): return
+	var may_simplify: bool = level.lods.is_empty() and count >= 3 * VISIBLE_LOD_MIN_TRIANGLES
+	buffers.merge(preload("res://world/performance/opaque_shadow.gd").compact(
+		level.arrays, level.lods, double, may_simplify, weld))
+
+static func _upload_shadow(shadow: MeshInstance3D, level: Dictionary, material: Material, compact: bool) -> void:
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, level.arrays, [], level.lods)
 	mesh.surface_set_material(0, material)
+	# Culling and LOD distances still use the original cell, including the
+	# extrema whose last triangle might have disappeared during simplification.
+	if compact: mesh.custom_aabb = shadow.mesh.get_aabb()
 	shadow.mesh = mesh
-	var start: int = (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
-	if start == full: print("[render budget] shadow LOD: %s keeps full detail (%d triangles, finest LOD %d)" % [shadow.name, full / 3, (lods[sizes[-1]] as PackedInt32Array).size() / 3 if not sizes.is_empty() else -1])
+
+static func _swap_lods(shadow: MeshInstance3D, arrays: Array, lods: Dictionary, material: Material, shift := true) -> void:
+	if not is_instance_valid(shadow) or lods.is_empty(): return
+	var level := _shadow_levels(arrays, lods, shift)
+	_upload_shadow(shadow, level, material, false)
+	var full := (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
+	if (level.arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() == full:
+		var smallest := full
+		for indices: PackedInt32Array in lods.values(): smallest = mini(smallest, indices.size())
+		print("[render budget] shadow LOD: %s keeps full detail (%d triangles, smallest LOD %d)" % [shadow.name, full / 3, smallest / 3])
+
 
 ## Per surface of a static, unskinned, casting, visible mesh: null for a plain opaque surface, the
 ## material for an alpha-cut one (its shadow needs the texture). Empty when the mesh keeps its own
@@ -649,15 +971,19 @@ static func _has_alpha(texture: Texture2D) -> bool:
 	return result
 
 ## Positions (and UVs for alpha-cut groups) and indices of one surface of `mi`, in world space.
-static func _append(cell: Dictionary, mi: MeshInstance3D, surface: int, with_uv: bool, space: Transform3D) -> void:
-	var xform := space * mi.global_transform
+static func _surface_arrays(sources: Dictionary, mesh: Mesh, surface: int) -> Array:
+	if not sources.has(mesh): sources[mesh] = {}
+	var slots: Dictionary = sources[mesh]
+	if not slots.has(surface): slots[surface] = mesh.surface_get_arrays(surface)
+	return slots[surface]
+
+static func _append(cell: Dictionary, arrays: Array, with_uv: bool, xform: Transform3D) -> void:
 	var vertices: PackedVector3Array = cell.vertices
 	var uvs: PackedVector2Array = cell.uvs
 	var indices: PackedInt32Array = cell.indices
-	var arrays := mi.mesh.surface_get_arrays(surface)
 	var source: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var base := vertices.size()
-	for v in source: vertices.append(xform * v)
+	vertices.append_array(xform * source)
 	if with_uv:
 		var source_uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
 		if source_uv.size() == source.size(): uvs.append_array(source_uv)
@@ -687,7 +1013,7 @@ static func _world_size(gi: GeometryInstance3D) -> float:
 	var size := local.size * scale
 	return maxf(size.x, maxf(size.y, size.z))
 
-const FLOWERBED := "res://world/props/ponyville/flowerbed.scn"
+const FLOWERBED := "res://world/props/horseville/flowerbed.scn"
 ## Flowerbed boxes (soil and four boards per bed, 19 beds: 95 draws of 12-triangle boxes) become
 ## one mesh per material for the whole town. Only boxes the trim above left without a shadow
 ## merge; a board on a slope that still casts keeps its own node for the shadow merge.
@@ -742,13 +1068,13 @@ static func _append_arrays(into: Dictionary, src: Array, xf: Transform3D) -> voi
 const BATCH_CELL := 64.0
 const BATCHED := &"render_budget_batch"
 ## RNL prefab folders (world/props/rnl/<folder>/prefab.scn) that are plain repeated scenery.
-const BATCH_KINDS := ["haybale", "hay_pile", "haypile", "banner", "barrel", "crate", "soda_case", "applejack_pile", "plantpot", "boulder"]
+const BATCH_KINDS := ["haybale", "hay_pile", "haypile", "banner", "barrel", "crate", "soda_case", "applesack_pile", "plantpot", "boulder"]
 ## dev 2026-10-20 perf pass: these repeat too (38 street lamps, 11 apple buckets, 7 picnic tables,
 ## 8 benches, 4 farm sheds; ~30 instance draws of 2-3 surfaces each saved town-wide). A lamp's
 ## light is a sibling node and the seats are measured by hand (seating.gd MANUAL), so neither
 ## reads these meshes. Empty this list to roll back.
 const BATCH_KINDS_MORE := ["lamppost", "applebucket", "picnictable", "lyrasbench", "appleacres_shed"]
-const DAISY := "res://world/props/ponyville/daisy.scn"
+const DAISY := "res://world/props/horseville/daisy.scn"
 ## Repeated RNL props (hay bales, hay piles, banners, crates, barrels…, ~200 nodes, a draw per
 ## surface each) become one MultiMesh per mesh and BATCH_CELL cell with the same mesh, shadow,
 ## layer and fade settings. Each batch's draw distance grows by its reach (a batch fades by its
@@ -822,7 +1148,7 @@ func _batch_props() -> void:
 	_merge_stone()
 
 
-## Background houses (render budget 2026-12-08). Ponyville Overhaul's 140 background houses each draw
+## Background houses (render budget 2026-12-08). Horseville Overhaul's 140 background houses each draw
 ## an 8-surface "Exterior" (~9.3 k triangles, 4 LODs) and a "DoorBacking0", at every distance (range
 ## 0-15000): about 9 draws per house, 1,900 draws and ~4 M triangles facing the town from the plaza. The
 ## same few house meshes repeat, so each (mesh, materials) group per BG_BATCH_CELL cell becomes one
@@ -1136,14 +1462,31 @@ func _set_door_shadows(home: Node, on: bool) -> void:
 			(part[0] as GeometryInstance3D).cast_shadow = part[1] if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _process(delta: float) -> void:
-	_poll_lods()
-	_poll_mesh_lods()
+	var scan := _shadow_started == 0 and (_lod_requested or _scan_started != 0)
+	if scan or not _lod_tasks.is_empty() or not _mesh_tasks.is_empty():
+		var started := Time.get_ticks_usec()
+		var deadline := started + LOD_SLICE_US
+		_poll_lods(deadline)
+		if Time.get_ticks_usec() < deadline: _poll_mesh_lods(deadline)
+		if scan and Time.get_ticks_usec() < deadline:
+			_queue_visible_lods(deadline)
+		statistics.lod_peak_us = maxi(statistics.lod_peak_us, Time.get_ticks_usec() - started)
+		statistics.lod_slices += 1
 	_tick -= delta
 	if _tick > 0.0: return
 	_tick = 0.25
 	var camera := preload("res://world/player_view.gd").camera(self)
 	if camera == null: return
+	# The Overhaul updates its cells after the home lookup. Until all cells
+	# exist only room visibility can change.
+	if _building_hulls:
+		_update_room(HOUSE.at(get_tree(), camera.global_position))
+		return
+	_update_crowns(camera.global_position)
 	var home := HOUSE.at(get_tree(), camera.global_position)
+	_update_room(home)
+
+func _update_room(home: Node) -> void:
 	if home != _door_home:
 		_set_door_shadows(_door_home, false)
 		_set_door_shadows(home, true)

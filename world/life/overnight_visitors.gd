@@ -4,10 +4,10 @@ extends Node
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const CONFIG := preload("res://world/population/pony_population_config.gd")
 const DISTRIBUTION := preload("res://world/population/population_distribution.gd")
-const DESTINATION := "ponyville"
+const DESTINATION := "horseville"
 ## These towns currently have no playable settlement. Remove an origin when it opens;
 ## an authored native zone also makes it ineligible, whether currently streamed in or not.
-const ORIGINS := ["canterlot", "cloudsdale", "appleloosa", "los_pegasus", "dodge_city",
+const ORIGINS := ["cloudsdale", "appleloosa", "los_pegasus", "dodge_city",
 	"crystal_empire", "rock_farm", "starlights_village"]
 const MAX_VISITORS := 3
 const ARRIVAL_CHANCE := 0.4
@@ -189,7 +189,7 @@ func commit(request: Dictionary, cover: Node) -> void:
 		population.live.erase(id); population.saved.erase(id)
 		data.active.erase(id); data.cooldown[id] = int(request.day) + 3
 		_relocate_life(id)
-		context.record("visit", "You finished your visit to Ponyville and went home overnight.", [id], [id], "overnight-depart:%d:%s" % [int(request.day), id])
+		context.record("visit", "You finished your visit to Horseville and went home overnight.", [id], [id], "overnight-depart:%d:%s" % [int(request.day), id])
 	var id := str(request.arrival)
 	if fresh_day and data.active.size() < MAX_VISITORS and not id.is_empty() and not active(id) and not population.live.has(id) and not _protected(id) and population.config.assignments.get(id, "") == request.home and unimplemented(request.home):
 		var actor: Node3D
@@ -212,7 +212,7 @@ func commit(request: Dictionary, cover: Node) -> void:
 			population.saved.erase(id)
 			_relocate_life(id)
 			var origin := str(WorldLayout.region(request.home).get("name", request.home))
-			context.record("visit", "You came from %s to visit Ponyville for a few days, arriving overnight." % origin, [id], [id], "overnight-arrive:%d:%s" % [int(request.day), id])
+			context.record("visit", "You came from %s to visit Horseville for a few days, arriving overnight." % origin, [id], [id], "overnight-arrive:%d:%s" % [int(request.day), id])
 			if is_instance_valid(actor):
 				population.live[id] = {"actor": actor, "region": DESTINATION}
 				if is_instance_valid(population.life): population.life.attach(id, actor)

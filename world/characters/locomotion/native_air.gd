@@ -7,7 +7,7 @@ extends RefCounted
 ## with `-- --native-navigation off` or without the native class, flights use their old corridors.
 const BACKEND := preload("res://world/navigation/native_navigation_backend.gd")
 const CLASS_NAME := "PonyAirNavigation"
-const DATA := "res://world/navigation/air_data/ponyville_everfree.pegasus_mare.airnav"
+const DATA := "res://world/navigation/air_data/horseville_everfree.pegasus_mare.airnav"
 ## The data is baked for a full-size pegasus mare's envelope; bigger bodies need their own bake.
 const MAX_BODY_SCALE := 1.15
 ## nav_air::Cell

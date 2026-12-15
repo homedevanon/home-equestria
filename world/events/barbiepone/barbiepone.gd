@@ -95,8 +95,8 @@ func summon() -> void:
 	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		if not await SHUTDOWN.physics_frame(self): return
 	var packed := ResourceLoader.load_threaded_get(path) as PackedScene
-	var region := str(WorldLayout.nearest(at).get("id", "ponyville"))
-	if not CONFIG.regions().any(func(r: Dictionary) -> bool: return str(r.id) == region): region = "ponyville"
+	var region := str(WorldLayout.nearest(at).get("id", "horseville"))
+	if not CONFIG.regions().any(func(r: Dictionary) -> bool: return str(r.id) == region): region = "horseville"
 	# She lives here now: this world's population keeps her (saved, streamed, re-spawned on load).
 	population.visiting[ID] = true
 	population.config.barbiepone = true

@@ -1,7 +1,7 @@
 extends Node
 ## Anon's letters as things at her house (M-AI-16, NEXT_STEPS Letters Oct 29: "courier delivery
 ## shows nothing at her door; her own copy of the letter in her house"). Existing props only: the
-## Ponyville kit letter (activity/letter.scn).
+## Horseville kit letter (activity/letter.scn).
 ## - On her doorstep: a delivered letter (letter_post.gd delivered() sets the row's "doorstep") waits
 ##   in the kit mailbox nearest her door, or flat by the door, until she is home (her body within
 ##   TAKE_M of it or inside her house) or DOORSTEP_DAYS pass.
@@ -9,10 +9,10 @@ extends Node
 ##   coffee or cafe table, dresser), else on the floor beside her bed or mid-room.
 ## Refreshed every POLL seconds by a Timer (no per-frame work); props exist only while her house is loaded.
 ## Nothing here asks the AI or moves a pony.
-const KIT_SPOTS := preload("res://world/props/ponyville_kit/kit_spots.gd")
-const FITS := preload("res://world/props/ponyville_kit/kit_fits.gd")
+const KIT_SPOTS := preload("res://world/props/horseville_kit/kit_spots.gd")
+const FITS := preload("res://world/props/horseville_kit/kit_fits.gd")
 const STORE := preload("res://world/letters/letter_store.gd")
-const LETTER := "res://world/props/ponyville_kit/activity/letter.scn"
+const LETTER := "res://world/props/horseville_kit/activity/letter.scn"
 const POLL := 2.0
 const TAKE_M := 2.5
 const DOORSTEP_DAYS := 1.0

@@ -3,7 +3,7 @@ extends Node
 ## captures/overhaul-2026-11-08/seasons/AUDIT_AND_DESIGN.md 6.2 "Frozen water" and 6.5).
 ## Child "IceSlabs" of SeasonState (instantiated from season_state.gd FEATURES).
 ##
-## - Still water (WorldWater.still_water: the lake discs and the Ponyville canals) freezes when
+## - Still water (WorldWater.still_water: the lake discs and the Horseville canals) freezes when
 ##   season ice x climate A (ice allowed) at its centre rises above FREEZE_AT: a thin StaticBody3D
 ##   slab, group GROUP, on collision layer 1 (the ground the player and ponies stand on), lies
 ##   LIFT above the water mesh, and the material's `ice_solid` makes the ice sheet whole. It is

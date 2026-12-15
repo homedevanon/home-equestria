@@ -230,7 +230,7 @@ static func transfer(game: Node, from: String, to: String, amount: int, reason: 
 		var staged: Variant = opts.get("checkpoint")
 		if persist is Callable and staged is Dictionary and writable:
 			if not receipt.is_empty(): _put_receipt(_state_block(staged), receipt)
-			# The payer's side too (P4: Applejack pays the orchard basket), so a reload of this
+			# The payer's side too (P4: Applesack pays the orchard basket), so a reload of this
 			# checkpoint never finds Anon paid and her purse full.
 			if payer != TOWN: _put_state(staged, payer, _context_balance(context, payer) - amount)
 			if _facts(context) != null:

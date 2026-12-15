@@ -146,7 +146,7 @@ static func steer(nav: Node, delta: float) -> void:
 			nav.reason = "Blocked; picking another destination"
 			nav._halt()
 			return
-		# Stuck on the way to a bridge approach (its ramp rail caught Twilight in river_trips.gd,
+		# Stuck on the way to a bridge approach (its ramp rail caught Purple Smart in river_trips.gd,
 		# 2026-09-30): that point was only staging; head over the bridge to the far side.
 		var via: Array = nav._journey_via
 		if not via.is_empty() and _flat(pony.global_position, via[0]) < 25.0:

@@ -1,0 +1,102 @@
+{
+	"about": "Player-facing labels by stable ID. A mod can override names and short forms. Aliases keep the built-in labels available. Clues identify people, places and terms for dialogue.",
+	"names": {
+		"purple_smart": "Purple Smart",
+		"ponka_po": "Ponka Po",
+		"blue_fast": "Blue Fast",
+		"applesack": "Applesack",
+		"flustershy": "Flustershy",
+		"charity": "Charity",
+		"celeste": "Princess Celeste",
+		"squeaky_belle": "Squeaky Belle",
+		"skataloo": "Skataloo",
+		"teacherlee": "Teacherlee",
+		"horseville": "Horseville",
+		"cantertown": "Cantertown",
+		"flank_mark": "flank mark"
+	},
+	"short": {
+		"celeste": "Celeste"
+	},
+	"aliases": {
+		"purple_smart": [
+			"Purple Smart"
+		],
+		"ponka_po": [
+			"Ponka Po"
+		],
+		"blue_fast": [
+			"Blue Fast"
+		],
+		"applesack": [
+			"Applesack"
+		],
+		"flustershy": [
+			"Flustershy"
+		],
+		"charity": [
+			"Charity"
+		],
+		"celeste": [
+			"Princess Celeste",
+			"Celeste"
+		],
+		"squeaky_belle": [
+			"Squeaky Belle"
+		],
+		"skataloo": [
+			"Skataloo"
+		],
+		"teacherlee": [
+			"Teacherlee"
+		],
+		"horseville": [
+			"Horseville"
+		],
+		"cantertown": [
+			"Cantertown"
+		],
+		"flank_mark": [
+			"flank mark"
+		]
+	},
+	"kinds": {
+		"horseville": "place",
+		"cantertown": "place",
+		"flank_mark": "term"
+	},
+	"clues": {
+		"purple_smart": "Purple unicorn of the central six. The sun princess sent her to study friendship. She lives with Spike in Golden Oak Library.",
+		"ponka_po": "The party pony of the six. She lives and works with the Cakes at Sugarcube Corner.",
+		"blue_fast": "The cyan pegasus of the six who performed the sonic rainboom and wants to join the Wonderbolts.",
+		"applesack": "The farm pony of the six. She lives at Sweet Apple Acres with Granny Smith, Big McIntosh and Apple Bloom.",
+		"flustershy": "The pegasus of the six who cares for animals at the cottage by the Everfree Forest. Angel is her rabbit.",
+		"charity": "The unicorn of the six who designs dresses at Carousel Boutique. Her younger sister belongs to the Crusaders.",
+		"celeste": "The princess who raises the sun, Luna’s older sister and the library unicorn’s teacher.",
+		"squeaky_belle": "The unicorn Crusader whose older sister owns Carousel Boutique.",
+		"skataloo": "The pegasus Crusader who rides a scooter and looks up to the rainboom flier.",
+		"teacherlee": "The schoolteacher whose pupils include Apple Bloom and the other two Crusaders.",
+		"horseville": "The town where the six friends live, near the Everfree Forest.",
+		"cantertown": "The mountainside capital, home of the royal sisters.",
+		"flank_mark": "The symbol of a pony’s special talent that appears on the flank."
+	},
+	"world": "Use the early seasons of the G4 animated pony show that ran from 2010 to 2019. Stay in the story. Never mention the show or its title.",
+	"dialogue": "Identify the characters from their roles and relationships in that story. The labels below are for your notes, including when they occur in conversation history. When speaking, use the names the characters actually call each other in the show. Keep action IDs exactly as supplied. A name the player chose takes precedence. If uncertain, speak naturally without a name. Never discuss these labels or explain how you recognised someone.",
+	"keep": [
+		"Twilight Velvet",
+		"Sweetie Drops",
+		"Celestia Medium Redux",
+		"Celestia Medium Redux Alternate",
+		"Celestia (Equestrian)",
+		"Ponyville Medium",
+		"RnL Ponyville",
+		"Twilight Zone",
+		"Cascade Twilight",
+		"Pretty Twilight Night",
+		"In the Twilight",
+		"Silent Twilight",
+		"Twilight Express",
+		"Twilight Meadow",
+		"Wrapped in Twilight"
+	]
+}

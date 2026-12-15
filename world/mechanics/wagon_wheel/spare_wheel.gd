@@ -1,5 +1,5 @@
 extends Node3D
-## The spare cart wheel leaning on the back wall inside the Sweet Apple Acres barn while Applejack's
+## The spare cart wheel leaning on the back wall inside the Sweet Apple Acres barn while Applesack's
 ## wagon is broken (wagon_wheel.gd places it, hides it while Anon has a wheel of his own and frees it
 ## once the wagon is mended). Picked up the way the orchard's loose apples are
 ## (world/inventory/harvest_pickup.gd): VR, reach for it and squeeze the grip (grab_providers, so the

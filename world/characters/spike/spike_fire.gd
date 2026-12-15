@@ -1,7 +1,7 @@
 extends Node3D
 ## A breath of Spike's green dragon fire. Rides his mouth for the length of the breath, then frees
 ## itself. Given a letter (a physical scroll or note), the flame turns it to green sparks and it is
-## gone: sent to Princess Celestia.
+## gone: sent to Princess Celeste.
 
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const BREATH_DELAY := 0.95

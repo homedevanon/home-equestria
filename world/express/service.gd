@@ -1,0 +1,294 @@
+extends Node3D
+## The two consists, stops and both external approaches share a clock.
+## Car frames come first in each locomotion tick. Terrain, sky and room
+## streaming keep their normal anchors, including a tracked XR camera.
+const GRADE := preload("res://world/express/easement.gd")
+const DIAGRAM := preload("res://world/express/diagram.gd")
+const WORK := preload("res://world/express/timetable.gd")
+const TRAIN := preload("res://world/express/train.gd")
+const RIDER := preload("res://world/express/rider.gd")
+const WAY := preload("res://world/express/permanent_way.gd")
+const STOPS := preload("res://world/express/stops.gd")
+const CROSS := preload("res://world/express/crossing.gd")
+const CLOUD := preload("res://world/express/plume.gd")
+const BOARD := preload("res://world/express/departures.gd")
+const KIT := preload("res://world/express/workshop.gd")
+const VIEW := preload("res://world/player_view.gd")
+const ACTIONS := preload("res://world/express/passage.gd")
+var game:Node
+var tracked:=false
+var track:WAY
+var works:Node3D
+var rider:=RIDER.new()
+var sheet:=WORK.new()
+var stops:=STOPS.new()
+var signals:Array[CROSS]=[]
+var trains:Array[TRAIN]=[]
+var steam:Array[CLOUD]=[]
+var diagrams:Array[DIAGRAM]=[]
+var calls:=[.0,.0]
+var bells:=[.0,.0]
+var silenced:=false
+var travel:=ACTIONS.new()
+var party:=preload("res://world/express/party.gd").new()
+var visits:=preload("res://world/express/visits.gd").new()
+var clock: Node
+var quality: Node
+var ground: Node3D
+var district: Node3D
+var tier:=3
+var halted:=false
+var scanning:=.0
+var probe:=.0
+var initialized:=false
+var cut:=false
+var booted:=false
+var checkpoint:=preload("res://world/express/checkpoint.gd").new()
+const TICKET:=preload("res://world/express/seat_ticket.gd")
+var seat_ticket:TICKET
+const RAIL_SOUND:=preload("res://world/express/acoustics.gd")
+var sound:RAIL_SOUND
+
+func setup(owner_game:Node,town:Node,terrain:Node3D) -> void:
+	game=owner_game
+	ground=terrain
+	clock=get_node_or_null("/root/TimeOfDay")
+	quality=get_node_or_null("/root/Quality")
+	district=ground.get_node_or_null("Cantertown")
+	process_physics_priority=-92
+	process_priority=-92
+	tracked=game.xr_active
+	set_physics_process(not tracked)
+	set_process(tracked)
+	if tracked: physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+	var body:CharacterBody3D=game.player.get_node("Body") if tracked else game.player
+	var view:Camera3D=game._find_camera(game.player)
+	rider.setup(body,view,tracked)
+	var valley:=GRADE.valley()
+	if valley=="unknown" or not is_instance_valid(view):return
+	party.line=self
+	visits.line=self
+	travel.setup(self,game,rider)
+	add_child(travel)
+	track=WAY.new(self)
+	works=(load(WAY.PATH+"engineering.scn") as PackedScene).instantiate()
+	add_child(works)
+	stops.attach(self,town,district)
+	for key in ["linden","palisade"]:signals.append(CROSS.new(works,key))
+	var kits:=TRAIN.stock()
+	for i in 2:
+		var road:=DIAGRAM.new(valley,i==0)
+		diagrams.append(road)
+		var engine:=TRAIN.new()
+		trains.append(engine)
+		add_child(engine)
+		engine.build(self,i,road,kits,{},game.inventory)
+		var plume:=CLOUD.new()
+		steam.append(plume)
+		engine.add_child(plume)
+		plume.setup(kits.links)
+	sound=RAIL_SOUND.new()
+	sound.setup(self)
+	initialized=true
+	add_to_group("express_service")
+	refresh(view.global_position,true,.0)
+
+func _process(dt:float) -> void:
+	if tracked:_tick(dt)
+
+func _physics_process(dt:float) -> void:
+	if not tracked:_tick(dt)
+
+func _tick(dt:float) -> void:
+	if not initialized:return
+	track.collect()
+	sound.collect()
+	if cut or halted or game.player_sleeping or not is_instance_valid(rider.body):
+		sound.suspend()
+		return
+	if not booted:
+		if not is_instance_valid(game.saves) or not game.saves.ready_to_save or game.get_node_or_null("LoadingCover")!=null:return
+		booted=true
+		checkpoint.settle(self)
+	var lens:=VIEW.camera(self)
+	var eye:=rider.camera.global_position if not is_instance_valid(lens) else lens.global_position
+	if not eye.is_finite():return
+	var local:=rider.feet()
+	var fast:=rider.train>=0
+	var blocked:=false
+	if fast or trains[0].close or trains[1].close:
+		rider.hitch(trains)
+		fast=rider.train>=0
+		if sheet.seconds<.0 and sheet.seconds>=WORK.READY-.55:
+			for train in trains:blocked=blocked or train.in_door(local)
+	var peak:=maxf(trains[0].speed,trains[1].speed)/maxf(.001,sheet.pace)
+	var prior:=sheet.seconds
+	sheet.step(minf(.237,dt),peak,blocked,fast)
+	if sheet.changed or (prior<WORK.SHUT and sheet.seconds>=WORK.SHUT):
+		for i in 2:
+			if not sheet.changed: ring(i)
+			effect(i,"arrive" if sheet.changed else "closing")
+	# The bridge observer and distant track only need a coarse wake-up.
+	# In visual range we always advance on the same tick as the visitor.
+	scanning-=dt
+	if scanning<=0. or fast or sheet.changed or trains[0].active or trains[1].active:
+		scanning=.127
+		refresh(eye,false,dt)
+	if fast:rider.carry()
+	party.tick(dt)
+	visits.tick(dt)
+
+func refresh(eye:Vector3,jump:bool,dt:float) -> void:
+	if not initialized:return
+	if quality:tier=clampi(int(quality.preset),0,4)
+	track.focus(eye,tier)
+	var desired:=sheet.door_gap()
+	_seat_desk()
+	var first:=sheet.swapped
+	probe-=dt
+	var signs:=probe<=.0 or jump or sheet.changed
+	if signs:
+		probe=.219
+		stops.focus(eye,clock.hours if clock else 11.,sheet.seconds)
+	for i in 2:
+		var train:=trains[i]
+		train.assign(diagrams[(i+int(first))%2])
+		train.seek(sheet.seconds,sheet.pace,desired,eye,tier,rider.train==i,jump)
+		if not train.active:
+			if steam[i].visible:steam[i].clear()
+			sound.far(train)
+			continue
+		if train.close:
+			bells[i]=move_toward(bells[i],.0,dt*1.64)
+			calls[i]=move_toward(calls[i],.0,dt*.826)
+			_update_cab(i,signs)
+		if jump:steam[i].clear()
+		if dt>0.:_steam(i,dt)
+		sound.roll(train,dt,eye,jump)
+	if is_instance_valid(seat_ticket):seat_ticket.step(dt)
+	for guard in signals:
+		var up:=guard.site=="palisade"
+		var train:=trains[0 if up==trains[0].road.up else 1]
+		if guard.tick(train.road,train.chain,train.speed,dt,jump or sheet.changed) and eye.distance_squared_to(guard.at)<12544.:
+			effect(train.id,"crossing",guard.signal_at)
+
+func _seat_desk()->void:
+	var chosen:=rider.current_seat() if rider.train>=0 and rider.on_chair else null
+	if chosen and is_instance_valid(rider.body.get("_couch_rest")):chosen=null
+	if is_instance_valid(seat_ticket):
+		if seat_ticket.get_parent()==chosen:return
+		seat_ticket.release()
+		seat_ticket=null
+	if chosen and is_instance_valid(rider.mount):
+		var index:=trains[rider.train].cars.find(rider.mount)
+		if index<1:return
+		seat_ticket=TICKET.new()
+		seat_ticket.fit(self,chosen,rider.train,index)
+		probe=.0
+
+func _steam(i:int,dt:float) -> void:
+	var train:=trains[i]
+	var car:=train.cars[0]
+	var top:=car.to_global(Vector3(0.,4.81,-2.573))
+	var tunnel:=train.road.cover(train.chain+car.center+2.573)
+	steam[i].tick(top,-car.global_basis.z,train.speed,dt,tunnel,tier<=1,calls[i])
+
+func _update_cab(i:int,signs:bool) -> void:
+	var unit:=trains[i]
+	if not signs:
+		unit.cars[0].room.cab(unit.speed,sheet.pace,sheet.slow,sheet.brake,bells[i],calls[i],sheet.elapsed)
+		return
+	var left:=BOARD.clock_text(ceili((DIAGRAM.RUN-maxf(.0,sheet.seconds))/(WORK.SLOW if sheet.slow else 1.)))
+	var status:="In "+left
+	var primary:="Next view"
+	var secondary:="Arrive"
+	if sheet.seconds<.0:
+		status="Leaving in "+BOARD.clock_text(ceili(-sheet.seconds))
+		primary="Depart"
+		secondary="Step off"
+		if sheet.blocked:status="Doors held"
+		elif not sheet.open():
+			status="Opening doors" if sheet.seconds< -4. else "Closing doors"
+			primary="Hold doors"
+	elif sheet.brake:
+		status="Brakes on"
+		primary="Resume"
+	elif unit.road.next_view(sheet.seconds).id=="dock":
+		primary="Approach"
+	unit.dashboard(sheet.pace,sheet.slow,sheet.brake,bells[i],calls[i],sheet.elapsed,status,primary,secondary)
+	if is_instance_valid(seat_ticket) and seat_ticket.vehicle==i:
+		seat_ticket.display(KIT.station(unit.road.up),status,primary,secondary,unit.speed)
+
+func ring(i:int) -> void:
+	bells[i]=1.
+	effect(i,"bell")
+
+func blow(i:int) -> void:
+	calls[i]=1.
+	effect(i,"whistle")
+
+func effect(which:int,what:String,source:Node3D=null) -> void:
+	if sound and not silenced:sound.play(which,what,source)
+
+func board_prompt(upper:bool) -> String:
+	return travel.board_prompt(upper)
+
+func at_booking(upper:bool) -> bool:
+	return travel.book(upper)
+
+func car_prompt(id:int,index:int,action:String) -> String:
+	return travel.hint(id,index,action)
+
+func car_action(id:int,index:int,action:String,point:Vector3) -> bool:
+	return travel.interact(id,index,action,point)
+
+func owns(id:String)->bool:
+	return party.owns(id) or visits.aboard(id)
+
+func on_trip(id:String)->bool:
+	return party.owns(id) or visits.book.has(id) or visits.walkers.has(id)
+
+func position_for(id:String)->Vector3:
+	if party.owns(id):return party.position_for(id)
+	return visits.position_for(id)
+
+func welcome(id:String,actor:Node3D)->void:
+	if party.owns(id):party.welcome(id,actor)
+	else:visits.welcome(id,actor)
+
+func situation(pony:Node3D)->String:
+	for guest in party.members.values():
+		if guest.actor==pony:return party.situation()
+	return visits.situation(pony)
+
+func _exit_tree() -> void:
+	party.reset()
+	visits.reset()
+	rider.let_go()
+	if initialized:
+		track.close()
+		stops.detach()
+
+## Only for an explicit change of view on the ticket or a berth. The
+## unaltered rider offset keeps the same seat, even around a hairpin.
+func advance_to(moment:float) -> void:
+	var id:=rider.train
+	if id<0 or moment<=sheet.seconds:return
+	rider.hitch(trains)
+	if rider.train!=id:return
+	var estimate:=trains[id].road.point(trains[id].road.distance(moment))
+	sheet.regulate(false,false)
+	sheet.pace=1.
+	if moment>=DIAGRAM.RUN:
+		sheet.arrive()
+	else:sheet.seconds=moment
+	refresh(estimate,true,.0)
+	rider.carry(true)
+	party.step_over()
+	visits.tick(.0,true)
+	var at:=rider.feet()
+	ground.focus(at)
+	if is_instance_valid(district):district.focus(at)
+	track.focus(at,tier)
+	if moment>=DIAGRAM.RUN:effect(id,"arrive")
+

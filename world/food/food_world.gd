@@ -1,26 +1,29 @@
 extends Node
-## Curated paid stock at existing Ponyville shops. Main owns the save checkpoint.
+## Curated stock at town shops. Main owns the save checkpoint.
 ## restore_state(saved) BEFORE setup(game); no disk writes or automatic restocking.
 signal stock_changed(state: Dictionary)
 const DISPLAY: Script = preload("res://world/food/food_display.gd")
-const TOWN: String = "Zones/PonyvilleTown/"
+const MARKET_STREET := preload("res://world/food/cantertown_counters.gd")
+const COUNTERS := MARKET_STREET.SHELVES
+const TOWN: String = "Zones/HorsevilleTown/"
 ## Exact anchors from town.tscn, rnl_scenery build group names and Hayburger runtime.
 ## Market stock uses authored inclined counters; restaurant stock uses existing worktops.
 ## "indoor" stock stops drawing with its shut room (Sugarcube's interior range; Hayburger has none).
 const PLACEMENTS: Array[Dictionary] = [
-	{"id":"ponyville:sugarcube:bakery", "anchor":"sugarcube_corner/BakeryRoom", "preset":"bakery", "columns":6, "at":Vector3(-1.40, 1.95, -0.85), "table":false, "indoor":true},
-	{"id":"ponyville:sugarcube:pastries", "anchor":"sugarcube_corner/BakeryRoom", "preset":"pastries", "columns":5, "at":Vector3(1.49, 1.95, -0.85), "table":false, "indoor":true},
-	{"id":"ponyville:sugarcube:drinks", "anchor":"sugarcube_corner/BakeryRoom", "preset":"drinks", "columns":3, "at":Vector3(2.98, 1.95, -0.85), "table":false, "indoor":true},
-	{"id":"ponyville:sugarcube:cake", "anchor":"sugarcube_corner/BakeryRoom", "preset":"celebration", "columns":1, "at":Vector3(-3.95, 1.71, -1.10), "table":false, "indoor":true},
-	{"id":"ponyville:hayburger:meals", "anchor":"Hayburger/RestaurantInterior", "preset":"restaurant", "columns":7, "at":Vector3(-1.15, 1.0575, -1.20), "table":false},
-	{"id":"ponyville:market:produce", "anchor":"RNLScenery/Town/Market/kiosk_01_02", "preset":"produce", "columns":8, "at":Vector3(0, 1.217184, 0), "turn":PI, "tilt":0.23756, "margin":Vector2(0.04, 0.18), "table":false},
-	{"id":"ponyville:market:bakery", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"bakery", "columns":5, "at":Vector3(-0.55, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
-	{"id":"ponyville:market:celebration", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"celebration", "columns":1, "at":Vector3(1.04, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
-	{"id":"ponyville:market:pantry", "anchor":"RNLScenery/Town/Market/cloudsdale_hotdogstand_02", "preset":"pantry", "columns":6, "at":Vector3(0, 1.011437, -1.684633), "turn":PI, "tilt":0.39051587, "table":false},
-	{"id":"ponyville:market:cooking", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01", "preset":"cooking", "category":"Cooking", "columns":3, "at":Vector3(0.65, 0.95, 6.35), "margin":Vector2(0.08, 0.16), "table":false},
-	{"id":"ponyville:market:pony-feed", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01", "preset":"pony-feed", "category":"Pony feed", "columns":2, "at":Vector3(-0.8, 0.95, 5.8), "margin":Vector2(0.08, 0.16), "table":false},
-	{"id":"ponyville:fair:drinks", "anchor":"RNLScenery/East/Fair/kiosk_02_01", "preset":"drinks", "columns":3, "at":Vector3(0, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
-	{"id":"ponyville:fair:regional", "anchor":"RNLScenery/East/Fair/kiosk_01_01", "preset":"regional", "columns":3, "at":Vector3(0, 1.217184, 0), "turn":PI, "tilt":0.23756, "table":false},
+	{"id":"horseville:sugarcube:bakery", "anchor":"sugarcube_corner/BakeryRoom", "preset":"bakery", "columns":6, "at":Vector3(-1.40, 1.95, -0.85), "table":false, "indoor":true},
+	{"id":"horseville:sugarcube:pastries", "anchor":"sugarcube_corner/BakeryRoom", "preset":"pastries", "columns":5, "at":Vector3(1.49, 1.95, -0.85), "table":false, "indoor":true},
+	{"id":"horseville:sugarcube:drinks", "anchor":"sugarcube_corner/BakeryRoom", "preset":"drinks", "columns":3, "at":Vector3(2.98, 1.95, -0.85), "table":false, "indoor":true},
+	{"id":"horseville:sugarcube:cake", "anchor":"sugarcube_corner/BakeryRoom", "preset":"celebration", "columns":1, "at":Vector3(-3.95, 1.71, -1.10), "table":false, "indoor":true},
+	{"id":"horseville:hayburger:meals", "anchor":"Hayburger/RestaurantInterior", "preset":"restaurant", "columns":7, "at":Vector3(-1.15, 1.0575, -1.20), "table":false},
+	{"id":"horseville:market:produce", "anchor":"RNLScenery/Town/Market/kiosk_01_02", "preset":"produce", "columns":8, "at":Vector3(0, 1.217184, 0), "turn":PI, "tilt":0.23756, "margin":Vector2(0.04, 0.18), "table":false},
+	{"id":"horseville:market:bakery", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"bakery", "columns":5, "at":Vector3(-0.55, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
+	{"id":"horseville:market:loaves", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"loaves", "columns":1, "at":Vector3(.646, .930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "margin":Vector2(.06,.25), "table":false},
+	{"id":"horseville:market:celebration", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"celebration", "columns":1, "at":Vector3(1.04, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
+	{"id":"horseville:market:pantry", "anchor":"RNLScenery/Town/Market/cloudsdale_hotdogstand_02", "preset":"pantry", "columns":6, "at":Vector3(0, 1.011437, -1.684633), "turn":PI, "tilt":0.39051587, "table":false},
+	{"id":"horseville:market:cooking", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01", "preset":"cooking", "category":"Cooking", "columns":3, "at":Vector3(.854, .95, 6.362), "margin":Vector2(0.08, 0.16), "table":false},
+	{"id":"horseville:market:pony-feed", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01", "preset":"pony-feed", "category":"Pony feed", "columns":2, "at":Vector3(.285, .95, 5.77), "margin":Vector2(0.08, 0.16), "table":false},
+	{"id":"horseville:fair:drinks", "anchor":"RNLScenery/East/Fair/kiosk_02_01", "preset":"drinks", "columns":3, "at":Vector3(0, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
+	{"id":"horseville:fair:regional", "anchor":"RNLScenery/East/Fair/kiosk_01_01", "preset":"regional", "columns":3, "at":Vector3(0, 1.217184, 0), "turn":PI, "tilt":0.23756, "table":false},
 ]
 var _game: Node
 var _stock: Dictionary = {}
@@ -67,12 +70,14 @@ func refresh() -> void:
 		return
 	var started: int = Time.get_ticks_usec() if _trace_startup else 0
 	var built := 0
-	for spec: Dictionary in PLACEMENTS:
+	var extra := MARKET_STREET.nearby(_game,_displays)
+	for spec: Dictionary in PLACEMENTS if extra.is_empty() else PLACEMENTS+extra:
 		var id: String = spec.id
 		var current: Variant = _displays.get(id)
 		if is_instance_valid(current):
 			continue
-		var anchor: Node3D = _game.get_node_or_null(TOWN + str(spec.anchor)) as Node3D
+		var anchor: Node3D = spec.get("parent")
+		if anchor == null: anchor = _game.get_node_or_null(TOWN + str(spec.anchor)) as Node3D
 		if anchor == null or not anchor.is_inside_tree():
 			continue
 		var display_started: int = Time.get_ticks_usec() if _trace_startup else 0
@@ -82,7 +87,8 @@ func refresh() -> void:
 		display.preset = spec.preset
 		display.category_label = str(spec.get("category", ""))
 		display.columns = spec.columns
-		display.for_sale = true
+		display.for_sale = bool(spec.get("for_sale", true))
+		if spec.has("ids"): display.item_ids = spec.ids
 		display.build_surface = spec.table
 		display.indoor = bool(spec.get("indoor", false))
 		display.spacing_margin = spec.get("margin", Vector2(0.10, 0.18))
@@ -127,11 +133,9 @@ static func valid_snapshot(value: Variant) -> bool:
 	if state.size() != 2 or not (version is int or version is float) or version != 1 or not state.get("displays") is Dictionary:
 		return false
 	var displays: Dictionary = state.displays
-	var presets: Dictionary = {}
-	for spec: Dictionary in PLACEMENTS:
-		presets[spec.id] = spec.preset
+	var menus := _menus()
 	for id: Variant in displays:
-		if not id is String or not presets.has(id):
+		if not id is String or not menus.has(id):
 			return false
 		var raw: Variant = displays[id]
 		if not raw is Dictionary:
@@ -141,8 +145,8 @@ static func valid_snapshot(value: Variant) -> bool:
 			return false
 		var taken: Array = stock.taken
 		# Saves from before the 2026-10-15 menu change list the old stock (dropped on restore).
-		var keys: Array[String] = _keys(DISPLAY.PRESETS[presets[id]])
-		var legacy: Array[String] = _keys(DISPLAY.LEGACY_PRESETS.get(presets[id], []))
+		var keys: Array[String] = _keys(menus[id].current)
+		var legacy: Array[String] = _keys(menus[id].legacy)
 		if taken.size() > maxi(keys.size(), legacy.size()):
 			return false
 		keys.append_array(legacy)
@@ -152,6 +156,14 @@ static func valid_snapshot(value: Variant) -> bool:
 				return false
 			seen[key] = true
 	return true
+
+static func _menus() -> Dictionary:
+	var menus := {}
+	for spec: Dictionary in PLACEMENTS:
+		menus[spec.id] = {"current":DISPLAY.PRESETS[spec.preset],"legacy":DISPLAY.LEGACY_PRESETS.get(spec.preset,[])}
+	for spec: Dictionary in COUNTERS:
+		menus[spec.id] = {"current":spec.menu,"legacy":[]}
+	return menus
 
 static func _keys(slugs: Array) -> Array[String]:
 	var keys: Array[String] = []
@@ -168,11 +180,9 @@ func restore_state(value: Variant) -> bool:
 	var displays: Dictionary = state.get("displays", {})
 	_stock = displays.duplicate(true)
 	# Keep only portions of the current menus; old-menu keys (before 2026-10-15) mean nothing now.
-	var presets: Dictionary = {}
-	for spec: Dictionary in PLACEMENTS:
-		presets[spec.id] = spec.preset
+	var menus := _menus()
 	for id: String in _stock:
-		var current: Array[String] = _keys(DISPLAY.PRESETS[presets[id]])
+		var current: Array[String] = _keys(menus[id].current)
 		var kept: Array = []
 		for key: Variant in _stock[id].taken:
 			if current.has(key): kept.append(key)

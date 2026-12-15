@@ -1,6 +1,6 @@
 extends Node3D
 ## Places the two fixed rubbish bins (world/props/rubbish_bin.gd, player board card 69). Made once by
-## the Ponyville scenery (world/shop/market_stalls.gd) as its child.
+## the Horseville scenery (world/shop/market_stalls.gd) as its child.
 ## - The market bin stands against the back of the produce kiosk, about two metres from the apple
 ##   bucket already there: out of the customer aisle in front of the stalls and clear of the tents.
 ## - The home bin stands beside Anon's front door, wherever his home is (the rule of

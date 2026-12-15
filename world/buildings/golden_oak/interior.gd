@@ -59,7 +59,7 @@ func build(layout: Dictionary = {}) -> void:
 		# Full-size princess clearance: skirt the cafe table and sideboard corner.
 		Vector3(1.4, 0, 1.5), Vector3(2.75, 0, -0.75),
 	])
-	# The aisle between the foot of Twilight's bed (z -1.95) and the balcony rail (z -0.74) is
+	# The aisle between the foot of Purple Smart's bed (z -1.95) and the balcony rail (z -0.74) is
 	# only 1.2 m: its points sit on the aisle's centre line, and one past the bed's foot corner
 	# leads out of it. The old aisle point's leg west grazed that corner, so a pony standing
 	# there had no route out (tester 2026-10-20: stuck between bed end and railing).
@@ -147,7 +147,7 @@ func _build_bedrooms() -> void:
 	rest.house = self
 	add_child(rest)
 
-## Spike's basket bed beside Twilight's, between her bed and the stairs, as in the show.
+## Spike's basket bed beside Purple Smart's, between her bed and the stairs, as in the show.
 ## A soft cushion is the only collider: he hops in over the rim when he goes to bed.
 const SPIKE_BASKET := preload("res://world/buildings/golden_oak/spike_basket.glb")
 const SPIKE_BASKET_AT := Vector3(-0.35, 0.0, -3.3)

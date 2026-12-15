@@ -1,8 +1,8 @@
 extends Node3D
-## The cider stand job (P5 of docs/MECHANICS_ARCHITECTURE_2026_11_01.md, 8.5): Applejack's cider
+## The cider stand job (P5 of docs/MECHANICS_ARCHITECTURE_2026_11_01.md, 8.5): Applesack's cider
 ## stall at Sweet Apple Acres (shop_world placement "sweet-apple-acres:farm:cider") worked by Anon.
 ## Job row "cider_stand" in world/mechanics/data/jobs.json: open 10-18 during Cider Season, or on
-## any non-winter day once Applejack or Big McIntosh hired him with [offer_job]. Everything here is
+## any non-winter day once Applesack or Big McIntosh hired him with [offer_job]. Everything here is
 ## the shared pieces put together:
 ##   - the stand is open for Anon while jobs.is_open("cider_stand") holds and he stands in the
 ##     2 x 2 m work zone behind the stall;
@@ -13,7 +13,7 @@ extends Node3D
 ##     gesture (hand_feeding.gd) makes her drink it and leaves him the empty mug; its "gave" fact
 ##     completes her order ask, whose "ask_done" fact makes the stand call
 ##     jobs.pay_unit("cider_stand", "player", ask_id, customer): 6 bits from her purse (else the town)
-##     to the employer, 2 bits to Anon from Applejack (else Big Mac, else the town), a "worked" fact,
+##     to the employer, 2 bits to Anon from Applesack (else Big Mac, else the town), a "worked" fact,
 ##     plus a "sold" fact with memory ("Anon sold Lyra a mug of cider at the stand.");
 ##   - the mug crate gives him an empty mug (hand_over.gd) at most twice a day.
 ## A customer waits PATIENCE_S, then her order is cancelled quietly and she goes back to her day.
@@ -30,7 +30,7 @@ const DISPLAY_ID := "sweet-apple-acres:farm:cider"
 const ORDER_WANT := "item:food:sweet-apple-acres-cider:1"
 const OWNER_PREFIX := "leisure:cider_stand:"
 const CUSTOMER_META := "job_customer"
-const CRATE := "res://world/props/ponyville_kit/produce_crate.scn"
+const CRATE := "res://world/props/horseville_kit/produce_crate.scn"
 const TICK := 1.0
 const PATIENCE_S := 300.0
 const WALK_S := 120.0
@@ -351,7 +351,7 @@ func _mugs_today() -> int:
 	return clampi(int((saved as Dictionary).get("n", 0)), 0, MUGS_PER_DAY)
 
 func can_take_mug() -> String:
-	if not working(): return "Applejack's mug crate"
+	if not working(): return "Applesack's mug crate"
 	if _mugs_today() >= MUGS_PER_DAY: return "No more spare mugs today"
 	if not is_instance_valid(jobs) or not bool(jobs.call("_writable")): return "Not right now"
 	return ""

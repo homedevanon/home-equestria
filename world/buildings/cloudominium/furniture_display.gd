@@ -1,5 +1,5 @@
 extends RefCounted
-## Rainbow Dash's display pieces in the Cloudominium (dev 2026-09-28): the Wonderbolt statue in
+## Blue Fast's display pieces in the Cloudominium (dev 2026-09-28): the Wonderbolt statue in
 ## the entrance hall (user-entrance-hall-statue.png: dark grey flyer, goggles on, wings spread,
 ## on a stone pedestal), the closet with Wonderbolts uniforms and her trophy shelf (living-room
 ## reference and dev's brief). Broad statue forms; the game's ink outline draws the lines.

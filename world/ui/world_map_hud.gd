@@ -21,6 +21,8 @@ var status: Label
 var ponies: OptionButton
 var _pony_menu_ids: Array = []
 var _place_menu_rows: Array = []
+var _place_menu_source: Array = []
+var _pony_menu_source: Array = []
 var places: OptionButton
 var keep_zoom: CheckButton
 var whole_map: Button
@@ -84,10 +86,9 @@ func _ready() -> void:
 	_update_zoom_lock(map.zoom_locked)
 	places = OptionButton.new(); places.custom_minimum_size.x = 190; places.clip_text = true
 	places.add_theme_font_size_override("font_size", 16); places.focus_mode = Control.FOCUS_NONE
-	toolbar.add_child(places); places.add_item("Find a place…")
-	var sorted: Array = map.markers.duplicate(); sorted.sort_custom(func(a,b): return a.name < b.name)
-	for marker in sorted:
-		places.add_item(marker.name); places.set_item_metadata(places.item_count - 1, marker)
+	toolbar.add_child(places)
+	places.add_item("Find a place…")
+	_update_place_menu()
 	places.item_selected.connect(func(index):
 		if index == 0: return
 		var marker: Dictionary = places.get_item_metadata(index)
@@ -253,10 +254,12 @@ func _input(event: InputEvent) -> void:
 
 
 func _update_pony_menu() -> void:
-	if ponies==null: return
-	var sorted: Array=map.pony_markers.duplicate()
+	if ponies == null: return
+	if is_same(_pony_menu_source, map.pony_markers) and _pony_menu_ids.size() == map.pony_markers.size(): return
+	_pony_menu_source = map.pony_markers
+	var sorted: Array = map.pony_markers.duplicate()
 	sorted.sort_custom(func(a,b): return a.name<b.name)
-	var ids: Array=sorted.map(func(row): return row.id)
+	var ids: Array = sorted.map(func(row): return [row.id, row.name])
 	if ids==_pony_menu_ids: return
 	_pony_menu_ids=ids; ponies.clear(); ponies.add_item("Find a pony…")
 	for row: Dictionary in sorted:
@@ -265,6 +268,8 @@ func _update_pony_menu() -> void:
 
 func _update_place_menu() -> void:
 	if places == null: return
+	if is_same(_place_menu_source, map.markers) and _place_menu_rows.size() == map.markers.size(): return
+	_place_menu_source = map.markers
 	var sorted: Array = map.markers.duplicate()
 	sorted.sort_custom(func(a: Dictionary, b: Dictionary): return a.name < b.name)
 	var rows: Array = sorted.map(func(row: Dictionary): return [row.id, row.name, row.position])

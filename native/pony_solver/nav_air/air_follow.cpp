@@ -123,7 +123,7 @@ AirFlightProfile AirFlightProfile::pegasus(float body_scale) {
 	return p;
 }
 
-AirFlightProfile AirFlightProfile::rainbow_dash(float body_scale) {
+AirFlightProfile AirFlightProfile::blue_fast(float body_scale) {
 	AirFlightProfile p;
 	const float s = body_scale > 0.0f ? body_scale : 1.0f;
 	p.max_speed = 350.0f * s;

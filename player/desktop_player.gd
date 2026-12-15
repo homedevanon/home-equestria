@@ -22,6 +22,7 @@ extends DesktopPlayerNative
 ## (a mod) that overrides one of those helpers gets the script tick, so its override still runs.
 ## The scene roots (desktop_player.tscn, seated_player.tscn) must be type DesktopPlayerNative.
 ## Rollback: NATIVE_TICK = false (or `--native-player=off` for one run).
+const BED_USE := preload("res://world/life/bed_use.gd")
 const NATIVE_TICK := true
 static var _native_on: bool = NATIVE_TICK and not ("--native-player=off" in OS.get_cmdline_user_args())
 ## The helpers native_physics_process() has its own copies of.
@@ -134,10 +135,9 @@ var wing_flight := preload("res://player/wing_flight.gd").new()
 # var controls_locked := false  -- native property (DesktopPlayerNative)
 ## Optional cider effects (world/life/player_needs.gd): a tipsy sideways drift.
 # var drunk_drift := Vector3.ZERO  -- native property (DesktopPlayerNative)
-## Holding Space while lying down sleeps (world/life/player_sleep.gd); a tap still stands.
+## A rising Space press at rest opens the wake picker, which handles confirmation.
 # var _space_hold := 0.0  -- native property (DesktopPlayerNative)
 # var _slept_hold := false  -- native property (DesktopPlayerNative)
-const SLEEP_HOLD := 1.5
 # var crouching := false  -- native property (DesktopPlayerNative)
 # var _pitch := 0.0  -- native property (DesktopPlayerNative)
 # var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)  -- native property (DesktopPlayerNative)
@@ -206,7 +206,7 @@ func _apply_settings() -> void:
 	bob_enabled = not bool(settings.get_value("access/reduced_motion")) and not headset_view and form_driver == null
 
 
-## Resizes the rig. Ponyville was authored around pony-height cameras, so an
+## Resizes the rig. Horseville was authored around pony-height cameras, so an
 ## adult-human player reads as a giant in it; game.gd drives this from a single
 ## constant shared with the VR rig. Speeds scale too -- a smaller body covering
 ## ground at full adult pace feels like skating. Anon's own height (Settings
@@ -423,6 +423,7 @@ func sit_on(target: Node3D) -> bool:
 	($Collision as CollisionShape3D).disabled = true
 	_seated_eye = SEATED_EYE * height_scale()
 	_rest_held = Input.is_key_pressed(KEY_CTRL)
+	_slept_hold = Input.is_action_pressed("move_jump")
 	preload("res://world/audio/interaction_sounds.gd").play_at(self, "prop_rest")
 	return true
 
@@ -509,12 +510,17 @@ func typing() -> bool:
 	var focus := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	return focus is LineEdit or focus is TextEdit
 
+const MOTION_PROFILE := preload("res://tools/crowd_cpu_profile.gd")
+
 func _physics_process(delta: float) -> void:
+	var started := Time.get_ticks_usec() if MOTION_PROFILE.enabled else 0
 	if _native_tick < 0: _native_tick = 1 if _native_tick_allowed() else 0
-	if _native_tick == 1:
+	# Keep the input policy in one place. Native locomotion resumes on standing.
+	if _native_tick == 1 and meal_pace == 1.0 and not (is_instance_valid(seat) and seat.has_meta("couch")):
 		native_physics_process(delta)
-		return
-	_script_physics_process(delta)
+	else:
+		_script_physics_process(delta)
+	if started: MOTION_PROFILE.record("desktop_motion", started)
 
 
 ## The old tick (NATIVE_TICK = false, `--native-player=off`, or a subclass that overrides a helper).
@@ -542,22 +548,16 @@ func _script_physics_process(delta: float) -> void:
 			# Lying down: WASD shifts you along the bed (W toward the foot) (dev 2026-09-29). Q gets you up
 			# from any seat, bed or nap, always; Space never does, Ctrl lies down / sits up (dev 2026-10-22).
 			if lying and not controls_locked and not pony: _couch_rest.shift(Vector2(stick.x, -stick.y), delta)
-			var wants_up := not controls_locked and not lying and stick.length() > 0.5
+			var wants_up := not controls_locked and not lying and not BED_USE.mattress(seat) and not has_meta("couch_sleeping") and stick.length() > 0.5
 			if has_meta("shared_nap_surface") and not controls_locked and stick.length() > .5: wants_up = true
-			if lying and not controls_locked:
-				if not _typing and Input.is_action_pressed("move_jump"):
-					_space_hold += delta
-					if _space_hold >= SLEEP_HOLD and not _slept_hold:
-						_slept_hold = true
-						var sleeper: Node = get_tree().get_first_node_in_group("player_sleep")
-						if sleeper != null: sleeper.sleep()
-				else:
-					_space_hold = 0.0; _slept_hold = false
-			# Typing (the chat box, the game board's talk line: any LineEdit or TextEdit, typing()) is not
-			# getting up: the key is a physical one, so on AZERTY an "a" stood Anon up (PR #17, M-INP-01).
+			var sleep_pressed := Input.is_action_pressed("move_jump")
+			if sleep_pressed and not _slept_hold and not controls_locked and not _typing:
+				BED_USE.choose_time(self)
+			_slept_hold = sleep_pressed
+			# The picker consumes cancel. Never treat the same press as an exit.
 			var q_pressed := not _typing and InputMap.has_action("stand_up") and Input.is_action_pressed("stand_up")
 			# Q in the wake picker means "stay awake" (world/life/wake_picker.gd), not "get up".
-			var force_up := q_pressed and not _q_held and not has_meta("sleep_picking")
+			var force_up := q_pressed and not _q_held and not has_meta("sleep_picking") and not has_meta("shared_rest_sleeping")
 			_q_held = q_pressed
 			if force_up:
 				force_stand_up()
@@ -615,6 +615,7 @@ func _script_physics_process(delta: float) -> void:
 	var strolling := _walking() and not sprinting
 	var speed := crouch_speed if crouching else (sprint_speed if sprinting else (stroll_speed if strolling else walk_speed))
 	if companion_pace.enabled and not crouching and not strolling: speed = companion_pace.speed(self, delta)
+	if not crouching and not companion_pace.enabled: speed *= meal_pace
 	if swimming.active: speed = swimming.SPEED
 	if dir != Vector3.ZERO:
 		velocity.x = dir.x * speed + drunk_drift.x
@@ -634,9 +635,23 @@ func _script_physics_process(delta: float) -> void:
 	_set_eye_y(_eye_height + _bob_offset)
 
 
+var meal_pace := 1.0
+var meal_wings := false
+var sandals_worn := false
+
+func set_meal_effects(pace:float, wings:bool) -> void:
+	meal_pace=pace
+	var ended:=meal_wings and not wings
+	meal_wings=wings
+	wing_sandals_equipped=sandals_worn or wings
+	if ended and not sandals_worn and wing_flight.active:
+		if is_instance_valid(form_driver) and form_driver.is_pegasus(): return
+		wing_flight.landing=true
+
 func set_wing_sandals_equipped(value: bool) -> void:
-	wing_sandals_equipped = value
-	if not value and not is_instance_valid(form_driver): wing_flight.finish()
+	sandals_worn=value
+	wing_sandals_equipped = value or meal_wings
+	if not wing_sandals_equipped and not is_instance_valid(form_driver): wing_flight.finish()
 
 func toggle_wing_flight() -> bool:
 	if controls_locked or flying or is_instance_valid(seat) or is_instance_valid(form_driver): return false

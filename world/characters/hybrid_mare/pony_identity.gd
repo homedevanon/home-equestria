@@ -3,27 +3,37 @@ extends Resource
 ## Who a hybrid mare is: colours, race, hair, mark, lashes, personality knobs, persona.
 ##
 ## One scene and one script (hybrid_mare.tscn / .gd) serve every Mane 6 member; only this
-## resource differs. Defaults are Rainbow Dash so an unset identity behaves as before.
+## resource differs. Defaults are Blue Fast so an unset identity behaves as before.
 ## Colours: mlpvector.club Friendship is Magic colour guide (coat fill / outline / shadow fill).
 
-enum Race { EARTH, PEGASUS, UNICORN, ALICORN }
-enum LashStyle { STANDARD, PINKIE, FLUTTERSHY, RARITY }
+const IMPORTS := preload("res://world/names/id_alias.gd")
+const NAMES := preload("res://world/names/names.gd")
 
-@export var id := "rainbow_dash"
+enum Race { EARTH, PEGASUS, UNICORN, ALICORN }
+enum LashStyle { STANDARD, PINKIE, FLUSTERSHY, CHARITY }
+
+@export var id := "blue_fast":
+	set(value): id = IMPORTS.canon_id(value)
 ## The character whose body and character-specific behaviour this pony has, when that is not her own
-## id: a mod's stand-in or copy of a canon pony ("pinkie_pie" for a mod's pinkie_pie_copy_3) gets
-## Pinkie's bounce, Celestia's size or Vinyl's glasses without pretending to be her. Empty: her own id.
-## Code that asks "is this Pinkie's body/behaviour?" reads character(); code about who she is (memory,
+## id: a mod's stand-in or copy of a canon pony ("ponka_po" for a mod's ponka_po_copy_3) gets
+## Ponka Po's bounce, Celeste's size or Vinyl's glasses without pretending to be her. Empty: her own id.
+## Code that asks "is this Ponka Po's body/behaviour?" reads character(); code about who she is (memory,
 ## relationships, saves, prompts) keeps reading id.
-@export var character_id := ""
+@export var character_id := "":
+	set(value): character_id = IMPORTS.canon_id(value)
 @export var stallion := false
 ## A filly (dev 2026-09-23): the adult body at filly proportions (hybrid_mare.gd FILLY_*):
 ## smaller overall, bigger head, shorter neck, sturdier legs. No separate rig.
 @export var filly := false
-## Folded wing size (Scootaloo's are comically small) and whether a pegasus can fly at all.
+## Folded wing size (Skataloo's are comically small) and whether a pegasus can fly at all.
 @export var wing_scale := 1.0
 @export var can_fly := true
-@export var display_name := "Rainbow Dash"
+## The stored value is the game's own name; readers get the display name from world/names/names.gd
+## (name tags, profile, map, Who lives where). A name a mod stores for its own pony stays its own.
+@export var display_name := "Blue Fast":
+	get:
+		if Engine.is_editor_hint(): return display_name
+		return NAMES.identity_name(id, display_name)
 @export var race := Race.PEGASUS
 @export var coat_fill := Color("9BDBF5")
 @export var coat_line := Color("6BABDA")
@@ -34,14 +44,15 @@ enum LashStyle { STANDARD, PINKIE, FLUTTERSHY, RARITY }
 @export var lash_style := LashStyle.STANDARD
 ## Alpha 0 = use the canonical palette, or ordinary coat shading if none is listed.
 @export var eyeshadow_color := Color(0.72, 0.88, 0.94, 0.0)
-## Alpha 0 = no freckles. Applejack's six cheek freckles (face_sculpt.gd FRECKLE_SPOTS).
+## Alpha 0 = no freckles. Applesack's six cheek freckles (face_sculpt.gd FRECKLE_SPOTS).
 @export var freckle_color := Color(0.99, 0.87, 0.58, 0.0)
 static var _eyelid_palette: Dictionary = {}
-## Swapped onto the native body's Cutie mark.L/.R patches; null keeps the export's texture.
-@export var cutie_mark: Texture2D
+## Swapped onto the native body's Flank mark.L/.R patches; null keeps the export's texture.
+@export var flank_mark: Texture2D
 ## Devkit mane + tail GLB (tools/extract_devkit_hair.py) and the node-name prefix inside it.
 @export var hair_scene := "res://world/characters/hybrid_mare/dash_devkit_hair.glb"
-@export var hair_prefix := "Dash"
+@export var hair_prefix := "Dash":
+	get: return IMPORTS.model_part(hair_prefix)
 ## Tail seat in the hybrid pivot's frame (hip-relative), tuned per hair.
 @export var tail_mount_offset := Vector3(0.0, 0.075, -0.025)
 ## Moves the whole mane relative to the head (model space: +Y up, -Z forward), for library
@@ -56,11 +67,17 @@ static var _eyelid_palette: Dictionary = {}
 ## Scaling this chain at runtime detached the hair root from the rump.
 @export var tail_scale := 1.0
 ## Extra hair-GLB nodes to show (hat, hair tie); everything not mane/tail/LOD is hidden otherwise.
-@export var accessories: Array[String] = []
+@export var accessories: Array[String] = []:
+	set(value):
+		accessories = []
+		for part: String in value: accessories.append(IMPORTS.model_part(part))
 ## Where a rigid accessory of the hair scene sits, moved from its exported place: node name to
-## metres in the pony's own frame (x right, y up, -z forward). Applejack's hat is lifted so her
+## metres in the pony's own frame (x right, y up, -z forward). Applesack's hat is lifted so her
 ## forelock no longer comes through its crown (dev 2026-11-11, "fit AJ's hat too").
-@export var accessory_offsets: Dictionary = {}
+@export var accessory_offsets: Dictionary = {}:
+	set(value):
+		accessory_offsets = {}
+		for part: String in value: accessory_offsets[IMPORTS.model_part(part)] = value[part]
 @export var heart_colors: Array[Color] = [Color("ff5c8a"), Color("ff2f5f"), Color("ff86b0")]
 @export var blush_color := Color(1.0, 0.42, 0.58)
 ## Horn magic aura. Alpha 0 = the canonical colour from world/characters/magic_colors.json
@@ -71,7 +88,7 @@ static var _eyelid_palette: Dictionary = {}
 @export var close_distance := 1.8
 @export var rest_smile := 1.0  # the default face (dev 2026-10-01): the closed smile at full
 @export var interest_smile := 0.5
-@export var ai_profile := "res://world/ai/characters/rainbow_dash.json"
+@export var ai_profile := "res://world/ai/characters/blue_fast.json"
 
 
 ## Explicit identity override, then the vector guide's named eyelid colour.
@@ -91,6 +108,19 @@ func has_wings() -> bool:
 
 func has_horn() -> bool:
 	return race in [Race.UNICORN, Race.ALICORN]
+
+
+## Imported resources from the previous schema still carry the older texture property.
+func _set(property: StringName, value: Variant) -> bool:
+	if property != IMPORTS.legacy_id("flank_mark"): return false
+	if value != null and not value is Texture2D: return false
+	flank_mark = value
+	return true
+
+
+func _get(property: StringName) -> Variant:
+	if property == IMPORTS.legacy_id("flank_mark"): return flank_mark
+	return null
 
 
 ## The character whose body and behaviour she has: character_id when a mod set one, else her id.

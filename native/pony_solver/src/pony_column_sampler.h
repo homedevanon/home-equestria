@@ -57,7 +57,7 @@ public:
 	// Perf trial grid_parallel (2026-11-24, pony_column_parallel.cpp), both off by default. When
 	// either is on, sample() hands the call to sample_blocks(): the same columns, on the worker pool
 	// in waves of up to 12 blocks of 16 columns when `parallel` is on (deadline checked between
-	// waves, so it returns whole waves), and with the Ponyville overhaul's _merge_terrain done per
+	// waves, so it returns whole waves), and with the Horseville overhaul's _merge_terrain done per
 	// column natively when `merge_terrain` is on.
 	void set_parallel(bool p_enabled);
 	bool get_parallel() const;

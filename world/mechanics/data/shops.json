@@ -1,34 +1,34 @@
 {
 	"version": 1,
 	"owners": {
-		"ponyville:boutique:flight": "rarity",
-		"ponyville:boutique:outfits": "rarity",
-		"ponyville:boutique:accessories": "rarity",
-		"ponyville:trixie:stall": "trixie",
-		"sweet-apple-acres:farm:cider": "applejack",
-		"ponyville:sugarcube:bakery": "pinkie_pie",
-		"ponyville:sugarcube:pastries": "pinkie_pie",
-		"ponyville:sugarcube:drinks": "pinkie_pie",
-		"ponyville:sugarcube:cake": "pinkie_pie",
-		"ponyville:market:produce": "golden_harvest",
-		"ponyville:hayburger:meals": "business:hayburger",
-		"ponyville:fair:drinks": "business:fair",
-		"ponyville:fair:regional": "business:fair"
+		"horseville:boutique:flight": "charity",
+		"horseville:boutique:outfits": "charity",
+		"horseville:boutique:accessories": "charity",
+		"horseville:trixie:stall": "trixie",
+		"sweet-apple-acres:farm:cider": "applesack",
+		"horseville:sugarcube:bakery": "ponka_po",
+		"horseville:sugarcube:pastries": "ponka_po",
+		"horseville:sugarcube:drinks": "ponka_po",
+		"horseville:sugarcube:cake": "ponka_po",
+		"horseville:market:produce": "golden_harvest",
+		"horseville:hayburger:meals": "business:hayburger",
+		"horseville:fair:drinks": "business:fair",
+		"horseville:fair:regional": "business:fair"
 	},
 	"default_owner": "business:market",
 	"landmarks": {
-		"landmark:rarityboutique_01": ["ponyville:boutique:accessories"],
-		"landmark:sugarcube_corner": ["ponyville:sugarcube:bakery", "ponyville:sugarcube:pastries"],
-		"landmark:kiosk_01_01": ["ponyville:fair:regional"],
-		"landmark:kiosk_02_01": ["ponyville:fair:drinks"],
-		"landmark:ponyville_market": ["ponyville:market:produce", "ponyville:market:pantry"]
+		"landmark:rarityboutique_01": ["horseville:boutique:accessories"],
+		"landmark:sugarcube_corner": ["horseville:sugarcube:bakery", "horseville:sugarcube:pastries"],
+		"landmark:kiosk_01_01": ["horseville:fair:regional"],
+		"landmark:kiosk_02_01": ["horseville:fair:drinks"],
+		"landmark:horseville_market": ["horseville:market:produce", "horseville:market:pantry"]
 	},
 	"art_buyers": {
 		"_what": "Shopkeepers who buy Anon's finished paintings (world/painting/art_buyer.gd, M-ACT-03): when she stands within `radius` m of her shop's landmark and Anon is beside her holding a painting, she offers a price (market.gd buy_offer, two minutes); handing it to her completes the sale. price: [min, max] bits, fixed per painting.",
-		"rarity": {"landmark": "landmark:rarityboutique_01", "radius": 14.0, "price": [15, 45]}
+		"charity": {"landmark": "landmark:rarityboutique_01", "radius": 14.0, "price": [15, 45]}
 	},
 	"goods": {
 		"_what": "Proposed shop goods not yet in world/shop/shop_items.gd GOODS (W2-LIFE-ACTIVITIES hook note): row = [name, longest edge in m, price, description], its model, briefcase stack and the display that stocks it.",
-		"canvas": {"row": ["Blank canvas", 0.62, 5, "A fresh canvas for your easel. Hold it to an easel's empty frame to put it up."], "model": "res://world/painting/models/canvas_portrait.glb", "stack": 5, "display": "ponyville:market:goods"}
+		"canvas": {"row": ["Blank canvas", 0.62, 5, "A fresh canvas for your easel. Hold it to an easel's empty frame to put it up."], "model": "res://world/painting/models/canvas_portrait.glb", "stack": 5, "display": "horseville:market:goods"}
 	}
 }

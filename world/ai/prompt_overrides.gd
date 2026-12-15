@@ -109,6 +109,7 @@ static func _load() -> void:
 	if not FileAccess.file_exists(store_path): return
 	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string(store_path))
 	if not doc is Dictionary: return
+	doc = preload("res://world/names/id_alias.gd").rekey(doc)
 	for id: Variant in doc:
 		if doc[id] is String and not entry(str(id)).is_empty(): _overrides[str(id)] = doc[id]
 	_build_rules()

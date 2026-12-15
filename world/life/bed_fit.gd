@@ -9,7 +9,7 @@ extends RefCounted
 ##
 ## Her reach comes from her own skeleton's rest pose (a princess is longer than a mare at the same
 ## size setting), measured once per pony, times how much further the settled lie_down reaches than
-## the rest pose. Measured 2026-11-19 on Fluttershy, Celestia, Luna and Big McIntosh (lying / rest,
+## the rest pose. Measured 2026-11-19 on Flustershy, Celeste, Luna and Big McIntosh (lying / rest,
 ## largest of the four, rounded up): nose 1.15, rump 1.30, sides 1.00.
 const LYING_AHEAD := 1.16
 const LYING_BEHIND := 1.30
@@ -96,7 +96,7 @@ const ACROSS_MAX := .4
 
 ## A bed against a wall or under a sloped roof (the cottage's eave along its side, the hut, the wagon
 ## bunk, the library bed): a big mare fitted to the mattress can still have her head, ears or back in
-## the wall, and the physics then pushes her through the mattress onto the floor (Fluttershy at Hoers
+## the wall, and the physics then pushes her through the mattress onto the floor (Flustershy at Hoers
 ## in her own bed). She is moved toward the foot and across the mattress in CLEAR_STEP x her size
 ## steps, nearest first, never with her root within 10 cm of the mattress edge, to the first spot
 ## where no probe meets anything but the bed and herself; if there is none the fitted rest is kept.

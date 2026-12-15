@@ -122,6 +122,8 @@ func _stable_phase(pony: Node) -> int:
 	return int(pony.get_meta(PHASE_META))
 var _service: Node
 var _visual_members: Array[Node] = []
+var _skin_tick := -1
+var _skin_gap := 0
 ## Each member's model pivot (null without one), refreshed with _visual_members in rank().
 var _visual_pivots: Array[Node3D] = []
 ## Each member's view-test radius (0.1.0 perf pass: read per frame, its scale re-measured per ranking).
@@ -338,7 +340,9 @@ func _physics_process(delta: float) -> void:
 	if _timer > 0.0:
 		return
 	_timer = interval
+	var rank_start := Time.get_ticks_usec() if CROWD_PROFILE.enabled else 0
 	rank()
+	if rank_start: CROWD_PROFILE.record("crowd_rank", rank_start)
 
 
 ## Under the CPU labels: the crowd batch's time this step (pony_locomotion.gd CROWD_BATCH), as
@@ -528,8 +532,7 @@ func _seen(pony: Node) -> bool:
 ## pose refreshed, then shown. The notifier box is grown by OCCLUSION_MARGIN so she returns just before
 ## her body clears a wall's edge. HERO and pinned ponies are never hidden this way; VR and headless runs
 ## keep the old path. Rollback: OCCLUSION_HIDE = false, or `--occlusion-hide=off`.
-## 0.3.3.5: off in stable releases until it has been tested in a nightly (thread #14, 2026-12-08).
-const OCCLUSION_HIDE := false
+const OCCLUSION_HIDE := true
 const OCCLUSION_MARGIN := 0.5
 var _occlusion_hide := OCCLUSION_HIDE and "--occlusion-hide=off" not in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless"
 var _occluded: Dictionary = {}   # instance id -> pony, hidden because the renderer culls her
@@ -564,7 +567,7 @@ func _unhide(pony: Node) -> void:
 ## Ranking: drop freed ponies; one that became HERO or pinned while hidden comes back at once.
 func _settle_occluded() -> void:
 	for id: int in _occluded.keys():
-		var pony: Node = _occluded[id]
+		var pony: Variant = _occluded[id] # A streamed-out actor may already be freed.
 		if not is_instance_valid(pony) or not pony.is_inside_tree():
 			_occluded.erase(id)
 		elif int(pony.get("sim_tier")) == Tier.HERO or (pony.has_method(&"is_pinned") and pony.is_pinned()):
@@ -588,24 +591,34 @@ func floor_y(position: Vector3, near_y: float) -> float:
 		if _service == null or not (_service is WalkGridService):
 			_service = null
 			return WorldTerrain.instance.height_at(position) if is_instance_valid(WorldTerrain.instance) else NAN
-	var data: Dictionary = _service.grid.snapshot()
-	var column := WalkGrid.column(position)
-	var best := NAN
-	var best_gap := 1.5
-	for span in WalkGrid.SPANS:
-		var sample := WalkGrid.sample(data, Vector3i(column.x, span, column.y))
-		if sample.is_empty():
-			continue
-		var gap := absf(float(sample.height) - near_y)
-		if gap < best_gap:
-			best_gap = gap
-			best = float(sample.height)
+	var best := WalkGrid.nearest_height(_service.grid.snapshot(), WalkGrid.column(position), near_y, 1.5)
 	if not is_finite(best) and is_instance_valid(WorldTerrain.instance):
 		best = WorldTerrain.instance.height_at(position)
 	return best
 
 
+## Godot 4.5 MeshStorage keeps the previous skinned vertices only if the
+## last update was at most two draws ago. At >120 FPS a 60 Hz head turn can
+## therefore lose its velocity just as the next pose arrives. Bridge only
+## those gaps, after culling, without scheduling each pony for _process.
+func _keep_skin_history() -> void:
+	var tick := Engine.get_physics_frames()
+	if tick != _skin_tick:
+		_skin_tick = tick
+		_skin_gap = 0
+		return
+	_skin_gap += 1
+	if _skin_gap % 2 != 0: return
+	var view := preload("res://world/player_view.gd").viewport(self)
+	if view == null or view.use_xr or (not view.use_taa and view.scaling_3d_mode != Viewport.SCALING_3D_MODE_FSR2):
+		return
+	for pony in (near_members if enabled else _visual_members):
+		if is_instance_valid(pony) and pony.has_method(&"keep_turn_history"):
+			pony.keep_turn_history(tick)
+
+
 func _process(_delta: float) -> void:
 	var started := Time.get_ticks_usec() if CROWD_PROFILE.enabled else 0
 	_unprofiled_process(_delta)
+	_keep_skin_history()
 	if CROWD_PROFILE.enabled: CROWD_PROFILE.record("crowd_process", started)

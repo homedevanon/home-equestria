@@ -10,7 +10,7 @@ const GOLD := Color("edd6a2")
 const CHECK_SECONDS := 0.25
 ## The pay note stays this long, then counts as seen.
 const PAID_SECONDS := 7.0
-const TITLES := {"welcome": "Ponyville Day Spa", "pick_file": "Hoof filing", "pick_file_case": "Hoof filing",
+const TITLES := {"welcome": "Horseville Day Spa", "pick_file": "Hoof filing", "pick_file_case": "Hoof filing",
 	"pick_file_room": "Hoof filing", "file": "Hoof filing",
 	"rub": "Hoof massage", "wings": "Wing care", "paid": "Paid!"}
 

@@ -16,7 +16,7 @@ func clear() -> void:
 ## 2026-11-19 (tools/interiors_nav/test_upstairs_exit.gd --house=library): a pony waiting inside
 ## for the door's passage ticket stands beside the doorway, often on the ticket holder's own way
 ## from the stairs to the door. She has a destination, so she could never be asked to step aside,
-## and the holder pressed against her until her own trip gave up (Twilight and Spike, 20 to 40 s).
+## and the holder pressed against her until her own trip gave up (Purple Smart and Spike, 20 to 40 s).
 ## A leaving pony that only waits for the door now steps aside like an idle one; her trip resumes
 ## where it was. Rollback: DOOR_WAITERS_YIELD = false.
 static var DOOR_WAITERS_YIELD := true

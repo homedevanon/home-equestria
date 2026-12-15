@@ -113,7 +113,7 @@ Dictionary PonyAirNavigation::plan(int64_t p_id, const Vector3 &p_from, const Ve
 	}
 	const nav_air::AirRoute &route = search.route();
 	Flyer &flyer = flyers[p_id];
-	flyer.profile = dash ? nav_air::AirFlightProfile::rainbow_dash(body_scale) : nav_air::AirFlightProfile::pegasus(body_scale);
+	flyer.profile = dash ? nav_air::AirFlightProfile::blue_fast(body_scale) : nav_air::AirFlightProfile::pegasus(body_scale);
 	nav_air::AirPrepareOptions prepare;
 	prepare.cruise_speed = float(number(p_options, "cruise_speed", 0.0));
 	nav_air::AirFollowCorridor corridor;

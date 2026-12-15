@@ -10,7 +10,7 @@ signal rebuild_started
 const CACHE_VERSION := 8
 const WATER_MASK := 1 << 15
 ## Resident chunks, ~250 KB each (arrays + published view): 384 is ~95 MB and holds a
-## ~300 m town; 128 thrashed Ponyville's working set. One route still asks for at most
+## ~300 m town; 128 thrashed Horseville's working set. One route still asks for at most
 ## ROUTE_CHUNKS, so the planner's reach is unchanged. Desktop keeps 768 (~190 MB): at 384 the
 ## town still evicted and reloaded chunks every step, 0.8 ms per physics step with a warm cache
 ## (2026-10-23 CPU pass). Quest keeps 384 for its memory.
@@ -278,7 +278,7 @@ func _setup_geometry() -> void:
 	# older build that still reads those folders).
 	if chunk_keys: _cache_dir = "user://navigation/walkgrid/%s_chunks" % zone_id
 	if chunk_keys and BAKED_GRID and not ("--no-baked-walk-grid" in OS.get_cmdline_user_args()):
-		_baked_path = BAKE.path_for(zone_id)
+		_baked_path = BAKE.path_for(zone_id, is_instance_valid(WorldTerrain.instance) and WorldTerrain.instance.half_res)
 		_baked = BAKE.read_index(_baked_path, KEYS.KEY_VERSION)
 	# A town shipped baked stays resident on desktop: the cap covers its whole footprint, so a chunk
 	# loaded once is never evicted and reloaded while routes cross the town (the crowd spot of the
@@ -286,10 +286,8 @@ func _setup_geometry() -> void:
 	# each change re-snapshot and re-synced the native grid). Costs about 125 KB a chunk held
 	# (walk_grid.md has the measured figure). The Quest keeps its cap. Rollback:
 	# RESIDENT_BAKED = false, or `-- --walk-grid-resident=off` for one launch.
-	# A town with no bake but with per-chunk keyed caches stays resident too (2026-12-03): the
-	# Ponyville Overhaul compat copy turns BAKED_GRID off (the shipped bake is the old town), which
-	# left the desktop at the 768 cap and reloading about 75 chunks a second in play (session log:
-	# loaded 28,343 for 2,489 keys). The margin is 256 because routes step outside the zone bounds.
+	# Keyed chunks can stay resident even when no matching survey ships.
+	# The margin covers the routes that cross the edge of the zone.
 	if RESIDENT_BAKED and (not _baked.is_empty() or chunk_keys) and not OS.has_feature("android") \
 			and not ("--walk-grid-resident=off" in OS.get_cmdline_user_args()):
 		var a := WalkGrid.chunk_of(WalkGrid.column(bounds.position))
@@ -304,8 +302,14 @@ func _setup_geometry() -> void:
 	_derive_base = _derive_signature()
 
 var _quality_node: Node
+const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd")
+## A bounded live batch runs the first block here and three more in the shared pool.
+## The Overhaul enables this only for its native surface merge. Offline bakes keep
+## the original large batches and the serial fallback keeps its per-column deadline.
+var _bounded_sampling := false
 
 func _physics_process(delta: float) -> void:
+	var profile_start := Time.get_ticks_usec() if CPU_PROFILE.enabled else 0
 	_poll_io()
 	_paint_timer -= delta
 	if _paint_timer <= 0.0:
@@ -428,7 +432,12 @@ func _physics_process(delta: float) -> void:
 	var door_checked := Vector2i(2147483647, 2147483647)
 	# With the draw window in use, columns are sampled on a worker while the frame renders.
 	var on_main := not _draw_window_active()
-	while on_main and not _queue.is_empty() and Time.get_ticks_usec()-start < budget and count < 128 * 6:
+	# The native pool checks its deadline between waves. Do not start another
+	# 4 x 16 columns for a background job with only a few microseconds left.
+	var column_cap := 128 * 6
+	if _bounded_sampling and budget <= base_budget:
+		column_cap = 128 if route_work else 64
+	while on_main and not _queue.is_empty() and Time.get_ticks_usec()-start < budget and count < column_cap:
 		var coord := _queue[0]
 		if not grid.chunks.has(coord): _queue.pop_front(); _column = 0; continue
 		var chunk: WalkChunk = grid.chunks[coord]
@@ -440,7 +449,7 @@ func _physics_process(delta: float) -> void:
 			# dev 2026-10-20 multithreading: one native call samples this chunk's columns until the
 			# budget or the per-tick column cap runs out (same rays, parameters and order).
 			sampled = _column_sampler.sample(get_world_3d().direct_space_state, _ray, _volume, chunk, _column,
-				mini(WalkGrid.CHUNK_CELLS*WalkGrid.CHUNK_CELLS-_column, 128*6-count), start+budget, bounds, _blockers.values(),
+				mini(WalkGrid.CHUNK_CELLS*WalkGrid.CHUNK_CELLS-_column, column_cap-count), start+budget, bounds, _blockers.values(),
 				WorldTerrain.instance if is_instance_valid(WorldTerrain.instance) else null)
 		if sampled <= 0:
 			_sample_column(chunk,_column)
@@ -481,6 +490,7 @@ func _physics_process(delta: float) -> void:
 				break
 			_worker = WorkerThreadPool.add_task(_search.bind(snapshot,job),false,"Pony terrain route")
 			break
+	if profile_start: CPU_PROFILE.record("nav_walk_grid", profile_start)
 
 ## `sampled` more columns of the queue head are done; a finished chunk goes on to painting.
 func _advance_sampling(coord: Vector2i, chunk: WalkChunk, sampled: int, start: int, end_key: Variant = null) -> void:

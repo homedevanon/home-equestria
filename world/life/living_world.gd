@@ -411,6 +411,12 @@ func _choose_activity(resident: Dictionary) -> Dictionary:
 	var count := places.size() * kinds.size()
 	var best: Dictionary = {}
 	var best_score := -INF
+	# Only this review shares the roster. The next pony can already see new
+	# reservations or a different set of available friends.
+	var invitations := {}
+	# The same place can be scored for several kinds. Resident positions and
+	# activity stages do not change until this decision has returned.
+	var settled_by_place := {}
 	# Always consider the nearest available places as well as the rotating
 	# discovery window. Alphabetical slices alone skipped nearby hangouts and
 	# filled the town's route queue with simultaneous 100-180m errands.
@@ -454,10 +460,12 @@ func _choose_activity(resident: Dictionary) -> Dictionary:
 			continue
 		# Company needs actual company. Count willing, available neighbours before
 		# scoring: an empty private spot must not beat a reachable social outing.
-		var companions := _choose_companions(resident, {"kind":kind,"place":place.id})
+		var companions := _companions_for(resident, place, kind, invitations)
 		if kind == "company" and companions.is_empty():
 			continue
-		var settled:=_settled_place(place,resident.id)
+		if not settled_by_place.has(place.id):
+			settled_by_place[place.id] = _settled_place(place, resident.id)
+		var settled: bool = settled_by_place[place.id]
 		var returning:=int(resident.get("wander_stops",0))>=3 and settled
 		if (place.region==resident.region and distance > 180 and not returning) or distance < float(KINDS[kind].get("min_distance", 0)):
 			continue
@@ -491,49 +499,74 @@ func _choose_activity(resident: Dictionary) -> Dictionary:
 			best = {"kind": kind, "place": place.id}
 	return best
 
+## The caller already sorted ids, so equal distances keep id order. Only
+## insert into the bounded shortlist. A home displaced by a closer place
+## must still be offered after the shortlist, in the original id order.
 func _local_places(places: Array, resident: Dictionary) -> Array:
+	var limit := 3
+	var home_tag := "home:" + str(resident.id)
+	var homes: Array[String] = []
 	var nearby: Array = []
+	var distances: Array[float] = []
 	var origin := point(resident.position)
 	for place_id: String in places:
 		var candidate: Dictionary = state.places[place_id]
 		if candidate.region != resident.region or not candidate.enabled or not candidate.reserved.is_empty(): continue
-		nearby.append({"id":place_id,"distance":origin.distance_squared_to(point(candidate.position))})
-		nearby.sort_custom(func(a,b): return a.distance < b.distance if a.distance != b.distance else a.id < b.id)
-		nearby.resize(mini(3,nearby.size()))
-	# Her own house is always a candidate, wherever she is in town.
-	for place_id: String in places:
-		var own: Dictionary = state.places[place_id]
-		if "home:" + str(resident.id) in own.tags and own.region == resident.region and own.enabled and own.reserved.is_empty() \
-				and not nearby.any(func(entry): return entry.id == place_id):
-			nearby.append({"id":place_id,"distance":0.0})
-	return nearby.map(func(entry): return entry.id)
+		if home_tag in candidate.tags: homes.append(place_id)
+		var distance := origin.distance_squared_to(point(candidate.position))
+		var slot := nearby.size()
+		if slot == limit and distance >= distances[slot - 1]: continue
+		while slot > 0 and distance < distances[slot - 1]:
+			slot -= 1
+		if nearby.size() == limit:
+			nearby.pop_back()
+			distances.pop_back()
+		nearby.insert(slot, place_id)
+		distances.insert(slot, distance)
+	for home: String in homes:
+		if home not in nearby: nearby.append(home)
+	return nearby
 
 func _choose_companions(resident: Dictionary, choice: Dictionary) -> Array:
 	if not social_enabled:
 		return []
-	var place: Dictionary = state.places[choice.place]
-	# Regional visits join company at the destination.
-	if place.region!=resident.region:return []
-	var has_friends: bool = resident.get("company_with", []).any(func(peer): return _sticky(resident, peer))
-	if not KINDS[choice.kind].company or (float(resident.wants.social) <= .35 and not has_friends):
+	# Recheck the selected outing against live records before proposing it.
+	return _companions_for(resident, state.places[choice.place], choice.kind, {})
+
+func _companions_for(resident: Dictionary, place: Dictionary, kind: String, invitations: Dictionary) -> Array:
+	if not social_enabled or place.region != resident.region or not KINDS[kind].company:
 		return []
 	if int(place.capacity) - place.reserved.size() < 2:
 		return []
-	var candidates: Array = []
 	var count := mini(int(resident.profile.get("group_size", 3)), int(place.capacity)) - 1
-	# ponytail: one roster scan per invitation; index nearby residents if the
-	# 512-resident performance fixture shows this exceeds the simulation budget.
+	if count <= 0: return []
+	if invitations.is_empty():
+		invitations.ranked = _rank_invitees(resident)
+	var companions: Array = []
+	for candidate: Dictionary in invitations.ranked:
+		if not _can_join(candidate.peer, place, kind): continue
+		companions.append(candidate.id)
+		if companions.size() == count: break
+	return companions
+
+## Willingness and the score depend only on the pair during a review. Filter
+## the ranked list for each destination so an unreachable friend leaves room
+## for the next one, even when an outing needs a certified itinerary.
+func _rank_invitees(resident: Dictionary) -> Array:
+	if float(resident.wants.social) <= .35 and not resident.get("company_with", []).any(func(peer): return _sticky(resident, peer)):
+		return []
+	var candidates: Array = []
+	var friends: Dictionary = resident.profile.get("friends", {})
 	for peer: Dictionary in state.residents.values():
-		if peer.id == resident.id or peer.region != resident.region or not _can_join(peer, place, choice.kind):
+		if peer.id == resident.id or peer.region != resident.region or not _available(peer):
 			continue
 		if not _accepts_invitation(peer, resident):
 			continue
-		var score := float(resident.profile.get("friends", {}).get(peer.id, 0)) + _roll(resident.id, peer.id) * .3
+		var score := float(friends.get(peer.id, 0)) + _roll(resident.id, peer.id) * .3
 		if _sticky(resident, peer.id): score += 2.0
-		candidates.append({"id": peer.id, "score": score})
-		candidates.sort_custom(func(a, b): return a.score > b.score if a.score != b.score else a.id < b.id)
-		candidates.resize(mini(count, candidates.size()))
-	return candidates.map(func(candidate): return candidate.id)
+		candidates.append({"id": peer.id, "peer": peer, "score": score})
+	candidates.sort_custom(func(a, b): return a.score > b.score if a.score != b.score else a.id < b.id)
+	return candidates
 
 ## `day_busy`: on a step of her day plan (world/life/day); `asleep`: in bed or on her way
 ## there (world/life/night_rest.gd). Both hold unloaded residents too.
@@ -541,7 +574,10 @@ static func _available(resident: Dictionary) -> bool:
 	return not resident.paused and resident.activity.is_empty() and not resident.get("day_busy", false) and not resident.get("asleep", false)
 
 static func _supports(place: Dictionary, kind: String) -> bool:
-	return place.enabled and KINDS[kind].tags.all(func(tag): return tag in place.tags)
+	if not place.enabled: return false
+	for tag: Variant in KINDS[kind].tags:
+		if tag not in place.tags: return false
+	return true
 
 func _can_join(resident: Dictionary, place: Dictionary, kind := "company") -> bool:
 	if not _available(resident):

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Who the player is in a world (dev 2026-10-01, docs/ANONPONY_DESIGN_2026_10_01.md section 2):
 ## human Anon, or AnonPony with a chosen race, sex, age and eye colour. Everything else about
-## AnonPony is fixed (green coat, messy black mane, question-mark cutie mark).
+## AnonPony is fixed (green coat, messy black mane, question-mark flank mark).
 ##
 ## Stored in the world context as state["player_form"]. An absent key is human: every world and
 ## save from before this change stays human. {"kind": "human"} means Anon was chosen in the
@@ -117,7 +117,7 @@ static func pronouns(form: Dictionary) -> Dictionary:
 static func describe(form: Dictionary) -> String:
 	if not is_pony(form): return "a human"
 	var race: String = RACE_WORDS.get(str(form.get("race", "")), RACE_WORDS.earth)
-	return "a light green %s %s with %s eyes, a messy black mane and a question-mark cutie mark" % [
+	return "a light green %s %s with %s eyes, a messy black mane and a question-mark flank mark" % [
 		race, pronouns(form).noun, eye_label(str(form.get("eyes", ""))).to_lower()]
 
 ## Typed input from the command line: "human" or "pony:<race>,<sex>,<age>,<eyes>", strictly

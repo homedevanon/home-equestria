@@ -324,6 +324,24 @@ func foot_target(foot: int, frame: Transform3D, scale: float, delta: float) -> T
 		return Transform3D(animated.basis, animated.origin + Vector3(lock["shift"]) * (1.0 - t))
 	return animated
 
+## Foot locks are expressed in world metres. Move them with the floor
+## before testing the next animation sample against the old ankle.
+func carry_locks(before: Vector3, after: Vector3, turn: Basis, reset: bool) -> void:
+	for lock: Dictionary in _locks:
+		if reset:
+			lock.clear()
+			continue
+		if lock.has("ankle"):
+			lock.ankle = after + turn * (Vector3(lock.ankle) - before)
+			lock.ball = after + turn * (Vector3(lock.ball) - before)
+		if lock.has("shift"): lock.shift = turn * Vector3(lock.shift)
+
+
+## Even with zero blend, an offset from the last stride may still be easing out.
+func has_foot_offsets() -> bool:
+	return not _locks[0].is_empty() or not _locks[1].is_empty()
+
+
 ## A foot is held in place this tick.
 func foot_locked(foot: int) -> bool:
 	return _locks[foot].has("ankle")

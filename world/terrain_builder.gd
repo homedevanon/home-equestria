@@ -9,7 +9,7 @@ extends RefCounted
 ## ~108 m. tools/fit_terrain.gd measures the correct offset against the zone's
 ## own buildings, and the result is stored in the zone's zone.json.
 
-## Two facts fix the placement, both verified against Ponyville's GLB rather than
+## Two facts fix the placement, both verified against Horseville's GLB rather than
 ## assumed:
 ##
 ## 1. AssetRipper's Unity->GLTF handedness conversion negates **X**, not Z. The
@@ -17,7 +17,7 @@ extends RefCounted
 ##    scene, with Y and Z untouched. So the terrain grows along -X and +Z from
 ##    its origin corner.
 ## 2. Unity Terrain ignores its transform's scale -- TerrainData.size is
-##    authoritative. Ponyville's node carries scale 0.749, and applying it is what
+##    authoritative. Horseville's node carries scale 0.749, and applying it is what
 ##    put the ground ~108 m out. Only the position is used.
 const SIGN_X := -1.0
 const SIGN_Z := 1.0

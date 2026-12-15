@@ -1,5 +1,5 @@
 extends RefCounted
-## Rainbow Dash's Cloudominium surfaces (dev 2026-09-28): one cached material per contract name.
+## Blue Fast's Cloudominium surfaces (dev 2026-09-28): one cached material per contract name.
 ## Painted walls, floors and ceilings read SVG art in the shared room frame (room_surface), so it
 ## continues across every piece whatever its UVs. Furniture paint maps in each mesh's own space
 ## (object_art, cloud, amp_face) so BoxMesh UV atlases do not split it.
@@ -114,8 +114,8 @@ static func _make(name: String) -> Material:
 			return _fabric(Color("f3a5c9"), 0.25)
 		"poster_wonderbolts":
 			return _picture("poster_wonderbolts.svg", 0.8)
-		"banner_celestia":
-			return _picture("banner_celestia.svg", 0.95)
+		"banner_celeste":
+			return _picture("banner_celeste.svg", 0.95)
 		"statue":
 			return _plain(Color("50545e"), 0.72, 0.35)
 		"stone":

@@ -116,6 +116,15 @@ static func _first(keys: Dictionary) -> Vector2i:
 
 func _flush_near(key: Vector2i) -> void:
 	var record: Dictionary=batches[key]
+	# New cells reach this point in far_index insertion order. Any edit or
+	# removal invalidates the entire tile prefix, including equal-sized
+	# replacements whose transforms or species may have changed.
+	var tile: Dictionary = far.get(_far_key(key), {})
+	if tile.has("merged"):
+		if record.has("near_groups") or record.cells.is_empty():
+			tile.erase("merged")
+		else:
+			tile.incoming[key] = true
 	var merged:={}
 	if share_single_cell and record.cells.size()==1 and record.cells.has(key):
 		# The batch is its own cell (_key is the identity): the merge would copy every transform
@@ -231,32 +240,40 @@ func _add_level(holder:Node3D,group:Dictionary,level:Dictionary,shared_bounds:AA
 func _flush_far(fkey: Vector2i) -> void:
 	_far_selection_dirty = true
 	var origin:=Vector3(fkey.x*FAR_SPAN,0,fkey.y*FAR_SPAN)
-	var merged:={}
-	for key: Vector2i in far_index.get(fkey,{}):
+	# During a fill, a tile is usually an append to the same immutable
+	# cells. Keep their spans, packed chunks and bounds in insertion order.
+	# A cell edit or a change of representation rebuilds from far_index.
+	var previous: Dictionary = far.get(fkey, {})
+	var append_only := previous.has("merged") and bool(previous.use_impostors) == impostors
+	var merged: Dictionary = previous.merged if append_only else {}
+	var keys: Dictionary = previous.incoming if append_only else far_index.get(fkey, {})
+	for key: Vector2i in keys:
 		for id: String in batches[key].far_groups:
-			var group: Dictionary=batches[key].far_groups[id]
-			if not merged.has(id):merged[id]={"entry":group.entry,"level":group.level,"scale":1.0,"sources":[],"spans":[],"count":0}
-			var target: Dictionary=merged[id]
-			target.spans.append({"start":target.count,"count":group.transforms.size(),"centre":group.centre,"threshold":group.threshold,"state":-1,"reach":0.0})
-			target.count+=group.transforms.size()
-			target.scale=maxf(target.scale,group.scale)
-			target.sources.append(group)
-	var previous: Dictionary=far.get(fkey,{})
-	if is_instance_valid(previous.get("node")):previous.node.queue_free()
-	if merged.is_empty():far.erase(fkey);return
-	var holder:=Node3D.new();holder.position=origin
-	var record:={"node":holder,"species":[]}
+			var source: Dictionary = batches[key].far_groups[id]
+			if not merged.has(id):
+				merged[id] = {"entry":source.entry, "level":source.level, "scale":1.0,
+					"caches":[], "spans":[], "count":0, "parts":{},
+					"card":IMPOSTORS.mesh(str(source.entry.id)) if impostors else null}
+			var target: Dictionary = merged[id]
+			var cache := _far_cache(source, origin, target.level.parts, target.card)
+			target.spans.append({"start":target.count, "count":source.transforms.size(),
+				"centre":source.centre, "threshold":source.threshold, "state":-1, "reach":cache.reach})
+			target.caches.append(cache)
+			target.count += source.transforms.size()
+			target.scale = maxf(target.scale, source.scale)
+	if is_instance_valid(previous.get("node")): previous.node.queue_free()
+	if merged.is_empty(): far.erase(fkey); return
+	var holder := Node3D.new(); holder.position = origin
+	var record := {"node":holder, "species":[], "merged":merged, "incoming":{}, "use_impostors":impostors}
+	var camera := preload("res://world/player_view.gd").camera(self)
 	for group: Dictionary in merged.values():
-		var impostor: Mesh=IMPOSTORS.mesh(str(group.entry.id)) if impostors else null
-		var parts: Array=group.level.parts
-		var caches:=[]
-		for i in group.sources.size():
-			var cache:=_far_cache(group.sources[i],origin,parts,impostor)
-			group.spans[i].reach=cache.reach;caches.append(cache)
+		var impostor: Mesh = group.card
+		var parts: Array = group.level.parts
+		var caches: Array = group.caches
 		var entry:={"spans":group.spans,"meshes":[],"impostor":[],"id":str(group.entry.id)}
 		for p in parts.size():
 			var mesh: Mesh=parts[p][0] if impostor==null else IMPOSTORS.fading(parts[p][0],str(group.entry.id))
-			var built:=_far_instance(mesh,caches,p,group,group.scale,1.0)
+			var built:=_far_instance(mesh,caches,p,group,group.scale,1.0,camera==null)
 			built[0].set_meta("painted_lod",group.level.get("lod",0))
 			# A far tile is one 512 m object: casting, it drew every tree in it into each shadow
 			# cascade, though the sun's shadows end at 200 m (the Everfree opening, dev 2026-10-01).
@@ -264,16 +281,18 @@ func _flush_far(fkey: Vector2i) -> void:
 			holder.add_child(built[0]);entry.meshes.append(built)
 		if impostor!=null:
 			# Two triangles per tree past the hand-over; nothing that far casts into the shadow maps.
-			var built:=_far_instance(impostor,caches,-1,group,group.scale,group.scale*float(impostor.get_aabb().size.x))
+			var built:=_far_instance(impostor,caches,-1,group,group.scale,group.scale*float(impostor.get_aabb().size.x),camera==null)
 			var instance: MultiMeshInstance3D=built[0]
 			instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			instance.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 			instance.set_meta("painted_lod",IMPOSTOR_LOD)
 			holder.add_child(instance);entry.impostor=built
 		record.species.append(entry)
-	add_child(holder);far[fkey]=record
-	var camera:=preload("res://world/player_view.gd").camera(self)
+	# With a camera, _sync_far writes the compacted buffer before the
+	# holder enters the scene. Avoid uploading all trees only to overwrite
+	# them immediately. Headless builders keep the original full buffer.
 	if camera!=null:_sync_far(record,camera.global_position,true)
+	add_child(holder);far[fkey]=record
 
 ## One batch's far group placed in its far tile: per part the instance buffer and the merged
 ## bounds of that part's mesh, the impostor's likewise, and the span's reach. Kept on the group,
@@ -307,24 +326,40 @@ func _far_cache(group: Dictionary,origin: Vector3,parts: Array,impostor: Mesh)->
 ## One MultiMeshInstance3D for a far tile species (a part index, or -1 for its impostor) from the
 ## batches' cached buffers, plus those buffers as the per-span chunks _pack uses; `grow` pads
 ## bounds (impostors turn about Y).
-func _far_instance(mesh: Mesh,caches: Array,part: int,group: Dictionary,scale: float,grow: float)->Array:
-	var data:=PackedFloat32Array();var chunks:=[]
-	var bounds:=AABB();var first:=true
-	for cache: Dictionary in caches:
+func _far_instance(mesh: Mesh,caches: Array,part: int,group: Dictionary,scale: float,grow: float,upload_full := true)->Array:
+	# A replacement gets a fresh group. Appended spans can extend the
+	# previous bounds in the exact same order as a complete rebuild.
+	var parts: Dictionary = group.get("parts", {})
+	var previous: Dictionary = parts.get(part, {})
+	var chunks: Array = previous.get("chunks", [])
+	var bounds: AABB = previous.get("bounds", AABB())
+	var first: bool = previous.get("first", true)
+	for i in range(chunks.size(), caches.size()):
+		var cache: Dictionary = caches[i]
 		var chunk: PackedFloat32Array=cache.chunks[part] if part>=0 else cache.impostor_chunk
-		data.append_array(chunk);chunks.append(chunk)
+		chunks.append(chunk)
 		if chunk.is_empty():continue
 		var box: AABB=cache.boxes[part] if part>=0 else cache.impostor_box
 		bounds=box if first else bounds.merge(box);first=false
+	parts[part] = {"chunks":chunks, "bounds":bounds, "first":first}
 	var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=mesh;mm.instance_count=int(group.count)
-	mm.buffer=data
+	if upload_full:
+		var data := PackedFloat32Array()
+		for chunk: PackedFloat32Array in chunks: data.append_array(chunk)
+		mm.buffer = data
 	mm.custom_aabb=bounds.grow(maxf(1.0,grow))
 	var instance:=MultiMeshInstance3D.new();instance.multimesh=mm;instance.lod_bias=scale
 	# Compaction reuses indices for unrelated stationary trees; interpolating their
 	# transforms invents moving/scaled canopy geometry between physics ticks.
 	instance.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	instance.set_meta("painted_tree_id",group.entry.id)
-	return [instance,chunks]
+	# Retain references to existing per-span AABBs for partial selections.
+	# The foliage atlas turns toward the eye on both axes. The half diagonal
+	# covers every quad corner even when the camera looks straight down.
+	var pad := maxf(1.0, grow)
+	if mesh is QuadMesh:
+		pad = maxf(pad, (mesh as QuadMesh).size.length() * 0.5 * scale)
+	return [instance, chunks, caches, part, pad, mm.custom_aabb]
 
 ## MultiMesh.buffer layout, the 3x4 matrix row by row (the floats set_instance_transform writes),
 ## for each transform times `part`; `multiply` off packs them as given (bit-identical, signed zeros too).
@@ -378,13 +413,17 @@ func _profiled_process(_delta: float) -> void:
 ## so hidden trees cost nothing on the GPU.
 func _sync_far(record: Dictionary,eye: Vector3,force: bool)->void:
 	# margin = smallest |distance - boundary| at the last pass: a smaller eye move cannot change a state.
-	if not force and record.has("eye") and eye.distance_to(record.eye)<record.margin:return
+	# A tile assembled between cameras has full buffers. Even if old span
+	# states happen to agree, repack it on the first camera selection.
+	var first_selection := force or not record.has("eye")
+	if not first_selection and eye.distance_to(record.eye)<record.margin:return
 	record.eye=eye
 	var margin:=INF
 	for species: Dictionary in record.species:
 		var band:=IMPOSTORS.band_for(str(species.get("id","")))
 		var has_impostor: bool=not species.impostor.is_empty()
-		var changed:=force
+		var mesh_changed := first_selection
+		var card_changed := first_selection
 		for span: Dictionary in species.spans:
 			var d:=eye.distance_to(span.centre)
 			var state:=1
@@ -393,10 +432,16 @@ func _sync_far(record: Dictionary,eye: Vector3,force: bool)->void:
 			elif has_impostor:
 				margin=minf(margin,minf(absf(d+span.reach-band.x),absf(d-span.reach-band.y)))
 				state=1 if d+span.reach<band.x else (3 if d-span.reach>band.y else 2)
-			if state!=span.state:span.state=state;changed=true
-		if not changed:continue
-		for pair: Array in species.meshes:_pack(pair,species.spans,[1,2])
-		if has_impostor:_pack(species.impostor,species.spans,[2,3])
+			var old: int = span.state
+			if state == old: continue
+			span.state = state
+			# Crossing only one edge of a fade changes one buffer. The
+			# other still has the same spans, transforms and bounds.
+			if (state == 1 or state == 2) != (old == 1 or old == 2): mesh_changed = true
+			if (state >= 2) != (old >= 2): card_changed = true
+		if mesh_changed:
+			for pair: Array in species.meshes: _pack(pair, species.spans, [1, 2])
+		if has_impostor and card_changed: _pack(species.impostor, species.spans, [2, 3])
 	record.margin=margin
 
 func _pack(pair: Array,spans: Array,states: Array)->void:
@@ -404,6 +449,24 @@ func _pack(pair: Array,spans: Array,states: Array)->void:
 	var data:=PackedFloat32Array();var used:=0
 	for i in spans.size():
 		if spans[i].state in states:data.append_array(chunks[i]);used+=int(spans[i].count)
+	# A mixed tile can have its entire mesh population behind the viewer
+	# while the impostors in front keep the original 512 m box on screen.
+	# Tighten only during a repack. Keep the full box for an all-visible
+	# batch, and leave the 32 m near/far selection centres untouched.
+	var full: AABB = pair[5]
+	var bounds := full
+	if used > 0 and used < mm.instance_count:
+		var caches: Array = pair[2]
+		var part: int = pair[3]
+		var first := true
+		for i in spans.size():
+			if spans[i].state not in states: continue
+			var cache: Dictionary = caches[i]
+			var box: AABB = cache.boxes[part] if part >= 0 else cache.impostor_box
+			bounds = box if first else bounds.merge(box)
+			first = false
+		bounds = bounds.grow(pair[4]).intersection(full)
+	if mm.custom_aabb != bounds: mm.custom_aabb = bounds
 	data.resize(mm.instance_count*12)
 	mm.buffer=data;mm.visible_instance_count=used
 	instance.visible=used>0

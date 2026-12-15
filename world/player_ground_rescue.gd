@@ -1,6 +1,6 @@
 extends Node
 ## Puts the player back on the ground when he ends up under the world (dev 2026-10-18: "im stuck
-## under the map": an autosave at y -53 under Ponyville, 40 m below the surface, with no way up
+## under the map": an autosave at y -53 under Horseville, 40 m below the surface, with no way up
 ## because the world is solid from below too). Twice a second: if he is more than DEPTH below
 ## the terrain heightmap (far below: future pits, cellars or holes in the ground never trigger it,
 ## dev) and not inside a house, he goes back to the last place he stood on solid
@@ -32,12 +32,24 @@ func _physics_process(delta: float) -> void:
 		if body == null or body.is_on_floor(): _last_good = at
 		return
 	if at.y > ground - DEPTH or HOUSE.at(get_tree(), at) != null: return
+	if _in_gallery(player, at): return
 	var to := _last_good if _last_good.is_finite() and Vector2(_last_good.x - at.x, _last_good.z - at.z).length() < 200.0 else _open_ground(at)
 	if not to.is_finite(): return
 	print("[player] under the ground at %s (surface %.1f): back up to %s" % [at, ground, to])
 	player.global_position = to + Vector3.UP * 0.2
 	if body != null: body.velocity = Vector3.ZERO
 	if player.has_method("reset_physics_interpolation"): player.reset_physics_interpolation()
+
+## Heightfields also span the railway tunnels. Only a real floor immediately
+## below a rider or pedestrian exempts this sample. A fall below the lining
+## must still trigger normal recovery, even while a train is nearby.
+func _in_gallery(player: Node3D, at: Vector3) -> bool:
+	var space := player.get_world_3d().direct_space_state
+	var probe := PhysicsRayQueryParameters3D.create(at + Vector3.UP*.08, at - Vector3.UP*5.4, 1)
+	var foot := space.intersect_ray(probe)
+	if foot.is_empty(): return false
+	var solid := foot.collider as Node
+	return solid != null and (solid.has_meta(&"bore") or solid.has_meta(&"express_deck"))
 
 ## The first point near `at` where a ray from high above lands on the ground itself (within
 ## 0.6 m of the heightmap), not on a roof.

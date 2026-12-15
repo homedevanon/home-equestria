@@ -2,7 +2,7 @@ extends RefCounted
 ## Serializable orchard ledger; no nodes, wallet calls or filesystem access.
 const VERSION: int = 2
 const REWARD: int = 20
-## Baskets (trees) Applejack takes on per in-game day (dev 2026-10-26, player bug board #16: 20 bits
+## Baskets (trees) Applesack takes on per in-game day (dev 2026-10-26, player bug board #16: 20 bits
 ## a basket, six a day). Each tree row remembers the day it was started ("day", optional in older
 ## saves); an unfinished basket can always be finished.
 const DAILY_BASKETS: int = 6
@@ -17,7 +17,7 @@ var reward: int = REWARD
 
 ## Trees fruit from spring to autumn and stand bare in winter (dev 2026-10-28: a new game starts
 ## in spring, and autumn-only apples left the job empty for 40 in-game days). "cycle" is the day
-## number, so every basket has its own receipt; "season" paces Applejack's invitation. The season
+## number, so every basket has its own receipt; "season" paces Applesack's invitation. The season
 ## is world/seasons/season_state.gd's formula, F1 offset included (M-SEA-04).
 static func calendar(day: float, season_days: int) -> Dictionary:
 	var season: int = SEASON_STATE.count_for(int(floor(maxf(day, 0.0))), season_days, SEASON_STATE.current_offset())

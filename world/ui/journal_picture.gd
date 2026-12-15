@@ -1,7 +1,7 @@
 extends Node
 ## A journal page (world/ui/journal_page.gd) drawn as a picture to share (dev 2026-10-28: "a cool
 ## format to show to others"): the logo, the world and who was there on top, then the talk as chat
-## bubbles (ponies on the left with their cutie mark, the player on the right) or as a script, and
+## bubbles (ponies on the left with their flank mark, the player on the right) or as a script, and
 ## the moments in between. Eleven pony looks, three widths, three text sizes, and every part can be
 ## left out (dev 2026-10-28: "more log styles, allow option to remove the logo, date and such"); the
 ## choices are kept in user://journal_picture.cfg. Laid out once in an off-screen SubViewport at its
@@ -13,6 +13,7 @@ const DATA := preload("res://world/ui/journal_data.gd")
 const RT := preload("res://world/perf/render_thread.gd")
 const PONY_DATA := preload("res://world/ui/pony_map_data.gd")
 const OVERHEAD := preload("res://world/ai/overhead_dialogue.gd")
+const NAMES := preload("res://world/names/names.gd")
 const LOGO := preload("res://world/ui/title/logo.png")
 const OPTIONS_PATH := "user://journal_picture.cfg"
 ## What a picture shows and how; the studio (journal_page.gd) edits these.
@@ -29,15 +30,15 @@ const TEXT_SIZE := 25
 const NAME_SIZE := 27
 const PORTRAIT := 62
 const CAST_SHOWN := 8
-## [key, name, pony whose cutie mark stands for it ("" = its icon), icon] in the studio's order.
+## [key, name, pony whose flank mark stands for it ("" = its icon), icon] in the studio's order.
 ## Dev 2026-10-28: "make it pony based instead ... the mane6 and the two princesses + other".
-const LOOK_NAMES := [["twilight", "Twilight", "twilight_sparkle", "sparkle"], ["rarity", "Rarity", "rarity", "gem"],
-	["applejack", "Applejack", "applejack", "apple"], ["rainbow_dash", "Rainbow Dash", "rainbow_dash", "cloud"],
-	["pinkie_pie", "Pinkie Pie", "pinkie_pie", "cupcake"], ["fluttershy", "Fluttershy", "fluttershy", "butterfly"],
-	["celestia", "Celestia", "", "sun"], ["luna", "Luna", "", "moon"], ["spike", "Spike", "", "quill"],
+const LOOK_NAMES := [["twilight", "Twilight", "purple_smart", "sparkle"], ["charity", "Charity", "charity", "gem"],
+	["applesack", "Applesack", "applesack", "apple"], ["blue_fast", "Blue Fast", "blue_fast", "cloud"],
+	["ponka_po", "Ponka Po", "ponka_po", "cupcake"], ["flustershy", "Flustershy", "flustershy", "butterfly"],
+	["celeste", "Celeste", "", "sun"], ["luna", "Luna", "", "moon"], ["spike", "Spike", "", "quill"],
 	["zecora", "Zecora", "", "potion"], ["trixie", "Trixie", "trixie", "star_filled"]]
 ## Looks of earlier versions, kept in user://journal_picture.cfg, and the pony each became.
-const OLD_LOOKS := {"parchment": "spike", "daylight": "rainbow_dash", "candy": "pinkie_pie", "everfree": "zecora", "midnight": "luna"}
+const OLD_LOOKS := {"parchment": "spike", "daylight": "blue_fast", "candy": "ponka_po", "everfree": "zecora", "midnight": "luna"}
 ## Each look: the ink, the bubbles (`rim`: how strongly a pony's colour rims hers; `mine`: the
 ## player's), `me` the player's name and the title, `icon` the ornament, and the backdrop: a gradient,
 ## two soft lights and a motif (stars or fireflies, diamonds, gingham, a rainbow streak, confetti,
@@ -48,28 +49,28 @@ const LOOKS := {
 		"bubble": Color("2c1d45"), "rim": 0.5, "mine": Color("432a66"), "mine_rim": Color(STYLE.LILAC, 0.75), "me": Color("e3a8f0"),
 		"moment": STYLE.BUTTER, "rule": Color(1, 1, 1, 0.13), "dark": true, "icon": "sparkle",
 		"glow_a": Color(0.55, 0.3, 0.75, 0.11), "glow_b": Color(0.95, 0.45, 0.7, 0.07), "stars": 1.0, "star": Color("fff0fa")},
-	"rarity": {"top": Color("faf6fd"), "bottom": Color("e7dcf3"), "text": Color("2b1f45"), "muted": Color("5d4d7c"), "faint": Color("9284ad"),
+	"charity": {"top": Color("faf6fd"), "bottom": Color("e7dcf3"), "text": Color("2b1f45"), "muted": Color("5d4d7c"), "faint": Color("9284ad"),
 		"bubble": Color(1, 1, 1, 0.94), "rim": 0.6, "mine": Color("e6ddfa"), "mine_rim": Color("6a59b8"), "me": Color("4f3f9e"),
 		"moment": Color("6a59b8"), "rule": Color(0.3, 0.2, 0.5, 0.16), "dark": false, "icon": "gem",
 		"glow_a": Color(1, 1, 1, 0.4), "glow_b": Color(0.85, 0.7, 1, 0.2), "diamonds": 1.0, "motif": Color("8e7cc8"),
 		"stars": 0.8, "star": Color("ffffff"), "star_size": 2.2},
-	"applejack": {"top": Color("fff4e0"), "bottom": Color("f6d6a3"), "text": Color("452812"), "muted": Color("744c2c"), "faint": Color("a8805c"),
+	"applesack": {"top": Color("fff4e0"), "bottom": Color("f6d6a3"), "text": Color("452812"), "muted": Color("744c2c"), "faint": Color("a8805c"),
 		"bubble": Color("fffaf1"), "rim": 0.6, "mine": Color("ffe2b3"), "mine_rim": Color("e3832a"), "me": Color("b0501a"),
 		"moment": Color("b23a2a"), "rule": Color(0.4, 0.22, 0.1, 0.18), "dark": false, "icon": "apple",
 		"glow_a": Color(1, 0.95, 0.85, 0.3), "glow_b": Color(1, 0.75, 0.45, 0.15), "gingham": 1.0, "motif": Color("d9503f")},
-	"rainbow_dash": {"top": Color("7cc6f4"), "bottom": Color("e2f4ff"), "text": Color("1b2a46"), "muted": Color("3a5076"), "faint": Color("6a83a8"),
+	"blue_fast": {"top": Color("7cc6f4"), "bottom": Color("e2f4ff"), "text": Color("1b2a46"), "muted": Color("3a5076"), "faint": Color("6a83a8"),
 		"bubble": Color(1, 1, 1, 0.93), "rim": 0.6, "mine": Color("e3f3ff"), "mine_rim": Color("2b8ee0"), "me": Color("1d6bc0"),
 		"moment": Color("d8402c"), "rule": Color(0.1, 0.2, 0.4, 0.18), "dark": false, "icon": "cloud",
 		"glow_a": Color(1, 1, 1, 0.3), "glow_b": Color(1, 1, 1, 0.2), "clouds": 1.0, "rainbow": 1.0},
-	"pinkie_pie": {"top": Color("ffe3f2"), "bottom": Color("ffc6e4"), "text": Color("4a1f3d"), "muted": Color("7a3d66"), "faint": Color("ad7799"),
+	"ponka_po": {"top": Color("ffe3f2"), "bottom": Color("ffc6e4"), "text": Color("4a1f3d"), "muted": Color("7a3d66"), "faint": Color("ad7799"),
 		"bubble": Color("fff8fc"), "rim": 0.6, "mine": Color("fbd0ec"), "mine_rim": Color("e45aa8"), "me": Color("b02c7a"),
 		"moment": Color("c93c8a"), "rule": Color(0.45, 0.12, 0.35, 0.18), "dark": false, "icon": "cupcake",
 		"glow_a": Color(1, 1, 1, 0.35), "glow_b": Color(1, 0.95, 0.75, 0.2), "confetti": 1.0},
-	"fluttershy": {"top": Color("fffbe2"), "bottom": Color("fde2ee"), "text": Color("463826"), "muted": Color("6f6150"), "faint": Color("a39782"),
+	"flustershy": {"top": Color("fffbe2"), "bottom": Color("fde2ee"), "text": Color("463826"), "muted": Color("6f6150"), "faint": Color("a39782"),
 		"bubble": Color("fffef7"), "rim": 0.55, "mine": Color("ffe2ee"), "mine_rim": Color("ee96bd"), "me": Color("bd5486"),
 		"moment": Color("4c9566"), "rule": Color(0.3, 0.3, 0.15, 0.16), "dark": false, "icon": "butterfly",
 		"glow_a": Color(1, 1, 0.9, 0.35), "glow_b": Color(1, 0.85, 0.92, 0.25), "bokeh": 1.0},
-	"celestia": {"top": Color("fff6dc"), "bottom": Color("f6cbd9"), "text": Color("382816"), "muted": Color("6b543d"), "faint": Color("a28b70"),
+	"celeste": {"top": Color("fff6dc"), "bottom": Color("f6cbd9"), "text": Color("382816"), "muted": Color("6b543d"), "faint": Color("a28b70"),
 		"bubble": Color(1, 1, 1, 0.9), "rim": 0.6, "mine": Color("dff3f1"), "mine_rim": Color("45aaa2"), "me": Color("2a8780"),
 		"moment": Color("bb8410"), "rule": Color(0.45, 0.3, 0.1, 0.18), "dark": false, "icon": "sun",
 		"glow_b": Color(0.6, 0.85, 0.9, 0.2), "sun": 1.0, "motif": Color("ffd77a")},
@@ -139,7 +140,7 @@ void fragment() {
 	// their colour rather than added, so a pale look cannot wash out to white on a short page.
 	c = mix(c, glow_a.rgb, clamp(glow_a.a * 2.0 * exp(-pow(distance(px / w, vec2(0.12, 0.08)) * 2.2, 2.0)), 0.0, 1.0));
 	c = mix(c, glow_b.rgb, clamp(glow_b.a * 2.0 * exp(-pow(distance(px / w, vec2(0.9, size_px.y / w - 0.1)) * 2.0, 2.0)), 0.0, 1.0));
-	// Celestia: the sun rising over the top, with slow rays.
+	// Celeste: the sun rising over the top, with slow rays.
 	vec2 from_sun = at - vec2(w * 0.5, -80.0);
 	float sd = length(from_sun);
 	float rays = pow(abs(sin(atan(from_sun.y, from_sun.x) * 11.0)), 6.0);
@@ -147,18 +148,18 @@ void fragment() {
 	// Trixie: a spotlight from the top of the stage.
 	float cone = 140.0 + at.y * 0.32;
 	c += spotlight * vec3(1.0, 0.95, 0.8) * 0.13 * smoothstep(cone, cone * 0.55, abs(at.x - w * 0.5)) * smoothstep(1600.0, 0.0, at.y);
-	// Rainbow Dash: a slim rainbow arching over the top, above the logo, fading at its ends.
+	// Blue Fast: a slim rainbow arching over the top, above the logo, fading at its ends.
 	float band = at.y - (8.0 + 160.0 * pow((at.x - w * 0.5) / (w * 0.5), 2.0));
 	if (band > 0.0 && band < 42.0) {
 		int stripe = int(band / 7.0);
 		vec3 hue = stripe == 0 ? vec3(1.0, 0.42, 0.42) : stripe == 1 ? vec3(1.0, 0.66, 0.3) : stripe == 2 ? vec3(1.0, 0.88, 0.4) : stripe == 3 ? vec3(0.41, 0.86, 0.49) : stripe == 4 ? vec3(0.3, 0.67, 0.97) : vec3(0.69, 0.59, 0.99);
 		c = mix(c, hue, rainbow * 0.6 * smoothstep(0.0, 0.18, at.x / w) * smoothstep(1.0, 0.82, at.x / w));
 	}
-	// Rarity: a fine diamond lattice.
+	// Charity: a fine diamond lattice.
 	vec2 r = vec2(at.x + at.y, at.x - at.y) * 0.7071 / 64.0;
 	vec2 q = (0.5 - abs(fract(r) - 0.5)) * 64.0;
 	c = mix(c, motif.rgb, diamonds * 0.16 * smoothstep(1.2, 0.0, min(q.x, q.y)));
-	// Applejack: gingham, the crossings darker.
+	// Applesack: gingham, the crossings darker.
 	vec2 check = mod(floor(at / 30.0), 2.0);
 	c = mix(c, motif.rgb, gingham * 0.055 * (check.x + check.y));
 	// Luna: the crescent moon and its halo.
@@ -201,11 +202,11 @@ void fragment() {
 	float twinkle = step(0.86, hash(cell)) * (0.2 + 0.4 * hash(cell + 1.3));
 	float star = twinkle * (smoothstep(star_size, 0.0, d) + (star_size > 2.0 ? 0.35 * exp(-d / star_size) : 0.0));
 	c = mix(c, star_color.rgb, clamp(stars * star, 0.0, 1.0));
-	// Pinkie Pie: confetti, little pastel dots, one cell in eight.
+	// Ponka Po: confetti, little pastel dots, one cell in eight.
 	vec2 bit = floor(at / 34.0);
 	vec2 dot_at = (bit + vec2(0.2) + 0.6 * vec2(hash(bit + 2.3), hash(bit + 5.9))) * 34.0;
 	c = mix(c, pastel(hash(bit + 9.1)), confetti * step(0.875, hash(bit)) * smoothstep(3.6, 2.6, distance(at, dot_at)) * 0.85);
-	// Fluttershy: big soft pastel bokeh, each disc wholly inside its 150-pixel cell.
+	// Flustershy: big soft pastel bokeh, each disc wholly inside its 150-pixel cell.
 	vec2 blob = floor(at / 150.0);
 	float radius = 20.0 + 26.0 * hash(blob + 6.6);
 	vec2 blob_at = blob * 150.0 + radius + vec2(hash(blob + 4.4), hash(blob + 8.8)) * (150.0 - 2.0 * radius);
@@ -448,7 +449,7 @@ func _header(spec: Dictionary, entries: Array, scenes: Array) -> void:
 	if shown: _content.add_child(_ornament())
 
 
-## "Day 2 · 14:05–14:40 · Ponyville", or the span of days and how many scenes.
+## "Day 2 · 14:05–14:40 · Horseville", or the span of days and how many scenes.
 func _when(entries: Array, scenes: Array) -> String:
 	if entries.is_empty(): return ""
 	if scenes.size() <= 1:
@@ -513,6 +514,7 @@ func _line(entry: Dictionary, first: bool) -> void:
 		else: head.add_child(called); head.add_child(note)
 		column.add_child(head)
 	var words := _label(str(entry.text), STYLE.REGULAR, _text, _look.text)
+	NAMES.show_speech(words, str(entry.text))
 	words.add_theme_constant_override("line_spacing", roundi(_text * 0.2))
 	if script:
 		var said := HBoxContainer.new(); said.add_theme_constant_override("separation", 14)
@@ -611,7 +613,7 @@ func _ink(colour: Color, most: float) -> Color:
 	return result
 
 
-## Her cutie mark on her coat in a ring; the player gets a disc with their initial.
+## Her flank mark on her coat in a ring; the player gets a disc with their initial.
 func _portrait(id: String, side: float) -> Control:
 	var disc := Panel.new(); disc.custom_minimum_size = Vector2(side, side); disc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if id == DATA.PLAYER:

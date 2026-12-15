@@ -25,7 +25,7 @@ const RUNNER_PATH := "res://world/life/day/day_runner.gd"
 const NAVIGATOR_PATH := "res://world/characters/navigation/pony_navigator.gd"
 const BRIDGE_HANDLERS := ["visit", "cook_at_home", "shop", "go_to", "seasonal/pick_flowers"]
 const NIGHT_REST := preload("res://world/life/night_rest.gd")
-const KIT_STATE := preload("res://world/props/ponyville_kit/kit_state.gd")
+const KIT_STATE := preload("res://world/props/horseville_kit/kit_state.gd")
 ## Job targets ("job:cider_stand") resolve through the work_job handler (mechanics P7).
 const WORK_JOB := preload("res://world/life/day/actions/work_job.gd")
 const CHECK := 0.5
@@ -148,7 +148,7 @@ func _resident(id: String, day: int, hours: float, live: Dictionary, busy: Dicti
 	var actor: Node3D = population.live.get(id, {}).get("actor")
 	var alive := is_instance_valid(actor) and actor.is_inside_tree()
 	if not alive and not ESSENCE.unloaded(population, id): return lap   # away visiting
-	if held.has(id): return lap
+	if (held.has(id) or ESSENCE.on_trip(population,id)): return lap
 	var card: Dictionary = cards.get(id, {})
 	if card.is_empty() or card.get("day", -1) != day:
 		_end_card(id, card)
@@ -195,7 +195,7 @@ func _whole_pass(delta: float) -> void:
 		var actor: Node3D = population.live.get(id, {}).get("actor")
 		var alive := is_instance_valid(actor) and actor.is_inside_tree()
 		if not alive and not ESSENCE.unloaded(population, id): continue   # away visiting
-		if held.has(id): continue
+		if (held.has(id) or ESSENCE.on_trip(population,id)): continue
 		var card: Dictionary = cards.get(id, {})
 		if card.is_empty() or card.get("day", -1) != day:
 			_end_card(id, card)
@@ -459,7 +459,7 @@ func _commit_pending_start() -> void:
 		_starts.erase(id)
 		var card: Dictionary = cards.get(id, {})
 		if not is_same(card, pending.card) or int(card.day) != day or int(card.index) != int(pending.index) \
-				or card.action != null or held.has(id) or not population.config.assignments.has(id): continue
+				or card.action != null or (held.has(id) or ESSENCE.on_trip(population,id)) or not population.config.assignments.has(id): continue
 		if int(card.index) >= card.steps.size(): continue
 		var step: Dictionary = card.steps[card.index]
 		if not is_same(step, pending.step) or hours < float(step.start) or hours > float(step.until): continue
@@ -645,8 +645,8 @@ func _pony_position(id: String) -> Vector3:
 	if is_instance_valid(actor) and actor.is_inside_tree(): return actor.global_position
 	return ESSENCE.position(ESSENCE.record(population, id))
 
-## The step's places lie in or near her home region: the tables name Ponyville's places, and a
-## Canterlot or Appleloosa resident does not trek across Equestria for a hay dog.
+## The step's places lie in or near her home region: the tables name Horseville's places, and a
+## Cantertown or Appleloosa resident does not trek across Equestria for a hay dog.
 func _in_home_town(id: String, at: Vector3) -> bool:
 	var region_id: String = population.residence_region(id) if population.has_method("residence_region") else str(population.config.assignments.get(id, ""))
 	var region := WorldLayout.region(region_id)
@@ -730,7 +730,7 @@ func _ai_step(card: Dictionary) -> bool:
 ## navigator free or on a day step; the capability check (mechanics.gd) skips that, as the
 ## executor lets go of her own model moves before [use] dispatches.
 func can_inject(id: String, strict := false) -> bool:
-	if population == null or clock == null or held.has(id) or not population.config.assignments.has(id): return false
+	if population == null or clock == null or (held.has(id) or ESSENCE.on_trip(population,id)) or not population.config.assignments.has(id): return false
 	var card: Dictionary = cards.get(id, {})
 	if card.is_empty() or int(card.get("day", -1)) != _day_key(): return false
 	var live: Variant = population.live.get(id) if population.get("live") is Dictionary else null

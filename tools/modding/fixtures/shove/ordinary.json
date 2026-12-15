@@ -2,8 +2,8 @@
  "about": "Ordinary exchanges: no pony should shove Anon for any of these (W2-SHOVE-PATCH, M-MOD-12). Fields: pony replies; said = Anon's line (age seconds ago, to `current`, default the pony); listener (default player); mood/thought/friendship/romance = her impression for this reply (impression false = none); note = a stored older impression; blush; proactive; touch.",
  "cases": [
   {
-   "pony": "twilight_sparkle",
-   "said": "Fluttershy asked about music",
+   "pony": "purple_smart",
+   "said": "Flustershy asked about music",
    "reply": "Oh, did she? I've been meaning to lend her my songbook.",
    "mood": "happy",
    "friendship": 1,
@@ -16,7 +16,7 @@
    }
   },
   {
-   "pony": "pinkie_pie",
+   "pony": "ponka_po",
    "said": "I'll be there shortly",
    "reply": "Yay! I'll save you a cupcake!",
    "mood": "happy",
@@ -29,7 +29,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "How's your day going?",
    "reply": "Ugh, Spike knocked over my whole bookshelf again. That's enough chaos for one day.",
    "mood": "annoyed",
@@ -43,7 +43,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "What's the plot of that novel?",
    "reply": "A daring explorer searches a lost temple. You'd love it!",
    "mood": "happy",
@@ -56,7 +56,7 @@
    }
   },
   {
-   "pony": "applejack",
+   "pony": "applesack",
    "said": "Can you press that button for me?",
    "reply": "Sure thing, sugarcube.",
    "mood": "neutral",
@@ -69,7 +69,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "What do you mean by that?",
    "reply": "I mean the weather team is behind schedule, that's all.",
    "mood": "confused",
@@ -83,7 +83,7 @@
    }
   },
   {
-   "pony": "applejack",
+   "pony": "applesack",
    "said": "I'm plotting out a vegetable garden",
    "reply": "Well, ain't that nice! Plant some carrots.",
    "mood": "amused",
@@ -96,7 +96,7 @@
    }
   },
   {
-   "pony": "fluttershy",
+   "pony": "flustershy",
    "said": "How are your chickens doing?",
    "reply": "Oh, they're wonderful! Elizabeak laid three eggs today.",
    "mood": "happy",
@@ -109,7 +109,7 @@
    }
   },
   {
-   "pony": "pinkie_pie",
+   "pony": "ponka_po",
    "said": "Want some butter for the pancakes?",
    "reply": "Yes please! Extra butter!",
    "mood": "happy",
@@ -122,7 +122,7 @@
    }
   },
   {
-   "pony": "rarity",
+   "pony": "charity",
    "said": "Those dresses are stunning",
    "reply": "W-why, thank you, darling! You flatter me.",
    "mood": "shy",
@@ -136,7 +136,7 @@
    }
   },
   {
-   "pony": "applejack",
+   "pony": "applesack",
    "said": "I helped Big Mac with the harvest",
    "reply": "Well, shucks, that's mighty kind of ya.",
    "mood": "happy",
@@ -149,7 +149,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "I forgot to bring your book back, sorry.",
    "reply": "Oh. That's a little disappointing, but okay.",
    "mood": "sad",
@@ -163,7 +163,7 @@
    }
   },
   {
-   "pony": "rainbow_dash",
+   "pony": "blue_fast",
    "said": "What happened to the pond?",
    "reply": "Discord turned it into lemonade! I'm so mad right now!",
    "mood": "angry",
@@ -177,7 +177,7 @@
    }
   },
   {
-   "pony": "fluttershy",
+   "pony": "flustershy",
    "said": "You look really nice today",
    "reply": "O-oh! Th-thank you...",
    "mood": "shy",
@@ -191,7 +191,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "",
    "reply": "Good morning! Lovely weather, isn't it?",
    "mood": "",
@@ -211,13 +211,13 @@
    }
   },
   {
-   "pony": "rarity",
+   "pony": "charity",
    "said": "",
-   "reply": "Quit it, Applejack, you're hogging the mirror!",
+   "reply": "Quit it, Applesack, you're hogging the mirror!",
    "mood": "annoyed",
    "friendship": 0,
    "romance": 0,
-   "listener": "applejack",
+   "listener": "applesack",
    "expect": {
     "a_lot": false,
     "normal": false,
@@ -225,7 +225,7 @@
    }
   },
   {
-   "pony": "pinkie_pie",
+   "pony": "ponka_po",
    "said": "Do we have enough flour for the cake?",
    "reply": "Hey! Of course we do, silly!",
    "mood": "amused",
@@ -238,7 +238,7 @@
    }
   },
   {
-   "pony": "rainbow_dash",
+   "pony": "blue_fast",
    "said": "Come closer, I want to show you something",
    "reply": "Huh? Okay, what is it?",
    "mood": "surprised",
@@ -251,7 +251,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "This feels so familiar",
    "reply": "Deja vu? I've read about that!",
    "mood": "amused",
@@ -264,7 +264,7 @@
    }
   },
   {
-   "pony": "fluttershy",
+   "pony": "flustershy",
    "said": "Let's step back and look at the whole meadow",
    "reply": "Oh my, it's so beautiful from here.",
    "mood": "happy",
@@ -277,7 +277,7 @@
    }
   },
   {
-   "pony": "rainbow_dash",
+   "pony": "blue_fast",
    "said": "Did you see the Wonderbolts' shortcut over the lake?",
    "reply": "Did I?! It was totally awesome!",
    "mood": "happy",
@@ -290,7 +290,7 @@
    }
   },
   {
-   "pony": "applejack",
+   "pony": "applesack",
    "said": "Could you pass the buttercups?",
    "reply": "Here ya go.",
    "mood": "neutral",
@@ -303,7 +303,7 @@
    }
   },
   {
-   "pony": "pinkie_pie",
+   "pony": "ponka_po",
    "said": "I bought marshmallows for cocoa",
    "reply": "Ooh! Cocoa party!",
    "mood": "happy",
@@ -316,7 +316,7 @@
    }
   },
   {
-   "pony": "rarity",
+   "pony": "charity",
    "said": "I lifted dumbbells at the gym today",
    "reply": "My, how very athletic of you.",
    "mood": "amused",
@@ -329,7 +329,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "The ugly duckling story is my favourite",
    "reply": "Oh, that one has such a lovely ending.",
    "mood": "happy",
@@ -342,7 +342,7 @@
    }
   },
   {
-   "pony": "fluttershy",
+   "pony": "flustershy",
    "said": "Are the butterflies out today?",
    "reply": "Yes! Dozens of them in the garden.",
    "mood": "happy",
@@ -355,7 +355,7 @@
    }
   },
   {
-   "pony": "rainbow_dash",
+   "pony": "blue_fast",
    "said": "Shorts weather today, huh?",
    "reply": "Ha! Pegasi don't need shorts.",
    "mood": "amused",
@@ -368,7 +368,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "I'm meaning to visit the library more",
    "reply": "You're always welcome there!",
    "mood": "happy",
@@ -381,7 +381,7 @@
    }
   },
   {
-   "pony": "pinkie_pie",
+   "pony": "ponka_po",
    "said": "Excuse me, can I get past?",
    "reply": "Oopsie, sorry!",
    "mood": "surprised",
@@ -394,9 +394,9 @@
    }
   },
   {
-   "pony": "rainbow_dash",
+   "pony": "blue_fast",
    "said": "What are you up to?",
-   "reply": "Ugh, Scootaloo begged me for flying lessons again. Enough already!",
+   "reply": "Ugh, Skataloo begged me for flying lessons again. Enough already!",
    "mood": "annoyed",
    "friendship": 0,
    "romance": 0,
@@ -408,7 +408,7 @@
    }
   },
   {
-   "pony": "rarity",
+   "pony": "charity",
    "said": "Want to go shopping?",
    "reply": "Excuse me? Of course I do, darling!",
    "mood": "amused",
@@ -422,7 +422,7 @@
    }
   },
   {
-   "pony": "fluttershy",
+   "pony": "flustershy",
    "said": "Angel looks grumpy",
    "reply": "Oh, Angel, please stop throwing carrots at the window!",
    "mood": "annoyed",
@@ -435,7 +435,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "Meanwhile, the train is late",
    "reply": "Again? Honestly, the schedule is a mess.",
    "mood": "annoyed",
@@ -449,7 +449,7 @@
    }
   },
   {
-   "pony": "pinkie_pie",
+   "pony": "ponka_po",
    "said": "Is the party still on?",
    "reply": "Nope, the Cakes cancelled it. Boo.",
    "mood": "sad",
@@ -463,7 +463,7 @@
    }
   },
   {
-   "pony": "rainbow_dash",
+   "pony": "blue_fast",
    "said": "I watched the race yesterday",
    "reply": "Then you saw that cheater Lightning Dust! How dare she!",
    "mood": "angry",
@@ -477,7 +477,7 @@
    }
   },
   {
-   "pony": "applejack",
+   "pony": "applesack",
    "said": "Can I help with the fence?",
    "reply": "Nah, I got it, but thank ya kindly.",
    "mood": "neutral",
@@ -490,7 +490,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "Is the button on this machine broken?",
    "reply": "Hmm, let me take a look.",
    "mood": "confused",
@@ -504,7 +504,7 @@
    }
   },
   {
-   "pony": "fluttershy",
+   "pony": "flustershy",
    "said": "Is that a mockingbird?",
    "reply": "Oh yes! Isn't her song lovely?",
    "mood": "happy",
@@ -518,7 +518,7 @@
    }
   },
   {
-   "pony": "rarity",
+   "pony": "charity",
    "said": "The new shop window looks bold",
    "reply": "Bold is exactly what I was going for!",
    "mood": "happy",
@@ -532,7 +532,7 @@
    }
   },
   {
-   "pony": "rainbow_dash",
+   "pony": "blue_fast",
    "said": "Are you nervous about the show?",
    "reply": "N-nervous? Me? Never!",
    "mood": "shy",
@@ -546,7 +546,7 @@
    }
   },
   {
-   "pony": "pinkie_pie",
+   "pony": "ponka_po",
    "said": "I'm short on bits this week",
    "reply": "Aww, I'll lend you some!",
    "mood": "happy",
@@ -559,7 +559,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "I think a dragon is closer than we thought",
    "reply": "A dragon?! We should warn the town.",
    "mood": "surprised",
@@ -573,7 +573,7 @@
    }
   },
   {
-   "pony": "applejack",
+   "pony": "applesack",
    "said": "Granny Smith told me a joke",
    "reply": "Heh, she's a real hoot, ain't she?",
    "mood": "amused",
@@ -586,8 +586,8 @@
    }
   },
   {
-   "pony": "rarity",
-   "said": "Did Sweetie Belle finish her song?",
+   "pony": "charity",
+   "said": "Did Squeaky Belle finish her song?",
    "reply": "Not yet, and she keeps singing it at midnight! Honestly, enough is enough.",
    "mood": "annoyed",
    "friendship": 0,
@@ -600,7 +600,7 @@
    }
   },
   {
-   "pony": "fluttershy",
+   "pony": "flustershy",
    "said": "Discord says hello",
    "reply": "Oh, Discord, please don't turn my cottage upside down again...",
    "mood": "sad",
@@ -614,7 +614,7 @@
    }
   },
   {
-   "pony": "twilight_sparkle",
+   "pony": "purple_smart",
    "said": "Let's make tea",
    "reply": "Wonderful! I'll get the good teaspoons.",
    "mood": "happy",
@@ -628,9 +628,9 @@
    }
   },
   {
-   "pony": "pinkie_pie",
+   "pony": "ponka_po",
    "said": "Who runs the drama club?",
-   "reply": "Rarity! She's such a drama queen about it, hehe.",
+   "reply": "Charity! She's such a drama queen about it, hehe.",
    "mood": "amused",
    "friendship": 1,
    "romance": 0,
@@ -641,9 +641,9 @@
    }
   },
   {
-   "pony": "rainbow_dash",
+   "pony": "blue_fast",
    "said": "Did Gilda visit?",
-   "reply": "Yeah, and she was a total jerk to Fluttershy. Not cool.",
+   "reply": "Yeah, and she was a total jerk to Flustershy. Not cool.",
    "mood": "annoyed",
    "friendship": 0,
    "romance": 0,
@@ -655,7 +655,7 @@
    }
   },
   {
-   "pony": "applejack",
+   "pony": "applesack",
    "said": "The apples smell great",
    "reply": "Picked 'em fresh this mornin'.",
    "mood": "amused",
@@ -668,7 +668,7 @@
    }
   },
   {
-   "pony": "fluttershy",
+   "pony": "flustershy",
    "said": "I'll be back in a short while",
    "reply": "Okay, I'll be here with the bunnies.",
    "mood": "happy",

@@ -183,6 +183,7 @@ var _grassy_clouds: GrassyFieldsClouds
 ## time_changed fires every frame, but 130 lamps do not need rewriting that
 ## often -- only step them when the level has actually moved.
 var _lamp_level := -1.0
+var _lantern_eye := Vector3.INF
 var _dream_state: Dictionary = {}
 var debug_lighting: Node
 
@@ -384,12 +385,6 @@ func _build_environment() -> void:
 
 	var sky := Sky.new()
 	sky.sky_material = _sky_material
-	# Realtime skies are locked to 256 by the renderer; anything else is ignored.
-	sky.radiance_size = Sky.RADIANCE_SIZE_256
-	# The sun moves continuously, so the radiance map has to keep up or indirect
-	# light lags behind the visible sky at sunrise/sunset. Realtime keeps the fast filter; with
-	# no TIME/POSITION in the shader it re-renders only when dirtied (SKY_RADIANCE_THROTTLE).
-	sky.process_mode = Sky.PROCESS_MODE_REALTIME
 
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
@@ -579,7 +574,15 @@ func _update_lamps(daylight: float) -> void:
 		if light == null:
 			continue
 		StreetLamps.apply(light, level)
+	_lamp_range(true)
 
+func _lamp_range(force:bool=false) -> void:
+	if not force and _lamp_level<.001:return
+	var eye:=PLAYER_VIEW.camera(self)
+	var at:=eye.global_position if is_instance_valid(eye) else Vector3.INF
+	if not force and at.is_finite() and _lantern_eye.distance_squared_to(at)<12.*12.:return
+	_lantern_eye=at
+	StreetLamps.refresh_posts(get_tree(),at,_lamp_level)
 
 func _refresh_lamps() -> void:
 	_lamp_level = -1.0
@@ -601,6 +604,7 @@ func _process(delta: float) -> void:
 	if _profile_timer > 0.0:
 		return
 	_profile_timer = PROFILE_INTERVAL
+	_lamp_range()
 	if not is_instance_valid(_season_node): _seek_season_state()
 	_update_profile()
 
@@ -787,8 +791,19 @@ func _apply_quality() -> void:
 	env.ssao_enabled = Quality.get_value("ssao", false)
 	env.ssil_enabled = Quality.get_value("ssil", false)
 	env.glow_enabled = Quality.get_value("glow", true)
-	# Very Low drops the sky reflections on materials (one less radiance read per pixel).
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if bool(Quality.get_value("reflections", true)) else Environment.REFLECTION_SOURCE_DISABLED
+	# The visible sky is drawn directly. Without material reflections (Very Low),
+	# only distant haze samples the blurred radiance map. Mobile otherwise filters
+	# every face and roughness layer of a 256² cube in a single frame. Update one
+	# layer at a time for haze. Realtime requires 256, so setter order matters
+	# when moving between presets in either direction.
+	if bool(Quality.get_value("reflections", true)):
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+		env.sky.radiance_size = Sky.RADIANCE_SIZE_256
+		env.sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	else:
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+		env.sky.radiance_size = Sky.RADIANCE_SIZE_64
 
 	var levels: int = Quality.get_value("glow_levels", 5)
 	for i in 7:
@@ -839,6 +854,15 @@ func _apply_quality() -> void:
 	if is_instance_valid(debug_lighting): debug_lighting.apply_settings(environment)
 
 
+## Sky directions and moon phase always need the two original lights in order.
+## Godot also sends zero-energy lights through every material and fog loop unless
+## they are sky-only. Keep every nonzero contribution, including both at twilight.
+static func _keep_in_sky(light: DirectionalLight3D) -> void:
+	light.visible = true
+	var mode: DirectionalLight3D.SkyMode = DirectionalLight3D.SKY_MODE_SKY_ONLY if light.light_energy == 0.0 else DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
+	if light.sky_mode != mode: light.sky_mode = mode
+
+
 func _apply_time() -> void:
 	if not _dream_state.is_empty(): return
 	var env := environment
@@ -859,10 +883,7 @@ func _apply_time() -> void:
 		sun.look_at_from_position(Vector3.ZERO, -sun_dir, Vector3.UP)
 		sun.light_color = SUN_DAY_COLOR.lerp(SUN_GOLDEN_COLOR, golden) * _pcol("sun_tint") * _grade_sun
 		sun.light_energy = lerpf(SUN_DAY_ENERGY, SUN_GOLDEN_ENERGY, golden) * daylight * _pmul("sun_mul") * weather_sun * _grade_sun_mul
-		# Kept visible even at zero energy: the sky shader indexes lights by
-		# order among *visible* directional lights, so hiding the sun at night
-		# would promote the moon to LIGHT0 and swap the two in the sky.
-		sun.visible = true
+		_keep_in_sky(sun)
 		# Fade the setting sun's shadow before handing the atlas workload to the
 		# moon. Both full four-cascade passes used to run throughout twilight.
 		# Keep lighting colours/energies independent of this shadow handover.
@@ -878,7 +899,7 @@ func _apply_time() -> void:
 		moon.look_at_from_position(Vector3.ZERO, -moon_dir, Vector3.UP)
 		moon.light_color = MOON_COLOR
 		moon.light_energy = MOON_ENERGY * night * TimeOfDay.moon_lit_fraction() * smoothstep(-0.06, 0.08, moon_dir.y)
-		moon.visible = true
+		_keep_in_sky(moon)
 		moon.shadow_opacity = 1.0-smoothstep(0.08,0.30,daylight)
 		moon.shadow_enabled = moon.shadow_opacity > 0.0 and moon_dir.y > 0.0 and Quality.get_value("shadows_enabled", true)
 		moon.light_volumetric_fog_energy = 1.2
@@ -911,6 +932,16 @@ func _apply_time() -> void:
 	env.fog_depth_begin = 1.0 / lerpf(1.0 / maxf(env.fog_depth_begin, 1.0), 1.0 / float(_profile.get("fog_near", 30.0)), local_fog)
 	env.fog_depth_end = 1.0 / lerpf(1.0 / (draw * FOG_END_FRACTION), 1.0 / float(_profile.get("fog_far", 260.0)), local_fog)
 	env.fog_density = clampf(FOG_MAX * density_mul * _pmul("fog_density_mul"), 0.0, 1.0)
+	# The horizon above the tree line is clearer than the valley below.
+	# Use the active eye (also works for XR), the weather still has final say.
+	var eye := PLAYER_VIEW.camera(self)
+	var elevation := eye.global_position.y if eye != null else 0.0
+	var alpine := smoothstep(195.,1150.,elevation) * (1.-local_fog)
+	if alpine > 0.:
+		env.fog_light_color = fog_color.lerp(Color(.58,.71,.89),alpine*daylight*.54)
+		env.fog_depth_begin = lerpf(env.fog_depth_begin, minf(120.,env.fog_depth_begin), alpine)
+		env.fog_depth_end *= 1.-.24*alpine
+		env.fog_density = lerpf(env.fog_density, minf(.94,env.fog_density*1.16), alpine)
 	if weather_fog > 0.0 or weather_overcast > 0.0:
 		# Rain haze and fog banks: the far world greys out, fog pulls right in.
 		var haze := maxf(weather_fog, weather_overcast * 0.45)
@@ -958,7 +989,7 @@ func _apply_time() -> void:
 	env.ambient_light_energy = base_energy + LOOK_TWILIGHT_ENERGY * twilight
 	# The dense Everfree's dark bark falls below the contrast pivot at night.
 	# Neutral night contrast preserves the existing ambient fill instead of clipping it.
-	env.adjustment_contrast = lerpf(float(_profile.get("night_contrast", 1.04)), 1.04, daylight)
+	env.adjustment_contrast = lerpf(float(_profile.get("night_contrast", 1.04)), 1.04 - .052 * local_fog, daylight)
 	env.adjustment_saturation = lerpf(1.0, 1.22, daylight) * _pmul("saturation") * lerpf(1.0, LOOK_OVERCAST_SATURATION if LOOK_MOODS else 0.78, weather_overcast) * _grade_saturation
 	if LOOK_MOODS:
 		# Cloud cover: cooler and a little dimmer, but still coloured light.

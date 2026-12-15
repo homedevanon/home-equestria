@@ -456,7 +456,7 @@ func book_group(count: int) -> Array[String]:
 			placed = true
 		if not placed: break
 		# A booking that fails puts her straight back (2026-10-25 player report: each bell press
-		# left the failed ones standing in the street, and Ponyville emptied).
+		# left the failed ones standing in the street, and Horseville emptied).
 		if _claim(str(entry[1]), actor, false):
 			booked.append(str(entry[1]))
 		else:

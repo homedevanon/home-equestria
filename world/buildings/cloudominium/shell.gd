@@ -1,5 +1,5 @@
 extends RefCounted
-## Rainbow Dash's Cloudominium opened for a walk-in interior (dev 2026-09-28). Instance only:
+## Blue Fast's Cloudominium opened for a walk-in interior (dev 2026-09-28). Instance only:
 ## the packed RNL prefab stays untouched for rollback and reuse.
 ## - A real doorway through Mesh1 and its collision, closed by a purple swirl leaf on the shared
 ##   hinged_door.gd that carries the source's rainbow door mark.

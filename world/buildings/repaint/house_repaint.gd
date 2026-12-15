@@ -1,5 +1,5 @@
 extends RefCounted
-## Repainted Ponyville house shells (dev 2026-11-13). Dev retextures each house shell outside the
+## Repainted Horseville house shells (dev 2026-11-13). Dev retextures each house shell outside the
 ## game from cleaned-up pictures of the same house; the result keeps the shell's UVs, so it is one
 ## new atlas on the old layout: res://world/buildings/repaint/house_<x>_atlas.res (made by
 ## tools/buildings/repaint/build_house_repaint.gd). A design that has one draws it; a design

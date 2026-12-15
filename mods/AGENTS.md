@@ -8,7 +8,7 @@ This file adds the working rules.
 ## Your task, in order
 
 1. Ask the user what the mod should do if that is unclear. Pick a mod id: lower-case letters,
-   digits and `_`, unique (for example `rarity_hats`).
+   digits and `_`, unique (for example `charity_hats`).
 2. Find the game code that owns the behaviour. Search the source: `world/` holds gameplay,
    `player/` input and the player's body, `autoload/` shared state such as `Settings`. Read the
    owning script fully before changing anything. `docs/` (when present) has a codebase guide.

@@ -38,20 +38,20 @@
       "fog_density_mul": 1.1,
       "fog_clear_mul": 0.45,
       "ambient_tint": [
-        0.7,
-        0.84,
-        0.82
+        0.88,
+        0.98,
+        0.94
       ],
-      "ambient_mul": 0.72,
+      "ambient_mul": 1.15,
       "sun_tint": [
         0.86,
         0.96,
         0.82
       ],
-      "sun_mul": 0.48,
+      "sun_mul": 0.65,
       "saturation": 0.86,
       "local_fog": 1,
-      "fog_near": 18.0,
+      "fog_near": 10.0,
       "fog_far": 180.0,
       "night_contrast": 1.0
     },

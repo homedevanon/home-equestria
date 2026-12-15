@@ -16,7 +16,7 @@ const CEL_CUTOUT := preload("res://addons/cel-shader/cel-shader-cutout.gdshader"
 const CEL_OCCLUSION := preload("res://addons/cel-shader/cel-shader-occlusion.gdshader")
 ## Coat albedo with a very broad, very subtle cool/warm variation baked over
 ## Native body texture (tools: PIL multiply, see THIRD_PARTY.md).
-const BODY_ALBEDO_VARIED := preload("res://world/characters/rainbow_dash/marebody_albedo_varied.png")
+const BODY_ALBEDO_VARIED := preload("res://world/characters/blue_fast/marebody_albedo_varied.png")
 const OUTLINE_TINTED := preload("res://addons/cel-shader/outline-tinted.gdshader")
 ## Lit hull: the show's line is a darker shade of the local colour and shades
 ## with it, so the outline is the cel shader on an inverted hull.
@@ -34,12 +34,12 @@ const SHADING_VERSIONS := {
 	5: {"name": "tinted outline, flat coat, guide shade", "outline": "tinted", "two_tone": true, "variation": false},
 	6: {"name": "lit facing outline, textured coat, guide shade", "outline": "lit_facing", "two_tone": true, "variation": true},
 }
-const EYES_SOURCE := "res://world/characters/rainbow_dash/rainbow_dash_native.glb"
+const EYES_SOURCE := "res://world/characters/blue_fast/blue_fast_native.glb"
 # Round 6: the iris is drawn by a found procedural anime-eye shader (CC0,
 # addons/godotshaders/anime_eyes.gdshader) over a planar UV: gradient iris,
 # pupil, two view-offset shines and a parallax sink, so the eye reads as a
 # floating 2.5D surface instead of a decal on the face. Colours sampled from
-# Native iris texture (rainbow_dash_Eye_R.png): #520831 top, #A61C6B bottom.
+# Native iris texture (blue_fast_Eye_R.png): #520831 top, #A61C6B bottom.
 const EYE_SHADER := preload("res://addons/godotshaders/anime_eyes.gdshader")
 const IRIS_TOP := Color("520831")
 const IRIS_BOTTOM := Color("A61C6B")

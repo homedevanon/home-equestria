@@ -63,7 +63,7 @@ You need:
   and your mod cannot be tested;
 - **Godot 4.5 stable** (the exact engine version the game uses), standard build;
 - your mod in `res://mods/<id>/`. `<id>` uses lower-case letters, digits and `_` only, and must
-  be unique (`dinnerbone`, `more_cakes`, `rarity_hats`).
+  be unique (`dinnerbone`, `more_cakes`, `charity_hats`).
 
 Open the project in the Godot editor once so it imports everything. Then build the pack:
 
@@ -202,7 +202,8 @@ replaced. Several mods merging the same file stack up in load order.
 `res://mods/more_cakes/merge/world/food/definitions.json` adds to
 `res://world/food/definitions.json`. Useful data files include `world/food/definitions.json`,
 `world/ai/context_seeds.json` (lore the ponies' AI knows), `world/ai/schedules/*.json`,
-`world/characters/background/roster.json`, `world/life/day/day_tables.json` and
+`world/characters/background/roster.json`, `world/life/day/day_tables.json`,
+`world/names/names.json` (the display names: `{"names": {"charity": "..."}}` replaces one name) and
 `world/zones.json`. Read a file in the source first to learn
 its shape.
 
@@ -212,13 +213,13 @@ To add a resident, merge two files and give her scene an identity:
 
 - `merge/world/characters/background/catalog.json`: `{"my_pony": "res://mods/<id>/my_pony.tscn"}`.
   The scene's root uses `res://world/characters/background/background_pony.gd` with an `identity`
-  resource (`pony_identity.gd`: `id`, `display_name`, `race`, `filly`, coat colours, `cutie_mark`,
+  resource (`pony_identity.gd`: `id`, `display_name`, `race`, `filly`, coat colours, `flank_mark`,
   `ai_profile`).
-- `merge/world/population/default_assignments.json`: `{"assignments": {"my_pony": "ponyville"}}`,
+- `merge/world/population/default_assignments.json`: `{"assignments": {"my_pony": "horseville"}}`,
   the region she lives in.
 
 She then appears in **Settings → Who lives where** with her name, tribe and a card drawn from her
-coat and cutie mark, and the player can move her or leave her out like any other pony. Her
+coat and flank mark, and the player can move her or leave her out like any other pony. Her
 `ai_profile` is a small JSON file (`id`, `name`, `prompt`); the persona file its `prompt` names is
 listed under **Settings → Prompts → Personas**, where the player can edit it. A pony a mod spawns
 by itself, outside the catalogue, is in neither place.
@@ -298,7 +299,7 @@ Nightmare Moon world, say). Its worlds and saves belong to it. Declare it in `mo
 | `id` | Required. 1 to 40 lower-case letters, digits or `_`. Saves remember it: never change it once players have worlds. |
 | `name` | What menus call it ("Needs the Nightmare Moon mod"). Defaults to the id. |
 | `start` | Optional. A `Node` script inside your mod's folder, run when a world of this scenario starts (below). |
-| `skip_opening` | Optional, default `false`. `true`: a new world has no forest opening, no tutorial and no Twilight rescue; Anon starts at the normal spawn unless your start node moves him. |
+| `skip_opening` | Optional, default `false`. `true`: a new world has no forest opening, no tutorial and no Purple Smart rescue; Anon starts at the normal spawn unless your start node moves him. |
 | `initial_state` | Optional. A JSON object inside your mod's folder, deep-merged into the new world's memory (`world_context.state`) once, when the world is created: objects merge key by key, lists append. Use your own key under `"mods": {"<your id>": {...}}` for flags, or game keys you have read the code for (`"lore"`, `"relationships"`, `"arrival"`). `version`, `world_id`, `revision` and `scenario` cannot be set, and a merge that would make the world unreadable is not applied (the log says so). |
 | `description` | Optional text for the player. |
 
@@ -338,8 +339,8 @@ Hooks on `game.arrival` for start nodes (use these instead of copying the openin
 | --- | --- |
 | `end_opening(note)` | Ends the opening without playing it (what `skip_opening` does for you). |
 | `place_player(at, facing)` | Puts Anon's feet on the ground at `at`, facing `facing`, and streams the world there. In `prepare` the world then loads around that place. |
-| `await place_at_golden_oak(via_town)` | Inside Golden Oak Library, facing in. `via_town = true` first stands him in Ponyville and waits for the streaming (needed from far away). Returns false when the world is being left. |
-| `await skip_to_free_home()` | The game's own "skip the opening": he wakes in the library, the world remembers that Twilight found him and offered her guest bed, and the opening is done. |
+| `await place_at_golden_oak(via_town)` | Inside Golden Oak Library, facing in. `via_town = true` first stands him in Horseville and waits for the streaming (needed from far away). Returns false when the world is being left. |
+| `await skip_to_free_home()` | The game's own "skip the opening": he wakes in the library, the world remembers that Purple Smart found him and offered her guest bed, and the opening is done. |
 | `await choose_form()` | Asks human Anon or AnonPony, as a new world normally does (the opening asks it; `skip_opening` skips it). |
 | `hold_opening(on)` | Holds or releases the forest opening (the game does this around your start node). |
 

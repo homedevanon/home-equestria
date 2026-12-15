@@ -4,8 +4,8 @@
 	"books": [
 		{
 			"id": 1900000001,
-			"title": "A Visitor’s Guide to Ponyville",
-			"author": "the Ponyville Town Hall",
+			"title": "A Visitor’s Guide to Horseville",
+			"author": "the Horseville Town Hall",
 			"color": "6f9447",
 			"short": "Where to eat, where to shop, where to find a friend, and where not to wander after dark. Free to every newcomer; please do not draw moustaches on the map.",
 			"credit": "A Golden Oak Library copy. Read it anywhere you like, and put it back on any shelf with a gap.",
@@ -13,12 +13,12 @@
 				{
 					"title": "Welcome, Neighbor",
 					"paragraphs": [
-						"If you are holding this book, you have either just arrived in Ponyville or you have been here a while and want to know what everypony else already seems to know. Either way, welcome. The Town Hall is glad to have you, and so, once they get used to you, will be everypony else.",
-						"Ponyville is a small town with a large heart and, on most days, a larger amount of noise than its size would suggest. It was founded by earth ponies who came to grow food, and growing things is still what we do best. You will find that the ground here is good, the weather is arranged on a sensible schedule, and the neighbors are quick to wave and quicker to talk.",
+						"If you are holding this book, you have either just arrived in Horseville or you have been here a while and want to know what everypony else already seems to know. Either way, welcome. The Town Hall is glad to have you, and so, once they get used to you, will be everypony else.",
+						"Horseville is a small town with a large heart and, on most days, a larger amount of noise than its size would suggest. It was founded by earth ponies who came to grow food, and growing things is still what we do best. You will find that the ground here is good, the weather is arranged on a sensible schedule, and the neighbors are quick to wave and quicker to talk.",
 						"There are three things every newcomer should know. First: if a pink pony appears beside you without warning, there is very likely going to be a party, and it is very likely going to be for you. Do not try to escape it. Nopony has managed yet.",
 						"Second: the forest to the east of town is the Everfree. It is beautiful, it is old, and it does not behave the way a forest ought to. The trees grow on their own, the weather moves on its own, and the animals do not always agree to stay the size they started. Visit it with a friend who knows the way, or not at all.",
 						"Third: if you are ever lost, confused, or simply curious, go to the big tree in the middle of town. That is the Golden Oak Library. There is always a light on, there is always somepony willing to help, and there is a very good chance the answer to your question is on a shelf somewhere inside.",
-						"The rest of this guide walks you through the town, the year, and a few of our customs. Read it slowly. Ponyville is not a town to be rushed."
+						"The rest of this guide walks you through the town, the year, and a few of our customs. Read it slowly. Horseville is not a town to be rushed."
 					]
 				},
 				{
@@ -33,14 +33,14 @@
 					]
 				},
 				{
-					"title": "The Ponyville Year",
+					"title": "The Horseville Year",
 					"paragraphs": [
-						"In Ponyville the seasons do not change by themselves. We change them, together, and we are rather proud of it.",
+						"In Horseville the seasons do not change by themselves. We change them, together, and we are rather proud of it.",
 						"Winter Wrap Up comes at the end of the cold months. Every pony in town joins a team: the weather team clears the clouds, the animal team wakes the creatures that sleep through the snow, and the plant team softens the ground and plants the first seeds. Newcomers are welcome on any team. You will be given a vest. Please wear the vest.",
 						"Summer is long and warm and full of picnics. The weather team schedules rain for the early hours, so the afternoons are usually clear. If you are caught in an unscheduled shower, it is polite not to complain to any pegasus you happen to see; it is probably not their fault, and if it is, they already know.",
 						"In autumn comes the Running of the Leaves, a great race through the Whitetail Woods that shakes the last leaves from the trees. Anypony can run. Most of us do not win. Everypony enjoys it anyway.",
 						"Then the snow comes back, and with it Hearth’s Warming, when we remember how the three tribes of ponies learned to share one land and one fire. There are songs, there is a pageant, and there is hot cocoa in every kitchen in town.",
-						"Whenever you arrived, and whatever season it is as you read this, there is something happening in Ponyville that would be better with you in it. Go and find it."
+						"Whenever you arrived, and whatever season it is as you read this, there is something happening in Horseville that would be better with you in it. Go and find it."
 					]
 				}
 			]
@@ -48,7 +48,7 @@
 		{
 			"id": 1900000002,
 			"title": "The Care and Feeding of Woodland Friends",
-			"author": "Fluttershy",
+			"author": "Flustershy",
 			"color": "d690b3",
 			"short": "A small, kind book about saying hello to animals, what they like to eat, and what to do when one of them needs help. With apologies to anyone who expected more pictures.",
 			"credit": "A Golden Oak Library copy. Read it anywhere you like, and put it back on any shelf with a gap.",
@@ -131,7 +131,7 @@
 		{
 			"id": 1900000004,
 			"title": "Apples Through the Year",
-			"author": "Applejack of Sweet Apple Acres",
+			"author": "Applesack of Sweet Apple Acres",
 			"color": "b5402f",
 			"short": "Plain talk about apple trees from somepony who has bucked more of them than she can count. No fancy words, no shortcuts, and a recipe if you make it to the end.",
 			"credit": "A Golden Oak Library copy. Read it anywhere you like, and put it back on any shelf with a gap.",
@@ -139,7 +139,7 @@
 				{
 					"title": "Spring: Blossom Time",
 					"paragraphs": [
-						"Now, Twilight asked me to write down what we do on the farm, on account of she says folks are curious. I told her it ain’t complicated. She told me to write it anyhow. So here it is, plain as I can make it.",
+						"Now, Purple Smart asked me to write down what we do on the farm, on account of she says folks are curious. I told her it ain’t complicated. She told me to write it anyhow. So here it is, plain as I can make it.",
 						"An apple year starts in spring, when the blossoms come. Pink and white, the whole orchard, and the smell of it about knocks you over. It is the prettiest week on the farm, and it is also the week you worry most, because every one of those little flowers is an apple that might be, if nothing goes wrong.",
 						"Late frost is the worst thing. A cold snap on blossom night can lose you half a crop. We keep an eye on the sky and a word with the weather team, and if it turns cold we light smudge pots all down the rows and stay up keeping them going. Big Mac sings while he does it. He thinks nopony can hear him. Everypony can hear him.",
 						"The bees do the real work in spring. We keep hives at the end of the north rows, and we leave the clover long between the trees so the bees have somewhere to rest. You look after the bees, the bees look after the orchard.",
@@ -152,7 +152,7 @@
 						"Summer is the long middle part, and the trick to it is patience, which Granny Smith says I ain’t got enough of and which I say I got plenty of, thank you.",
 						"The little apples come on after the blossom falls. Too many, mostly. A tree will try to grow every last one and end up with a thousand sour marbles. So you thin them: pick off the small ones and leave the strong, a hoof’s width apart or so. It feels wrong, throwing away apples. It ain’t. The ones you leave grow bigger and sweeter for it.",
 						"Water matters most in the dry weeks. The weather team does right by us, but a young tree with shallow roots needs a bucket at its foot now and again. Old trees go deeper and mostly look after themselves. Kind of like old ponies.",
-						"Keep an eye out for pests. Caterpillars, mostly, and the odd bird that’s decided an apple looks better than a worm. Fluttershy has a way of asking the birds nicely to eat somewhere else, and I’ll admit it works better than any scarecrow we ever built.",
+						"Keep an eye out for pests. Caterpillars, mostly, and the odd bird that’s decided an apple looks better than a worm. Flustershy has a way of asking the birds nicely to eat somewhere else, and I’ll admit it works better than any scarecrow we ever built.",
 						"Mostly, in summer, you walk the rows. Every day, every row. You look at the trees, and the trees, I swear, look back at you. There ain’t no book in the world that teaches that part. You just got to be there."
 					]
 				},
@@ -171,16 +171,16 @@
 		{
 			"id": 1900000005,
 			"title": "Weather Patrol Field Manual (Abridged)",
-			"author": "the Ponyville Weather Team",
+			"author": "the Horseville Weather Team",
 			"color": "34729e",
-			"short": "Everything a new pegasus on the Ponyville weather team needs to know: clouds, schedules, storms and the correct way to apologise for rain on a picnic. With a foreword by Rainbow Dash, who says the unabridged version is longer and much less awesome.",
+			"short": "Everything a new pegasus on the Horseville weather team needs to know: clouds, schedules, storms and the correct way to apologise for rain on a picnic. With a foreword by Blue Fast, who says the unabridged version is longer and much less awesome.",
 			"credit": "A Golden Oak Library copy. Read it anywhere you like, and put it back on any shelf with a gap.",
 			"chapters": [
 				{
 					"title": "Foreword (Read This One)",
 					"paragraphs": [
 						"Okay. So the original manual was four hundred pages long and nopony read it, including me, and I’m the one who has to clear the sky every morning. So this is the short version. You’re welcome.",
-						"Here’s the deal. Weather doesn’t just happen in Ponyville. We make it happen. Every cloud you see, a pegasus put there. Every sunny afternoon, a pegasus cleared. If it rains on your picnic, a pegasus scheduled that rain, and it was probably on the calendar at the Town Hall, so you should probably check the calendar.",
+						"Here’s the deal. Weather doesn’t just happen in Horseville. We make it happen. Every cloud you see, a pegasus put there. Every sunny afternoon, a pegasus cleared. If it rains on your picnic, a pegasus scheduled that rain, and it was probably on the calendar at the Town Hall, so you should probably check the calendar.",
 						"Being on the weather team means you’re fast, you’re reliable, and you show up. Being fast is the fun part. Being reliable is the part that matters. If you’re supposed to clear the sky by nine, the sky is clear by nine. I clear it in ten seconds flat. You don’t have to. But you do have to finish.",
 						"The rest of this book was written by ponies who are very good at writing things down. I checked it. It’s right. Mostly. Read it, then go fly."
 					]
@@ -209,7 +209,7 @@
 		{
 			"id": 1900000006,
 			"title": "A Short History of Equestria",
-			"author": "Twilight Sparkle",
+			"author": "Purple Smart",
 			"color": "6b4c9a",
 			"short": "From the cold years and the first Hearth’s Warming to the two royal sisters and the return of the night. Short, because a long one already fills the whole third floor.",
 			"credit": "A Golden Oak Library copy. Read it anywhere you like, and put it back on any shelf with a gap. Corrections welcome, with sources.",
@@ -236,7 +236,7 @@
 				{
 					"title": "Harmony",
 					"paragraphs": [
-						"The legend foretold that on the longest day of the thousandth year, the stars would aid in her escape, and the night would last forever. On that day, in Ponyville, it very nearly came true.",
+						"The legend foretold that on the longest day of the thousandth year, the stars would aid in her escape, and the night would last forever. On that day, in Horseville, it very nearly came true.",
 						"The Elements of Harmony were found again, in the ruins of the old castle deep in the Everfree Forest. They did not answer to strength or to study. They answered to friendship: honesty, kindness, laughter, generosity, loyalty, and the spark of magic that appears when ponies care for one another. I did not believe that when I first read it. I have since had to revise my position.",
 						"The night was lifted, and the younger sister was freed from the darkness that had taken hold of her. She has returned to her place beside her sister, and once again raises the moon over Equestria. If you look up on a clear night, you will see that the face is gone.",
 						"History is not finished. It never is. It is being written every day, in towns like this one, by ponies who decide to be kind to one another when it would be easier not to. That is the most important thing I have learned in this library, and I learned most of it outside it.",

@@ -6,9 +6,9 @@
             "days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
             "time_slots": ["morning"],
             "choices": [
-                { "location_id": "golden_oak_library", "activity_hint": "Shelving books and helping Twilight with her checklist.", "weight": 70 },
-                { "location_id": "sugarcube_corner", "activity_hint": "Picking up breakfast treats for Twilight.", "weight": 15 },
-                { "location_id": "carousel_boutique", "activity_hint": "Dropping by the boutique, hoping to see Rarity.", "weight": 15 }
+                { "location_id": "golden_oak_library", "activity_hint": "Shelving books and helping Purple Smart with her checklist.", "weight": 70 },
+                { "location_id": "sugarcube_corner", "activity_hint": "Picking up breakfast treats for Purple Smart.", "weight": 15 },
+                { "location_id": "carousel_boutique", "activity_hint": "Dropping by the boutique, hoping to see Charity.", "weight": 15 }
             ],
             "priority": 0
         },
@@ -16,10 +16,10 @@
             "days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
             "time_slots": ["afternoon"],
             "choices": [
-                { "location_id": "golden_oak_library", "activity_hint": "Reading comic books when Twilight is not looking.", "weight": 45 },
-                { "location_id": "carousel_boutique", "activity_hint": "Helping Rarity find gems for a dress.", "weight": 25 },
-                { "location_id": "ponyville_market", "activity_hint": "Running errands at the market for Twilight.", "weight": 20 },
-                { "location_id": "sugarcube_corner", "activity_hint": "Getting a snack with the Cutie Mark Crusaders.", "weight": 10 }
+                { "location_id": "golden_oak_library", "activity_hint": "Reading comic books when Purple Smart is not looking.", "weight": 45 },
+                { "location_id": "carousel_boutique", "activity_hint": "Helping Charity find gems for a dress.", "weight": 25 },
+                { "location_id": "horseville_market", "activity_hint": "Running errands at the market for Purple Smart.", "weight": 20 },
+                { "location_id": "sugarcube_corner", "activity_hint": "Getting a snack with the Flank Mark Crusaders.", "weight": 10 }
             ],
             "priority": 0
         },
@@ -28,9 +28,9 @@
             "time_slots": ["morning", "afternoon"],
             "choices": [
                 { "location_id": "golden_oak_library", "activity_hint": "Lazing around with a comic book and a bowl of gems.", "weight": 40 },
-                { "location_id": "carousel_boutique", "activity_hint": "Visiting Rarity.", "weight": 25 },
+                { "location_id": "carousel_boutique", "activity_hint": "Visiting Charity.", "weight": 25 },
                 { "location_id": "sugarcube_corner", "activity_hint": "Hanging out at Sugarcube Corner.", "weight": 20 },
-                { "location_id": "ponyville_market", "activity_hint": "Wandering the market stalls.", "weight": 15 }
+                { "location_id": "horseville_market", "activity_hint": "Wandering the market stalls.", "weight": 15 }
             ],
             "priority": 0
         },

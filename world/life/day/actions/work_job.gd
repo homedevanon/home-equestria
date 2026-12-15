@@ -1,6 +1,6 @@
 extends "res://world/life/day/day_action.gd"
 ## A pony works a job (world/mechanics/jobs/jobs.gd; docs/MECHANICS_ARCHITECTURE_2026_11_01.md
-## 10.3, P7): Applejack or Big McIntosh runs the cider stand when Anon does not. Target
+## 10.3, P7): Applesack or Big McIntosh runs the cider stand when Anon does not. Target
 ## "job:<id>". She walks to the stand and stands behind it; every 30 game minutes she makes one sale
 ## to a resident who can pay (deterministic pick), served from the stand keg, paid through the one
 ## unit pay call (jobs.pay_unit: the customer pays the till, a worker other than the first payer gets the unit wage). She
@@ -131,7 +131,7 @@ static func sell_one(tree: SceneTree, job_id: String, pony: String, ref: String)
 	if (cap is int or cap is float) and int(cap) > 0 and int(jobs.units_today(job_id, pony)) >= int(cap): return false
 	var buyer := pick_buyer(tree, job_id, pony, price, "%s:%s" % [job_id, ref])
 	if buyer.is_empty() or not serve(tree, job_id): return false
-	# The stand's first payer (Applejack) takes no wage from herself; Big Mac gets the unit wage from
+	# The stand's first payer (Applesack) takes no wage from herself; Big Mac gets the unit wage from
 	# her. The customer pays the till either way.
 	var payers: Variant = row.get("payers", [])
 	var own: bool = payers is Array and not (payers as Array).is_empty() and str((payers as Array)[0]) == pony

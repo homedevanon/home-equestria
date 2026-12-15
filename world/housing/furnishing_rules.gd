@@ -7,6 +7,7 @@ const PRINT_SIZES := [1.0, 1.5, 2.0, 3.0, 5.0]
 ## Degrees the wheel turns floor furniture per step.
 const TURN_DEGREES := 15.0
 const SURFACES := {
+	"goods:crib": "floor",
 	"goods:footstool": "floor", "goods:bedside-table": "floor",
 	"goods:rug-round": "floor", "goods:doormat": "floor",
 	"goods:floor-cushion": "floor", "goods:pillow": "floor",
@@ -19,7 +20,7 @@ const SURFACES := {
 
 ## Finished paintings ("art:<id>", world/painting/) hang like the framed picture.
 static func has(id: String) -> bool:
-	return SURFACES.has(id) or id.begins_with("art:")
+	return SURFACES.has(id) or id.begins_with("art:") or preload("res://world/pottery/vase_code.gd").valid(id)
 
 static func wall(id: String) -> bool:
 	return SURFACES.get(id, "") == "wall" or id.begins_with("art:")

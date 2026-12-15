@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shop goods that are not food (bulk prompt package 10, dev 2026-09-29/30): small household
 ## things to carry home and set down anywhere (they persist where they are put, as owned
-## drops), and Anon's outfits from Rarity's Boutique (colour and pattern sets for his existing
+## drops), and Anon's outfits from Charity's Boutique (colour and pattern sets for his existing
 ## suit, shirt, tie and trousers, kept in his wardrobe once bought).
 ## Ids: "goods:<model>" and "outfit:<name>". Prices follow docs/DECISIONS_AND_AUDIT_2026_09_30.md; every outfit and piece of
 ## pony wear costs 50 bits and the wing sandals 200 (dev 2026-10-22).
@@ -14,6 +14,7 @@ const HOUSEHOLD := "res://world/props/household/%s.glb"
 ## item (owned pieces persist where they were set down); only some are stocked
 ## (shop_world.gd PLACEMENTS; trimmed 2026-10-15, see world/shop/archived_stock.json).
 const GOODS := {
+	"crib": ["Rocking crib", 1.34, 60, "A little painted crib with a quilt and a star mobile. Set it on the floor at home."],
 	"pillow": ["Pillow", 0.55, 15, "A soft pillow. Put it anywhere."],
 	"folded-blanket": ["Folded blanket", 0.5, 20, "A warm blanket, folded."],
 	"cottage-tea-set": ["Tea set", 0.45, 25, "A cottage tea set on a little tray."],
@@ -47,15 +48,16 @@ const GOODS := {
 const GOODS_STACKS := {"paper-plain": 10, "paper-cream": 10, "paper-floral": 10, "paper-hearts": 10, "canvas": 5}
 ## Reuse installed authored models; their in-hand size is also their placed size.
 const GOODS_MODELS := {
+	"crib": "res://world/items/crib.tscn",
 	"table-lamp": "res://world/props/lamps/kit/table_lamp.glb",
 	"picture": "res://world/buildings/cloudominium/models/room_pack/rd_picture.scn",
 	"potted-plant": "res://world/props/rnl/rnl_plantpot/prefab.scn",
 	"easel": "res://world/painting/models/easel_folded.glb",
 	"camera": "res://world/inventory/assets/camera/camera.glb",
-	"paper-plain": "res://world/props/ponyville_kit/activity/letter.scn",
-	"paper-cream": "res://world/props/ponyville_kit/activity/letter.scn",
-	"paper-floral": "res://world/props/ponyville_kit/activity/letter.scn",
-	"paper-hearts": "res://world/props/ponyville_kit/activity/letter.scn",
+	"paper-plain": "res://world/props/horseville_kit/activity/letter.scn",
+	"paper-cream": "res://world/props/horseville_kit/activity/letter.scn",
+	"paper-floral": "res://world/props/horseville_kit/activity/letter.scn",
+	"paper-hearts": "res://world/props/horseville_kit/activity/letter.scn",
 	"quill": "res://world/painting/models/brush.glb",
 	"canvas": "res://world/painting/models/canvas_portrait.glb",
 }
@@ -64,16 +66,20 @@ const GOODS_MODELS := {
 ## its scene]. On the shelf and once bought they are the real tool (its catalogue scene), so has()
 ## stays false for them and the briefcase, gift and drop code treat them as before; only the shop
 ## asks sellable() (W1-MECHANICS hook 1: the spray bottle that waters a sapling).
-const TOOLS := {"spray-bottle": [8, AABB(Vector3(-0.0425, -0.095, -0.05), Vector3(0.085, 0.23, 0.09))]}
+const TOOLS := {
+	"spray-bottle": [8, AABB(Vector3(-0.0425, -0.095, -0.05), Vector3(0.085, 0.23, 0.09))],
+	"notebook": [5, AABB(Vector3(-.05,-.012,-.071),Vector3(.1,.024,.142))],
+	"rubbish-bucket": [8, AABB(Vector3(-.18,0,-.175),Vector3(.36,.48,.35))]
+}
 ## Clothing profile values: part -> [colour index, pattern index, scale index]
 ## (world/customization/clothing_profile.gd PALETTES/PATTERNS/SCALES).
 const OUTFITS := {
-	"ponyville-casual": ["Ponyville casual", 50, {"suit": [4, 0, 1], "tie": [2, 0, 1], "pants": [7, 0, 1], "shirt": [4, 0, 1]}],
-	"canterlot-evening": ["Canterlot evening", 50, {"suit": [1, 1, 1], "tie": [6, 0, 1], "pants": [1, 1, 1], "shirt": [1, 0, 1]}],
+	"horseville-casual": ["Horseville casual", 50, {"suit": [4, 0, 1], "tie": [2, 0, 1], "pants": [7, 0, 1], "shirt": [4, 0, 1]}],
+	"cantertown-evening": ["Cantertown evening", 50, {"suit": [1, 1, 1], "tie": [6, 0, 1], "pants": [1, 1, 1], "shirt": [1, 0, 1]}],
 	"farm-work": ["Sweet Apple work clothes", 50, {"suit": [3, 3, 1], "tie": [3, 0, 1], "pants": [5, 0, 1], "shirt": [6, 0, 1]}],
 	"pajamas": ["Pajamas", 50, {"suit": [6, 2, 2], "tie": [5, 0, 1], "pants": [6, 2, 2], "shirt": [5, 0, 1]}],
 	"winter-tweed": ["Winter tweed", 50, {"suit": [5, 3, 0], "tie": [0, 0, 1], "pants": [0, 0, 1], "shirt": [0, 0, 1]}],
-	"boutique-special": ["Rarity's boutique special", 50, {"suit": [6, 4, 1], "tie": [4, 0, 1], "pants": [0, 0, 1], "shirt": [3, 0, 1]}],
+	"boutique-special": ["Charity's boutique special", 50, {"suit": [6, 4, 1], "tie": [4, 0, 1], "pants": [0, 0, 1], "shirt": [3, 0, 1]}],
 	# Added 2026-10-14 so every wardrobe colour can be bought in some outfit.
 	"manehattan-business": ["Manehattan business suit", 50, {"suit": [2, 1, 1], "tie": [1, 0, 1], "pants": [2, 1, 1], "shirt": [2, 0, 1]}],
 	"saddle-arabian-travel": ["Saddle Arabian travel suit", 50, {"suit": [7, 0, 1], "tie": [7, 0, 1], "pants": [3, 0, 1], "shirt": [7, 0, 1]}],
@@ -186,7 +192,9 @@ static func outfit(id: String) -> Dictionary:
 	return result
 
 static func scene(id: String) -> PackedScene:
-	if TOOLS.has(id): return load("res://world/inventory/assets/%s.tscn" % id) as PackedScene
+	if TOOLS.has(id):
+		var path := "res://world/inventory/assets/%s.tscn" % id
+		return load(path) as PackedScene if ResourceLoader.exists(path) else null
 	if not has(id): return null
 	if not _scenes.has(id):
 		var visual: Node3D = VISUAL.new()

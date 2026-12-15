@@ -29,7 +29,7 @@ func run() -> void:
 	TTS = load("res://world/ai/tts_client.gd")
 	MEMORY = load("res://world/ai/memory/story_memory.gd")
 	var cases := [
-		["<brain>WANT pinkie_pie: keep a secret.</brain>Hello!", "Hello!", "normal block"],
+		["<brain>WANT ponka_po: keep a secret.</brain>Hello!", "Hello!", "normal block"],
 		["WANT: private plan.\nELSEWHERE: private event.\nNEXT: private plan.\nDONE: settled.\n</brain>Let's find a book!", "Let's find a book!", "observed missing opener shape"],
 		["WANT: private plan.\n</brain>", "", "notes without any dialogue"],
 		["Hello! <brain>private unfinished note", "Hello!", "unclosed block"],
@@ -60,8 +60,8 @@ func run() -> void:
 		["NEXT: turn left at the gate.", "", "lone NEXT line stays private (D-37)"],
 	]
 	var director: Node = DIRECTOR.new()
-	director.set("_current", "pinkie_pie")
-	director.set("characters", {"pinkie_pie": {"profile": {"name": "Pinkie Pie"}}})
+	director.set("_current", "ponka_po")
+	director.set("characters", {"ponka_po": {"profile": {"name": "Ponka Po"}}})
 	director.set("_tag_regex", RegEx.create_from_string(DIRECTOR.EMOTION_TAG))
 	var tts: Node = TTS.new()
 	for row: Array in cases:
@@ -70,14 +70,14 @@ func run() -> void:
 		check(tts.spoken_text(row[0]) == row[1], row[2] + " final voice boundary")
 	check(tts.voice_text("[happy] <brain>secret</brain>Hello!") == "[happy] Hello!", "MOSS emotion survives")
 	check(director.clean_reply("[happy] secret</brain>Hello!") == "Hello!", "orphan prefix stays private in final cleaner")
-	var context := {"actor_id": "pinkie_pie", "capabilities": ["look_at", "follow"], "targets": {"player": {}}}
+	var context := {"actor_id": "ponka_po", "capabilities": ["look_at", "follow"], "targets": {"player": {}}}
 	var text: String = director.take_story_notes("<brain>WANT: secret [follow: player]</brain>Hello! [look_at: player]", false)
-	var decoded: Dictionary = SCHEMA.decode(text, "pinkie_pie", 1, context, true)
+	var decoded: Dictionary = SCHEMA.decode(text, "ponka_po", 1, context, true)
 	check(not decoded.has("error") and decoded.actions.size() == 1 and decoded.actions[0].type == "look_at", "private action tags never reach execution")
 	var group: RefCounted = GROUP.new()
-	group.members.append("pinkie_pie")
-	text = director.take_story_notes("WANT: private plan.\n</brain>\npinkie_pie: Hello! [look_at: player]", true)
-	decoded = group.decode(text, 1, {"pinkie_pie": context}, true)
+	group.members.append("ponka_po")
+	text = director.take_story_notes("WANT: private plan.\n</brain>\nponka_po: Hello! [look_at: player]", true)
+	decoded = group.decode(text, 1, {"ponka_po": context}, true)
 	check(not decoded.has("error") and decoded.get("beats", []).size() == 1 and decoded.beats[0].speech == "Hello!", "group parser receives speech after orphan closer")
 	# Retain normal journal behavior: valid private notes still get stored.
 	var memory: RefCounted = MEMORY.new()
@@ -89,34 +89,34 @@ func run() -> void:
 	world.set_script(script)
 	world.set("story", memory)
 	director.set("world_context", world)
-	text = director.take_story_notes("<brain>WANT pinkie_pie: find a library book.</brain>Hello!", false)
+	text = director.take_story_notes("<brain>WANT ponka_po: find a library book.</brain>Hello!", false)
 	var notes: Array = memory.store._rows("SELECT kind FROM lines WHERE kind = 'brain';")
 	check(text == "Hello!" and notes.size() == 1, "valid notes stored privately and speech preserved")
 	text = director.take_story_notes("WANT: private plan.</brain>Hello!", false)
 	check(text == "Hello!", "orphan closer also suppressed with database open")
-	text = director.take_story_notes("[brain]WANT pinkie_pie: borrow a quill.[/brain]Hi!", false)
+	text = director.take_story_notes("[brain]WANT ponka_po: borrow a quill.[/brain]Hi!", false)
 	notes = memory.store._rows("SELECT kind FROM lines WHERE kind = 'brain';")
 	check(text == "Hi!" and notes.size() == 2, "square-wrapped notes stored privately and speech preserved")
 	# M-AI-09: a topic Anon turned down, or that already had its day, does not come back at once.
 	var clock := {"day": 3, "minute": 600}
 	memory.clock = func() -> Dictionary: return clock
-	var mind := func() -> Array: return memory.store.open_threads("pinkie_pie", 12, int(clock.day), int(clock.minute)).map(func(row: Dictionary) -> String: return str(row.text))
-	director.take_story_notes("<brain>WANT pinkie_pie: watch Anon draw a helicopter on parchment.</brain>Draw it for me?", false)
+	var mind := func() -> Array: return memory.store.open_threads("ponka_po", 12, int(clock.day), int(clock.minute)).map(func(row: Dictionary) -> String: return str(row.text))
+	director.take_story_notes("<brain>WANT ponka_po: watch Anon draw a helicopter on parchment.</brain>Draw it for me?", false)
 	check(mind.call().any(func(t: String) -> bool: return "helicopter" in t), "a new want is on her mind")
-	check(memory.declined("pinkie_pie", "Can you draw a helicopter on parchment for me?", "No, I won't draw the helicopter.") >= 1, "his no settles the helicopter want")
+	check(memory.declined("ponka_po", "Can you draw a helicopter on parchment for me?", "No, I won't draw the helicopter.") >= 1, "his no settles the helicopter want")
 	clock.minute = 640
-	director.take_story_notes("<brain>WANT pinkie_pie: see Anon draw the helicopter on parchment.</brain>Okay!", false)
+	director.take_story_notes("<brain>WANT ponka_po: see Anon draw the helicopter on parchment.</brain>Okay!", false)
 	check(not mind.call().any(func(t: String) -> bool: return "helicopter" in t), "the settled want is not reopened by the next notes turn")
 	clock.day = 6
-	director.take_story_notes("<brain>WANT pinkie_pie: see Anon draw the helicopter on parchment.</brain>Okay!", false)
+	director.take_story_notes("<brain>WANT ponka_po: see Anon draw the helicopter on parchment.</brain>Okay!", false)
 	check(mind.call().any(func(t: String) -> bool: return "helicopter" in t), "after two days the topic may come back")
-	director.take_story_notes("<brain>WANT pinkie_pie: bake a carrot cake together.\nDONE: the helicopter drawing on parchment</brain>Cake!", false)
+	director.take_story_notes("<brain>WANT ponka_po: bake a carrot cake together.\nDONE: the helicopter drawing on parchment</brain>Cake!", false)
 	check(not mind.call().any(func(t: String) -> bool: return "helicopter" in t) and mind.call().any(func(t: String) -> bool: return "cake" in t), "a DONE note settles a want and keeps the new one")
 	clock.day = 7; clock.minute = 700
-	director.take_story_notes("<brain>WANT pinkie_pie: bake a carrot cake together today.</brain>Cake?", false)
+	director.take_story_notes("<brain>WANT ponka_po: bake a carrot cake together today.</brain>Cake?", false)
 	check(not mind.call().any(func(t: String) -> bool: return "cake" in t), "a want that had its full day is not restated back to life")
 	clock.day = 10
-	director.take_story_notes("<brain>WANT pinkie_pie: bake a carrot cake together today.</brain>Cake?", false)
+	director.take_story_notes("<brain>WANT ponka_po: bake a carrot cake together today.</brain>Cake?", false)
 	check(mind.call().any(func(t: String) -> bool: return "cake" in t), "a rested topic may return days later")
 	memory.store.close()
 	director.free(); tts.free(); world.free()

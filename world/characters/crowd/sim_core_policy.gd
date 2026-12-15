@@ -1,6 +1,6 @@
 extends RefCounted
 ## Sim core switch and ownership (CPU pass 2026-12-07). Lives here, not in pony_locomotion.gd: mod packs
-## (Ponyville Overhaul's compat pack among them) replace whole pony scripts, and a script that
+## (Horseville Overhaul's compat pack among them) replace whole pony scripts, and a script that
 ## referenced a switch defined in a replaced file stopped compiling.
 ##
 ## A pony takes part in the sim core's extras (the native navigator cadence) only when every script of

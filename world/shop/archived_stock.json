@@ -48,7 +48,7 @@
     ]
   },
   "goods": {
-    "ponyville:market:goods": [
+    "horseville:market:goods": [
       "goods:cottage-tea-set",
       "goods:clock",
       "goods:floor-cushion",

@@ -3225,6 +3225,31 @@
       "span": 256,
       "tiles": [
         {
+          "x": -512,
+          "z": -768,
+          "file": "town/town_-2_-3.png"
+        },
+        {
+          "x": -256,
+          "z": -768,
+          "file": "town/town_-1_-3.png"
+        },
+        {
+          "x": 0,
+          "z": -768,
+          "file": "town/town_0_-3.png"
+        },
+        {
+          "x": 256,
+          "z": -768,
+          "file": "town/town_1_-3.png"
+        },
+        {
+          "x": -512,
+          "z": -512,
+          "file": "town/town_-2_-2.png"
+        },
+        {
           "x": -256,
           "z": -512,
           "file": "town/town_-1_-2.png"
@@ -3238,6 +3263,11 @@
           "x": 256,
           "z": -512,
           "file": "town/town_1_-2.png"
+        },
+        {
+          "x": -512,
+          "z": -256,
+          "file": "town/town_-2_-1.png"
         },
         {
           "x": -256,
@@ -3255,6 +3285,11 @@
           "file": "town/town_1_-1.png"
         },
         {
+          "x": -512,
+          "z": 0,
+          "file": "town/town_-2_0.png"
+        },
+        {
           "x": -256,
           "z": 0,
           "file": "town/town_-1_0.png"
@@ -3268,15 +3303,95 @@
           "x": 256,
           "z": 0,
           "file": "town/town_1_0.png"
+        },
+        {
+          "x": 0,
+          "z": -3072,
+          "file": "town/court_0_-12.png"
+        },
+        {
+          "x": 256,
+          "z": -3072,
+          "file": "town/court_1_-12.png"
+        },
+        {
+          "x": 512,
+          "z": -3072,
+          "file": "town/court_2_-12.png"
+        },
+        {
+          "x": 0,
+          "z": -2816,
+          "file": "town/court_0_-11.png"
+        },
+        {
+          "x": 256,
+          "z": -2816,
+          "file": "town/court_1_-11.png"
+        },
+        {
+          "x": 512,
+          "z": -2816,
+          "file": "town/court_2_-11.png"
+        },
+        {
+          "x": 0,
+          "z": -2560,
+          "file": "town/court_0_-10.png"
+        },
+        {
+          "x": 256,
+          "z": -2560,
+          "file": "town/court_1_-10.png"
+        },
+        {
+          "x": 512,
+          "z": -2560,
+          "file": "town/court_2_-10.png"
+        },
+        {
+          "x": 0,
+          "z": -2304,
+          "file": "town/court_0_-9.png"
+        },
+        {
+          "x": 256,
+          "z": -2304,
+          "file": "town/court_1_-9.png"
+        },
+        {
+          "x": 512,
+          "z": -2304,
+          "file": "town/court_2_-9.png"
+        },
+        {
+          "x": -256,
+          "z": -3072,
+          "file": "town/court_-1_-12.png"
+        },
+        {
+          "x": -256,
+          "z": -2816,
+          "file": "town/court_-1_-11.png"
+        },
+        {
+          "x": -256,
+          "z": -2560,
+          "file": "town/court_-1_-10.png"
+        },
+        {
+          "x": -256,
+          "z": -2304,
+          "file": "town/court_-1_-9.png"
         }
       ]
     }
   ],
   "north": "-Z",
-  "capture_date": "2026-12-03",
-  "assembled_at": "2026-12-04T02:20:45.785908+00:00",
-  "capture_sha256": "3697599cb1f7a3ab622b7df63ba530666cceb91f38dc9c773512a6d98a859e5f",
-  "source_tiles": 329,
+  "capture_date": "2026-12-15",
+  "assembled_at": "2026-12-15T21:10:55.303985+00:00",
+  "capture_sha256": "b4e52dda0a66b8d921a70fc392225fb1a6949ae376a2daefe0287281cc041b54",
+  "source_tiles": 352,
   "lighting": "fixed sun, ambient and AgX; no fog; frozen water and wind",
   "grade": {
     "saturation": 0.65,

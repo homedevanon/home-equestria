@@ -73,7 +73,7 @@ static func _parts(value: String) -> PackedStringArray:
 ## a later one is claimed and left out.
 static func _felt(parts: PackedStringArray, impression: Dictionary) -> bool:
 	if parts.is_empty() or parts[0].is_empty(): return false
-	# [feel: rarity +1] is her feeling about another pony (story_memory.gd): a number in the first
+	# [feel: charity +1] is her feeling about another pony (story_memory.gd): a number in the first
 	# piece leaves the tag to the decoder.
 	for token: String in parts[0].split(" ", false):
 		if token.is_valid_int(): return false

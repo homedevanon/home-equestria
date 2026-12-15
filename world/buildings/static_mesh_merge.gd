@@ -35,13 +35,13 @@ static var merge_tints := MERGE_TINTS
 ## casting on its own (world size under the floor, or under FLAT_CASTER tall) merges as a
 ## non-caster, since the merged mesh is too big for that rule to find it afterwards.
 const FLAT_CASTER := 0.4   # town_render_budget.gd FLAT_CASTER
-static func merge(root: Node3D, open_groups: Array = [], shaders: Array = [], label := "MergedStatic", shadow_floor := 0.0) -> Vector2i:
+static func merge(root: Node3D, open_groups: Array = [], shaders: Array = [], label := "MergedStatic", shadow_floor := 0.0, passive_meta: StringName = &"") -> Vector2i:
 	var groups: Dictionary = {}   # key -> {"material", "template", "parts": [[arrays, xform]]}
 	var signatures: Dictionary = {}  # material -> signature (each material read once)
 	var sources: Array[MeshInstance3D] = []
 	for node: Node in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := node as MeshInstance3D
-		if not _mergeable(mi, root, open_groups, shaders): continue
+		if not _mergeable(mi, root, open_groups, shaders, passive_meta): continue
 		var xform := _relative(mi, root)
 		if xform.basis.determinant() <= 0.0: continue
 		var cast := mi.cast_shadow
@@ -118,9 +118,12 @@ static func merge(root: Node3D, open_groups: Array = [], shaders: Array = [], la
 		mi.set_meta(META, true)
 	return Vector2i(sources.size(), added)
 
-static func _mergeable(mi: MeshInstance3D, root: Node, open_groups: Array, shaders: Array) -> bool:
-	# Any metadata marks a piece some system reads or tends (lighting shell, food, glass boxes).
-	if mi.mesh == null or not mi.get_meta_list().is_empty(): return false
+static func _mergeable(mi: MeshInstance3D, root: Node, open_groups: Array, shaders: Array, passive_meta: StringName = &"") -> bool:
+	# Metadata normally means the object is interactive. An owner may identify
+	# one passive dimension on an idle display whose pieces are replaced together.
+	if mi.mesh == null or mi.is_queued_for_deletion(): return false
+	var keys := mi.get_meta_list()
+	if not keys.is_empty() and (keys.size() != 1 or keys[0] != passive_meta): return false
 	if mi.skin != null or mi.material_overlay != null or mi.transparency > 0.0 or mi.visibility_range_begin > 0.0: return false
 	# Primitive meshes are always triangles; array meshes are checked surface by surface.
 	if not (mi.mesh is PrimitiveMesh or mi.mesh is ArrayMesh): return false

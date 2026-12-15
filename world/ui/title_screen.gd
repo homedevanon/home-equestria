@@ -110,7 +110,6 @@ var ready_for_entry := false
 var entering := false
 var scenery: Node3D
 var _clock: Dictionary = {}
-var _saved_cap := 0
 var _request := ""
 var _request_kind := ""
 var _asset_requests: Array[String] = []
@@ -200,8 +199,7 @@ func _ready() -> void:
 	if preload("res://world/launch_config.gd").require_vr() and not xr_active:
 		preload("res://world/launch_config.gd").fail_required_vr(get_tree())
 		return
-	_saved_cap = Engine.max_fps
-	if not xr_active: Engine.max_fps = 60
+	if not xr_active: Settings.set_title_limit(true)
 	_clock = {"hours": TimeOfDay.hours, "day": TimeOfDay.day}
 	TimeOfDay.hold("title")
 	_build_camera()
@@ -762,7 +760,7 @@ func _open_opening() -> void:
 const OPENING_KEY := "world/opening"
 ## [setting value, title, what it is, painted scene (world/ui/menu_vignette.gd), ribbon].
 const OPENINGS := [["play", "The Everfree forest", "Wake among the trees and find your way: the controls, step by step.", "everfree", "Recommended"],
-	["skip", "Golden Oak Library", "Skip the opening and wake up in Twilight's library, ready to go.", "golden_oak", ""]]
+	["skip", "Golden Oak Library", "Skip the opening and wake up in Purple Smart's library, ready to go.", "golden_oak", ""]]
 
 ## Opening page: New game asks whether to play the forest opening or skip it, as two storybook
 ## cards. The answer is Settings "world/opening" (read by world/life/arrival_story.gd), so it stays
@@ -1180,9 +1178,28 @@ func _finish_scenery() -> void:
 		_download = preload("res://world/ui/quest_data_download.gd").new()
 		add_child(_download)
 		_download.progress.connect(func(text: String) -> void: status.text = text; panel.refresh())
-		_download.finished.connect(func() -> void: get_tree().reload_current_scene.call_deferred())
+		_download.finished.connect(_quest_data_ready)
 		_download.start()
 	print("TITLE READY phase=%s hours=%.2f spatial_panel=true xr=%s" % [phase.name, phase.hours, xr_active] if ready_for_entry else "TITLE DATA MISSING: gameplay entry disabled")
+
+## The first-run download ended. The town, its residents' homes and the bundled mods are layers
+## that mount only when the game starts (world/modding/mod_loader.gd, from Settings), and so is
+## the smaller texture set of the headset: a session that goes on from here plays the old town at
+## full texture size, which is how the first session ran out of memory (2026-12-13). So the
+## headset closes the game once, and the next start is complete. One time only: the next start
+## finds the data and never comes here.
+func _quest_data_ready() -> void:
+	if not preload("res://world/performance/quest_profile.gd").cut(&"first_run_relaunch"):
+		get_tree().reload_current_scene.call_deferred()
+		return
+	enter_button.disabled = true; new_game_button.disabled = true; load_button.disabled = true
+	for left in [8, 7, 6, 5, 4, 3, 2, 1]:
+		status.text = "Game data ready. The game closes in %d s. Open it again to play." % left
+		panel.refresh()
+		if not await preload("res://world/shutdown_waits.gd").seconds(self, 1.0): return
+	print("[quest] first-run data ready: closing for one clean start")
+	get_tree().quit()
+
 
 func _load_failed(kind: String) -> void:
 	entering = false
@@ -1454,8 +1471,7 @@ func _restore_clock() -> void:
 	TimeOfDay.day = _clock.day
 	TimeOfDay.hours = _clock.hours
 	TimeOfDay.release("title")
-	# The player's own FPS cap (Settings), not whatever the menu found at start.
-	Engine.max_fps = Settings.fps_cap()
+	Settings.set_title_limit(false)
 	_clock.clear()
 
 func _exit_tree() -> void:

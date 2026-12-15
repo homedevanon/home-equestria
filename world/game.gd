@@ -16,7 +16,7 @@ const DESKTOP_PLAYER := preload("res://player/desktop_player.tscn")
 const SEATED_PLAYER := preload("res://player/seated_player.tscn")
 const LAUNCH_CONFIG := preload("res://world/launch_config.gd")
 
-## Player height relative to a real adult. The source project authored Ponyville around
+## Player height relative to a real adult. The source project authored Horseville around
 ## pony-height cameras, so a full-size human reads as a giant walking through a
 ## model village. dev's call from the first playtest: about 40% smaller.
 ##
@@ -84,9 +84,10 @@ var relationship_runtime: Node
 var picnic_runtime: Node
 var saves:Node
 var life:Node
-## Always null: trains were removed 2026-11-30. Kept only because bundled mod packs ship copies of
+## Reserved for legacy mods. The current line uses express. Bundled mods still ship copies of
 ## game scripts that still read host.railway (ponyville_overhaul's game_residents.gd).
 var railway:Node = null
+var express:Node3D
 var save_menu:Node
 var settings_menu:Node
 var pause_menu:Node
@@ -107,7 +108,7 @@ func _ready() -> void:
 	WorldWater.use_fft_ocean = true
 	Settings.changed.connect(_on_setting_changed)
 	# Colliders, special homes, Hayburger, balloon and render budget on the town (game_town_adapters.gd).
-	var town:=get_node_or_null("Zones/PonyvilleTown")
+	var town:=get_node_or_null("Zones/HorsevilleTown")
 	if town!=null: TOWN_ADAPTERS.attach(self, town)
 	# AI playtester (tools/playtest/): drives the real inputs over a local socket.
 	if "--playtest-bridge" in preload("res://world/dev_tools.gd").user_args():
@@ -166,7 +167,7 @@ func _ready() -> void:
 	var context_file:=context_root.path_join(context_world_id).path_join("context.json")
 	var context_existed:=FileAccess.file_exists(context_file) or FileAccess.file_exists(context_file+".previous")
 	if not world_context.open_world(context_world_id,context_root):push_warning(world_context.error)
-	preload("res://world/props/ponyville_kit/kit_state.gd").install(self)
+	preload("res://world/props/horseville_kit/kit_state.gd").install(self)
 	preload("res://world/books/book_library.gd").open_world(world_context.path.get_base_dir())
 	preload("res://world/painting/painting_registry.gd").open_world(world_context.path.get_base_dir())
 	if OS.has_feature("android") or "--perf-ticker" in preload("res://world/dev_tools.gd").user_args():
@@ -191,8 +192,10 @@ func _ready() -> void:
 	life.name = "LivingWorld"
 	add_child(life)
 	life.setup(self, context_world_id)
-	# Trains and the railway were removed on 2026-11-30, to be rebuilt from scratch (backup:
-	# archive/railway-removed-20261130/).
+	express=preload("res://world/express/service.gd").new()
+	express.name="FriendshipExpress"
+	add_child(express)
+	express.setup(self,town,WorldTerrain.instance)
 	# Restore stock and seasonal harvests before either service can populate.
 	food_world=preload("res://world/food/food_world.gd").new()
 	food_world.name="FoodWorld";add_child(food_world)
@@ -205,7 +208,7 @@ func _ready() -> void:
 	wardrobe=preload("res://world/characters/accessories/pony_wardrobe.gd").new()
 	wardrobe.name="PonyWardrobe";add_child(wardrobe);wardrobe.setup(self)
 	var feeding:Node=preload("res://world/relationships/hand_feeding.gd").new()
-	feeding.name="HandFeeding";add_child(feeding);feeding.setup(self)
+	feeding.name="HandFeeding";add_child(feeding);feeding.setup(self,preload("res://world/ui/gift_notice.gd"))
 	# The shared mechanics hub (docs/MECHANICS_ARCHITECTURE_2026_11_01.md): facts, ledger, market.
 	mechanics=preload("res://world/mechanics/mechanics.gd").new()
 	mechanics.name="Mechanics";add_child(mechanics);mechanics.setup(self)
@@ -237,7 +240,7 @@ func _ready() -> void:
 	arrival.name = "ArrivalStory"; add_child(arrival); arrival.prepare(self, resumed)
 	# The scenario's start node ("ScenarioStart"): instead of the opening (skip_opening) or before it.
 	SCENARIO.start_world(self, arrival, is_new_world)
-	# Opening title (world/ui/title_vista.gd): the player waits at a view of Ponyville while the
+	# Opening title (world/ui/title_vista.gd): the player waits at a view of Horseville while the
 	# save's real place is remembered; nothing is saved until Continue.
 	if title_mode:
 		title_mode = false
@@ -293,6 +296,7 @@ func _ready() -> void:
 		# Daily plans rolled from loot tables (docs/DAY_PLANS.md).
 		var day_runner := preload("res://world/life/day/day_runner.gd").new()
 		day_runner.name = "DayRunner"; add_child(day_runner); day_runner.setup(population, night_rest)
+		shop_world.counters_ready.connect(preload("res://world/life/day/actions/staff_counter.gd").assign.bind(day_runner))
 		# Ponies switch their house lamps on at dusk and off before bed (lit windows far away).
 		var house_lamps := preload("res://world/life/house_lamps.gd").new()
 		house_lamps.name = "HouseLamps"; add_child(house_lamps); house_lamps.setup(population, night_rest)
@@ -337,7 +341,7 @@ func _ready() -> void:
 	harvest_pickup.setup(apple_bucking, inventory)
 	apple_bucking.harvest_completed.connect(func(_tree_id:String,receipt:String)->void:
 		# The "harvested" fact is written with the payment (game_saves.gd commit_harvest).
-		if is_instance_valid(relationship_runtime):relationship_runtime.shared_activity("orchard",apple_bucking.player_position(),receipt,["applejack"]))
+		if is_instance_valid(relationship_runtime):relationship_runtime.shared_activity("orchard",apple_bucking.player_position(),receipt,["applesack"]))
 	if is_instance_valid(inventory):
 		var interaction_hints := preload("res://world/ui/interaction_hints.gd").new()
 		interaction_hints.name = "InteractionHints"; add_child(interaction_hints)
@@ -406,10 +410,10 @@ const AMBIENCE := preload("res://world/ambience.gd")
 
 ## Where a --character stands during normal play: just in front of the player
 ## spawn, close enough to walk up to without hunting for her. From the world layout
-## (regions[ponyville].spawn) so the frame data owns every placement.
+## (regions[horseville].spawn) so the frame data owns every placement.
 const ROSTER_PLACEMENT := preload("res://world/navigation/roster_placement.gd")
 
-static var CHARACTER_SPOT: Vector2 = WorldLayout.spawn("ponyville")
+static var CHARACTER_SPOT: Vector2 = WorldLayout.spawn("horseville")
 var grabber: Node
 var mares: Array = []
 var _map_layers: MapLayers

@@ -1,5 +1,5 @@
 extends Node
-## Rainbow Dash's Cloudominium floats (dev 2026-11-04: "float around in the wind and turn VERY VERY
+## Blue Fast's Cloudominium floats (dev 2026-11-04: "float around in the wind and turn VERY VERY
 ## GENTLY and VERY VERY SLOWLY"). Its pose is a pure function of TimeOfDay.active_seconds, which the
 ## save keeps, so anything saved inside comes back inside and nothing else is stored.
 ## Bodies in the home move in steps of about a millimetre at STEP_SECONDS: fast enough to look

@@ -1,252 +1,252 @@
 {
   "version": 1,
   "textures": {
-    "res://world/zones/ponyville/Ponyville_0.png": {
+    "res://world/zones/horseville/Horseville_0.png": {
       "cutoff": 0.5,
       "source_material": "None.004.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_1.png": {
+    "res://world/zones/horseville/Horseville_1.png": {
       "cutoff": 0.5,
       "source_material": "shrub_01-file1Material.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_3.png": {
+    "res://world/zones/horseville/Horseville_3.png": {
       "cutoff": 0.5,
       "source_material": "cloverPatch-file1Material.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_5.png": {
+    "res://world/zones/horseville/Horseville_5.png": {
       "cutoff": 0.5,
       "source_material": "grass_patch_2-file1Material.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_8.png": {
+    "res://world/zones/horseville/Horseville_8.png": {
       "cutoff": 0.5,
       "source_material": "None.005.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_16.png": {
+    "res://world/zones/horseville/Horseville_16.png": {
       "cutoff": 0.5,
       "source_material": "SAABush1_Snow.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_20.png": {
+    "res://world/zones/horseville/Horseville_20.png": {
       "cutoff": 0.5769231,
       "source_material": "blue flower.mat",
       "source_shader": "NoDir_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_21.png": {
+    "res://world/zones/horseville/Horseville_21.png": {
       "cutoff": 0.5769231,
       "source_material": "yellow flower.mat",
       "source_shader": "NoDir_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_31.png": {
+    "res://world/zones/horseville/Horseville_31.png": {
       "cutoff": 0.5,
       "source_material": "hay type 1.mat",
       "source_shader": "NoDir_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_34.png": {
+    "res://world/zones/horseville/Horseville_34.png": {
       "cutoff": 0.5,
-      "source_material": "Ponyville_Houses_Detail(Summer).mat",
+      "source_material": "Horseville_Houses_Detail(Summer).mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_37.png": {
+    "res://world/zones/horseville/Horseville_37.png": {
       "cutoff": 0.5,
       "source_material": "House 2 details.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_42.png": {
+    "res://world/zones/horseville/Horseville_42.png": {
       "cutoff": 0.5,
       "source_material": "Small_Bridge_House_Detils1.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_45.png": {
+    "res://world/zones/horseville/Horseville_45.png": {
       "cutoff": 0.5,
       "source_material": "Small_Bridge_House_Detils2.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_51.png": {
+    "res://world/zones/horseville/Horseville_51.png": {
       "cutoff": 0.5,
       "source_material": "CK_Fair_Prefabs.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_62.png": {
+    "res://world/zones/horseville/Horseville_62.png": {
       "cutoff": 0.5,
       "source_material": "HolidayTreeTex.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_103.png": {
+    "res://world/zones/horseville/Horseville_103.png": {
       "cutoff": 0.5,
       "source_material": "defaultMat_0.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_104.png": {
+    "res://world/zones/horseville/Horseville_104.png": {
       "cutoff": 0.5,
       "source_material": "HangingMoss-TM_u0_v0.mat",
       "source_shader": "NoDir_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_110.png": {
+    "res://world/zones/horseville/Horseville_110.png": {
       "cutoff": 0.5,
       "source_material": "AppleCart-01 - Default.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_111.png": {
+    "res://world/zones/horseville/Horseville_111.png": {
       "cutoff": 0.5,
       "source_material": "Pavillion2Tex.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_112.png": {
+    "res://world/zones/horseville/Horseville_112.png": {
       "cutoff": 0.5,
       "source_material": "Sign_0.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_115.png": {
+    "res://world/zones/horseville/Horseville_115.png": {
       "cutoff": 0.5,
       "source_material": "brambleRoof.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_117.png": {
+    "res://world/zones/horseville/Horseville_117.png": {
       "cutoff": 0.5,
       "source_material": "PoisonJokeNoFlowers-file1Material.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_118.png": {
+    "res://world/zones/horseville/Horseville_118.png": {
       "cutoff": 0.5,
       "source_material": "CK_Fair_Tents.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_120.png": {
+    "res://world/zones/horseville/Horseville_120.png": {
       "cutoff": 0.5,
       "source_material": "School Details.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_122.png": {
+    "res://world/zones/horseville/Horseville_122.png": {
       "cutoff": 0.5,
       "source_material": "School walls.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_123.png": {
+    "res://world/zones/horseville/Horseville_123.png": {
       "cutoff": 0.5,
       "source_material": "HospitalAccessoriesUVTemplateTextureFinal.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_126.png": {
+    "res://world/zones/horseville/Horseville_126.png": {
       "cutoff": 0.5,
       "source_material": "iceshop__tex_alpha.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_128.png": {
+    "res://world/zones/horseville/Horseville_128.png": {
       "cutoff": 0.5,
       "source_material": "Prank Shop-Material__Prank_Shop_png.mat",
       "source_shader": "Toon_Transparent_Cutout Normal.shader"
     },
-    "res://world/zones/ponyville/Ponyville_130.png": {
+    "res://world/zones/horseville/Horseville_130.png": {
       "cutoff": 0.5,
       "source_material": "SCC Texture.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_133.png": {
+    "res://world/zones/horseville/Horseville_133.png": {
       "cutoff": 0.7835821,
       "source_material": "UV2.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_141.png": {
+    "res://world/zones/horseville/Horseville_141.png": {
       "cutoff": 0.5,
-      "source_material": "RarityBoutiqueTex1.mat",
+      "source_material": "CharityBoutiqueTex1.mat",
       "source_shader": "NoDir_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_142.png": {
+    "res://world/zones/horseville/Horseville_142.png": {
       "cutoff": 0.5,
       "source_material": "Clock Tower.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_145.png": {
+    "res://world/zones/horseville/Horseville_145.png": {
       "cutoff": 0.5,
       "source_material": "Clover Cafe ext texture.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_146.png": {
+    "res://world/zones/horseville/Horseville_146.png": {
       "cutoff": 0.5,
       "source_material": "FlowerShop.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_149.png": {
+    "res://world/zones/horseville/Horseville_149.png": {
       "cutoff": 0.5,
       "source_material": "defaultMat_0.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_150.png": {
+    "res://world/zones/horseville/Horseville_150.png": {
       "cutoff": 0.46551722,
       "source_material": "Train_Station_Details.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_155.png": {
+    "res://world/zones/horseville/Horseville_155.png": {
       "cutoff": 0.5,
       "source_material": "TownHall2-RailingStruts.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_186.png": {
+    "res://world/zones/horseville/Horseville_186.png": {
       "cutoff": 0.5,
       "source_material": "TransitionCliff1and4_snowy.mat",
       "source_shader": "NoDir_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_187.png": {
+    "res://world/zones/horseville/Horseville_187.png": {
       "cutoff": 0.5,
       "source_material": "TransitionCliff2_Snow.mat",
       "source_shader": "NoDir_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_188.png": {
+    "res://world/zones/horseville/Horseville_188.png": {
       "cutoff": 0.5,
       "source_material": "TransitionCliff3_Snow.mat",
       "source_shader": "NoDir_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_194.png": {
+    "res://world/zones/horseville/Horseville_194.png": {
       "cutoff": 0.5,
       "source_material": "InnTreeSpots_snow.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_201.png": {
+    "res://world/zones/horseville/Horseville_201.png": {
       "cutoff": 0.5,
       "source_material": "vines.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_203.png": {
+    "res://world/zones/horseville/Horseville_203.png": {
       "cutoff": 0.289,
       "source_material": "Untitled-1.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_204.png": {
+    "res://world/zones/horseville/Horseville_204.png": {
       "cutoff": 0.5,
       "source_material": "EverfreeBackground_Canopy.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_206.png": {
+    "res://world/zones/horseville/Horseville_206.png": {
       "cutoff": 0.5,
       "source_material": "Tree01.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_207.png": {
+    "res://world/zones/horseville/Horseville_207.png": {
       "cutoff": 0.5,
       "source_material": "Tree02.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_208.png": {
+    "res://world/zones/horseville/Horseville_208.png": {
       "cutoff": 0.5,
       "source_material": "Tree03.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_209.png": {
+    "res://world/zones/horseville/Horseville_209.png": {
       "cutoff": 0.5,
       "source_material": "Tree04.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_210.png": {
+    "res://world/zones/horseville/Horseville_210.png": {
       "cutoff": 0.5,
       "source_material": "Tree05_Diff.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/ponyville/Ponyville_211.png": {
+    "res://world/zones/horseville/Horseville_211.png": {
       "cutoff": 0.5,
       "source_material": "Tree06.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
@@ -906,142 +906,142 @@
       "source_material": "yellow flower.mat",
       "source_shader": "NoDir_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_8.png": {
+    "res://world/zones/cantertown/Cantertown_8.png": {
       "cutoff": 0.5,
       "source_material": "HolidayTreeTex.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_41.png": {
+    "res://world/zones/cantertown/Cantertown_41.png": {
       "cutoff": 0.5,
       "source_material": "Sign_0.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_50.png": {
+    "res://world/zones/cantertown/Cantertown_50.png": {
       "cutoff": 0.5,
       "source_material": "defaultMat_0.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_53.png": {
+    "res://world/zones/cantertown/Cantertown_53.png": {
       "cutoff": 0.5,
       "source_material": "defaultMat_0.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_66.png": {
+    "res://world/zones/cantertown/Cantertown_66.png": {
       "cutoff": 0.5,
       "source_material": "SAABush1_Snow.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_73.png": {
+    "res://world/zones/cantertown/Cantertown_73.png": {
       "cutoff": 0.5769231,
       "source_material": "blue flower.mat",
       "source_shader": "NoDir_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_74.png": {
+    "res://world/zones/cantertown/Cantertown_74.png": {
       "cutoff": 0.5769231,
       "source_material": "yellow flower.mat",
       "source_shader": "NoDir_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_80.png": {
+    "res://world/zones/cantertown/Cantertown_80.png": {
       "cutoff": 0.5,
       "source_material": "Transparent.mat",
       "source_shader": "Toon_Transparent_Cutout Culled.shader"
     },
-    "res://world/zones/canterlot/Canterlot_99.png": {
+    "res://world/zones/cantertown/Cantertown_99.png": {
       "cutoff": 0.5,
       "source_material": "polySurface167Mat.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_102.png": {
+    "res://world/zones/cantertown/Cantertown_102.png": {
       "cutoff": 0.5,
       "source_material": "transparent.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_105.png": {
+    "res://world/zones/cantertown/Cantertown_105.png": {
       "cutoff": 0.5,
       "source_material": "transparency.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_109.png": {
+    "res://world/zones/cantertown/Cantertown_109.png": {
       "cutoff": 0.5,
       "source_material": "Paso Fino Railing.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_124.png": {
+    "res://world/zones/cantertown/Cantertown_124.png": {
       "cutoff": 0.38059703,
       "source_material": "rutter.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_126.png": {
+    "res://world/zones/cantertown/Cantertown_126.png": {
       "cutoff": 0.5226751,
       "source_material": "Untitled-2.mat",
       "source_shader": "Toon_Transparent_Diffuse Separate Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_127.png": {
+    "res://world/zones/cantertown/Cantertown_127.png": {
       "cutoff": 0.5,
       "source_material": "whale.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_128.png": {
+    "res://world/zones/cantertown/Cantertown_128.png": {
       "cutoff": 0.53846157,
       "source_material": "lamp_0.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_132.png": {
+    "res://world/zones/cantertown/Cantertown_132.png": {
       "cutoff": 0.5,
       "source_material": "transparency.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_136.png": {
+    "res://world/zones/cantertown/Cantertown_136.png": {
       "cutoff": 0.5,
       "source_material": "UV002.mat",
       "source_shader": "Toon_Transparent_Cutout Culled.shader"
     },
-    "res://world/zones/canterlot/Canterlot_146.png": {
+    "res://world/zones/cantertown/Cantertown_146.png": {
       "cutoff": 0.5,
-      "source_material": "Texture_Canterlot_WBHQ_Flag.mat",
+      "source_material": "Texture_Cantertown_WBHQ_Flag.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_154.png": {
+    "res://world/zones/cantertown/Cantertown_154.png": {
       "cutoff": 0.5,
       "source_material": "defaultMat_0.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_160.png": {
+    "res://world/zones/cantertown/Cantertown_160.png": {
       "cutoff": 0.5,
       "source_material": "Railings.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_167.png": {
+    "res://world/zones/cantertown/Cantertown_167.png": {
       "cutoff": 0.5,
       "source_material": "Water.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_169.png": {
+    "res://world/zones/cantertown/Cantertown_169.png": {
       "cutoff": 0.5,
       "source_material": "black.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_176.png": {
+    "res://world/zones/cantertown/Cantertown_176.png": {
       "cutoff": 0.5,
       "source_material": "Grass.mat",
       "source_shader": "NoDir_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_177.png": {
+    "res://world/zones/cantertown/Cantertown_177.png": {
       "cutoff": 0.5,
       "source_material": "CK_Decorations_Flowers.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_179.png": {
+    "res://world/zones/cantertown/Cantertown_179.png": {
       "cutoff": 0.5,
       "source_material": "PoppyFLowers.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_180.png": {
+    "res://world/zones/cantertown/Cantertown_180.png": {
       "cutoff": 0.5,
       "source_material": "grass_patch_2-file1Material.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
     },
-    "res://world/zones/canterlot/Canterlot_182.png": {
+    "res://world/zones/cantertown/Cantertown_182.png": {
       "cutoff": 0.69402987,
       "source_material": "largeLeaves.mat",
       "source_shader": "Toon_Transparent_Cutout.shader"
@@ -1230,11 +1230,11 @@
     "res://world/zones/heartland/Heartland_10.png",
     "res://world/zones/heartland/Heartland_119.png",
     "res://world/zones/heartland/Heartland_71.png",
-    "res://world/zones/ponyville/Ponyville_109.png",
-    "res://world/zones/ponyville/Ponyville_131.png",
-    "res://world/zones/ponyville/Ponyville_140.png",
-    "res://world/zones/ponyville/Ponyville_212.png",
-    "res://world/zones/ponyville/Ponyville_28.png",
+    "res://world/zones/horseville/Horseville_109.png",
+    "res://world/zones/horseville/Horseville_131.png",
+    "res://world/zones/horseville/Horseville_140.png",
+    "res://world/zones/horseville/Horseville_212.png",
+    "res://world/zones/horseville/Horseville_28.png",
     "res://world/zones/white_tail_park/White_Tail_Park_8.png"
   ]
 }

@@ -80,7 +80,8 @@ static var _disk_missing: Dictionary = {}   # ids already looked up without a fi
 
 static func _stamp() -> String:
 	if not _disk_stamp.is_empty(): return _disk_stamp
-	var parts := PackedStringArray([str(ProjectSettings.get_setting("application/config/version", "")),
+	# The build version, not the base: a patch pack changes the bake under the same base (0.3.3.x on 0.3.2).
+	var parts := PackedStringArray([preload("res://world/debug/version.gd").build_version(),
 		Engine.get_version_info().get("hash", "")])
 	# A source run: the bake's own code and shaders (an exported game changes them only with its version).
 	for path in ["res://world/characters/hybrid_mare/hybrid_far_mesh.gd", "res://world/characters/hybrid_mare/far_pony.gdshader",

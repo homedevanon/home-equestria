@@ -1,7 +1,7 @@
 extends Node
 ## The opening's living backdrop (dev 2026-09-30: black, "Home:", then "Equestria", then "the
-## black fades out into a preloaded view from a few choices: right above ponyville, in front
-## of twilight's house, in front of fluttershy's cottage, in the everfree forest by Zecora's,
+## black fades out into a preloaded view from a few choices: right above horseville, in front
+## of twilight's house, in front of flustershy's cottage, in the everfree forest by Zecora's,
 ## or in the middle of town square, or sweet apple acres").
 ##
 ## The game boots its real world in title mode (game.gd `title_mode`): right after the save is
@@ -17,9 +17,9 @@ const COVER := preload("res://world/ui/loading_cover.gd")
 ## (views from the air)} or {door: approximate door position, framed from that building's real
 ## front door once it is streamed in: back/side metres from the handle, lift of the look point}
 const VIEWS := {
-	"above_ponyville": {"stand": Vector2(40.0, -95.0), "height": 38.0, "look": Vector3(110.0, 0.0, -200.0)},
+	"above_horseville": {"stand": Vector2(40.0, -95.0), "height": 38.0, "look": Vector3(110.0, 0.0, -200.0)},
 	"golden_oak": {"door": Vector3(-24.5, -11.3, -259.2), "back": 21.0, "side": 6.0, "lift": 7.0},
-	"fluttershy_cottage": {"door": Vector3(156.12, -19.01, -12.05), "back": 13.0, "side": -4.0, "lift": 2.5},
+	"flustershy_cottage": {"door": Vector3(156.12, -19.01, -12.05), "back": 13.0, "side": -4.0, "lift": 2.5},
 	"zecora_hut": {"door": Vector3(-34.5, -37.4, 993.9), "back": 9.0, "side": 3.0, "lift": 1.8},
 	"town_square": {"stand": Vector2(236.0, -247.0), "height": 1.2, "look": Vector3(246.0, 1.5, -264.0)},
 	"sweet_apple_acres": {"stand": Vector2(30.0, -420.0), "look": Vector3(13.0, 4.0, -440.0)},

@@ -62,17 +62,17 @@
   },
   "cloudominium": {
     "place_id": "house:cloudominium",
-    "label": "Rainbow Dash's Cloudominium",
+    "label": "Blue Fast's Cloudominium",
     "furnish": false
   },
-  "fluttershy": {
-    "place_id": "house:fluttershy_cottage",
-    "label": "Fluttershy's cottage",
+  "flustershy": {
+    "place_id": "house:flustershy_cottage",
+    "label": "Flustershy's cottage",
     "furnish": false
   },
   "sugarcube_tower": {
     "place_id": "house:sugarcube_tower",
-    "label": "Pinkie's tower bedroom",
+    "label": "Ponka Po's tower bedroom",
     "furnish": false,
     "reach_squared": 400.0
   },
@@ -100,7 +100,7 @@
   },
   "town_hall": {
     "place_id": "civic:town_hall",
-    "label": "Ponyville Town Hall",
+    "label": "Horseville Town Hall",
     "furnish": false,
     "reserved_for": "civic:town_hall",
     "ceiling_y": 0.21153846153846154,

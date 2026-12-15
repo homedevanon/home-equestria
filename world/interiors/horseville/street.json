@@ -1,0 +1,37 @@
+{
+	"common": {
+		"thatch":"ead4a0", "hay":"f7e4b5", "straw":"c5a476",
+		"brick":"ae7e65", "stone":"9b735e", "shade":"845c50", "mortar":"c9a280", "lace":"dcb88e",
+		"trim":"f7dfa2", "brass":"d9974e", "gold":"e9b75d", "honey":"c78746", "pom":"cb775b",
+		"iron":"493441", "leaf":"52804a", "sprout":"90b749", "rose":"d85972", "butter":"ffe47b"
+	},
+	"walls": [
+		{"outside":"fffaef", "beam":"996957", "lightwood":"bd896d", "endgrain":"76504c", "sash":"945e52"},
+		{"outside":"fff4e5", "beam":"965f56", "lightwood":"b88176", "endgrain":"744b45", "sash":"925f57"},
+		{"outside":"fcf5eb", "beam":"a46b59", "lightwood":"c98c72", "endgrain":"7c4f4a", "sash":"9b6057"},
+		{"outside":"fdf6ed", "beam":"966958", "lightwood":"be8c75", "endgrain":"72524a", "sash":"8f6052"},
+		{"outside":"fff1e7", "beam":"9e685f", "lightwood":"be8875", "endgrain":"7e514e", "sash":"985e58"},
+		{"outside":"fff8eb", "beam":"a46757", "lightwood":"cb8c6a", "endgrain":"764b46", "sash":"9c6151"},
+		{"outside":"fff9ee", "beam":"a67458", "lightwood":"c99067", "endgrain":"81574a", "sash":"9d684e"},
+		{"outside":"fff6ef", "beam":"966b60", "lightwood":"b98378", "endgrain":"704c49", "sash":"906057"}
+	],
+	"gardens": [
+		{"rose":"e36770", "petal":"fff1ca", "lilac":"faab83", "leaf":"548049", "sprout":"9bbb53", "jade":"77ac67", "evergreen":"386345"},
+		{"rose":"e798b2", "petal":"fff1d9", "lilac":"c992cd", "leaf":"547d52", "sprout":"9abb66", "jade":"79ac72", "evergreen":"37614b"},
+		{"rose":"9084d0", "petal":"ffeece", "lilac":"aebced", "leaf":"517b53", "sprout":"94b962", "jade":"77b18a", "evergreen":"35604d"},
+		{"rose":"f7ae63", "petal":"fff3da", "lilac":"f1d273", "leaf":"5a7d4a", "sprout":"a0b851", "jade":"84b473", "evergreen":"426246"},
+		{"rose":"c64b60", "petal":"ffb9ad", "lilac":"fff1d6", "leaf":"58814e", "sprout":"9cbe60", "jade":"72aa75", "evergreen":"335f49"},
+		{"rose":"f0d477", "petal":"fff9e4", "lilac":"f3baa1", "leaf":"568755", "sprout":"a4c669", "jade":"79b27e", "evergreen":"3f6c4f"}
+	],
+	"closed_doors": ["d15a85", "507f78", "a1463d", "b54a74", "748445", "a46639", "54778a", "c4526e"],
+	"accents": [
+		{"door":"af525b", "inset":"79323c", "shutter":"537f74", "deep":"315855", "peach":"ffab71"},
+		{"door":"507f78", "inset":"335650", "shutter":"52786f", "deep":"31504b", "peach":"ff9969"},
+		{"door":"a1463d", "inset":"73312b", "shutter":"a95245", "deep":"703633", "peach":"ffe19a"},
+		{"door":"935056", "inset":"69353e", "shutter":"7f5c66", "deep":"523740", "peach":"ffcc81"},
+		{"door":"748445", "inset":"475631", "shutter":"628458", "deep":"3a542d", "peach":"eda676"},
+		{"door":"a46639", "inset":"683926", "shutter":"82904d", "deep":"515c38", "peach":"ffe19a"},
+		{"door":"54778a", "inset":"38495c", "shutter":"548789", "deep":"334b61", "peach":"ffc073"},
+		{"door":"a95145", "inset":"763331", "shutter":"a95349", "deep":"713438", "peach":"f8c678"}
+	]
+}

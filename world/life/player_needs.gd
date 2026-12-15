@@ -6,6 +6,7 @@ const PASS_OUT_DRUNK := 4.0
 const ALCOHOL := {"food:sweet-apple-acres-cider": 1.0}
 var game: Node
 var drunk := 0.0
+var meals := preload("res://world/cooking/meal_effects.gd").new()
 var _last_clock := -1.0
 var _sway_time := 0.0
 var _fainting := false
@@ -40,7 +41,14 @@ func pass_time(hours: float) -> void:
 	drunk = maxf(0.0, drunk - SOBER_PER_HOUR * hours)
 
 ## Called by the eating paths (world/food/food_interaction.gd, briefcase_inventory.gd).
+func meal_active(kind: String) -> bool:
+	return meals.active(kind,_clock_hours())
+
 func ate(id: String) -> void:
+	var benefit := meals.ate(id,_clock_hours())
+	if not benefit.is_empty() and is_instance_valid(game):
+		var ui:Node=game.get("inventory")
+		if is_instance_valid(ui) and is_instance_valid(ui.get("hotbar")):ui.hotbar.set_message(benefit)
 	var entry: Dictionary = CATALOG.definition(id) if CATALOG.has(id) else {}
 	drunk += float(entry.get("alcohol", ALCOHOL.get(id, 0.0)))
 	if drunk >= PASS_OUT_DRUNK: _faint("Too much cider. You wake up at home, head pounding.")
@@ -77,6 +85,7 @@ func recover_from_faint() -> void:
 ## Cider sway and drift on whichever rig is live.
 func _apply(delta: float) -> void:
 	var body: Node = game.player.get_node("Body") if game.xr_active else game.player
+	meals.update(body,_clock_hours())
 	_sway_time += delta
 	var level := clampf(drunk / PASS_OUT_DRUNK, 0.0, 1.0)
 	# Walking drifts: a slow wandering sideways pull while moving.
@@ -98,9 +107,24 @@ func _apply(delta: float) -> void:
 				camera.fov = lerpf(camera.fov, base + sin(_sway_time * 0.8) * 4.0 * level, 0.1)
 
 func snapshot() -> Dictionary:
-	return {"drunk": drunk}
+	return {"drunk": drunk, "meals": meals.snapshot(_clock_hours())}
+
+func active_meals() -> Array[String]:
+	var now := _clock_hours()
+	var lines: Array[String] = []
+	for kind: String in meals.LIMITS:
+		if not meals.active(kind,now): continue
+		var m := ceili(60.0 * (float(meals.until[kind]) - now))
+		var duration := "%d h %02d" % [floori(m / 60.),m % 60] if m >= 60 else "%d min" % m
+		lines.append("%s %s"%[meals.RECIPES.EFFECT[kind],duration])
+	return lines
 
 func restore(value: Variant) -> void:
-	if not value is Dictionary: return
+	if not value is Dictionary:value={}
+	_last_clock = _clock_hours()
+	meals.restore(value.get("meals",{}),_last_clock)
+	if is_instance_valid(game) and is_instance_valid(game.get("player")):
+		var body: Node = game.player.get_node_or_null("Body") if game.xr_active else game.player
+		meals.update(body,_last_clock)
 	# Old saves can contain hunger; it is deliberately ignored.
 	drunk = clampf(float(value.get("drunk", 0.0)), 0.0, PASS_OUT_DRUNK)

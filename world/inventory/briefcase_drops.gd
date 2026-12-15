@@ -38,7 +38,9 @@ func _make_item(token: String, id: String, visual: Node3D) -> RigidBody3D:
 	elif id=="carrot":
 		var capsule:=CapsuleShape3D.new();capsule.radius=.019;capsule.height=.155;shape.shape=capsule;shape.position.y=-.014
 	elif CATALOG.is_book(id):
-		var cover:=BoxShape3D.new();cover.size=preload("res://world/books/book_item.gd").SIZE;shape.shape=cover
+		var cover := BoxShape3D.new()
+		cover.size = Vector3(.275,.036,.034) if preload("res://world/books/book_library.gd").is_scroll(id) else preload("res://world/books/book_item.gd").SIZE
+		shape.shape = cover
 	elif SHOP_ITEMS.has(id):
 		# Shop goods: an estimate until the real-size model is measured in the tree (below).
 		var edge:=float(SHOP_ITEMS.definition(id).get("size_m",.3))

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Locate the fixed tail collar in the shared body mesh frame, once per hair asset, and seat every
-## adult mare's tail at the reference dock (Rainbow Dash's collar), so tail and dock meet the same
+## adult mare's tail at the reference dock (Blue Fast's collar), so tail and dock meet the same
 ## way on every mare (ported from a community mod's tail seating, 2026-11-11).
 const PATH:="res://world/characters/hybrid_mare/dock_tail_mounts.json"
 ## Hand trims of the seat: where each mare's collar goes from the reference and how her dock sits.

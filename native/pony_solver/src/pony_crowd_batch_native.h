@@ -12,9 +12,11 @@
 //   ROLE_BODIES      (physics priority -1): every member body, in tree order. An off-beat step that
 //                    the script would spend only on its gates, counters, the impostor flip-book, the
 //                    sleep decision and the clip step runs here, statement for statement with the
-//                    script (same reads, writes, float types and order). Any other step (her logic or
-//                    work beat, a posture tick, a pin, a held, thrown, flying or speaking pony, a
-//                    resting rig, Pinkie's bounce, a frozen rest, a non-clip tier) calls the script's
+//                    script. This includes a FAR work beat without a logic beat, which consumes
+//                    the elapsed time and runs the clip once. Settled posture holds and frozen
+//                    sleepers advance only their counters. Any other step (her logic beat, a pose
+//                    transition, a pin, a held, thrown, flying or speaking pony, Pinkie's bounce,
+//                    a non-clip tier) calls the script's
 //                    full step (_crowd_full_step), which is the old _physics_process body. Each test
 //                    reads first and changes nothing, so a declined step runs the script exactly.
 //   ROLE_NAVIGATORS  (physics priority -10): every member navigator, in tree order. Off her pony's

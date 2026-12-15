@@ -9,10 +9,10 @@ const AGREED_KINDS := ["dating", "date", "outing", "move_in", "engagement", "mar
 ## 2026-11-19 (THREAD_FIX_RELATIONSHIP): the ways models write relationship and feeling tags.
 const ROMANCE_RULES := preload("res://world/relationships/romance_rules.gd")
 const BOND_TAGS := preload("res://world/relationships/bond_tags.gd")
-const TYPES := ["look_at", "approach", "call_pony", "send_pony", "follow", "go_to", "step", "lead", "stay", "cancel", "resume_routine", "sit", "stand", "lie_down", "fly_to", "hover", "land", "loop_de_loop", "barrel_roll", "circle_over", "sonic_rainboom", "sit_on_seat", "go_home", "go_to_bed", "air_show", "relationship_offer", "relationship_answer", "agreed", "request_space", "buck_player", "cuddle", "kiss_player", "wake_up", "teleport_to_ponyville", "send_letter", "give_house", "move_house", "magic_show", "take_off", "put_on", "meet", "meet_cancel", "pay_player", "give", "offer_job", "use", "ask", "ask_cancel", "invite", "sell", "buy"]
+const TYPES := ["look_at", "approach", "call_pony", "send_pony", "follow", "go_to", "step", "lead", "stay", "cancel", "resume_routine", "sit", "stand", "lie_down", "fly_to", "hover", "land", "loop_de_loop", "barrel_roll", "circle_over", "sonic_rainboom", "sit_on_seat", "go_home", "go_to_bed", "air_show", "relationship_offer", "relationship_answer", "agreed", "request_space", "buck_player", "cuddle", "kiss_player", "wake_up", "teleport_to_horseville", "send_letter", "give_house", "move_house", "magic_show", "take_off", "put_on", "meet", "meet_cancel", "pay_player", "give", "offer_job", "use", "ask", "ask_cancel", "invite", "sell", "buy"]
 ## Actions that need spoken words in the same reply (docs/MECHANICS_ARCHITECTURE_2026_11_01.md 4.6).
 const SPEECH_REQUIRED := ["relationship_offer", "relationship_answer", "agreed", "request_space", "buck_player", "cuddle",
-	"teleport_to_ponyville", "give_house", "move_house", "meet", "meet_cancel", "pay_player", "give", "ask", "ask_cancel", "offer_job", "invite", "sell", "buy"]
+	"teleport_to_horseville", "give_house", "move_house", "meet", "meet_cancel", "pay_player", "give", "ask", "ask_cancel", "offer_job", "invite", "sell", "buy"]
 ## One intention per channel per reply; everything not listed is "movement".
 const CHANNELS := {"look_at": "gaze", "give_house": "grant", "move_house": "grant", "magic_show": "grant", "pay_player": "money",
 	"take_off": "wardrobe", "put_on": "wardrobe", "meet": "plan", "meet_cancel": "plan",
@@ -23,7 +23,7 @@ const STEP_SPELLINGS := {"forwards": "forward", "ahead": "forward", "backward": 
 	"back_up": "back", "behind": "back", "sideways": "aside", "out_of_the_way": "aside", "out_of_way": "aside", "to_the_side": "aside",
 	"side": "aside", "away_from_player": "away", "away_from_you": "away"}
 const FIELDS := {
-	"teleport_to_ponyville": [], "give_house": [], "move_house": [], "magic_show": [], "take_off": ["kind"], "put_on": ["kind"],
+	"teleport_to_horseville": [], "give_house": [], "move_house": [], "magic_show": [], "take_off": ["kind"], "put_on": ["kind"],
 	"meet": ["location_id", "day", "time"], "meet_cancel": [], "pay_player": ["amount"], "give": ["item"], "use": ["station_id"], "offer_job": ["job_id"], "ask": ["want", "reward"], "ask_cancel": [], "invite": ["event_id"], "sell": ["item", "price"], "buy": ["item", "price"],
 	"call_pony": ["pony_id"], "send_pony": ["pony_id", "target_id"],
 	"request_space": [], "buck_player": [], "cuddle": [], "kiss_player": [], "wake_up": [], "send_letter": [], "relationship_offer": ["kind", "activity", "location_id"], "relationship_answer": ["offer_id", "accept"], "agreed": ["kind"],
@@ -83,7 +83,7 @@ const ALIASES := {"lookat": "look_at", "look": "look_at", "goto": "go_to", "walk
 	"home": "go_home", "gohome": "go_home", "bed": "go_to_bed", "gotobed": "go_to_bed", "go_bed": "go_to_bed", "to_bed": "go_to_bed",
 	"bedtime": "go_to_bed", "get_in_bed": "go_to_bed", "lie_in_bed": "go_to_bed", "lay_in_bed": "go_to_bed", "sleep_in_bed": "go_to_bed", "go_to_sleep": "go_to_bed", "resume": "resume_routine", "stop": "cancel", "seat": "sit_on_seat", "bench": "sit_on_seat",
 	"kiss": "kiss_player", "buck": "buck_player", "hug": "cuddle", "space": "request_space",
-	"letter": "send_letter", "send_a_letter": "send_letter", "write_letter": "send_letter", "letter_to_celestia": "send_letter", "send_letter_to_celestia": "send_letter", "fire_letter": "send_letter",
+	"letter": "send_letter", "send_a_letter": "send_letter", "write_letter": "send_letter", "letter_to_celeste": "send_letter", "send_letter_to_celeste": "send_letter", "fire_letter": "send_letter",
 	"give_home": "give_house", "grant_house": "give_house", "grant_home": "give_house", "assign_house": "give_house", "house_grant": "give_house", "move_home": "move_house", "move_in_here": "move_house", "relocate": "move_house",
 	"airshow": "air_show", "show": "air_show", "stunts": "air_show", "stunt_show": "air_show", "aerobatics": "air_show", "flying_show": "air_show",
 	"perform_show": "magic_show", "stage_show": "magic_show", "start_show": "magic_show", "magicshow": "magic_show", "trixie_show": "magic_show",
@@ -106,7 +106,7 @@ const ALIASES := {"lookat": "look_at", "look": "look_at", "goto": "go_to", "walk
 	"buy_from_player": "buy", "purchase": "buy", "offer_to_buy": "buy"}
 ## One line per command for the prompt: the exact tag and what it does.
 const TAG_HELP := {
-	"teleport_to_ponyville": "[teleport_to_ponyville] Twilight takes you both out of the Everfree to shelter at Golden Oak in Ponyville. Only for the active forest rescue. Explain first, and if separated, get back beside the newcomer before casting",
+	"teleport_to_horseville": "[teleport_to_horseville] Purple Smart takes you both out of the Everfree to shelter at Golden Oak in Horseville. Only for the active forest rescue. Explain first, and if separated, get back beside the newcomer before casting",
 	"call_pony": "[call_pony: PONY_ID] call over a pony who is close enough to hear you. No remote summons",
 	"send_pony": "[send_pony: PONY_ID, TARGET] ask a nearby pony who can hear you to go to a nearby pony or player; a request is not arrival",
 	"look_at": "[look_at: TARGET] look at someone for a moment (optional seconds: [look_at: player, 5])",
@@ -134,8 +134,8 @@ const TAG_HELP := {
 	"agreed": "[agreed: KIND] you and Anon both said yes to a step, whether he asked in his own words and you accepted, or he accepted your offer (KIND dating/date/outing/move_in/engagement/marriage)",
 	"request_space": "[request_space] ask Anon to give you some space", "buck_player": "[buck_player] buck Anon away. Save this for real, lasting anger over unwelcome touch",
 	"cuddle": "[cuddle] cuddle up to Anon", "kiss_player": "[kiss_player] kiss Anon",
-	"send_letter": "[send_letter] jot a quick note on a scroll and send it to Princess Celestia with your green fire",
-	"give_house": "[give_house] gives Anon a free Ponyville house as his home, or moves his home. He gets the empty house he is in or at (you must be there too to move), or he can claim any empty one at the EMPTY HOUSE sign on its door. Use only when giving a house, never just to talk about houses. Works with one other action",
+	"send_letter": "[send_letter] jot a quick note on a scroll and send it to Princess Celeste with your green fire",
+	"give_house": "[give_house] gives Anon a free Horseville house as his home, or moves his home. He gets the empty house he is in or at (you must be there too to move), or he can claim any empty one at the EMPTY HOUSE sign on its door. Use only when giving a house, never just to talk about houses. Works with one other action",
 	"move_house": "[move_house] moves you and your household into the house you and Anon are both in or at. Use this only when you genuinely agree to move. Works with one other action",
 	"magic_show": "[magic_show] start your Great and Powerful show at the schoolhouse stage. Fireworks draw the town and the curtain rises in about three minutes. Use only if Anon paid for a show or you truly want a crowd. Can pair with one other action",
 	"take_off": "[take_off: ITEM] remove something you're wearing (like socks, scarf, hat, glasses) when asked or when you want to. You keep it and can [put_on] it again. Works with one other action",
@@ -236,8 +236,8 @@ static func decode_tags(text: String, actor: String, turn: int, context: Diction
 			continue
 		if name == "mood": impression.mood = value.to_lower(); continue
 		if name == "thought": impression.thought = value; continue
-		if type == "teleport_to_ponyville" and not value.is_empty():
-			dropped.append("teleport_to_ponyville takes no arguments"); continue
+		if type == "teleport_to_horseville" and not value.is_empty():
+			dropped.append("teleport_to_horseville takes no arguments"); continue
 		var action := _tag_action(type, value, turn, actions.size())
 		# A house grant or Trixie's stage show moves nopony now: either may come with her walk or follow.
 		# An agreed meeting (appointments.gd) moves nopony now: it may come with a walk and a look.
@@ -326,8 +326,8 @@ static func _tag_action(type: String, value: String, turn: int, index: int) -> D
 		else: action.erase("amount")
 	return action
 
-## "Walk with me" to a place she is going (thread report 2026-10-31: Rarity said she was going to
-## the library to see Twilight and asked Anon along; on his "Sure" the model sent [follow: player]
+## "Walk with me" to a place she is going (thread report 2026-10-31: Charity said she was going to
+## the library to see Purple Smart and asked Anon along; on his "Sure" the model sent [follow: player]
 ## and she trailed him instead of heading there). Her [follow: player] becomes
 ## [lead: player, PLACE] only when she invited him in her own words and the place is certain: a
 ## listed location she named ("going to the library", "walk with me to X", "let's go to X"), her
@@ -338,7 +338,7 @@ const INVITE_PATTERN := "\\b(walk|come|trot|stroll)( along)? with me\\b|\\bcome 
 const PLACE_PATTERNS := ["\\b(?:(?:walk|come|go|trot|head)\\s+(?:along\\s+|over\\s+)?with me|follow me)\\s+(?:over\\s+|down\\s+|up\\s+)?to\\s+([^,.!?;:\\n]+)",
 	"\\blet'?s\\s+(?:go|walk|head|trot|stroll)\\s+(?:over\\s+|down\\s+|up\\s+|on\\s+)?to\\s+([^,.!?;:\\n]+)",
 	"(?<!not )(?<!n't )\\b(?:going|heading|headed|off|on my way|walking|trotting|popping|making my way|bound)\\s+(?:over\\s+|down\\s+|up\\s+|back\\s+|out\\s+|across\\s+)?to\\s+([^,.!?;:\\n]+)"]
-## Where a spoken place name ends ("the library to see Twilight").
+## Where a spoken place name ends ("the library to see Purple Smart").
 const PLACE_CUTS := [" to ", " for ", " and ", " with ", " because ", " so ", " if ", " now ", " today ", " right ", " later ", " soon ", " darling ", " dear "]
 ## "going to see/buy/be ..." is a plan, not a place.
 const NOT_PLACES := ["see", "visit", "get", "buy", "have", "be", "do", "make", "try", "ask", "tell", "meet", "help", "find", "pick", "bake",

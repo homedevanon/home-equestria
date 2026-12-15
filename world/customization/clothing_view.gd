@@ -8,9 +8,9 @@ const CANCEL := Rect2(300,688,252,48)
 const GARMENTS := preload("res://world/customization/anon_garments.gd")
 ## Colour rows, then one wear/remove button per garment under them.
 const ROW := 116
-## Cycles the starting suit and every outfit bought at Rarity's Boutique (dev 2026-10-14).
+## Cycles the starting suit and every outfit bought at Charity's Boutique (dev 2026-10-14).
 const OUTFIT := Rect2(404,22,200,68)
-const LOCKED_MESSAGE := "Locked: buy an outfit with it at Rarity's Boutique."
+const LOCKED_MESSAGE := "Locked: buy an outfit with it at Charity's Boutique."
 const PROFILE_ITEMS := "res://world/shop/shop_items.gd"
 var outfit_index := 0
 const CLUB_SCARF := "wear:4cc-scarf:0"
@@ -34,7 +34,7 @@ func text(value: String, at: Vector2, pixels: int, color: Color):draw_string(The
 func _draw():
 	draw_rect(Rect2(Vector2.ZERO,SIZE),Color("282f32"))
 	text("ANON'S WARDROBE",Vector2(34,54),35,Color("eadfc7"))
-	text("Clothes bought at Rarity's Boutique",Vector2(36,84),21,Color("aebbae"))
+	text("Clothes bought at Charity's Boutique",Vector2(36,84),21,Color("aebbae"))
 	var outfits:=_outfit_cycle()
 	draw_rect(OUTFIT,Color("505b52"));draw_rect(OUTFIT,Color("909889"),false,1)
 	text("Outfit  ›" if outfits.size()>1 else "Outfit",OUTFIT.position+Vector2(12,26),21,Color("f2e7d0"))
@@ -111,7 +111,7 @@ func _outfit_name(id: String) -> String:
 ## The next outfit's colours and patterns (still a draft until Save outfit).
 func _next_outfit() -> bool:
 	var outfits:=_outfit_cycle()
-	if outfits.size()<2:message="Outfits bought at Rarity's Boutique hang here.";refresh();return true
+	if outfits.size()<2:message="Outfits bought at Charity's Boutique hang here.";refresh();return true
 	outfit_index=(outfit_index+1)%outfits.size()
 	var id:=outfits[outfit_index]
 	var rows:Dictionary={}
@@ -156,7 +156,7 @@ func choose(pixel: Vector2) -> bool:
 				message="";return profile.choose(part,"color",i-1)
 		if pattern_rect(row).has_point(pixel):
 			var pattern:=_next_pattern(int(profile.data[part].pattern))
-			if pattern==int(profile.data[part].pattern):message="More patterns come with outfits from Rarity's Boutique.";refresh();return true
+			if pattern==int(profile.data[part].pattern):message="More patterns come with outfits from Charity's Boutique.";refresh();return true
 			message="";return profile.choose(part,"pattern",pattern)
 		if scale_rect(row).has_point(pixel):return profile.choose(part,"scale",(int(profile.data[part].scale)+1)%profile.SCALES.size())
 		if reset_rect(row).has_point(pixel):profile.reset(part);return true

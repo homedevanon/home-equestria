@@ -16,12 +16,12 @@ const OWNER := "sleep:"
 const ESSENCE := preload("res://world/life/essence.gd")
 const BED_FIT := preload("res://world/life/bed_fit.gd")
 const CHECK_SECONDS := 1.0
-## Ponies who live up on a cloud (dev 2026-09-23: Rainbow Dash lives in the Cloudominium):
+## Ponies who live up on a cloud (dev 2026-09-23: Blue Fast lives in the Cloudominium):
 ## resident id -> scenery node of her home. With its walk-in interior built (dev 2026-09-28:
 ## world/buildings/cloudominium/home.gd) that is her ordinary house: at bedtime she flies to its
 ## door, walks in, climbs the stairs and sleeps in her own bed. Without it she sleeps out on the
 ## cloud as before.
-const SKY_HOMES := {"rainbow_dash": "cloudominium_01"}
+const SKY_HOMES := {"blue_fast": "cloudominium_01"}
 const CLOUD_LAYER := 1 << 18
 var _sky_spots := {}
 var _outbound := {}   # id -> deadline (s): walking out of her Cloudominium to fly down (_come_down)
@@ -106,13 +106,13 @@ func _step_pass(count: int) -> void:
 	var night := _pass_night
 	for index in range(_pass_at, end):
 		var id: String = _pass_ids[index]
-		if not population.live.has(id): continue
+		if not population.live.has(id) or ESSENCE.on_trip(population,id): continue
 		var actor: Node3D = population.live[id].get("actor")
 		if not is_instance_valid(actor) or not actor.is_inside_tree(): continue
 		var entry: Dictionary = _state.get(id, {})
 		if not entry.is_empty() and int(entry.night) != night and entry.phase in ["asleep", "settling", "going", "climbing", "outside", "sky_flying"]:
 			# The clock jumped (debug time, a loaded save) past her wake-up: wake her properly
-			# first, or she lay asleep for good (Rainbow Dash stayed on her cloud).
+			# first, or she lay asleep for good (Blue Fast stayed on her cloud).
 			_wake(id, entry, actor)
 		if entry.is_empty() or int(entry.night) != night:
 			var times := _bedtime(id, night)
@@ -164,7 +164,7 @@ func _essence_night(resident: Dictionary, id: String, night: int) -> void:
 		resident.last_reason = "Asleep at home"
 	# Only a cloud spot already found: _sky_spot() searches the whole tree while it is unloaded.
 	# A walk-in Cloudominium is an ordinary home (ESSENCE.home: inside its door).
-	var cloud := SKY_HOMES.has(id) and _sky_house(id) == null
+	var cloud := SKY_HOMES.has(id) and _home_house(id) == null
 	var home: Vector3 = _sky_spots.get(id, Vector3.INF) if cloud else Vector3.INF
 	if home.is_finite(): ESSENCE.remember(population, "home:" + id, home)
 	elif cloud: home = ESSENCE.known(population, "home:" + id)
@@ -295,7 +295,7 @@ func _step(id: String, entry: Dictionary, actor: Node3D) -> void:
 		return
 	# Her walk-in Cloudominium takes the ordinary house path below; house travel flies her up to
 	# its door (world/characters/navigation/house_travel.gd sky_trip).
-	if SKY_HOMES.has(id) and _sky_house(id) == null and _sky_step(id, entry, actor): return
+	if SKY_HOMES.has(id) and _home_house(id) == null and _sky_step(id, entry, actor): return
 	var house: Node3D = _home_house(id) if population.has_method("home_house") else null
 	# Her bed in that house: her own (her id), or a guest's whole free bed ("") in a vacant house.
 	var bed_key := id
@@ -369,7 +369,7 @@ func _step(id: String, entry: Dictionary, actor: Node3D) -> void:
 				if int(entry.retries) <= 3 or int(entry.retries) % 10 == 0:
 					print("[night] %s cannot reach her bed (navigator state %d, try %d): %s" % [id, int(nav.state), entry.retries, nav.reason])
 				if not _seen(actor) or (int(entry.retries) >= 2 and not _in_view(actor)): _tuck_in(bed_key, entry, actor, house)
-				# Watched in her own house (player bug board #19: Fluttershy sat on the floor for
+				# Watched in her own house (player bug board #19: Flustershy sat on the floor for
 				# hours beside an unreachable bed): after two failed walks she hops in from here.
 				elif entry.retries >= 2 and level and house.contains(here): _climb(bed_key, entry, actor, house)
 				else: nav.go_to(side, nav.Gait.WALK); entry.until = Time.get_ticks_msec() * .001 + 60.0
@@ -845,7 +845,7 @@ func _come_down(id: String, entry: Dictionary, actor: Node3D) -> void:
 	if _seen(actor) and actor.has_method("request_flight") and actor.request_flight(town, 0.0, true): return
 	actor.reset_motion(Transform3D(actor.global_basis, town + Vector3.UP * .05))
 
-## Daytime visits home (dev 2026-09-23: "Rainbow Dash hasn't been going to her house"): most
+## Daytime visits home (dev 2026-09-23: "Blue Fast hasn't been going to her house"): most
 ## afternoons a sky-home pony flies up to it (or is simply there, unwatched), naps on the cloud
 ## for a couple of minutes, then comes back down to town.
 var _visits: Dictionary = {}
@@ -874,7 +874,7 @@ func _sky_visits(hours: float) -> void:
 		var now := Time.get_ticks_msec() * .001
 		# Up on her cloud in the day with nothing to do: a session loaded in the day starts her at
 		# home, after the morning flight down already happened. She flies down to town after a
-		# little while (dev 2026-09-25: "make rainbow dash fly down to ponyville every day").
+		# little while (dev 2026-09-25: "make blue fast fly down to horseville every day").
 		var home_idle: bool = visit.phase in ["", "done"] and hours > 7.5 and hours < 19.0 and not _busy(actor) \
 			and _at_sky_home(id, actor.global_position) and (night_entry.is_empty() or night_entry.phase in ["", "done"]) \
 			and not _outbound.has(id)
@@ -1214,7 +1214,7 @@ func _bring_down_unloaded() -> void:
 		if "saved" in population and population.saved.has(id) and _at_sky_home(id, population.saved[id].position as Vector3):
 			population.saved[id].position = town
 
-## A resident's home spot can be a flat XZ with y = 0 (Dash floated 19 m over town): put it
+## A resident's home spot can be a flat XZ with y = 0 (Blue Fast floated 19 m over town): put it
 ## on whatever is actually underneath, else the terrain height.
 func _ground(p: Vector3) -> Vector3:
 	if not p.is_finite() or not is_inside_tree(): return p

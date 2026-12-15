@@ -17,7 +17,7 @@ static func apply(pony:Node)->void:
 			var candidate:ArrayMesh=load(path)
 			# Inside an exported pack the hair scene has no file time, so the staleness check
 			# rejected every cached anchor and rebuilt at runtime (2026-09-29: a release build
-			# crashed on Twilight's tail). Exports trust the shipped cache.
+			# crashed on Purple Smart's tail). Exports trust the shipped cache.
 			# In a source run with any mod pack mounted every res:// file time reads 0 (2026-11-23):
 			# 0 is "unknown", not "changed". Counting it as changed rebuilt every Mane 6 tail at run
 			# time and threw away the lighter tails of a hair pack.

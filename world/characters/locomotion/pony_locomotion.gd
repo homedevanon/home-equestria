@@ -58,7 +58,7 @@ signal audio_landed(world_position: Vector3, impact_speed: float)
 @export var preserve_model_materials := false
 ## Show-style cel look on the exported art: eldskald's cel bands plus a
 ## coloured line, coat #6BABDA, mane and tail #1B98D1 (kefkafloyd's Rainbow
-## Dash colour guide; dev, 2026-09-06: "add mlp cel shading to the dashie").
+## Blue Fast colour guide; dev, 2026-09-06: "add mlp cel shading to the dashie").
 @export var show_shading := true
 ## The look's shaders, textures and numbered presets live in pony_dressing.gd; these aliases keep
 ## the names subclasses use.
@@ -81,7 +81,7 @@ const COAT_LINE := Color("6BABDA")
 ## (tail, mouth) darken and cool the same way (dev, 2026-09-08: "the exact hex code").
 const COAT_FILL := Color("9BDBF5")
 const COAT_SHADE := Color("8CC7E7")
-## Who this pony is (PonyIdentity): coat/mane colours, race, hair, mark. Unset = Rainbow Dash
+## Who this pony is (PonyIdentity): coat/mane colours, race, hair, mark. Unset = Blue Fast
 ## through the constants above, so the native mare and old tests behave as before.
 @export var identity: Resource
 ## Broad subtle albedo variation over the coat (BODY_ALBEDO_VARIED); off = flat show hex.
@@ -291,6 +291,7 @@ var _posture_pivot_slope := Basis.IDENTITY
 ## HERO pivot (tilt, body height) blends into the clip pivot over `CLIP_HANDOFF_SECONDS`.
 const HANDOFF := "handoff/crowd_handoff"
 const CLIP_HANDOFF_SECONDS := 0.35
+var _clip_handoff_pending := false
 # var _clip_from := Transform3D.IDENTITY  # native: PonyLocomotionCore
 # var _clip_blend := 1.0  # native: PonyLocomotionCore
 ## Hand-off back out of the clip tiers (pony_clip_tier.gd leave, dev 2026-11-03 "about 4 m away
@@ -401,7 +402,7 @@ const SETTLED_MOVE_SKIP := true
 const SETTLED_MOVE_RECHECK := 6
 ## Walk-gait floor push into the slope (private board #222, M-NAV-07, 2026-11-08). On floor the
 ## motor pushes her down at FLOOR_PUSH m/s so she keeps contact. Straight down, the capsule's slide
-## takes FLOOR_PUSH * sin(slope) off her uphill travel: on Fluttershy's 34-degree stair ramp any
+## takes FLOOR_PUSH * sin(slope) off her uphill travel: on Flustershy's 34-degree stair ramp any
 ## walk slower than ~0.169 m/s stood still (the hill-scaled slow walk is 0.167). While she walks
 ## (not trot or gallop) UP a slope steeper than WALK_PUSH_SLOPE, her horizontal command is laid
 ## along the floor plane (same horizontal speed, the plane's rise added) and the push goes into the
@@ -787,7 +788,7 @@ func _shade_of(fill: Color) -> Color:
 		fill.b * shade.b / maxf(base.b, 0.001), 1.0)
 
 
-## Identity colours with the Dash constants as the fallback.
+## Identity colours with the Blue Fast constants as the fallback.
 func coat_fill() -> Color:
 	return identity.coat_fill if identity != null else COAT_FILL
 
@@ -924,7 +925,7 @@ var _support_transform := Transform3D.IDENTITY
 var _support_floor_layers := 0
 
 ## A moving support pins her to the solver (body_pinned) only while it really travels (W1-PERF-PONY,
-## 2026-11-08). Rainbow Dash's Cloudominium drifts at under 0.15 m/s in ~1 cm steps every 0.1 s
+## 2026-11-08). Blue Fast's Cloudominium drifts at under 0.15 m/s in ~1 cm steps every 0.1 s
 ## (cloud_drift.gd), and that pin kept her asleep on the full solver, every tick, 330 m from the
 ## player at the saved bench spot (about 0.2 ms of every physics step). Slower than
 ## SUPPORT_PIN_SPEED for SUPPORT_PIN_HOLD seconds she ranks by distance like anyone else: the clip
@@ -959,6 +960,9 @@ func _follow_moving_support() -> void:
 	var current := moving_support.global_transform
 	var motion := current * _support_transform.affine_inverse()
 	var moved := current != _support_transform
+	# Drifting homes move in pulses. Between them, an exact identity transfer
+	# leaves the floor, root, feet and hoof targets where they already are.
+	if not moved and motion == Transform3D.IDENTITY: return
 	_support_transform = current
 	if moved:
 		# Speed of her own spot over the time since the frame last moved, at most 0.1 s back (the
@@ -1323,8 +1327,12 @@ func _physics_process(delta: float) -> void:
 	velocity.x = forward.x * horizontal_speed
 	velocity.z = forward.z * horizontal_speed
 	velocity.y = -0.25 if is_on_floor() else (0.0 if _heightmap_supported else velocity.y - 9.8 * delta)
-	if WALK_PUSH_ALONG_NORMAL and _slope_angle > WALK_PUSH_SLOPE and horizontal_speed > 0.0 \
-			and _gait_request < profile.trot_entry and velocity.y == -FLOOR_PUSH:
+	# A pony can request a trot while taking her first slow step upstairs.
+	# At the crest the front hooves are level before the body leaves the ramp.
+	# Follow the actual contact normal for those indoor navigation steps.
+	if WALK_PUSH_ALONG_NORMAL and horizontal_speed>0.0 and velocity.y == -FLOOR_PUSH \
+			and ((_slope_angle > WALK_PUSH_SLOPE and _gait_request < profile.trot_entry) or \
+			(nav_motion and get_floor_normal().y<.996 and get_meta(&"loft_route",false))):
 		var floor_normal := get_floor_normal()
 		if floor_normal.y > 0.5:
 			var rise := -(floor_normal.x * velocity.x + floor_normal.z * velocity.z) / floor_normal.y
@@ -1570,7 +1578,7 @@ func grounded() -> bool:
 ## How far above her the floor the last rays measured is by now, carried along its slope. She lags
 ## a climb between rays (bridge ramps rise about 0.5 m per metre), and a ray cast from her height
 ## alone then starts under the deck and finds what lies below it: she walked in under the bridge
-## and stayed there (player report 2026-10-30: Rainbow Dash lost on the way back from fishing).
+## and stayed there (player report 2026-10-30: Blue Fast lost on the way back from fishing).
 func _clip_floor_rise() -> float:
 	if not is_finite(_clip_floor): return 0.0
 	var forward := -global_basis.z
@@ -1700,6 +1708,7 @@ func _enter_far() -> void:
 
 func _bake_handoff() -> void:
 	CLIP_TIER.bake_handoff(self)
+	_clip_handoff_pending = animation.has_animation(HANDOFF)
 
 
 func _leave_far() -> void:
@@ -1762,7 +1771,17 @@ func logic_alpha() -> float:
 ## The clip tiers' 20 Hz logic: travel request and heading, the support check ahead, floor and
 ## slope rays, gait clip and its rate, and the head's secondary motion (native with the clip step).
 func _clip_logic(dt: float) -> void:
-	if clip_logic_native and (_clip_native != null or _make_clip_native()) and _clip_native.logic(self, dt): return
+	# A hidden rig can spend a whole fade seeking without advancing the mixer.
+	# Both logic paths retire the one-shot pose below on the first settled tick.
+	# Playing the same looping gait with zero blend drops stale mixer references
+	# without restarting its stride, even if the next tick is a deferred seek.
+	if _clip_handoff_pending and _clip_age > maxf(CLIP_HANDOFF_SECONDS + 0.15, _clip_blend_end + 0.1):
+		var playing := String(animation.current_animation)
+		if playing != HANDOFF:
+			if playing.begins_with(String(BAKED_GAITS.LIBRARY) + "/"):
+				animation.play(playing, 0.0)
+			_clip_handoff_pending = false
+	if clip_logic_native and not get_meta(&"loft_route",false) and (_clip_native != null or _make_clip_native()) and _clip_native.logic(self, dt): return
 	_script_clip_logic(dt)
 
 
@@ -1796,7 +1815,16 @@ func _script_clip_logic(dt: float) -> void:
 			_clip_ahead_skips += 1
 		else:
 			var reach := 2.0 * travel + profile.hip_height
+			# The visual root trails the steps when climbing a staircase. Compare
+			# floor to floor so that interpolation lag is not counted as extra
+			# rise. Both probes still enforce the profile's slope and step limits.
+			var origin_y := here.y
+			if get_meta(&"loft_route",false):
+				var under := _probe(here, _clip_floor_rise())
+				if not under.is_empty() and absf(float(under.position.y)-here.y) <= profile.step_height:
+					origin_y = under.position.y
 			var point := here + ahead * reach
+			point.y = origin_y
 			var hit := _probe(point, _clip_floor_rise())
 			var floor_y: float = float(hit.position.y) if not hit.is_empty() else (_crowd.floor_y(point, here.y) if _crowd != null else NAN)
 			_clip_ahead_certified = true
@@ -1804,7 +1832,7 @@ func _script_clip_logic(dt: float) -> void:
 			_clip_ahead_from = here
 			_clip_ahead_dir = ahead
 			_clip_ahead_reach = reach
-			if not is_finite(floor_y) or absf(floor_y - here.y) > maxf(profile.step_height, reach * tan(deg_to_rad(profile.max_slope_degrees))):
+			if not is_finite(floor_y) or absf(floor_y - origin_y) > maxf(profile.step_height, reach * tan(deg_to_rad(profile.max_slope_degrees))):
 				_clip_blocked = true
 				_clip_ahead_certified = false
 				_command_speed = 0.0

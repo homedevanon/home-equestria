@@ -2,7 +2,7 @@ extends Node3D
 ## Where Anon wakes (dev 2026-10-01): the middle of the dense Everfree, far from every trail.
 ## Nothing is cut down: a natural gap among the real streamed trunks is found at run time
 ## (BiomeFoliage tree_colliders), with a mossy stump and three apples in it, thorn bushes in the
-## gaps between the trees around it and one fallen log where Twilight will come in. An invisible
+## gaps between the trees around it and one fallen log where Purple Smart will come in. An invisible
 ## wall on its own physics layer keeps only Anon inside until she arrives; ponies never collide
 ## with it.
 const FOOD_SPAWN := preload("res://world/food/food_spawn.gd")
@@ -16,7 +16,7 @@ const FREE := 3.6
 var centre := Vector3.INF
 var facing := Vector3.FORWARD     # from where Anon lies toward the stump
 var stump_top := Vector3.INF
-var gate := Vector3.INF           # where the fallen log lies and Twilight comes in
+var gate := Vector3.INF           # where the fallen log lies and Purple Smart comes in
 var gate_dir := Vector3.FORWARD
 var log_node: Node3D
 var _wall: StaticBody3D
@@ -73,7 +73,7 @@ func build(game: Node, at: Vector3, player_body: Node) -> void:
 	name = "ArrivalPocket"
 	centre = at
 	var around := trunks(at, 14.0)
-	# Twilight's way in: the widest gap between trees around the pocket.
+	# Purple Smart's way in: the widest gap between trees around the pocket.
 	var best_gap := -INF
 	for k in 16:
 		var dir := Vector3(cos(k * TAU / 16.0), 0.0, sin(k * TAU / 16.0))
@@ -85,22 +85,38 @@ func build(game: Node, at: Vector3, player_body: Node) -> void:
 			clear = minf(clear, absf(rel.cross(Vector2(dir.x, dir.z))))
 		if clear > best_gap: best_gap = clear; gate_dir = dir
 	gate = _ground(at + gate_dir * (RADIUS + 0.4))
-	# Anon lies across from the gate, feet toward the stump in the middle.
+	# Leave a sight line past the stump to the log. Keep the same composition
+	# across a restart, including the roots, the fruit and the thorn banks.
 	facing = gate_dir
-	var stump_at := _ground(at + gate_dir * 0.6)
-	var stump := _prop(STUMP, stump_at, randf() * TAU, 1.05)
-	var top := stump_at.y + 0.5
+	var right := facing.cross(Vector3.UP)
+	var yaw := atan2(facing.x, facing.z)
+	var stump_at := _ground(at + facing * 0.90 - right * 0.60)
+	var stump := _prop(STUMP, stump_at - Vector3.UP * 0.035, yaw, 1.05)
+	var cap := PackedVector3Array()
+	stump_top = stump_at + Vector3.UP * 0.45
 	if stump != null:
-		var box := _bounds(stump)
-		top = box.end.y
-		_stump_collision(stump)
-	stump_top = Vector3(stump_at.x, top, stump_at.z)
-	for i in 3:
-		var offset := Vector3(cos(i * 2.1) * 0.12, 0.0, sin(i * 2.1) * 0.12)
-		var apple := FOOD_SPAWN.spawn(game, "food:red-apple", Transform3D(Basis.IDENTITY, stump_top + offset), false)
+		var wood := _stump_collision(stump)
+		for shape: CollisionShape3D in wood.get_children():
+			var bark := shape.shape as ConcavePolygonShape3D
+			if bark != null: cap.append_array(shape.global_transform * bark.get_faces())
+		# Centre of the cut face, measured relative to the root of the 1.05 m stump.
+		stump_top = _on_wood(stump_top + right * 0.036 - facing * 0.011, cap)
+	var spots := [Vector2(-0.077, -0.048), Vector2(0.077, -0.057), Vector2(0.001, 0.083)]
+	for i in spots.size():
+		var spot: Vector2 = spots[i]
+		var point := _on_wood(stump_top + right * spot.x + facing * spot.y, cap)
+		# Food adds 8 mm of clearance. Leave a little for the rounded skins.
+		var pose := Transform3D(Basis(Vector3.UP, i * PI * 0.5), point - Vector3.UP * 0.005)
+		var apple := FOOD_SPAWN.spawn(game, "food:red-apple", pose, false)
 		if apple != null: apple.add_to_group("arrival_apples")
-	# The fallen log blocks the gate; thorns fill the other gaps between trunks.
-	log_node = _prop(LOG, gate, atan2(gate_dir.x, gate_dir.z), 2.6)
+	# The log runs along its local Z axis, with its pivot near one end.
+	var crossing := _ground(gate - gate_dir * 0.88 - right * 0.09)
+	log_node = _prop(LOG, crossing, yaw - PI * 0.46, 2.6)
+	if log_node != null:
+		var correction := crossing - _bounds(log_node).get_center()
+		correction.y = 0.0
+		log_node.global_position += correction
+
 	for k in 10:
 		var angle := TAU * float(k) / 10.0 + 0.3
 		var dir := Vector3(cos(angle), 0.0, sin(angle))
@@ -109,12 +125,23 @@ func build(game: Node, at: Vector3, player_body: Node) -> void:
 		var blocked := false
 		for t: Vector3 in around:
 			if Vector2(t.x - spot.x, t.z - spot.z).length() < 1.2: blocked = true; break
-		if not blocked: _prop(THORNS, _ground(spot), randf() * TAU, 1.3)
+		if not blocked: _prop(THORNS, _ground(spot), angle + 0.2, 1.3)
 	_build_wall(at)
 	_clear_undergrowth(at, RADIUS - 0.6)
 	_light(stump_at)
 	_player_body = player_body as CollisionObject3D
 	if _player_body != null: _player_body.collision_mask |= LAYER
+
+## Query the same triangles we gave physics. The cut is slanted, so three
+## fruit on the highest point of the root bounds would float above the wood.
+static func _on_wood(target: Vector3, faces: PackedVector3Array) -> Vector3:
+	var ray := target + Vector3.UP
+	var height := -INF
+	for i in range(0, faces.size(), 3):
+		var hit: Variant = Geometry3D.ray_intersects_triangle(ray, Vector3.DOWN, faces[i], faces[i+1], faces[i+2])
+		if hit != null: height = maxf(height, hit.y)
+	if is_finite(height): target.y = height
+	return target
 
 ## Match the accepted stump mesh instead of inflating a cylinder from its rotated
 ## world AABB. Built once for this static prop; no per-frame mesh or shape work.
@@ -169,13 +196,25 @@ func _clear_undergrowth(at: Vector3, radius: float) -> void:
 ## the deep forest is readable without lighting the whole Everfree.
 func _light(stump_at: Vector3) -> void:
 	var beam := SpotLight3D.new(); beam.name = "CanopyBeam"
-	beam.light_color = Color(1.0, 0.95, 0.82); beam.light_energy = 4.0; beam.spot_range = 26.0
-	beam.spot_angle = 16.0; beam.spot_angle_attenuation = 0.6; beam.shadow_enabled = false
+	# A small opening in the branches. The key rakes across the cut wood
+	# and the back of the grass, leaving the far trees in blue shade.
+	beam.light_color = Color(1.0, 0.88, 0.65)
+	beam.light_energy = 8.0
+	beam.spot_range = 10.5
+	beam.spot_angle = 40.0
+	beam.spot_angle_attenuation = 0.8
+	beam.shadow_enabled = false
 	add_child(beam)
-	beam.global_transform = Transform3D(Basis.looking_at(Vector3.DOWN + Vector3(0.12, 0, 0.08), Vector3.FORWARD), stump_at + Vector3(-1.4, 18.0, -1.0))
-	var fill := OmniLight3D.new(); fill.name = "PocketFill"
-	fill.light_color = Color(0.86, 0.96, 0.9); fill.light_energy = 0.7; fill.omni_range = 9.0; fill.shadow_enabled = false
-	add_child(fill); fill.global_position = centre + Vector3.UP * 2.6
+	beam.global_position = stump_at + gate_dir * 1.45 + gate_dir.cross(Vector3.UP) * 1.6 + Vector3.UP * 4.2
+	beam.look_at(stump_top, Vector3.UP)
+	var fill := OmniLight3D.new()
+	fill.name = "PocketFill"
+	fill.light_color = Color(0.67, 0.86, 1.0)
+	fill.light_energy = 4.2
+	fill.omni_range = 12.0
+	fill.shadow_enabled = false
+	add_child(fill)
+	fill.global_position = centre - gate_dir * 0.65 + Vector3.UP * 3.25
 
 func _restore_undergrowth() -> void:
 	for row: Array in _hidden_plants:
@@ -201,7 +240,7 @@ func _prop(path: String, at: Vector3, yaw: float, size: float) -> Node3D:
 	if packed == null: return null
 	var node := packed.instantiate() as Node3D
 	if node == null: return null
-	# Decoration only: the walk grid must not cache the log or thorns as walls (Twilight's
+	# Decoration only: the walk grid must not cache the log or thorns as walls (Purple Smart's
 	# route in was refused once the log had been lifted away). The stump gets its own collider.
 	for body: Node in node.find_children("*", "CollisionObject3D", true, false):
 		(body as CollisionObject3D).collision_layer = 0; (body as CollisionObject3D).collision_mask = 0

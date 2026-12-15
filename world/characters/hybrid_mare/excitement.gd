@@ -46,6 +46,14 @@ var _beat := 0.0
 ## spread() and flutter(), read them fresh), and her Affection node kept once found. 45 ponies x 10
 ## beats a second. Rollback: BEAT_CACHE = false.
 const BEAT_CACHE := true
+
+## The native timer already recognizes a calm pony. Optional visual effects
+## can listen here instead of rechecking every calm pony after every beat.
+signal active_beat
+## An attached continuous horn effect replaces the individual spark bursts.
+## An owner freed with its character or mod automatically releases the slot.
+var horn_effect_owner: Node
+
 var _in_beat := false
 var _id_read := false
 var _id_wings := false
@@ -168,11 +176,12 @@ func _on_beat() -> void:
 func _beat_after_calm() -> void:
 	if not BEAT_CACHE:
 		_beat_body()
-		return
-	_in_beat = true
-	_id_read = false
-	_beat_body()
-	_in_beat = false
+	else:
+		_in_beat = true
+		_id_read = false
+		_beat_body()
+		_in_beat = false
+	active_beat.emit()
 
 
 func _beat_body() -> void:
@@ -200,7 +209,7 @@ func _show(on: bool, dt := 0.0) -> void:
 	if _has_wings(): _apply(on)
 	if not on: _calm(); return
 	if _far(): return
-	if _has_horn():
+	if not is_instance_valid(horn_effect_owner) and _has_horn():
 		_spark -= dt
 		if _spark <= 0.0:
 			var magic: Variant = mare.get("magic")

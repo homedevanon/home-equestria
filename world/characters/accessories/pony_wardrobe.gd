@@ -21,7 +21,7 @@ extends Node
 ## degrees warmer or colder than the next. For the few who dress for it, scarves come out late in
 ## autumn and stay into early spring, deep winter adds thigh highs for some mares and a beanie for
 ## a very few; existing pieces only. Each pony makes the same choices on the same day. Summer adds
-## nothing: the cowpony hat is Applejack's own (dev 2026-11-11, "nopony should wear AJ's hat").
+## nothing: the cowpony hat is Applesack's own (dev 2026-11-11, "nopony should wear AJ's hat").
 ## Cold mornings in winter also show her breath (world/life/day/actions/seasonal/cold_breath.gd). Gifts from Anon (world/relationships/hand_feeding.gd hands them over)
 ## are worn whatever the season, and are saved in the world ("pony_gifts").
 const KINDS := ["scarf", "4cc-scarf", "beanie", "sunhat", "socks", "plain-socks", "wizard_hat", "cape", "spa-necklace", "bowtie", "necktie", "cowpony-hat", "detective-hat", "nurse-cap", "cat-eye-glasses", "aviators", "goggles", "headphones"]
@@ -33,7 +33,7 @@ const COLOURS := [Color("c8423c"), Color("3f6fb5"), Color("e0b640"), Color("5a9a
 	Color("f08a3c"), Color("6ec6e8"), Color("3aa89a"), Color("b8e06a"), Color("7a4a2e"), Color("f4c6d8"), Color("c9b3f0"), Color("1d2a5a")]
 const HEADWEAR := ["beanie", "sunhat", "cowpony-hat", "detective-hat", "nurse-cap", "wizard_hat", "goggles", "headphones"]
 const TRIXIE := "trixie"
-## Show defaults that reuse fitted adult-mare pieces. Hair-export defaults (Applejack's hat)
+## Show defaults that reuse fitted adult-mare pieces. Hair-export defaults (Applesack's hat)
 ## and character attachments (Vinyl's glasses, Braeburn's hat) are owned elsewhere.
 ## Trixie's wizard hat and cape are left off for the 0.0.1-maredev release (dev 2026-10-23:
 ## "remove trixie's cape and hat for the release build we can add them later"); restore
@@ -64,9 +64,9 @@ const SCARF_SHARE := 130
 const SOCKS_SHARE := 70
 ## Hats are very rare: there are only a few hat models, so a crowd in them looks like a uniform.
 const BEANIE_SHARE := 6
-## The cowpony hat is Applejack's. No season puts it on anypony, and only she accepts one.
+## The cowpony hat is Applesack's. No season puts it on anypony, and only she accepts one.
 const COWPONY_HATS := ["sunhat", "cowpony-hat"]
-const COWPONY_HAT_WEARERS := ["applejack"]
+const COWPONY_HAT_WEARERS := ["applesack"]
 const SOCK_KINDS := ["socks", "plain-socks"]
 ## The only ponies who take the cup scarf as a gift (Anonfilly exists while her mod is on).
 const CLUB_SCARF_WEARERS := ["anonfilly"]
@@ -80,7 +80,7 @@ const NO_FIT := {"trixie": ["wizard_hat", "cape"]}
 const REFUSALS := {
 	"kind": ["it is not something a pony wears.", "it is not pony wear"],
 	"club": ["it is his own /mlp/ team scarf, his to wear, not yours.", "it is your own team scarf"],
-	"cowpony": ["a cowpony hat is Applejack's look; nopony else in Ponyville wears one.", "only Applejack wears a cowpony hat"],
+	"cowpony": ["a cowpony hat is Applesack's look; nopony else in Horseville wears one.", "only Applesack wears a cowpony hat"],
 	"socks": ["thigh highs are for grown mares.", "thigh highs are for grown mares"],
 	"body": ["it is not made for a body like yours and would not fit.", "it does not fit her"],
 	"no_fit": ["it does not sit right on you.", "it does not fit her"],
@@ -204,6 +204,7 @@ func _season() -> String:
 	return str(weather.get("season")) if weather != null else "spring"
 
 func _physics_process(delta: float) -> void:
+	if game != null: BREATH.check_doors(get_tree())
 	_tick -= delta
 	if _tick > 0.0 or game == null: return
 	_tick = 4.0

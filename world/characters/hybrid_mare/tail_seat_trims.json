@@ -16,7 +16,7 @@
 		"apple_bumpkin": {
 			"tail_y": -0.005
 		},
-		"applejack": {
+		"applesack": {
 			"tail_y": -0.035,
 			"dock_y": 0.04
 		},
@@ -39,7 +39,7 @@
 			"tail_z": -0.015,
 			"dock_y": 0.025
 		},
-		"cheerilee": {
+		"teacherlee": {
 			"dock_y": 0.005
 		},
 		"cherry_berry": {
@@ -85,7 +85,7 @@
 			"tail_y": 0.005,
 			"dock_y": 0.005
 		},
-		"fluttershy": {
+		"flustershy": {
 			"tail_y": 0.01,
 			"dock_y": -0.015
 		},
@@ -136,20 +136,20 @@
 		"nurse_redheart": {
 			"dock_y": 0.005
 		},
-		"pinkie_pie": {
+		"ponka_po": {
 			"dock_y": 0.0
 		},
 		"prim_hemline": {
 			"dock_y": 0.015
 		},
-		"rainbow_dash": {
+		"blue_fast": {
 			"tail_y": -0.025,
 			"dock_y": 0.015
 		},
 		"rainbowshine": {
 			"tail_y": -0.005
 		},
-		"rarity": {
+		"charity": {
 			"tail_y": -0.005,
 			"tail_z": 0.0,
 			"dock_y": 0.0
@@ -196,7 +196,7 @@
 		"surprise": {
 			"dock_y": 0.005
 		},
-		"twilight_sparkle": {
+		"purple_smart": {
 			"tail_y": -0.01,
 			"tail_z": 0.0
 		},

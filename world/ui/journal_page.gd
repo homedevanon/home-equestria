@@ -17,6 +17,7 @@ const STYLE := preload("res://world/ui/menu_style.gd")
 const ICON := preload("res://world/ui/menu_icon.gd")
 const PONY_DATA := preload("res://world/ui/pony_map_data.gd")
 const OVERHEAD := preload("res://world/ai/overhead_dialogue.gd")
+const NAMES := preload("res://world/names/names.gd")
 const FONT := 20
 ## Scenes shown at first, newest first; a button adds as many older ones.
 const SCENES_SHOWN := 10
@@ -27,14 +28,14 @@ const LINES_SHOWN := 30
 const CHIPS_SHOWN := 10
 ## [option, label, tooltip] for the studio's Show switches.
 const PARTS := [["logo", "Logo", "The game's logo on top"], ["world", "World name", "The world's name on top and in the footer"],
-	["when", "When & where", "The day, time and place under the title"], ["cast", "Who was there", "Every pony in the picture, with her cutie mark"],
-	["headings", "Scene headings", "A heading where each scene starts"], ["portraits", "Cutie marks", "Each speaker's cutie mark beside her words"],
-	["times", "Times", "The time beside each name"], ["addressee", "Who they spoke to", "\"to Twilight Sparkle\" beside each name"],
+	["when", "When & where", "The day, time and place under the title"], ["cast", "Who was there", "Every pony in the picture, with her flank mark"],
+	["headings", "Scene headings", "A heading where each scene starts"], ["portraits", "Flank marks", "Each speaker's flank mark beside her words"],
+	["times", "Times", "The time beside each name"], ["addressee", "Who they spoke to", "\"to Purple Smart\" beside each name"],
 	["moments", "Moments", "Arrivals, rumours and other moments between the lines"],
 	["footer", "Footer", "\"Home: Equestria\" at the bottom"], ["date", "Date", "Today's date in the footer"]]
 const LAYOUTS := [["bubbles", "Bubbles"], ["script", "Script"]]
-## Icon colours for the looks whose chip shows an icon rather than a cutie mark.
-const LOOK_TINTS := {"celestia": Color("ffd77a"), "luna": Color("aabdff"), "spike": Color("8fdc6e"), "zecora": Color("f3c35a")}
+## Icon colours for the looks whose chip shows an icon rather than a flank mark.
+const LOOK_TINTS := {"celeste": Color("ffd77a"), "luna": Color("aabdff"), "spike": Color("8fdc6e"), "zecora": Color("f3c35a")}
 const WIDTH_NAMES := [["phone", "Phone"], ["standard", "Standard"], ["wide", "Wide"]]
 const TEXT_NAMES := [["small", "Small"], ["medium", "Medium"], ["large", "Large"]]
 ## The picture choices (journal_picture.gd DEFAULTS), read once from their file.
@@ -300,7 +301,7 @@ func _segments(parent: Control, option: String, items: Array) -> void:
 		_choice_buttons[option][str(item[0])] = segment; _studio_controls.append(segment)
 
 
-## A look's chip: its pony's cutie mark, or its icon in the look's colour (the princesses' marks are
+## A look's chip: its pony's flank mark, or its icon in the look's colour (the princesses' marks are
 ## blank in the map icons; Spike and Zecora have none).
 func _look_icon(item: Array, chip: Button) -> Texture2D:
 	var mark := _mark_texture(str(item[2])) if str(item[2]) != "" else null
@@ -535,7 +536,7 @@ func _world_title() -> String:
 	return named if named != "" else CATALOGUE.world_title(worlds_root, id)
 
 
-## Everypony, then a chip per pony who spoke (most lines first) with her cutie mark.
+## Everypony, then a chip per pony who spoke (most lines first) with her flank mark.
 func _show_chips() -> void:
 	for child in _chips.get_children():
 		_chips.remove_child(child); child.queue_free()
@@ -569,7 +570,7 @@ func _chip(text: String, id: String, on: bool) -> Button:
 	return chip
 
 
-## Her cutie mark as a small icon, or none.
+## Her flank mark as a small icon, or none.
 func _mark_texture(id: String) -> Texture2D:
 	PONY_DATA.load_icons()
 	var icon: Dictionary = PONY_DATA.icons.get(id, {})
@@ -659,6 +660,7 @@ func _line_row(entry: Dictionary, first: bool) -> Control:
 			note.size_flags_vertical = Control.SIZE_SHRINK_CENTER; head.add_child(note)
 		var words := STYLE.label(str(entry.text), "", FONT - 3); words.add_theme_color_override("font_color", STYLE.CREAM)
 		words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		NAMES.show_speech(words, str(entry.text))
 		column.add_child(words)
 	var tick := ICON.make("check", FONT - 2, STYLE.PINK); tick.name = "Tick"; tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(tick)

@@ -3,47 +3,47 @@ extends RefCounted
 const LIVE_PATH := "user://population/roster.json"
 const DRAFT_PATH := "user://population/roster_draft.json"
 const SIX := {
-	"rainbow_dash": "res://world/characters/hybrid_mare/hybrid_mare.tscn",
-	"twilight_sparkle": "res://world/characters/mane6/twilight_sparkle.tscn",
-	"rarity": "res://world/characters/mane6/rarity.tscn",
-	"pinkie_pie": "res://world/characters/mane6/pinkie_pie.tscn",
-	"applejack": "res://world/characters/mane6/applejack.tscn",
-	"fluttershy": "res://world/characters/mane6/fluttershy.tscn"}
+	"blue_fast": "res://world/characters/hybrid_mare/hybrid_mare.tscn",
+	"purple_smart": "res://world/characters/mane6/purple_smart.tscn",
+	"charity": "res://world/characters/mane6/charity.tscn",
+	"ponka_po": "res://world/characters/mane6/ponka_po.tscn",
+	"applesack": "res://world/characters/mane6/applesack.tscn",
+	"flustershy": "res://world/characters/mane6/flustershy.tscn"}
 const PRINCESSES := {
-	"celestia": "res://world/characters/princesses/celestia.tscn",
+	"celeste": "res://world/characters/princesses/celeste.tscn",
 	"luna": "res://world/characters/princesses/luna.tscn"}
 const RETIRED := ["hitch_trailblazer", "aunt_holiday", "auntie_lofty", "bright_mac", "pear_butter", "sandbar", "sunset_shimmer", "juniper_montage"]
 const FIRST_STALLIONS := ["big_mcintosh", "shining_armor", "braeburn"]
 const STALLION_ROSTER_VERSION := 2
 const STALLIONS := {
-	"drwhooves": "ponyville",
+	"drwhooves": "horseville",
 	"soarin": "cloudsdale",
 	"thunderlane": "cloudsdale",
 	"braeburn": "appleloosa",
-	"caramel": "ponyville",
-	"pokey_pierce": "ponyville",
-	"noteworthy": "ponyville",
-	"night_light": "canterlot",
+	"caramel": "horseville",
+	"pokey_pierce": "horseville",
+	"noteworthy": "horseville",
+	"night_light": "cantertown",
 	"sunburst": "crystal_empire",
 	"double_diamond": "starlights_village",
 	"party_favor": "starlights_village",
 	"dr_caballeron": "everfree",
-	"prince_blueblood": "canterlot",
-	"shining_armor": "canterlot",
+	"prince_blueblood": "cantertown",
+	"shining_armor": "cantertown",
 	"igneous_rock": "rock_farm",
-	"big_mcintosh": "ponyville",
+	"big_mcintosh": "horseville",
 	"flash_sentry": "crystal_empire",
 	"jackpot": "los_pegasus",
-	"comet_tail": "ponyville",
+	"comet_tail": "horseville",
 	"king_sombra": "crystal_empire",
-	"compass_star": "canterlot"
+	"compass_star": "cantertown"
 }
 const HOUSEHOLDS = preload("res://world/population/pony_households.gd")
 ## One-time activation for existing worlds; later roster edits remain authoritative.
 const FILLIES := {
-	"apple_bloom": "ponyville", "sweetie_belle": "ponyville", "scootaloo": "ponyville",
-	"diamond_tiara": "ponyville", "silver_spoon": "ponyville", "dinky_doo": "ponyville",
-	"ruby_pinch": "ponyville", "archer": "ponyville", "noi": "ponyville", "spike": "ponyville"}
+	"apple_bloom": "horseville", "squeaky_belle": "horseville", "skataloo": "horseville",
+	"diamond_tiara": "horseville", "silver_spoon": "horseville", "dinky_doo": "horseville",
+	"ruby_pinch": "horseville", "archer": "horseville", "noi": "horseville", "spike": "horseville"}
 var assignments: Dictionary = {}
 var nearby_limit := 24
 var social_groups := true
@@ -52,21 +52,21 @@ var filly_households_added := false
 var zecora_added := false
 ## dev 2026-10-18: "add spike". Added once to existing worlds; later roster edits stay authoritative.
 var spike_added := false
-## dev 2026-10-29: "why isnt cheerilee in the game!?! ADD HER AT ONCE!" Added once to existing
+## dev 2026-10-29: "why isnt teacherlee in the game!?! ADD HER AT ONCE!" Added once to existing
 ## worlds; later roster edits stay authoritative.
-var cheerilee_added := false
+var teacherlee_added := false
 ## "Summon the Great Evil" (Settings > World, dev 2026-10-30): Sunset Shimmer is retired from the
 ## normal roster, but a world where she was summoned keeps her as a resident until exorcised.
 const BARBIEPONE := "sunset_shimmer"
 const BARBIEPONE_SCENE := "res://world/characters/background/sunset_shimmer.tscn"
 var barbiepone := false
-## dev 2026-10-15: "add linky to ponyville, as well as flitter, and amethyst star." Moved
+## dev 2026-10-15: "add linky to horseville, as well as flitter, and amethyst star." Moved
 ## once in existing worlds (Linky was still in Los Pegasus); later roster edits stay authoritative.
-const PONYVILLE_NEWCOMERS := ["shoeshine", "flitter", "amethyst_star"]
+const HORSEVILLE_NEWCOMERS := ["shoeshine", "flitter", "amethyst_star"]
 var newcomers_moved := false
-## Bon Bon lives in Ponyville (dev 2026-10-23: "move bonbon to ponyville permanently"); existing
-## installs had her in Canterlot.
-const PONYVILLE_MOVES_2026_10_23 := ["sweetie_drops"]
+## Bon Bon lives in Horseville (dev 2026-10-23: "move bonbon to horseville permanently"); existing
+## installs had her in Cantertown.
+const HORSEVILLE_MOVES_2026_10_23 := ["sweetie_drops"]
 var bonbon_moved := false
 
 ## False after catalogue() could not read the background catalogue (a damaged or half-written
@@ -112,8 +112,8 @@ static func pony_name(id: String) -> String:
 
 func defaults() -> void:
 	assignments.clear()
-	for id: String in SIX: assignments[id] = "ponyville"
-	for id: String in PRINCESSES: assignments[id] = "canterlot"
+	for id: String in SIX: assignments[id] = "horseville"
+	for id: String in PRINCESSES: assignments[id] = "cantertown"
 	for id: String in STALLIONS:
 		if catalogue().has(id): assignments[id] = STALLIONS[id]
 	for id: String in FILLIES:
@@ -122,9 +122,9 @@ func defaults() -> void:
 	_add_filly_households(catalogue())
 	assignments["zecora"] = "everfree"
 	zecora_added = true
-	assignments["spike"] = "ponyville"
+	assignments["spike"] = "horseville"
 	spike_added = true
-	cheerilee_added = true
+	teacherlee_added = true
 	newcomers_moved = true
 	bonbon_moved = true
 	nearby_limit = 24; social_groups = true; error = ""
@@ -156,9 +156,10 @@ func _add_default_background(available: Dictionary, override := false) -> void:
 	background_added = true
 
 func as_dict() -> Dictionary:
-	return {"version": 1, "assignments": assignments.duplicate(), "nearby_limit": nearby_limit, "social_groups": social_groups, "stallions_added": true, "stallion_roster_version": STALLION_ROSTER_VERSION, "filly_households_added": filly_households_added, "zecora_added": zecora_added, "spike_added": spike_added, "cheerilee_added": cheerilee_added, "barbiepone": barbiepone, "background_added": background_added, "newcomers_moved": newcomers_moved, "bonbon_moved": bonbon_moved}
+	return {"version": 1, "assignments": assignments.duplicate(), "nearby_limit": nearby_limit, "social_groups": social_groups, "stallions_added": true, "stallion_roster_version": STALLION_ROSTER_VERSION, "filly_households_added": filly_households_added, "zecora_added": zecora_added, "spike_added": spike_added, "teacherlee_added": teacherlee_added, "barbiepone": barbiepone, "background_added": background_added, "newcomers_moved": newcomers_moved, "bonbon_moved": bonbon_moved}
 
 func apply_data(data: Variant, available: Dictionary = {}) -> bool:
+	data = preload("res://world/names/id_alias.gd").canon_value(data)
 	error = ""
 	if not data is Dictionary or data.get("version") != 1 or not data.get("assignments") is Dictionary:
 		error = "Invalid population file; expected version 1 and pony assignments."; return false
@@ -183,9 +184,9 @@ func apply_data(data: Variant, available: Dictionary = {}) -> bool:
 	if not data.get("filly_households_added", false) is bool: error = "Invalid filly household migration flag."; return false
 	if not data.get("zecora_added", false) is bool: error = "Invalid Zecora migration flag."; return false
 	if not data.get("spike_added", false) is bool: error = "Invalid Spike migration flag."; return false
-	if not data.get("cheerilee_added", false) is bool: error = "Invalid Cheerilee migration flag."; return false
+	if not data.get("teacherlee_added", false) is bool: error = "Invalid Teacherlee migration flag."; return false
 	if not data.get("barbiepone", false) is bool: error = "Invalid summoned pony flag."; return false
-	if not data.get("newcomers_moved", false) is bool: error = "Invalid Ponyville newcomer migration flag."; return false
+	if not data.get("newcomers_moved", false) is bool: error = "Invalid Horseville newcomer migration flag."; return false
 	if not data.get("bonbon_moved", false) is bool: error = "Invalid Bon Bon migration flag."; return false
 	assignments = data.assignments.duplicate()
 	barbiepone = data.get("barbiepone", false)
@@ -202,23 +203,23 @@ func apply_data(data: Variant, available: Dictionary = {}) -> bool:
 		zecora_added = true
 	spike_added = data.get("spike_added", false)
 	if not spike_added and available.has("spike"):
-		if not assignments.has("spike"): assignments["spike"] = "ponyville"
+		if not assignments.has("spike"): assignments["spike"] = "horseville"
 		spike_added = true
-	cheerilee_added = data.get("cheerilee_added", false)
-	if not cheerilee_added and available.has("cheerilee"):
-		if not assignments.has("cheerilee"): assignments["cheerilee"] = "ponyville"
-		cheerilee_added = true
+	teacherlee_added = data.get("teacherlee_added", false)
+	if not teacherlee_added and available.has("teacherlee"):
+		if not assignments.has("teacherlee"): assignments["teacherlee"] = "horseville"
+		teacherlee_added = true
 	background_added = data.get("background_added", false) is bool and data.get("background_added", false)
 	if not background_added: _add_default_background(available)
 	newcomers_moved = data.get("newcomers_moved", false)
 	if not newcomers_moved:
-		for id: String in PONYVILLE_NEWCOMERS:
-			if available.has(id): assignments[id] = "ponyville"
+		for id: String in HORSEVILLE_NEWCOMERS:
+			if available.has(id): assignments[id] = "horseville"
 		newcomers_moved = true
 	bonbon_moved = data.get("bonbon_moved", false)
 	if not bonbon_moved:
-		for id: String in PONYVILLE_MOVES_2026_10_23:
-			if available.has(id): assignments[id] = "ponyville"
+		for id: String in HORSEVILLE_MOVES_2026_10_23:
+			if available.has(id): assignments[id] = "horseville"
 		bonbon_moved = true
 	return true
 
@@ -227,9 +228,9 @@ func _add_filly_households(available: Dictionary) -> void:
 		if available.has(id) and not assignments.has(id): assignments[id] = FILLIES[id]
 	for family: Array in HOUSEHOLDS.FAMILIES:
 		var child: String = family.back()
-		if assignments.get(child, "") != "ponyville": continue
+		if assignments.get(child, "") != "horseville": continue
 		for id: String in family:
-			if available.has(id): assignments[id] = "ponyville"
+			if available.has(id): assignments[id] = "horseville"
 	filly_households_added = true
 
 func load_file(path: String = LIVE_PATH) -> bool:
@@ -237,6 +238,7 @@ func load_file(path: String = LIVE_PATH) -> bool:
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if data == null and FileAccess.file_exists(path + ".previous"):
 		data = JSON.parse_string(FileAccess.get_file_as_string(path + ".previous"))
+	data = preload("res://world/names/id_alias.gd").canon_value(data)
 	# An update may drop a pony or a region: forget those assignments, keep the rest.
 	if data is Dictionary and data.get("assignments") is Dictionary:
 		var known := catalogue(); var region_ids := {}
@@ -247,17 +249,17 @@ func load_file(path: String = LIVE_PATH) -> bool:
 	var needs_filly_save: bool = not data.get("filly_households_added", false)
 	var needs_zecora_save: bool = not data.get("zecora_added", false) and zecora_added
 	var needs_spike_save: bool = not data.get("spike_added", false) and spike_added
-	var needs_cheerilee_save: bool = not data.get("cheerilee_added", false) and cheerilee_added
+	var needs_teacherlee_save: bool = not data.get("teacherlee_added", false) and teacherlee_added
 	var needs_newcomer_save: bool = not data.get("newcomers_moved", false)
 	var needs_bonbon_save: bool = not data.get("bonbon_moved", false)
 	if needs_bonbon_save:
 		var original_list := ProjectSettings.globalize_path(path)
-		var bonbon_backup := original_list + ".before-bonbon-ponyville"
+		var bonbon_backup := original_list + ".before-bonbon-horseville"
 		if not FileAccess.file_exists(bonbon_backup) and DirAccess.copy_absolute(original_list, bonbon_backup) != OK:
 			error = "Could not back up the resident list."; return false
 	if needs_newcomer_save:
 		var absolute := ProjectSettings.globalize_path(path)
-		var backup := absolute + ".before-ponyville-newcomers"
+		var backup := absolute + ".before-horseville-newcomers"
 		if not FileAccess.file_exists(backup) and DirAccess.copy_absolute(absolute, backup) != OK:
 			error = "Could not back up the resident list."; return false
 	if needs_filly_save:
@@ -277,7 +279,7 @@ func load_file(path: String = LIVE_PATH) -> bool:
 			error = "Could not back up the resident list."; return false
 		return save_file(path)
 	if needs_filly_save: return save_file(path)
-	if needs_zecora_save or needs_spike_save or needs_cheerilee_save or needs_newcomer_save or needs_bonbon_save: return save_file(path)
+	if needs_zecora_save or needs_spike_save or needs_teacherlee_save or needs_newcomer_save or needs_bonbon_save: return save_file(path)
 	return true
 
 func assign(id: String, region_id: String) -> void:

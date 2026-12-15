@@ -1,6 +1,6 @@
 extends Node3D
 ## Offline world captures. No gameplay scene or live scenery is loaded by this node.
-const VIEWS: Array[String] = ["above_ponyville", "golden_oak", "fluttershy_cottage", "zecora_hut", "town_square", "sweet_apple_acres"]
+const VIEWS: Array[String] = ["above_horseville", "golden_oak", "flustershy_cottage", "zecora_hut", "town_square", "sweet_apple_acres"]
 const DIRECTORY := "res://world/ui/baked_vistas/"
 var view_name := ""
 var environment: Environment

@@ -2,7 +2,7 @@ extends Node
 ## Household lamps (dev 2026-10-17: "add the ability for ponies to turn off/on their lamps at
 ## times in the day/night that are apt randomly if they're home and if their lamp is on it'll have
 ## a light in the window and they like to shut it off before going to bed").
-## Every few seconds each Ponyville house works out whether somepony who lives there wants a lamp
+## Every few seconds each Horseville house works out whether somepony who lives there wants a lamp
 ## on: she is home, awake, it is getting dark (each pony has her own threshold each evening, so
 ## lamps come on one by one through the dusk) and it is not yet her time to shut it off, a little
 ## before her bedtime (night_rest.gd bedtime). An early riser lights it again before dawn until the

@@ -1,6 +1,6 @@
 extends Node3D
 ## The cider stand's tap keg (P5 of docs/MECHANICS_ARCHITECTURE_2026_11_01.md, 8.5): a world-owned
-## keg on its barrel beside Applejack's cider stall. Its servings are world state
+## keg on its barrel beside Applesack's cider stall. Its servings are world state
 ## (world_context.state.jobs.cider_stand_keg = {"day", "servings", "free_day"}), not a carried item:
 ## each day it is topped up from the kegs the press made for the stand (stations supply
 ## "cider_stand", 8 servings a keg; the press's stock_to), and during Cider Season it is filled
@@ -13,7 +13,7 @@ const FOOD := preload("res://world/food/food_interaction.gd")
 const SFX := preload("res://world/audio/interaction_sounds.gd")
 const STATIONS := preload("res://world/mechanics/stations/stations.gd")
 const HELD := preload("res://world/mechanics/stations/held_items.gd")
-const BARREL := "res://world/props/ponyville_kit/barrel.scn"
+const BARREL := "res://world/props/horseville_kit/barrel.scn"
 const STATE_KEY := "cider_stand_keg"
 const SUPPLY := "cider_stand"
 const SEASON := "cider_season"
@@ -124,7 +124,7 @@ func _show() -> void:
 ## "" when Anon's mug in this hand could be filled now, else why not.
 func can_fill(ui: Node, side: String) -> String:
 	if HELD.id(ui, side) != KEG.MUG_EMPTY: return "Bring an empty cider mug"
-	if not is_instance_valid(stand) or not bool(stand.call("working")): return "Applejack's stand keg"
+	if not is_instance_valid(stand) or not bool(stand.call("working")): return "Applesack's stand keg"
 	if servings() <= 0: return "The stand keg is empty"
 	return ""
 

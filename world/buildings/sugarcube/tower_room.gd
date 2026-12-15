@@ -65,7 +65,7 @@ static func build(parent: Node3D) -> Node3D:
 	# A compact single bed occupies the right bay; the final flight remains open beside it.
 	for polygon: PackedVector2Array in _floor_pieces(Vector3(.65,FLOOR,-.60),Vector2(1.80,2.94)):
 		ARCH.prism(room,"TowerBedFloor",polygon,FLOOR,.18,cream,true)
-	var bed: Node3D = load("res://world/props/ponyville/pony_bed.scn").instantiate()
+	var bed: Node3D = load("res://world/props/horseville/pony_bed.scn").instantiate()
 	# The builder owns these edited children directly; do not also instantiate
 	# the original subscene when this fully baked room is loaded.
 	bed.scene_file_path = ""

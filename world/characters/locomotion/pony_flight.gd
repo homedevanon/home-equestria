@@ -55,7 +55,7 @@ func _own_rids() -> Array[RID]:
 	if not rider_rids.is_empty(): rids.append_array(rider_rids)
 	return rids
 ## Tricks a pony can be asked for (world/ai/pony_action_executor.gd): "loop" (loop-de-loop),
-## "barrel_roll", "circle" (laps over _circle_centre) and "rainboom" (Rainbow Dash only).
+## "barrel_roll", "circle" (laps over _circle_centre) and "rainboom" (Blue Fast only).
 ## The trick runs once the cruise has open sky; `loops` counts how many are left.
 var _trick := "loop"
 ## Air show (the AI's [air_show: ...], dev 2026-10-17: "add more fly actions that can be chained
@@ -88,7 +88,7 @@ var _boost := 1.0
 ## The current waypoint and where she was when it became current (waypoint passing).
 var _leg_goal := Vector3.INF
 var _leg_from := Vector3.INF
-## Flight speeds (m/s, times body scale). dev 2026-09-26: fly way faster; Rainbow Dash can break
+## Flight speeds (m/s, times body scale). dev 2026-09-26: fly way faster; Blue Fast can break
 ## the sound barrier (she gets the rainbow trail when fast, and a sonic rainboom at ~340 m/s).
 const CRUISE := 20.0
 const ACCEL := 7.0
@@ -105,7 +105,7 @@ var _native_leg := false
 var _native_id := 0
 var _recovery_retry := 0.0
 ## A caught throw, a hover with no clear corridor and a flight that stopped getting anywhere are
-## bounded (2026-10-15: thrown Dash hovered 0.8 m up for minutes until told to stop). An
+## bounded (2026-10-15: thrown Blue Fast hovered 0.8 m up for minutes until told to stop). An
 ## autonomous leg without PROGRESS_SECONDS of progress replans its landing; a flight that must land
 ## and has not within RESCUE_SECONDS settles straight down on her own swept body; with nothing
 ## below within SETTLE_SECONDS, placement recovery's rescue hover.
@@ -129,12 +129,19 @@ var pilot_retract := false
 var _piloted_for := 0.0
 var _visual_pitch := 0.0
 
-func pilot(model: RefCounted = null, resuming := false) -> bool:
-	if pony.identity == null or not pony.identity.has_wings(): reason = "No wings"; return false
+func pilot(model: RefCounted = null, resuming := false, borrowed_lift := false) -> bool:
+	if pony.identity == null or (not pony.identity.has_wings() and not borrowed_lift): reason = "No wings"; return false
 	if active(): return state == "piloted"
 	if model == null: model = preload("res://player/wing_flight.gd").new()
 	if model.charge < 1.0 and not resuming: reason = "Rest or glide to recover wing stamina"; return false
-	if not _prepare_visuals(): reason = "Flight wings unavailable"; return false
+	if borrowed_lift and not pony.identity.has_wings():
+		# Only the pilot can borrow magical lift. Use the flight pose without spawning wings
+		# or changing the pony's permanent race, fitted coat or outfit.
+		if pose == null: pose = POSE.new(); pose.bind(pony,false)
+		_previous = pony.corrected_pose.duplicate()
+		_blend = 0.0
+		_visual_pitch = 0.0
+	elif not _prepare_visuals(): reason = "Flight wings unavailable"; return false
 	home = pony.global_position; destination = home
 	pilot_model = model; _piloted_for = 0.0
 	pilot_view = pony.global_basis; pilot_input = Vector2.ZERO
@@ -164,7 +171,7 @@ func _update_piloted(delta: float) -> void:
 	var next_beat: bool = pilot_flap and not pilot_retract and not pilot_model.landing and pilot_model.charge >= (1.5 if pilot_boost else 1.0)
 	_animate(delta, "fly" if pilot_model.beating or next_beat else "glide")
 
-func _is_dash() -> bool: return pony.identity != null and str(pony.identity.id) == "rainbow_dash"
+func _is_dash() -> bool: return pony.identity != null and str(pony.identity.id) == "blue_fast"
 func _top() -> float: return (DASH_CRUISE if _is_dash() else CRUISE) * pony.body_scale
 func _accel() -> float: return (DASH_ACCEL if _is_dash() else ACCEL) * pony.body_scale * _boost
 func _brake() -> float: return (DASH_BRAKE if _is_dash() else BRAKE) * pony.body_scale * _boost
@@ -320,7 +327,7 @@ func request(at: Vector3, hover_for := 0.0, long_range := false, altitude := 3.0
 		for i in steps + 1:
 			var ground := _terrain_y(start.lerp(end, float(i) / maxf(1, steps)))
 			if is_finite(ground): height = maxf(height, ground + 14.0)
-	# A low cruise ran into the destination's own clouds and walls (Rainbow Dash's flight home
+	# A low cruise ran into the destination's own clouds and walls (Blue Fast's flight home
 	# to the Cloudominium was "obstructed" every night): climb higher before giving up.
 	var up := Vector3(start.x,height,start.z)
 	var across := Vector3(end.x,height,end.z)
@@ -797,10 +804,10 @@ func _update_circle(delta: float) -> void:
 		_loop_forward = tangent
 		_loop_angle = -1.0; loops -= 1; _cruise_start = pony.global_position
 
-## Rainbow Dash's sonic rainboom: straight up, a burst out over open ground past the sound barrier
+## Blue Fast's sonic rainboom: straight up, a burst out over open ground past the sound barrier
 ## (rainbow_trail.gd's boom ring fires at SOUND_BARRIER), round and back to land where she began.
 func _request_rainboom() -> bool:
-	if not _is_dash(): reason = "Only Rainbow Dash can do a sonic rainboom"; return false
+	if not _is_dash(): reason = "Only Blue Fast can do a sonic rainboom"; return false
 	if active(): reason = "Already flying"; return false
 	var start := landing_surface(pony.global_position, true)
 	if not start.is_finite(): reason = "No safe footprint to take off from"; return false
@@ -906,6 +913,57 @@ func land() -> void:
 		state = "recovery_hover"; _recovery_retry = 1.0; hover_seconds = 0.0
 		reason = "No clear landing corridor; searching from the air"
 
+## A short, surveyed indoor route. Flight controls the same CharacterBody3D
+## as outdoor travel. Its open-air cruise sphere cannot fit a stairwell.
+func request_loft(points: PackedVector3Array) -> bool:
+	if active() or points.size()<2 or pony.global_position.distance_to(points[0])>.53: return false
+	if pony.identity==null or not pony.identity.has_wings() or not pony.identity.can_fly: return false
+	if pony._held or pony.hoof_hold.active() or not pony._interaction.is_empty(): return false
+	if (pony.thrown!=null and pony.thrown.active()) or (pony.posture!=null and pony.posture.active()): return false
+	var floor_at := landing_surface(points[-1])
+	if not floor_at.is_finite() or absf(floor_at.y-points[-1].y)>.32: return false
+	var pose_at := pony.global_transform
+	for point in points:
+		if not point.is_finite() or pony.test_move(pose_at,point-pose_at.origin): return false
+		pose_at.origin = point
+	if not _prepare_visuals(): return false
+	pony.set_sim_tier(pony.SimTier.HERO,0)
+	pony.velocity = Vector3.ZERO
+	pony.floor_snap_length = 0.
+	home = pony.global_position
+	destination = floor_at
+	_route.assign(points)
+	_blocked = 0.
+	_loop_angle = -1.
+	pose.choose("hover")
+	state = "loft"
+	reason = ""
+	return true
+
+func _update_loft(delta: float) -> void:
+	var offset := _route[0]-pony.global_position
+	var wanted := offset.limit_length(1.57*delta)/maxf(delta,.0001)
+	pony.velocity = pony.velocity.move_toward(wanted,9.5*delta)
+	var at := pony.global_position
+	pony.move_and_slide()
+	if pony.global_position.distance_to(_route[0])<.093:
+		_route.pop_front()
+		_blocked = 0.
+	elif pony.global_position.distance_to(at)<.08*delta:
+		_blocked += delta
+	else: _blocked = 0.
+	pony.actual_speed = Vector2(pony.velocity.x,pony.velocity.z).length()
+	if pony.actual_speed>.12:
+		var yaw := atan2(-pony.velocity.x,-pony.velocity.z)
+		pony.rotation.y = lerp_angle(pony.rotation.y,yaw,1.-exp(-delta*5.))
+	_animate(delta,"hover" if pony.actual_speed<.45 else "fly")
+	if _route.is_empty() or _blocked>1.5:
+		# A stepped-in visitor can interrupt flight. Land on actual support
+		# here, then let the navigator pick up the remaining trip.
+		_route.clear()
+		state = "settle"
+		_settle_for = 0.
+
 func update(delta: float) -> void:
 	if not active(): return
 	if state == "piloted":
@@ -915,6 +973,9 @@ func update(delta: float) -> void:
 		# Player hand owns the body; resume safe return once released.
 		_end_loop()
 		pony.velocity = Vector3.ZERO
+		return
+	if state == "loft":
+		_update_loft(delta)
 		return
 	if state in ["takeoff", "cruise", "landing", "catching"] and _loop_angle < 0.0:
 		_progress_for += delta
@@ -1080,7 +1141,7 @@ func _update_settle(delta: float) -> void:
 		reason = "Nothing to land on below"
 	_animate(delta, "hover")
 
-## Rainbow Dash: her rainbow trail when she is really moving, and a sonic rainboom the moment she
+## Blue Fast: her rainbow trail when she is really moving, and a sonic rainboom the moment she
 ## passes the speed of sound.
 func _dash_effects() -> void:
 	if not _is_dash(): return
@@ -1186,7 +1247,8 @@ func _finish() -> void:
 	_native_clear()
 	_boost = 1.0
 	_must_land = false; _stall = 0.0; _progress_for = 0.0; _progress_at = Vector3.INF
-	state = "grounded"; wings.set_open(false)
+	state = "grounded"
+	if is_instance_valid(wings): wings.set_open(false)
 	if _trail != null and is_instance_valid(_trail): _trail.feed(pony.global_position, Vector3.ZERO, false, pony.body_scale)
 	pony.floor_snap_length = .3 * pony.body_scale
 	pony.velocity = Vector3.ZERO

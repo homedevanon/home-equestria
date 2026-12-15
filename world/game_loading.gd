@@ -6,7 +6,7 @@ extends RefCounted
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const WARMUP_GRID := preload("res://world/pipeline_warmup_grid.gd")
 const TERRAIN_RESUME := preload("res://world/terrain/player_repair_resume.gd")
-const COTTAGE_RESUME := preload("res://world/buildings/fluttershy/cottage_checkpoint_resume.gd")
+const COTTAGE_RESUME := preload("res://world/buildings/flustershy/cottage_checkpoint_resume.gd")
 const FAR_MESH := preload("res://world/characters/hybrid_mare/hybrid_far_mesh.gd")
 const NEAR_MESH := preload("res://world/characters/hybrid_mare/hybrid_near_mesh.gd")
 const IMPOSTORS := preload("res://world/characters/hybrid_mare/pony_impostors.gd")

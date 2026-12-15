@@ -9,10 +9,10 @@ const MEET_TIME := preload("res://world/life/appointments/meet_time.gd")
 const REPLIES := {
 	"warm": [
 		"Thank you so much for your letter! It really made my day, and I have read it twice already. It means a lot that you thought of me. Write again soon, and come and say hello when you are near.",
-		"What a lovely surprise when Derpy brought your letter! I smiled the whole morning. You are a wonderful friend, and I am so glad you are here in Ponyville.",
+		"What a lovely surprise when Derpy brought your letter! I smiled the whole morning. You are a wonderful friend, and I am so glad you are here in Horseville.",
 		"Your letter was so sweet that I kept it on my desk. Thank you for writing to me. I can't wait to see you again!"],
 	"neutral": [
-		"Thank you for your letter. It was nice to hear from you. I hope things are going well for you in Ponyville.",
+		"Thank you for your letter. It was nice to hear from you. I hope things are going well for you in Horseville.",
 		"I got your letter this morning. Thanks for thinking of me! Let's talk more when we see each other.",
 		"Derpy brought your letter, and it was good to hear from you. Take care, and say hello next time you pass by."],
 	"cool": [
