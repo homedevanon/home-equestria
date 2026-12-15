@@ -1,0 +1,2 @@
+# Unified diff context prefixes the engine's tab indentation with one space.
+*.patch whitespace=-space-before-tab
