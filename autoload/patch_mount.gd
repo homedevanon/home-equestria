@@ -9,7 +9,7 @@ extends Node
 ##
 ## This file is the one thing a patch can never change (it runs from the full release's own pack),
 ## so it stays this small: mount HomeEquestria-update-<this version>.pck if it is there, then let
-## the (patched) tools/build/packs.gd mount the data packs and the patch again last, as before.
+## the (patched) world/update/resource_packs.gd mount the data packs and the patch again last, as before.
 
 const PATCH_PREFIX := "HomeEquestria-update-"
 ## Loaded (preloaded by Settings) only once the game's packs are mounted and the mods booted.
@@ -34,5 +34,5 @@ func _init() -> void:
 		if FileAccess.file_exists(patch) and ProjectSettings.load_resource_pack(patch, true):
 			print("[patch] mounted %s first" % patch.get_file())
 			break
-	var packs := load("res://tools/build/packs.gd") as Script
+	var packs := load("res://world/update/resource_packs.gd") as Script
 	if packs != null: packs.call("load_extra_packs")

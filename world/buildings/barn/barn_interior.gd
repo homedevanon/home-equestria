@@ -2,6 +2,8 @@ extends "res://world/buildings/authored_home.gd"
 ## Public working barn: the existing house portal/travel contract, no residential allocation.
 func _ready() -> void:
 	super._ready()
+	# Keep both floor spans available beneath the tall public shell.
+	preload("res://world/buildings/house_nav_ceiling.gd").after_mount(self)
 	set_process(false); set_physics_process(false)
 
 func fits(profile:Resource) -> bool:return door_width>profile.radius*2+.08 and 3.20>profile.clearance+.1

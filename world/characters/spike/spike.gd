@@ -83,6 +83,7 @@ var sleeping := false:
 var motion_paused := false
 var conversation_target: Node3D
 var action_gaze_target: Node3D
+var social_look: RefCounted
 var navigation_steering := false
 var actual_speed := 0.0
 var steer_turn_rate := 4.0
@@ -593,6 +594,14 @@ func throw_pony(momentum: Vector3) -> bool:
 	physical_reaction.emit("thrown")
 	return true
 
+## Sent flying by a thing, with no hand on him (world/figments/spell.gd).
+func fling_pony(momentum: Vector3) -> bool:
+	if _held or thrown.active() or not momentum.is_finite() or momentum.length() < 2.0: return false
+	end_interaction()
+	if not thrown.launch(momentum, 24.0): return false
+	physical_reaction.emit("thrown")
+	return true
+
 func is_held() -> bool: return _held
 func resting_hold() -> bool: return false
 func is_pinned() -> bool: return _held
@@ -800,6 +809,12 @@ func _footsteps(delta: float) -> void:
 
 # --- animation, face and gaze ------------------------------------------------------------------
 
+func notice_point(at: Vector3, why: String, seconds: float) -> bool:
+	if sim_tier == SimTier.FAR or _look == null or gesture_playing(): return false
+	if social_look == null: social_look = preload("res://world/ai/awareness_events/glance.gd").new()
+	return social_look.start(self, at, why, seconds)
+
+
 func _process(delta: float) -> void:
 	_gesture_left = maxf(0.0, _gesture_left - delta)
 	_action_left = maxf(0.0, _action_left - delta)
@@ -817,7 +832,11 @@ func _process(delta: float) -> void:
 	expressions.mouth_open = _mouth_hold if _mouth_hold_left > 0.0 else 0.0
 	expressions.pucker = 0.0
 	var interest := 0.0
-	var gaze_point := _gaze_point()
+	var glance: Node3D
+	if social_look != null and social_look.where.is_finite():
+		if gesture_playing(): social_look.stop(self)
+		else: glance = social_look.target(self, delta)
+	var gaze_point := glance.global_position if glance != null else _gaze_point()
 	if gaze_point.is_finite():
 		_look.target = gaze_point
 		_look.weight = move_toward(_look.weight, 1.0, delta * 2.0)
@@ -949,15 +968,50 @@ func claw_frame() -> Transform3D:
 ## for Purple Smart's friendship reports: the letter appears in his claw, he scribbles, then one
 ## green breath turns it to sparks. False while he is held, asleep or busy.
 const LETTER := "res://world/props/horseville_kit/activity/letter.scn"
+signal letter_result(key:String,state:String)
 var _letter_busy := false
+var _letter_owner:=""
+var _letter_serial:=0
+var _scroll:Node3D
+
+
 func send_letter() -> bool:
-	if _letter_busy or _held or sleeping or thrown.active() or gesture_playing() or _action_left > 0.0: return false
-	_letter_busy = true
-	_letter_run()
+	return write_for("letter_"+str(_letter_serial+1))
+
+
+## Starting to write is not sending. The reply can be scheduled only
+## at the one physical send point. A stale timer cannot finish a retry.
+func write_for(key:String)->bool:
+	if key.is_empty() or _letter_busy or _held or sleeping or thrown.active() or gesture_playing() or _action_left > 0.0:return false
+	_letter_busy=true
+	_letter_owner=key
+	_letter_serial+=1
+	_letter_run(_letter_serial)
 	return true
 
-func _letter_run() -> void:
+
+func cancel_letter(key:String)->bool:
+	if key.is_empty() or key!=_letter_owner:return false
+	_settle_letter("cancelled")
+	return true
+
+
+func _settle_letter(state:String)->void:
+	var key:=_letter_owner
+	_letter_owner=""
+	if state!="sent":
+		_letter_serial+=1
+		_letter_busy=false
+		if is_instance_valid(_scroll):
+			_scroll.hide()
+			_scroll.queue_free()
+	_scroll=null
+	letter_result.emit(key,state)
+
+
+func _letter_run(generation:int) -> void:
 	var holder := Node3D.new(); holder.name = "SpikeLetter"; holder.top_level = true
+	_scroll=holder
 	add_child(holder)
 	if ResourceLoader.exists(LETTER): holder.add_child((load(LETTER) as PackedScene).instantiate())
 	var follow := func(): if is_instance_valid(holder): holder.global_transform = claw_frame()
@@ -967,16 +1021,23 @@ func _letter_run() -> void:
 		var left := 1.2
 		while left > 0.0:
 			follow.call()
-			if not await SHUTDOWN.seconds(self, 0.05): return
+			var running:=await SHUTDOWN.seconds(self,0.05)
+			if generation!=_letter_serial:return
+			if not running or _held or sleeping or thrown.active() or not is_instance_valid(holder):
+				_settle_letter("cancelled")
+				return
 			left -= 0.05
 	follow.call()
 	if breathe_fire(holder):
 		# Sent: Princess Celeste answers the next morning (world/ai/celeste_reply.gd; player thread
 		# report 2026-10-29, a letter that never got a reply stayed on Purple Smart's mind for days).
 		get_tree().call_group("celeste_reply", "letter_sent", str(identity.id) if identity != null else "spike")
-	else: holder.queue_free()
-	if not await SHUTDOWN.seconds(self, 2.0): return
-	_letter_busy = false
+		_settle_letter("sent")
+	else:
+		_settle_letter("failed")
+		return
+	await SHUTDOWN.seconds(self, 2.0)
+	if _letter_serial==generation:_letter_busy = false
 
 ## Princess Celeste's answer coming back (world/ai/celeste_reply.gd): one green belch, and the
 ## reply scroll grows out of the flame into his claw; he holds it up a moment, then tucks it away.
@@ -1014,17 +1075,25 @@ func cast_magic(_seconds := 2.5) -> bool: return false
 func request_flight(_destination: Vector3, _hover_seconds := 0.0, _long_range := false) -> bool: return false
 func request_fun_flight() -> bool: return false
 func request_trick(_kind: String, _centre := Vector3.INF) -> bool: return false
-func request_show(_moves: Array, _centre := Vector3.INF) -> bool: return false
+func request_show(_moves: Array, _centre := Vector3.INF, _landing := Vector3.INF) -> bool: return false
 func request_arrival(_landing: Vector3) -> bool: return false
 
 func action_interruption_reason() -> String:
+	var contact := contact_interruption_reason()
+	if contact != "": return contact
+	if motion_paused: return "Motion paused"
+	if not grounded(): return "Waiting for safe ground support"
+	return ""
+
+
+## What keeps him from a conversation wherever he sits or stands: somebody's hands on him, or a trip
+## of his own. Being carried on a friend's back is none of these (director_group.gd _carried_by).
+func contact_interruption_reason() -> String:
 	if has_meta("balloon_passenger"): return "Riding a hot-air balloon"
 	if get_meta("affection_active", false): return "Affection or defensive gesture"
 	if thrown.active(): return "Recovering from a throw"
 	if _held: return "Being held"
-	if motion_paused: return "Motion paused"
 	if not _interaction.is_empty(): return "Physical interaction"
-	if not grounded(): return "Waiting for safe ground support"
 	return ""
 
 

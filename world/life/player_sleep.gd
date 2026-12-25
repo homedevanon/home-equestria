@@ -30,6 +30,8 @@ var _was_locked := false
 var _sleep_serial := 0
 var _visitors: Node
 
+signal woke_in_bed(hours:float)
+
 func setup(host: Node) -> void:
 	game = host
 	add_to_group("player_sleep")
@@ -53,19 +55,29 @@ func sleep() -> void:
 	var cover: Node = COVER.new(); cover.name = "SleepCover"; game.add_child(cover); cover.setup(game)
 	var picker: Node = PICKER.new(); picker.name = "WakePicker"; add_child(picker)
 	picking = true
-	var was_locked := bool(body.get("controls_locked"))
+	_sleep_serial += 1
+	var serial := _sleep_serial
+	_sleep_body = body
+	_sleep_cover = cover
+	_was_locked = bool(body.get("controls_locked"))
 	if "controls_locked" in body: body.controls_locked = true
 	body.set_meta("sleep_picking", true)
 	var choice: Dictionary = await picker.pick(game, cover)
-	picking = false
 	if is_instance_valid(picker): picker.queue_free()
-	if is_instance_valid(body):
-		body.remove_meta("sleep_picking")
-		if "controls_locked" in body: body.controls_locked = was_locked
-	if choice.is_empty() or not is_instance_valid(body) or not is_inside_tree():
-		if is_instance_valid(cover):
-			await cover.open_eyes(0.4)
-			if is_instance_valid(cover): cover.queue_free()
+	if serial != _sleep_serial:return
+	if not is_instance_valid(body) or not is_inside_tree() or not is_instance_valid(cover) or not cover.same_world():
+		_end_sleep(serial)
+		return
+	picking = false
+	body.remove_meta("sleep_picking")
+	if "controls_locked" in body: body.controls_locked = _was_locked
+	_sleep_body = null
+	_sleep_cover = null
+	if choice.is_empty():
+		# Controls return immediately. The old fade owns only this
+		# overlay and cannot unlock a newer picker or sleep.
+		await cover.open_eyes(0.4)
+		if is_instance_valid(cover):cover.queue_free()
 		return
 	await _pass_night(choice.target, "", true, bool(choice.luna), cover)
 
@@ -156,12 +168,13 @@ func _pass_night(target: Array, message: String, in_bed: bool, luna := false, co
 		_end_sleep(serial)
 		return
 	_end_sleep(serial)
+	if in_bed:woke_in_bed.emit(slept)
 	print("[sleep] slept %.1f h, woke day %d %.2f" % [slept, int(clock.day), float(clock.hours)])
 	if is_instance_valid(game.get("saves")) and game.saves.ready_to_save:
 		game.saves.save_to(game.saves.directory.path_join("autosave.json"), "Autosave")
 
 func _sleep_current(context: Node, epoch: int, serial: int) -> bool:
-	return serial == _sleep_serial and sleeping and not SHUTDOWN.active and is_inside_tree() and not is_queued_for_deletion() and is_instance_valid(game) and is_instance_valid(_sleep_body) and (epoch < 0 or (is_instance_valid(context) and int(context.get("epoch")) == epoch))
+	return serial == _sleep_serial and sleeping and not SHUTDOWN.active and is_inside_tree() and not is_queued_for_deletion() and is_instance_valid(game) and is_instance_valid(_sleep_body) and (epoch < 0 or (is_instance_valid(context) and game.get("world_context") == context and int(context.get("epoch")) == epoch))
 
 ## One owner releases its input/cover state on wake, cancellation and tree exit.
 ## A detached coroutine must never release a later sleep after reattachment.
@@ -172,8 +185,10 @@ func _end_sleep(serial: int) -> void:
 	_clear_shared_sleep()
 	if is_instance_valid(_sleep_cover): _sleep_cover.queue_free()
 	_sleep_cover = null
-	if is_instance_valid(_sleep_body) and "controls_locked" in _sleep_body:
-		_sleep_body.controls_locked = _was_locked
+	if is_instance_valid(_sleep_body):
+		if picking and _sleep_body.has_meta("sleep_picking"):_sleep_body.remove_meta("sleep_picking")
+		if "controls_locked" in _sleep_body:_sleep_body.controls_locked = _was_locked
+	picking = false
 	_sleep_body = null
 	if sleeping and is_instance_valid(game): game.player_sleeping = false
 	sleeping = false

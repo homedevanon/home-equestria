@@ -166,8 +166,14 @@ func _claim() -> void:
 	_claimed_nav=false
 	if nav!=null and not mare.is_held() and not mare.get_meta("cuddle_active",false):
 		_owner=nav.command_owner;_wander=nav.wander_enabled
-		nav.stay();nav.command_owner="affection";nav.wander_enabled=false
-		_claimed_nav=true
+		# Follow and wait commands already respect affection_active.
+		# Keep the executor's owner while it brakes and resumes. An
+		# unrelated owner arriving mid-hug can never be restored over.
+		if not _owner.begins_with("routine_"):
+			nav.stay()
+			nav.command_owner="affection"
+			nav.wander_enabled=false
+			_claimed_nav=true
 	mare.set_meta("affection_active",true)
 
 func _release() -> void:

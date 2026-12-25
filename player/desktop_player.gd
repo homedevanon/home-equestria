@@ -284,7 +284,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		recenter_view()
 		get_viewport().set_input_as_handled()
 		return
-	if controls_locked: return
+	# A carrier owns translation. The seated player still owns the view.
+	if controls_locked and not (event is InputEventMouseMotion and _on_passenger_mount() and not typing() and not get_tree().paused):return
 	if flying and event is InputEventMouseButton and event.pressed \
 			and (event as InputEventMouseButton).button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		# Each notch scales fly speed by a fixed ratio with no practical ceiling or floor:
@@ -455,7 +456,10 @@ func force_stand_up() -> void:
 	if not is_instance_valid(old): old = null
 	for meta in ["shared_nap_surface", "couch_sleeping", "shared_rest_sleeping", "kiss_hold"]:
 		if has_meta(meta): remove_meta(meta)
+	SEAT_EXIT.part(old,true)
+	_leaving_seat=true
 	stand_up()
+	_leaving_seat=false
 	if seat == null: return
 	var col := $Collision as CollisionShape3D
 	var target := _seat_return if _seat_return.is_finite() and _seat_return != Vector3.ZERO else Vector3.INF
@@ -469,11 +473,14 @@ func force_stand_up() -> void:
 	col.disabled = false
 	velocity = Vector3.ZERO
 
+var _leaving_seat:=false
+
 func stand_up() -> void:
 	var old: Variant = seat
 	if not is_instance_valid(old): old = null
 	var col := $Collision as CollisionShape3D
 	var capsule := col.shape as CapsuleShape3D
+	if not _leaving_seat and SEAT_EXIT.part(old,false):return
 	var exit := SEAT_EXIT.find_exit(self, old, _seat_return, _stand_capsule_height, capsule.radius)
 	if not exit.is_finite(): return
 	_finish_couch_rest()
@@ -510,9 +517,23 @@ func typing() -> bool:
 	var focus := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	return focus is LineEdit or focus is TextEdit
 
-const MOTION_PROFILE := preload("res://tools/crowd_cpu_profile.gd")
+const MOTION_PROFILE := preload("res://world/performance/cpu_profile.gd")
+
+func _on_passenger_mount()->bool:
+	if not has_meta("passenger_mount"):return false
+	var link:Variant=get_meta("passenger_mount")
+	if not link is WeakRef:return false
+	var carrier:Node=link.get_ref()
+	return is_instance_valid(carrier) and carrier.is_inside_tree() and carrier.has_meta("player_rider") and carrier.get_meta("player_rider")==self
+
 
 func _physics_process(delta: float) -> void:
+	if controls_locked and _on_passenger_mount():
+		_apply_look()
+		_typing=typing()
+		auto_running=false
+		velocity=Vector3.ZERO
+		return
 	var started := Time.get_ticks_usec() if MOTION_PROFILE.enabled else 0
 	if _native_tick < 0: _native_tick = 1 if _native_tick_allowed() else 0
 	# Keep the input policy in one place. Native locomotion resumes on standing.

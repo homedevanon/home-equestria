@@ -12,14 +12,16 @@ func _init() -> void:
 	beat_seconds = Vector2(3.0, 6.5)
 
 func allowed(ctx: Dictionary, at: Vector3) -> bool:
-	if WORLD.wet(ctx.tree): return false
+	if WORLD.wet(ctx.tree, at): return false
 	# An injected step plays where she stands: never inside a house (snowballs indoors).
 	if str(ctx.step.get("target", "")).is_empty() and HOME.at(ctx.tree, at) != null: return false
 	if WORLD.snow_here(ctx.tree, at) >= MIN_SNOW: return true
 	# Sent out by the shelter owner as the first flakes fall (no target): she frolics in the falling
 	# snow before any lies; the snowballs start once it does.
 	var sky := WORLD.weather(ctx.tree)
-	return str(ctx.step.get("target", "")).is_empty() and sky != null and sky.has_method("is_snowing") and bool(sky.call("is_snowing"))
+	if not str(ctx.step.get("target", "")).is_empty() or sky == null: return false
+	if sky.has_method("is_snowing_at"): return bool(sky.is_snowing_at(at))
+	return sky.has_method("is_snowing") and bool(sky.call("is_snowing"))
 
 func beat(ctx: Dictionary) -> void:
 	var actor: Node3D = ctx.actor

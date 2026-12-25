@@ -16,6 +16,7 @@ extends Node3D
 ## (save_state/restore_state). Weather odds follow the biome under the camera (climate map: no
 ## snow where snow cannot lie, desert rarely wet), and rain streaks and flakes dim with the sky
 ## at night instead of glowing (M-SEA-06).
+const TUNNEL := preload("res://world/express/tunnel_cover.gd")
 const KINDS := {
 	"clear":     {"weight": 3.0, "clouds": [-1.0, 1.0, 0.0], "sun": 1.0, "overcast": 0.0, "fog": 0.0, "rain": 0.0, "snow": 0.0, "hail": 0.0, "gust": 0.0},
 	"cloudy":    {"weight": 2.0, "clouds": [0.68, 1.3, 0.2], "sun": 0.75, "overcast": 0.3, "fog": 0.0, "rain": 0.0, "snow": 0.0, "hail": 0.0, "gust": 0.1},
@@ -168,6 +169,43 @@ func setup(host: Node) -> void:
 
 func describe() -> String:
 	return WORDS.get(kind, "")
+
+## One sky and one storm front. Read precipitation in world units at the
+## actual speaker, destination or plot. Never use camera distance, particle
+## quality or a forecast as evidence for a garden visit.
+func precipitation_at(p: Vector3) -> Vector3:
+	if not p.is_finite() or params.is_empty(): return Vector3.ZERO
+	var xz := Vector2(p.x, p.z)
+	var rain := float(params.get("rain", 0.0))
+	var snow := float(params.get("snow", 0.0))
+	var hail := float(params.get("hail", 0.0))
+	if rain > 0.0 or hail > 0.0:
+		var wet := snappedf(CLIMATE.sample(xz, 2), .05)
+		rain *= wet
+		hail *= wet
+	if snow > 0.0: snow *= snappedf(CLIMATE.sample(xz, 0), .05)
+	return Vector3(rain, snow, hail)
+
+func is_snowing_at(p: Vector3) -> bool:
+	return precipitation_at(p).y > .2 and not TUNNEL.covered(p)
+
+func is_wet_at(p: Vector3) -> bool:
+	var local := precipitation_at(p)
+	return _shelter(local.x, local.y, local.z) and not TUNNEL.covered(p)
+
+func _shelter(rain: float, snow: float, hail: float) -> bool:
+	return rain > .35 or hail > .4 or (snow > .45 and float(params.get("gust", 0.)) > .6)
+
+func describe_at(p: Vector3) -> String:
+	if not p.is_finite() or TUNNEL.covered(p): return ""
+	if kind not in WET_KINDS: return describe()
+	var local := precipitation_at(p)
+	if local.y > .02: return WORDS.blizzard if _shelter(0., local.y, 0.) else WORDS.snow
+	if local.z > .02: return WORDS.hail
+	if local.x > .02:
+		if local.x < .35: return WORDS.drizzle
+		return describe() if kind in ["storm", "sunshower", "rain"] else WORDS.rain
+	return ""
 
 ## "early autumn", "winter", "late spring": thirds of the season at any season length (M-SEA-03).
 func describe_season() -> String:
@@ -545,21 +583,23 @@ func _update_precipitation(delta := 0.0) -> void:
 	var indoors: bool = _precipitation_indoors(cam)
 	# "Rain & snow particles" off hides the drops; the sky, light and sound still change.
 	var particles: bool = _weather_particles
-	var rain := 0.0 if indoors or not particles else float(params.rain)
+	var under_liner := TUNNEL.covered(cam.global_position)
+	var local := precipitation_at(cam.global_position)
+	var rain := 0.0 if indoors or under_liner or not particles else local.x
 	# Snow only falls where it can lie (climate map: none over the desert, jungle or beach).
 	# Indoors the new fall is hidden, not stopped: it is already in the air when the player steps
 	# out, instead of starting from the sky again.
-	var snow := 0.0 if (indoors and not LOOK_SNOW) or not particles else float(params.snow) * snappedf(CLIMATE.sample(Vector2(cam.global_position.x, cam.global_position.z), 0), 0.05)
-	var hail := 0.0 if indoors or not particles else float(params.hail)
+	var snow := 0.0 if ((indoors or under_liner) and not LOOK_SNOW) or not particles else local.y
+	var hail := 0.0 if indoors or under_liner or not particles else local.z
 	# Quality tiers thin the drops (weather_particle_scale: Low 0.7, Very Low 0.4); never off by preset.
 	var scale: float = _weather_particle_scale
 	rain *= scale; snow *= scale; hail *= scale
 	# Wind drives rain and snow sideways (blizzards nearly horizontal).
 	var gust := float(params.gust)
 	var push := Vector3(1.0, 0.0, 0.35).normalized() * gust
-	var rain_heard := maxf(float(params.rain), float(params.hail) * 0.8)
+	var rain_heard := maxf(local.x, local.z * 0.8)
 	var light := _sky_light() if rain > 0.01 or snow > 0.01 else -1.0
-	var state: Array = [rain, snow, hail, push, rain_heard, indoors, light]
+	var state: Array = [rain, snow, hail, push, rain_heard, indoors, light, under_liner]
 	if state != _precipitation_state:
 		_precipitation_state = state
 		if light >= 0.0: _apply_drop_light(light)
@@ -571,11 +611,11 @@ func _update_precipitation(delta := 0.0) -> void:
 		if LOOK_SNOW:
 			if _snow_field != null: _snow_field.call("set_fall", snow, gust, push, indoors)
 			var sky_node: Node = get_tree().get_first_node_in_group("sky_controller")
-			if sky_node != null and sky_node.has_method("set_weather_snow"): sky_node.call("set_weather_snow", clampf(float(params.snow) * LOOK_SNOW_AIR, 0.0, 1.0))
+			if sky_node != null and sky_node.has_method("set_weather_snow"): sky_node.call("set_weather_snow", clampf(local.y * LOOK_SNOW_AIR, 0.0, 1.0))
 		else:
 			(_snow.process_material as ParticleProcessMaterial).gravity = push * 3.5
 		# A recording of rain stays at its natural pitch; ice does not make rain squeak.
-		_rain_target = linear_to_db(maxf(rain_heard, .0001) * (.12 if indoors else 1.0)) - 24.0
+		_rain_target = linear_to_db(maxf(rain_heard, .0001) * (.12 if indoors or under_liner else 1.0)) - 24.0
 	_follow_precipitation(cam)
 
 ## Drops already falling when emission stops keep the field where they are (it stays put).
@@ -588,6 +628,11 @@ func _precipitation_indoors(cam: Camera3D) -> bool:
 	return preload("res://world/buildings/house_interior.gd").at(get_tree(), cam.global_position - Vector3.UP * 1.2) != null
 
 func _follow_precipitation(cam: Camera3D) -> void:
+	if _rain.emitting or _hail.emitting or _snow.emitting:
+		var exposed := not TUNNEL.covered(cam.global_position)
+		_rain.visible = exposed
+		_hail.visible = exposed
+		_snow.visible = exposed
 	if _rain.emitting: _rain.global_position = cam.global_position + Vector3.UP * 14.0
 	if _snow.emitting: _snow.global_position = cam.global_position + Vector3.UP * 18.0
 	if _hail.emitting: _hail.global_position = cam.global_position + Vector3.UP * 14.0
@@ -619,7 +664,8 @@ func _update_weather_audio(delta: float) -> void:
 	if cam == null: return
 	var ambience: Node = game.get_node_or_null("Ambience") if is_instance_valid(game) else null
 	var room: Node3D = ambience.get("room") as Node3D if is_instance_valid(ambience) and "room" in ambience else null
-	var rain := maxf(float(params.get("rain", 0.0)), float(params.get("hail", 0.0)) * .8)
+	var local := precipitation_at(cam.global_position)
+	var rain := maxf(local.x, local.z * .8)
 	var gain := rain if is_instance_valid(room) else 0.0
 	if gain > .01:
 		if _roof_handle == 0: _roof_handle = SOUNDS.start_loop(self, "env_rain_roof", {"intensity": gain})
@@ -628,7 +674,7 @@ func _update_weather_audio(delta: float) -> void:
 		SOUNDS.stop_loop(self, _roof_handle, .6)
 		_roof_handle = 0
 	# Use the same door-aware shelter as wildlife; no second room scan for sound.
-	if is_instance_valid(ambience) and "outdoor_gain" in ambience and rain > .01:
+	if is_instance_valid(ambience) and "outdoor_gain" in ambience and rain > .01 and not TUNNEL.covered(cam.global_position):
 		_rain_target = -24.0 + linear_to_db(maxf(rain * float(ambience.get("outdoor_gain")), .0001))
 
 # ------------------------------------------------------------------ lightning
@@ -667,7 +713,7 @@ func _play_thunder(distance: float) -> void:
 ## light snow no longer sends everypony home; some go out to play in it).
 func is_wet() -> bool:
 	if params.is_empty(): return false
-	return float(params.rain) > 0.35 or float(params.hail) > 0.4 or (float(params.snow) > 0.45 and float(params.gust) > 0.6)
+	return _shelter(float(params.rain), float(params.snow), float(params.hail))
 
 func is_snowing() -> bool:
 	return not params.is_empty() and float(params.snow) > 0.2

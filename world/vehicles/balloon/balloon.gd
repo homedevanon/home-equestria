@@ -6,6 +6,7 @@ var _burner_audio := 0
 var _last_vent := 0.0
 var _last_controls := Vector2.ZERO
 const FITTINGS=preload("res://world/vehicles/balloon/basket.gd")
+const CITY:=preload("res://world/cloudsdale/city.gd")
 const OWNER:="vehicle:balloon"
 const CONTROL_LAYER:=1<<21
 var game:Node
@@ -18,13 +19,17 @@ var steering:=Vector2.ZERO
 var gate_open:=true
 var landed:=true
 var passengers:Array[Dictionary]=[]
+var _ride_seconds:=0.0
 var _player:CharacterBody3D
+const ANCHOR:=preload("res://world/vehicles/platform_rider.gd")
+var _anchor:=ANCHOR.new()
 var _player_floor_layers:=0
 var _scan:=0.0
 var _gate_angle:=0.0
 var _empty_time:=0.0
 var saved_passengers:Dictionary={}
 var _ground_height:=NAN
+var _open_sky:=preload("res://world/vehicles/balloon/open_sky.gd").new()
 ## Followers board by themselves (dev 2026-09-28: "does the AI have the tools to follow me into
 ## the balloon"): a pony following Anon (her AI's follow, a date, "come along") walks to the ramp
 ## foot and climbs in while he is aboard a landed balloon with the gate open. Lift waits for her,
@@ -70,7 +75,9 @@ static func _open_doorway(node:MeshInstance3D)->void:
 
 func _finish_build()->void:
  collision_layer=1;collision_mask=1|(1<<18);motion_mode=CharacterBody3D.MOTION_MODE_FLOATING
- process_physics_priority=-80
+ # Let riders resolve their feet on Jolt's current floor before moving the
+ # basket. A snap against last tick's floor otherwise sinks a climbing rider.
+ process_physics_priority=74
  set_meta("ai_label","flyable hot-air balloon")
  add_to_group("hot_air_balloons") # place_directory.gd lists it as an AI destination while landed.
  # Envelope clearance: stops free steering through buildings, not just the basket.
@@ -104,9 +111,15 @@ func player_feet(body:Node3D)->Vector3:
 func holds_player(rider:Variant)->bool:
  if not is_instance_valid(rider) or not rider is Node3D:return false
  var body:Node3D=rider as Node3D
- return contains(player_feet(body),LEAN if body==_player and _xr_camera(body)!=null else 0.0)
+ if ANCHOR.airborne(body):return false
+ var at:=player_feet(body)
+ if body==_player:at=_anchor.deck_point(self,at)
+ return contains(at,LEAN if body==_player and _xr_camera(body)!=null else 0.0)
 
 func set_controls(up:float,down:float,aim:Vector2)->void:
+ if not is_finite(up) or not is_finite(down) or not aim.is_finite():
+  lift=.0;vent=.0;steering=Vector2.ZERO
+  return
  lift=clampf(up,0,1);vent=clampf(down,0,1);steering=aim.limit_length(1)
 
 ## Closing always works. Opening needs the basket nearly still with ground or cloud under it:
@@ -169,21 +182,25 @@ func _physics_process(delta:float)->void:
  # Never leave a pilot behind; an empty craft gently settles straight down.
  if not aboard and is_instance_valid(inventory):
   wanted=Vector3.ZERO;_empty_time+=delta
-  if _empty_time>2.0 and not landed and is_finite(_ground_height):wanted.y=-.6
+  if _empty_time>2.0 and not landed and is_finite(_ground_height):
+   if not _moored_aloft():wanted.y=-.6
+   elif not passengers.is_empty() and _empty_time>20. and _left_behind():_bring_home()
  else:_empty_time=0
- velocity=velocity.move_toward(global_basis*wanted,delta*1.8)
+ velocity=_open_sky.drive(self,global_basis*wanted,delta)
  var was_landed := landed
  var landing_speed := maxf(0.0, -velocity.y)
- var before:=global_transform
+ if is_instance_valid(_player):
+  if not aboard or not _latch(_player):_release_player()
  if velocity.length_squared()>.00001:
   var impact:KinematicCollision3D=move_and_collide(velocity*delta)
   if impact!=null:velocity=velocity.slide(impact.get_normal())
  _keep_above_ground()
- var displacement:=global_position-before.origin
  # Player is carried explicitly; suppress CharacterBody's automatic platform transfer.
  if is_instance_valid(_player):
-  _player.global_position+=displacement
+  _anchor.carry()
   if not holds_player(_player):_release_player()
+ if not velocity.is_zero_approx() or not was_landed:_carry_hooves()
+ _ride_seconds+=delta
  _update_passengers()
  var support:Dictionary=_support()
  landed=not support.is_empty() and velocity.length()<.18
@@ -261,7 +278,7 @@ func _board_occupants()->void:
  if not is_instance_valid(game):return
  var body:CharacterBody3D=inventory.player_body if is_instance_valid(inventory) else null
  if is_instance_valid(body) and not is_instance_valid(_player) and holds_player(body):
-  _player=body;_player_floor_layers=body.platform_floor_layers;body.platform_floor_layers=0
+  _latch(body)
  var population:Node=game.get("population") as Node
  if population==null:return
  # Ponies never get in on their own (dev 2026-10-16: "ponies should not enter the balloon on
@@ -292,6 +309,7 @@ func _board_occupants()->void:
    if _can_step_off(actor):_evict(actor)
    elif anon_aboard:board(actor,id)
   elif _on_rim(at) and _can_step_off(actor):_evict(actor)
+ if not _strays.is_empty():_return_strays()
  _invite_followers()
 
 ## Farthest local point of the rim box (1.78, 1.9, 1.64) plus slack; contains() is inside it.
@@ -300,8 +318,60 @@ const SCAN_REACH:=3.2
 func _can_step_off(actor:Node3D)->bool:
  if not landed:return false
  var support:CollisionObject3D=_support().get("collider") as CollisionObject3D
- var on_cloud:bool=support!=null and (support.collision_layer&(1<<18))!=0
+ var on_cloud:bool=support!=null and ((support.collision_layer&(1<<18))!=0 or _on_city(support))
  return not on_cloud or (int(actor.get("floor_mask"))&(1<<18))!=0
+
+## The stone pad at the harbour lies on cloud: one step further there is no floor for her.
+func _on_city(floor_:Node)->bool:
+ var city:=CITY.of(self)
+ return city!=null and city.body!=null and floor_!=null and city.body.is_ancestor_of(floor_)
+
+## The pilot's next landing is on the clouds and they do not hold this pony: she stays in the valley.
+func _grounded(actor:Node3D)->bool:
+ var flight:Node=get_node_or_null("PonyPilot")
+ return flight!=null and flight.has_method("city_bound") and bool(flight.call("city_bound")) and (int(actor.get("floor_mask"))&(1<<18))==0
+
+func set_down_grounded()->void:
+ for row:Dictionary in passengers.duplicate():
+  if landed and is_instance_valid(row.actor) and not bool(row.get("leaving",false)) and _grounded(row.actor):
+   _disembark(row)
+   if is_instance_valid(game) and is_instance_valid(game.get("companions")):game.companions.hint.emit(str(row.id),"I'll stay here. Clouds don't hold me.")
+
+## Moored at the city while its floor is not loaded. It keeps its height and is there when the
+## floor is; sinking, it would be found inside the clouds or in the lowland.
+func _moored_aloft()->bool:
+ var city:=CITY.of(self)
+ if city==null or city.settled():return false
+ var at:=global_position
+ return at.y>float(city.data.root.y)+90. and CITY.LAYOUT.footprint(CITY.LAYOUT.region(CITY.ZONE)).has_point(Vector2(at.x,at.z))
+
+func _left_behind()->bool:
+ var body:Node3D=inventory.get("player_body") as Node3D
+ return is_instance_valid(body) and body.global_position.distance_to(global_position)>1000.
+
+## Ponies wait in the basket at the harbour because the clouds do not hold them. When Anon has gone
+## another way and nopony can see it, they are home with it (as balloon_fetch.gd and a lost pilot).
+func _bring_home()->void:
+ print("[balloon] back on its pad with ",passengers.size()," left at the harbour")
+ landed=false;velocity=Vector3.ZERO;_empty_time=0
+ global_transform=home
+ _keep_above_ground()
+ _carry_hooves(true)
+ reset_physics_interpolation()
+ _set_gate(true,true)
+
+## A pony the clouds do not hold, whom Anon lifted out of the basket up here: she hops back in as
+## soon as he lets go of her.
+var _strays:Dictionary={}
+func _return_strays()->void:
+ for actor:Variant in _strays.keys():
+  if not is_instance_valid(actor):_strays.erase(actor);continue
+  if actor.get("_held")==true or not gate_open:continue
+  var id:String=_strays[actor];_strays.erase(actor)
+  var nav:Node=nav_of(actor)
+  if nav==null or _boarding.has(id) or actor.global_position.distance_to(global_position)>25.:continue
+  _start_boarding(id,actor,nav)
+  _climb(id,_boarding[id])
 
 func nav_of(actor:Node3D)->Node:
  return actor.get_node_or_null("Navigator")
@@ -337,7 +407,7 @@ func _invite_followers()->void:
    if _boarding.has(id) or passengers.size()+_boarding.size()>=SPOTS.size():continue
    var actor:Node3D=population.live[id].get("actor") as Node3D
    if not is_instance_valid(actor) or contains(actor.global_position) or actor.get("_held")==true or actor.get("sleeping")==true or actor.has_meta("balloon_passenger"):continue
-   if actor.global_position.distance_to(global_position)>BOARD_RANGE:continue
+   if actor.global_position.distance_to(global_position)>BOARD_RANGE or _grounded(actor):continue
    var nav:Node=actor.get_node_or_null("Navigator")
    if nav!=null and _follows_player(actor,nav):_start_boarding(id,actor,nav)
 
@@ -399,8 +469,8 @@ func _step_boarding(delta:float)->void:
   var actor:Node3D=row.actor as Node3D
   if not is_instance_valid(actor) or actor.get("_held")==true or not gate_open:_end_boarding(id,false);continue
   row.clock=float(row.clock)+delta
+  if not is_instance_valid(row.nav) or row.nav.command_owner!=BOARD_OWNER:_end_boarding(id,false);continue
   if row.stage!="walk":continue
-  if row.nav.command_owner!=BOARD_OWNER:_end_boarding(id,false);continue # a new command took her
   var foot:=_ramp_foot()
   var gap:=Vector2(actor.global_position.x-foot.x,actor.global_position.z-foot.z).length()
   if gap<float(row.best)-.05:row.best=gap;row.stuck=0.0
@@ -412,31 +482,43 @@ func _step_boarding(delta:float)->void:
 ## Up the ramp and in: a short eased hop to a free standing spot on the deck.
 func _climb(id:String,row:Dictionary)->void:
  var actor:Node3D=row.actor as Node3D
+ var from:=actor.global_position;var to:=_free_spot()
+ if not to.is_finite():_end_boarding(id,false);return
  row.stage="climb";row.nav.stay()
  actor.motion_paused=true
- var from:=actor.global_position;var to:=_free_spot()
  var facing:=Basis.looking_at(Vector3(global_position.x-to.x,0,global_position.z-to.z).normalized() if Vector2(global_position.x-to.x,global_position.z-to.z).length()>.05 else -global_basis.z,Vector3.UP)
  var tween:=create_tween().bind_node(actor)
+ row.hop=tween
  tween.tween_method(func(t:float)->void:
+  if actor.get("_held")==true or not is_instance_valid(row.nav) or row.nav.command_owner!=BOARD_OWNER:return
   actor.global_position=from.lerp(to,t)+Vector3.UP*sin(PI*t)*.35*float(actor.get("body_scale") if actor.get("body_scale")!=null else 1.0),0.0,1.0,1.0)
  tween.tween_callback(func()->void:
+  row.erase("hop")
+  if actor.get("_held")==true or not is_instance_valid(row.nav) or row.nav.command_owner!=BOARD_OWNER or not gate_open:
+   _end_boarding(id,false)
+   return
   actor.motion_paused=false
   actor.reset_motion(Transform3D(facing,to+Vector3.UP*.02))
   _end_boarding(id,true))
 
+func _stop_hop(row:Dictionary)->void:
+ var hop:=row.get("hop") as Tween
+ row.erase("hop")
+ if hop!=null and hop.is_valid():hop.kill()
+
 func _end_boarding(id:String,aboard:bool)->void:
  if not _boarding.has(id):return
  var row:Dictionary=_boarding[id];_boarding.erase(id)
+ _stop_hop(row)
  var actor:Node3D=row.actor as Node3D
- if not is_instance_valid(actor):return
- actor.motion_paused=false
+ if is_instance_valid(actor) and row.stage=="climb":actor.motion_paused=false
  var nav:Node=row.nav
  if is_instance_valid(nav) and nav.command_owner==BOARD_OWNER:
   nav.stay();nav.command_owner=row.owner;nav.wander_enabled=row.wander
   if is_instance_valid(row.follow):nav.follow(row.follow)
  for executor:Dictionary in row.executors:
   if is_instance_valid(executor.node):executor.node.set_physics_process(executor.processing)
- if aboard and contains(actor.global_position):board(actor,id)
+ if aboard and is_instance_valid(actor) and contains(actor.global_position):board(actor,id)
 
 func board(actor:Node3D,id:String)->bool:
  if not contains(actor.global_position) or actor.get("_held")==true or actor.get("sleeping")==true or actor.motion_paused:return false
@@ -446,7 +528,7 @@ func board(actor:Node3D,id:String)->bool:
  # sat inside each other); a full basket takes nopony more.
  var spot:=_spot_for(actor)
  if not spot.is_finite():return false
- var row:Dictionary={"actor":actor,"id":id,"nav":nav,"nav_processing":nav.is_physics_processing(),"follow":nav._follow_target,"owner":nav.command_owner,"wander":nav.wander_enabled}
+ var row:Dictionary={"actor":actor,"id":id,"nav":nav,"nav_mode":nav.process_mode,"follow":nav._follow_target,"owner":nav.command_owner,"wander":nav.wander_enabled}
  row.executors=[]
  if is_instance_valid(game) and game.get("director")!=null:
   var actions:Node=game.director.get("actions") as Node
@@ -454,24 +536,39 @@ func board(actor:Node3D,id:String)->bool:
    for executor:Node in actions.executors.values():
     if is_instance_valid(executor) and executor.actor==actor:
      row.executors.append({"node":executor,"processing":executor.is_physics_processing()});executor.set_physics_process(false)
- nav.stay();nav.command_owner=OWNER;nav.set_physics_process(false)
+ # can_process() is checked by both the engine and the native crowd batch.
+ # Keep membership intact so she resumes on the same cadence after landing.
+ nav.stay();nav.command_owner=OWNER;nav.process_mode=Node.PROCESS_MODE_DISABLED
  actor.reset_motion(Transform3D(actor.global_transform.basis,spot+Vector3.UP*.02));actor.set_moving_support(self)
  actor.set_meta("balloon_passenger",self)
- row.sit_at=Time.get_ticks_msec()*.001+2.5;row.sat=false
+ row.sit_at=_ride_seconds+2.5;row.sat=false
  saved_passengers.erase(id)
  passengers.append(row);return true
+
+func _carry_hooves(cut:=false)->void:
+ if is_instance_valid(_player):
+  var form:Node=_player.get("form_driver") as Node
+  if is_instance_valid(form):_carry_one(form.get("avatar"),cut)
+ for rider:Dictionary in passengers:_carry_one(rider.get("actor"),cut)
+
+func _carry_one(pony:Variant,cut:bool)->void:
+ if not is_instance_valid(pony) or pony.get("moving_support")!=self or not pony.has_method("_follow_moving_support"):return
+ pony._follow_moving_support()
+ if cut:pony.reset_physics_interpolation()
 
 func _update_passengers()->void:
  for row:Dictionary in passengers.duplicate():
   var actor:Node3D=row.actor
-  if not is_instance_valid(actor):passengers.erase(row);continue
+  if not is_instance_valid(actor) or actor.get("_held")==true or (actor.thrown!=null and actor.thrown.active()):
+   if is_instance_valid(actor) and not _can_step_off(actor) and _on_city(_support().get("collider")):_strays[actor]=row.id
+   _release_passenger(row);continue
   if bool(row.get("leaving",false)):continue
-  if actor.get("_held")==true or (actor.thrown!=null and actor.thrown.active()) or not contains(actor.global_position):_release_passenger(row);continue
+  if not contains(actor.global_position):_release_passenger(row);continue
   # She stays aboard while Anon is; once he has stepped out of the landed basket, she follows.
   var anon_aboard:bool=holds_player(_player)
   # Gate shut (he climbed out over the side): after a moment they hop out after him too, instead
   # of staying in the landed basket forever.
-  var now:=Time.get_ticks_msec()*.001
+  var now:=_ride_seconds
   if not landed or anon_aboard:row.alone_at=INF
   elif not is_finite(float(row.get("alone_at",INF))):row.alone_at=now
   if landed and not anon_aboard and (gate_open or now-float(row.alone_at)>2.0):
@@ -479,9 +576,9 @@ func _update_passengers()->void:
    if _can_step_off(actor):_disembark(row)
    continue
   # Hanging out: she sits down on the deck once she has settled in.
-  if not bool(row.get("sat",true)) and Time.get_ticks_msec()*.001>float(row.get("sit_at",0.0)) and actor.has_method("request_posture"):
+  if not bool(row.get("sat",true)) and _ride_seconds>float(row.get("sit_at",0.0)) and actor.has_method("request_posture"):
    if actor.posture_status().requested=="stand" and actor.request_posture("sit"):row.sat=true
-   else:row.sit_at=Time.get_ticks_msec()*.001+1.0
+   else:row.sit_at=_ride_seconds+1.0
 
 ## Out of the basket: she stands, hops down the ramp to its foot, then is released (her follow of
 ## Anon resumes). The basket floor is not on the walk grid, so she cannot walk out herself.
@@ -490,32 +587,48 @@ func _disembark(row:Dictionary)->void:
  row.leaving=true
  if bool(row.get("sat",false)):actor.request_posture("stand");row.sat=false
  var tween:=create_tween().bind_node(actor)
+ row.hop=tween
  tween.tween_interval(.6)
  var from:=[Vector3.ZERO]
  tween.tween_callback(func()->void:actor.set_moving_support(null);actor.motion_paused=true;from[0]=actor.global_position)
  tween.tween_method(func(t:float)->void:
   actor.global_position=(from[0] as Vector3).lerp(_ramp_foot(),t)+Vector3.UP*sin(PI*t)*.3,0.0,1.0,.9)
  tween.tween_callback(func()->void:
+  row.erase("hop")
   actor.motion_paused=false
+  if actor.get("_held")==true:
+   _release_passenger(row)
+   return
   actor.reset_motion(Transform3D(Basis.looking_at(-global_basis.z,Vector3.UP),_ramp_foot()+Vector3.UP*.02))
   if passengers.has(row):_release_passenger(row))
 
 func _release_passenger(row:Dictionary)->void:
- var actor:Node3D=row.actor
+ _stop_hop(row)
+ for executor:Dictionary in row.executors:
+  if is_instance_valid(executor.node):executor.node.set_physics_process(executor.processing)
+ var actor:Node3D=row.actor as Node3D
  if is_instance_valid(actor):
+  if bool(row.get("leaving",false)):actor.motion_paused=false
   actor.set_moving_support(null);actor.remove_meta("balloon_passenger")
   if bool(row.get("sat",false)) and actor.has_method("request_posture"):actor.request_posture("stand")
   var nav:Node=row.nav
-  if is_instance_valid(nav):nav.set_physics_process(row.nav_processing)
-  for executor:Dictionary in row.executors:
-   if is_instance_valid(executor.node):executor.node.set_physics_process(executor.processing)
+  if is_instance_valid(nav) and nav.process_mode==Node.PROCESS_MODE_DISABLED:nav.process_mode=row.nav_mode
   if is_instance_valid(nav) and nav.command_owner==OWNER:
-   nav.command_owner=row.owner;nav.wander_enabled=row.wander;nav.set_physics_process(row.nav_processing)
+   nav.command_owner=row.owner;nav.wander_enabled=row.wander
    if is_instance_valid(row.follow):nav.follow(row.follow)
  passengers.erase(row)
 
+func _latch(body:CharacterBody3D)->bool:
+ var lens:=_xr_camera(body)
+ _anchor.carry_form=false
+ _anchor.setup(body,lens,lens!=null)
+ if not _anchor.capture(self,player_feet(body),_anchor.current_seat()):return false
+ _player=body
+ _player_floor_layers=_anchor.old_floor
+ return true
+
 func _release_player()->void:
- if is_instance_valid(_player):_player.platform_floor_layers=_player_floor_layers
+ _anchor.let_go()
  _player=null
 
 func owns(id:String)->bool:
@@ -539,6 +652,7 @@ func checkpoint()->Dictionary:
  return {"position":[global_position.x,global_position.y,global_position.z],"yaw":rotation.y,"passengers":riders}
 
 func restore(data:Dictionary)->bool:
+ _open_sky.reset()
  var p:Variant=data.get("position")
  if not p is Array or p.size()!=3:return false
  for n:Variant in p:

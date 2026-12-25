@@ -32,17 +32,21 @@ static func snow_here(tree: SceneTree, at: Vector3) -> float:
 	return cover * CLIMATE.sample(Vector2(at.x, at.z), 0)
 
 ## Raining, hailing, a blizzard: no outdoor fun (weather.gd is_wet).
-static func wet(tree: SceneTree) -> bool:
+static func wet(tree: SceneTree, at := Vector3.INF) -> bool:
 	var sky := weather(tree)
+	if at.is_finite() and sky != null and sky.has_method("is_wet_at"): return bool(sky.is_wet_at(at))
 	return sky != null and sky.has_method("is_wet") and bool(sky.call("is_wet"))
 
 ## Sun out and nothing falling: for sunbathing and paddling.
-static func sunny(tree: SceneTree) -> bool:
+static func sunny(tree: SceneTree, at := Vector3.INF) -> bool:
 	var sky := weather(tree)
 	if sky == null: return true
 	var params: Variant = sky.get("params")
 	if not params is Dictionary or (params as Dictionary).is_empty(): return true
 	var p: Dictionary = params
+	if at.is_finite() and sky.has_method("precipitation_at"):
+		var local: Vector3 = sky.precipitation_at(at)
+		return float(p.get("sun", 1.0)) >= 0.7 and local.x < .05 and local.y < .05 and local.z < .05
 	return float(p.get("sun", 1.0)) >= 0.7 and float(p.get("rain", 0.0)) < 0.05 and float(p.get("snow", 0.0)) < 0.05
 
 ## "earth", "unicorn" or "pegasus" (an alicorn counts as a unicorn: magic first).

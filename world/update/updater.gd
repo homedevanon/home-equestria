@@ -752,7 +752,7 @@ func _exists(url: String) -> int:
 ## Hands the unpacked archives (in install order) to the install script. Several: their files go
 ## into one folder, a later step's copy winning, and each step's pack gets its own name (.stepNN)
 ## so the script merges them in order (the whole patch keeps its name: if its merge fails it still
-## mounts layered, tools/build/packs.gd).
+## mounts layered, world/update/resource_packs.gd).
 func _hand_over(groups: Array) -> String:
 	var root := ""
 	var relative: Array[String] = []
@@ -811,8 +811,8 @@ func _write_script(source: String, relative: Array[String], install_dir: String,
 	# Update packs of this install are merged INTO the game's packs (world/update/pck_merge.gd, run by
 	# the merge helper with the game's own executable once the game has closed): the next start then
 	# runs the new release as a whole. A failed merge leaves the update pack beside the game, where
-	# tools/build/packs.gd mounts it over the old packs as before.
-	# The helper is named update-merger.bin on purpose: tools/build/packs.gd mounts every
+	# world/update/resource_packs.gd mounts it over the old packs as before.
+	# The helper is named update-merger.bin on purpose: world/update/resource_packs.gd mounts every
 	# HomeEquestria*.pck beside the executable as game content and the mod loader every other .pck,
 	# and the helper's own class list and project settings must never mount over the game's
 	# (0.3.3 install test, 2026-12-04).

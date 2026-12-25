@@ -11,6 +11,9 @@ var root_shift := Vector3.ZERO
 var _base: Dictionary = {}
 var solve_usec := 0
 var max_residual := 0.0
+var _hind_guided := false
+var head_frame:=Transform3D.IDENTITY
+var has_head:=false
 
 func _ready() -> void:
 	active=false
@@ -64,6 +67,7 @@ func take(id:String,hand:Transform3D)->bool:
 		if _group(other)!=_group(id):continue
 		if targets[other].held:return false
 		targets.erase(other)
+	if id.begins_with("hind_"):_hind_guided=true
 	var p:=point(id)
 	targets[id]={"id":id,"held":true,"position":p,"velocity":Vector3.ZERO,"goal":p,
 		"hand_offset":hand.affine_inverse()*p,"hand_start":hand.basis.get_rotation_quaternion(),"rotation":Quaternion.IDENTITY,
@@ -97,12 +101,18 @@ func release_all()->void:
 	for id:String in targets:release(id)
 
 func clear()->void:
-	targets.clear();offsets.clear();visible_points.clear();root_shift=Vector3.ZERO;active=false
+	_hind_guided=false
+	targets.clear();offsets.clear();visible_points.clear();root_shift=Vector3.ZERO;active=false;has_head=false
 
 func _process_modification_with_delta(delta:float)->void:
 	if not is_instance_valid(session) or not is_instance_valid(session.mare):return
 	var started:=Time.get_ticks_usec()
 	var sk:=get_skeleton()
+	if not tail and session.lap!=null:
+		session.lap.pose(session.mare,sk)
+	if session.roll!=null:
+		if tail:session.roll.loose.pose(session.mare,sk,session.roll.phase,session.roll.seconds)
+		else:session.roll.pose(session.mare,sk)
 	var dt:=clampf(delta,.001,.033333)
 	_base.clear()
 	for region:Dictionary in regions.values():
@@ -134,6 +144,11 @@ func _process_modification_with_delta(delta:float)->void:
 					else:row.goal=follow
 				# Soft muscle memory sags under weight, not a mid-air pin.
 				if not Vector3(row.contact).is_finite():row.goal+=Vector3.DOWN*minf(.085,row.age*.035)*session.mare.body_scale
+			if row.get("lap",false):
+				if not row.has("anchor"):continue
+				r=r.duplicate()
+				r.anchor=row.anchor
+				r.radius=.029
 			var previous:Vector3=row.position
 			var steps:=maxi(1,ceili(dt*120.0));var h:=dt/steps
 			for step:int in steps:
@@ -146,11 +161,23 @@ func _process_modification_with_delta(delta:float)->void:
 			if not Vector3(row.position).is_finite():row.position=previous;row.velocity=Vector3.ZERO
 			_solve(r,row,dt)
 			max_residual=maxf(max_residual,point_from_pose(r).distance_to(row.position))
+	# Lap keys already obey the paired hinges. A hand or a fading offset
+	# can undo that during CCD or the rise. Project the finished chains
+	# before retaining offsets and publishing the moving hand targets.
+	if _hind_guided and session.lap!=null:
+		session.lap.movement.limit_hind(sk)
+		for id:String in targets:
+			if id.begins_with("hind_"):
+				max_residual=maxf(max_residual,point_from_pose(regions[id]).distance_to(targets[id].position))
+	if session.enabled:
 		# Record only the solved delta. Native gaze and breath are sampled afresh next tick.
 		for bone:int in _base:
 			var q:Quaternion=Transform3D(_base[bone]).basis.get_rotation_quaternion().inverse()*sk.get_bone_pose_rotation(bone)
 			offsets[bone]=q.normalized()
 	for id:String in regions:visible_points[id]=point_from_pose(regions[id])
+	if not tail and regions.has("head") and session.lap!=null:
+		head_frame=sk.global_transform*sk.get_bone_global_pose(regions.head.bone)
+		has_head=true
 	solve_usec=Time.get_ticks_usec()-started
 
 func point_from_pose(r:Dictionary)->Vector3:
@@ -184,7 +211,7 @@ func _solve(r:Dictionary,row:Dictionary,dt:float)->void:
 			var desired:Basis=parent_basis.inverse()*turn*global_pose.basis
 			_write_limited(bone,desired)
 	# Absolute held orientation: a stationary twisted controller must not keep winding up.
-	if row.held:
+	if row.held and not row.get("lap",false):
 		var desired_q:Quaternion=Quaternion(row.rotation)
 		var angle:=desired_q.get_angle()
 		if angle>.001:

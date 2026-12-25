@@ -199,7 +199,28 @@ func needs_met(id: String) -> String:
 	var active := Callable(cal, "active") if cal != null and cal.has_method("active") else Callable()
 	return RULES.needs_error(row_spec, season(), float(FACTS.clock().hours), active)
 
-## "" when `worker` ("player" or a pony id) may work the station now, else the reason.
+## Check the same destination as _route, before loading supplies
+## and again at the point of production. A full outlet leaves the
+## existing physical batch available for a later attempt.
+func _output_room(specification:Dictionary,worker:String)->bool:
+	var destination:=str(specification.get("stock_to",""))
+	var outputs:=RULES.output_ids(specification)
+	if outputs.is_empty():return false
+	if destination.is_empty():
+		if is_instance_valid(belongings) and belongings.has_method("add"):
+			var keeper:=str(specification.get("owner",""))
+			if keeper=="":keeper=worker
+			if belongings.has_method("can_store_batch"):return belongings.can_store_batch(keeper,outputs.size())
+			return not belongings.has_method("can_add") or belongings.can_add(keeper,"self")
+		destination=str(specification.id)
+	var used:={}
+	for item:String in outputs:
+		used[item]=int(used.get(item,0))+1
+		if supply(destination,item)+int(used[item])>SUPPLY_CAP:return false
+	return true
+
+
+## Empty when the specified worker may work the station now, else the reason.
 func can_work(id: String, worker: String) -> String:
 	var row_spec := spec(id)
 	if row_spec.is_empty(): return "No such station"
@@ -208,6 +229,8 @@ func can_work(id: String, worker: String) -> String:
 	if not (worker in workers or (worker != "player" and "any_pony" in workers)): return "You do not work the %s" % display_name(id)
 	var why := needs_met(id)
 	if not why.is_empty(): return why
+	if worker!="player" and str(row_spec.kind)=="process" and not _output_room(row_spec,worker):
+		return "No room for what the %s would make" % display_name(id)
 	var current := row(id)
 	var other := str(current.worker)
 	if not other.is_empty() and other != worker and _now() - float(current.touched) < BUSY_HOURS:
@@ -497,7 +520,25 @@ func water_plot(id: String, worker: String) -> int:
 	return count
 
 ## [use: STATION]: sends her to work it now (a fixed step in her day card). {"status", "reason"}.
-func request_use(pony_id: String, station_id: String) -> Dictionary:
+func process_entry(node:Node3D,worker:String)->Dictionary:
+	var key:String=str(node.get("station_id"))
+	var source:=spec(key)
+	if key=="" or source.get("kind")!="process" or source.get("driver")!="native" or station_node(key)!=node:return {}
+	var front:=work_point(key)
+	if not front.is_finite() or front.distance_to(node.global_position)>3.5:return {}
+	var workers:Array=source.get("workers",[])
+	var allowed:bool=worker!="player" and (worker in workers or "any_pony" in workers)
+	var loaded:bool=inputs_ready(key)
+	var ready:bool=allowed and can_work(key,worker)=="" and _fillable(key,worker) and _writable()
+	var day:Node=get_tree().get_first_node_in_group("day_runner")
+	ready=ready and day!=null and day.has_method("work_command") and day.can_inject(worker)
+	var facts:={"type":key,"available":ready,"ready":loaded,"count":row(key).loaded.size()}
+	if not str(source.get("owner","")).is_empty():facts.owner=source.owner
+	return {"kind":"station","key":key,"node":node,"station":node,"point":node.global_position+Vector3.UP*.78,
+		"front":front,"facts":facts,"choices":[{"action":"work","mode":"process","allowed":allowed,"available":ready}]}
+
+
+func request_use(pony_id: String, station_id: String, command:="", worker:Node3D=null) -> Dictionary:
 	var row_spec := spec(station_id)
 	if row_spec.is_empty() or str(row_spec.kind) != "process": return {"status": "failed", "reason": "No station you can work here"}
 	var why := can_work(station_id, pony_id)
@@ -507,7 +548,16 @@ func request_use(pony_id: String, station_id: String) -> Dictionary:
 	if not why.is_empty(): return {"status": "failed", "reason": why}
 	var runner: Node = get_tree().get_first_node_in_group("day_runner") if is_inside_tree() else null
 	if runner == null or not runner.has_method("inject_now"): return {"status": "failed", "reason": "You cannot head off right now"}
-	if not bool(runner.call("inject_now", pony_id, use_step(station_id))): return {"status": "failed", "reason": "You cannot head off right now"}
+	var step:=use_step(station_id)
+	if command!="":
+		var node:=station_node(station_id)
+		if worker==null or node==null or not runner.has_method("work_command") or not process_entry(node,pony_id).get("facts",{}).get("available",false):
+			return {"status":"failed","reason":"Station no longer available"}
+		step.work_command=command
+		step.machine=weakref(node)
+		step.anchor=node.global_transform
+		step.worker=weakref(worker)
+	if not bool(runner.call("inject_now", pony_id, step)): return {"status": "failed", "reason": "You cannot head off right now"}
 	return {"status": "accepted", "reason": "Walking to the %s" % display_name(station_id)}
 
 ## The day-card step a [use] inserts (handler use_station.gd); `ai` lets it start mid-chat.

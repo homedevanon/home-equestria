@@ -13,7 +13,13 @@ static func give_to_anon(inventory: Node, id: String, prefer_side := "") -> Stri
 	if store == null: return ""
 	var index: int = int(store.call("grant", id, 1))
 	if index < 0: return ""
-	var sides: Array = [prefer_side] if not prefer_side.is_empty() else (["desktop"] if bool(inventory.get("_desktop")) else ["right", "left"])
+	return take_granted(inventory,index,prefer_side)
+
+## A companion transfer already granted this unit in a durable checkpoint.
+## A hand presentation failure leaves it in the same case slot.
+static func take_granted(inventory: Node, index: int, prefer_side := "") -> String:
+	if not is_instance_valid(inventory) or index<0: return ""
+	var sides: Array = [prefer_side] if not prefer_side.is_empty() else (["desktop"] if inventory.get("_desktop")==true else ["right", "left"])
 	for hand: String in sides:
 		if not inventory.has_method("hand_busy") or bool(inventory.call("hand_busy", hand)): continue
 		var pose := Transform3D.IDENTITY
@@ -24,5 +30,6 @@ static func give_to_anon(inventory: Node, id: String, prefer_side := "") -> Stri
 			var sample: Dictionary = inventory.call("hand_sample", hand)
 			if not bool(sample.get("active", false)): continue
 			pose = sample.pose
+			if not pose.is_finite() or absf(pose.basis.determinant())<.0001: continue
 		if bool(inventory.call("take_slot", hand, index, pose, false)): return "hand"
 	return "briefcase"

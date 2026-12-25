@@ -201,10 +201,15 @@ func _star_blanket(bed: Node3D) -> void:
 func _build_breakfast() -> void:
 	var table := _kit.prop("round-cafe-table", Vector3(2.85, 0, 2.0))
 	add_child(table)
+	table.set_meta("occupied_top",true)
 	add_child(_kit.prop("cottage-tea-set", Vector3(2.85, 0.735, 2.0)))
 	add_child(_kit.prop("floor-cushion", Vector3(2.6, 0, 3.22), PI))
 	var wood := KIT.material("c65b51")
 	KIT.box(self, "TeaSideboardTop", Vector3(0.95, 0.07, 0.55), Vector3(3.75, 0.78, 0.1), wood, true)
+	var support:=get_node_or_null("TeaSideboardTopSolid")
+	if support is StaticBody3D:
+		support.set_meta("furniture","sideboard")
+		support.add_to_group("companion_surfaces")
 	KIT.box(self, "TeaSideboardShelf", Vector3(0.84, 0.045, 0.45), Vector3(3.75, 0.28, 0.1), wood)
 	for x: float in [3.45, 4.05]:
 		KIT.disc(self, "BreakfastSideboardLeg", 0.07, 0.78, Vector3(x, 0.39, 0.1), wood, true)
@@ -236,7 +241,7 @@ func _limit_render_cost() -> void:
 
 func ensure_bed(id: String = "") -> Node3D:
 	var key := id.to_lower()
-	return beds.get("twilight" if key.contains("twilight") else ("spike" if key.contains("spike") else "guest")) as Node3D
+	return beds.get("twilight" if key=="purple_smart" or key.contains("twilight") else ("spike" if key.contains("spike") else "guest")) as Node3D
 
 func bed_shared(_id: String = "") -> bool:
 	return false

@@ -30,6 +30,7 @@ signal world_closed(game: Node)
 signal player_ready(player: Node)
 
 var game: Node
+var _loading_world:=0
 ## Script ancestry is fixed for a given Script. Cache matching callbacks
 ## in registration order. Group membership and arbitrary predicates stay
 ## live and are tested after _ready. Never retain a Script across worlds.
@@ -45,8 +46,13 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	set_process_unhandled_input(not _hooks.claims.is_empty())
 	get_tree().node_added.connect(_on_node_added)
 	for mod: Dictionary in LOADER.active(): _start(mod)
+	# On a direct world boot the main scene can precede this autoload's
+	# ready callback. No future node_added event will replay its entry.
+	var initial:=get_tree().current_scene
+	if is_instance_valid(initial) and _is_game(initial):_watch_game(initial)
 
 
 ## Settings → Mods switch (mod_loader.gd switch()). Starts or stops the pack's entry scripts now
@@ -73,6 +79,7 @@ func _start(mod: Dictionary) -> void:
 func _stop(id: String) -> void:
 	# Hooks first: a mod can register without an entry node of its own name (2026-12-03).
 	_hooks.remove_mod(id)
+	set_process_unhandled_input(not _hooks.claims.is_empty())
 	var node := get_node_or_null(NodePath(id))
 	if node == null: return
 	remove_child(node)
@@ -129,7 +136,14 @@ func on_node(matcher: Variant, callback: Callable) -> void:
 	_watch_by_script.clear()
 	var existing := get_tree().root.find_children("*", str(key) if kind == Watch.CLASS else "", true, false)
 	for node: Node in existing:
-		if is_instance_valid(node) and node.is_node_ready() and matches(node, matcher): callback.call(node)
+		if not is_instance_valid(node): continue
+		if node.is_node_ready():
+			if matches(node, matcher): callback.call(node)
+		elif kind != Watch.SCRIPT or matches(node, matcher):
+			# A direct boot enters the entire initial scene before autoloads
+			# finish registering their watchers. Observe pending nodes too.
+			# Group membership and predicates are evaluated after _ready.
+			_wait_for_ready(node)
 
 
 func _for_script(script: Script) -> Array:
@@ -182,10 +196,19 @@ func filter(name: String, value: Variant, context: Dictionary = {}) -> Variant: 
 ## Input router (API 1): claim a desktop key or mouse button press instead of catching it in
 ## _unhandled_input. `input`: an InputMap action, "key:E" (physical key), "mouse:left|right|middle".
 ## `callback(event) -> bool` (true = taken). Claims are asked in descending priority.
-func claim_input(mod_id: String, input: String, callback: Callable, priority := 0, reason := "") -> void: _hooks.claim_input(mod_id, input, callback, priority, reason)
-func release_input(mod_id: String, input: String) -> void: _hooks.release_input(mod_id, input)
+func claim_input(mod_id: String, input: String, callback: Callable, priority := 0, reason := "") -> void:
+	_hooks.claim_input(mod_id, input, callback, priority, reason)
+	set_process_unhandled_input(not _hooks.claims.is_empty())
+func release_input(mod_id: String, input: String) -> void:
+	_hooks.release_input(mod_id, input)
+	set_process_unhandled_input(not _hooks.claims.is_empty())
 ## True when a claim took the event; the caller calls set_input_as_handled().
-func route_input(event: InputEvent) -> bool: return _hooks.route_input(event)
+func route_input(event: InputEvent) -> bool:
+	var handled := _hooks.route_input(event)
+	# Routing may discard the last claim if a mod has freed its listener.
+	if _hooks.claims.is_empty() and is_processing_unhandled_input():
+		set_process_unhandled_input(false)
+	return handled
 
 ## "Use" providers (API 1): `provider(ctx) -> bool`, asked in descending priority when the player
 ## uses what is in view (E or left click, player/interactor.gd _interact()). ctx: player, origin,
@@ -229,14 +252,15 @@ func data_folder(id: String) -> String:
 func _on_node_added(node: Node) -> void:
 	# A node added, removed and added again before it is ready would be connected twice
 	# (player board #41: "Signal 'ready' is already connected").
-	if _is_game(node):
-		var game_ready := _on_game_ready.bind(node)
-		if not node.ready.is_connected(game_ready): node.ready.connect(game_ready, CONNECT_ONE_SHOT)
+	if _is_game(node):_watch_game(node)
 	if _watchers.is_empty(): return
 	# Script-path watchers can only match a node that has a script, and a script is set before a
 	# node enters the tree. Most nodes the game adds have none (meshes, shapes, labels), and each
 	# used to get a bound callable and a ready connection here (audit 2026-11-20).
 	if _watch_plain.is_empty() and node.get_script() == null: return
+	_wait_for_ready(node)
+
+func _wait_for_ready(node: Node) -> void:
 	var check := _check_watchers.bind(node)
 	if not node.ready.is_connected(check): node.ready.connect(check, CONNECT_ONE_SHOT)
 
@@ -261,7 +285,33 @@ static func _is_game(node: Node) -> bool:
 	var script := node.get_script() as Script
 	return script != null and script.resource_path == GAME_SCRIPT
 
+func _watch_game(node: Node) -> void:
+	if not is_instance_valid(node) or game==node:return
+	if node.is_node_ready() and node.is_inside_tree():
+		_on_game_ready(node)
+		return
+	var game_ready:=_on_game_ready.bind(node)
+	if not node.ready.is_connected(game_ready):node.ready.connect(game_ready, CONNECT_ONE_SHOT)
+
+
 func _on_game_ready(node: Node) -> void:
+	if not is_instance_valid(node) or not node.is_inside_tree() or node.is_queued_for_deletion() or game==node:return
+	# Node.ready can fire after an interrupted or suspended game setup.
+	# Subscribers need a real context, not a new empty dictionary on
+	# each state() call. A replacement world invalidates this wait.
+	var handle:=node.get_instance_id()
+	if _loading_world==handle:return
+	_loading_world=handle
+	if "world_context" in node:
+		for frame in 600:
+			if not is_instance_valid(node) or not node.is_inside_tree() or node.is_queued_for_deletion() or _loading_world!=handle:break
+			if is_instance_valid(node.get("world_context")):break
+			if not await SHUTDOWN.frame(self):return
+		if _loading_world!=handle:return
+		_loading_world=0
+		if not is_instance_valid(node) or not node.is_inside_tree() or node.is_queued_for_deletion() or not is_instance_valid(node.get("world_context")):return
+	else:
+		_loading_world=0
 	game = node
 	node.tree_exiting.connect(func() -> void:
 		world_closed.emit(node)
@@ -269,7 +319,7 @@ func _on_game_ready(node: Node) -> void:
 	world_ready.emit(node)
 	# The player rig can arrive a few frames after the world; wait for it, briefly.
 	for i in 600:
-		if not is_instance_valid(node) or not node.is_inside_tree(): return
+		if not is_instance_valid(node) or node!=game or not node.is_inside_tree(): return
 		var player: Variant = node.get("player")
 		if player is Node and is_instance_valid(player):
 			player_ready.emit(player); return

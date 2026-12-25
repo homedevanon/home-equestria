@@ -67,7 +67,7 @@ static func begin() -> void:
 	active = true
 	var pending := _pending.duplicate()
 	_pending.clear()
-	for waiter: Waiter in pending: waiter.finish()
+	for waiter: Waiter in pending: waiter.cancel()
 
 ## A new world (title to game, reloads) waits normally again.
 static func reset() -> void:
@@ -79,14 +79,14 @@ static func _usable(owner: Node) -> bool:
 static func _waiter(owner: Node) -> Waiter:
 	var waiter := Waiter.new()
 	_pending.append(waiter)
-	# tree_exiting runs while is_inside_tree() is still true. Record cancellation
-	# explicitly, so removing and reattaching a node cannot revive its old work.
-	owner.tree_exiting.connect(waiter.cancel, CONNECT_ONE_SHOT)
+	# A cancellation callback can start another wait during tree_exiting.
+	# tree_exited also reaches these late subscribers before a reattachment.
+	owner.tree_exited.connect(waiter.cancel, CONNECT_ONE_SHOT)
 	return waiter
 
 static func _finish(waiter: Waiter, owner: Node) -> bool:
 	if not waiter.finished: await waiter.done
 	_pending.erase(waiter)
-	if is_instance_valid(owner) and owner.tree_exiting.is_connected(waiter.cancel):
-		owner.tree_exiting.disconnect(waiter.cancel)
-	return not waiter.cancelled and _usable(owner)
+	if is_instance_valid(owner) and owner.tree_exited.is_connected(waiter.cancel):
+		owner.tree_exited.disconnect(waiter.cancel)
+	return not waiter.cancelled and is_instance_valid(owner) and _usable(owner)

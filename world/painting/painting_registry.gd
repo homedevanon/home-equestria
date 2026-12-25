@@ -19,7 +19,7 @@ const CANVAS_COLOR := Color8(242, 238, 228)
 ## Easel roots (easel_build.gd) join this group so a load or restore can refresh their faces.
 const EASEL_GROUP := &"painting_easels"
 const EASEL_BUILD := "res://world/painting/easel_build.gd"
-static var _dir := ""
+const FILES := preload("res://world/painting/art_files.gd")
 static var _state := {"version": VERSION, "wip": {}, "art": {}}
 static var _live: Array[WeakRef] = []
 static var _serial := 0
@@ -27,10 +27,10 @@ static var _tasks: Array[int] = []
 
 ## The paintings of one world live beside its books.json.
 static func open_world(world_dir: String) -> void:
-	_dir = world_dir.path_join("paintings") if not world_dir.is_empty() else ""
+	FILES.open_world(world_dir)
 	_state = _empty()
-	if not _dir.is_empty():
-		var value: Variant = SAVE_FILE.parse(_dir.path_join("paintings.json"))
+	if not FILES.directory.is_empty():
+		var value: Variant = SAVE_FILE.parse(FILES.path("paintings.json"))
 		if valid_state(value): _state = _clean(value)
 	_refresh_easels()
 
@@ -69,7 +69,7 @@ static func valid_state(value: Variant) -> bool:
 static func restore(value: Dictionary) -> bool:
 	if not valid_state(value): return false
 	var next := _clean(value)
-	if not _dir.is_empty() and SAVE_FILE.write(_dir.path_join("paintings.json"), next) != OK: return false
+	if not FILES.directory.is_empty() and SAVE_FILE.write(FILES.path("paintings.json"), next) != OK: return false
 	# A session open on the old state ends without writing over the restored pointers.
 	for ref: WeakRef in _live:
 		var runtime: Variant = ref.get_ref()
@@ -126,7 +126,7 @@ static func adopt_carried_wip(token: String, loans: Dictionary) -> void:
 static func new_serial() -> String:
 	_serial = (_serial + 1) % 10000
 	var serial := "%d-%04d" % [int(Time.get_unix_time_from_system()), _serial]
-	while not _dir.is_empty() and FileAccess.file_exists(path("wip_%s.png" % serial)):
+	while not FILES.directory.is_empty() and FileAccess.file_exists(path("wip_%s.png" % serial)):
 		_serial = (_serial + 1) % 10000
 		serial = "%d-%04d-%d" % [int(Time.get_unix_time_from_system()), _serial, randi() % 1000]
 	return serial
@@ -205,7 +205,7 @@ static func art_id(item_id: String) -> String:
 
 ## The file's path in this world's painting folder ("" when no world is open).
 static func path(file: String) -> String:
-	return _dir.path_join(file) if not _dir.is_empty() else ""
+	return FILES.path(file)
 
 static func art_path(id: String) -> String:
 	return path("art_%s.png" % id) if valid_art_id(id) else ""
@@ -238,7 +238,7 @@ static func flush_live() -> void:
 ## in this world's folder on a WorkerThreadPool task (tmp file, then rename). False when there is
 ## no world folder or the name is not a painting file.
 static func write_png(canvas_copy: Image, file: String) -> bool:
-	if _dir.is_empty() or canvas_copy == null or canvas_copy.is_empty(): return false
+	if FILES.directory.is_empty() or canvas_copy == null or canvas_copy.is_empty(): return false
 	if not (valid_file(file) or (file.begins_with("art_") and file.ends_with(".png") and valid_art_id(file.trim_prefix("art_").trim_suffix(".png")))): return false
 	_collect()
 	_tasks.append(WorkerThreadPool.add_task(_write_png_task.bind(canvas_copy, ProjectSettings.globalize_path(path(file))), false, "Painting PNG"))
@@ -344,7 +344,7 @@ static func _clean(value: Dictionary) -> Dictionary:
 	return next
 
 static func _write() -> void:
-	if not _dir.is_empty(): SAVE_FILE.write(_dir.path_join("paintings.json"), _state)
+	if not FILES.directory.is_empty(): SAVE_FILE.write(FILES.path("paintings.json"), _state)
 
 static func _refresh_easels() -> void:
 	var tree := Engine.get_main_loop() as SceneTree

@@ -14,6 +14,8 @@ func _ready() -> void:
 	var data := _home_data()
 	if bool(data.get("standard_setup", false)):
 		super._ready()
+		# Both town layouts share this class, not the wagon script around it.
+		if home_kind == "wagon": preload("res://world/buildings/wagon_visit.gd").new().setup(self, str(get_meta("reserved_for", "")))
 		return
 	add_to_group("house_interiors")
 	_bed_settled = true

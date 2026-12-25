@@ -31,8 +31,8 @@ func situation_block(_id: String) -> String: return "Synthetic observations."
 func _show_indicator(_mode: String) -> void: pass
 func _hide_indicator() -> void: pass
 func _set_attention(_id: String, _listener: Node3D) -> void: pass
-func _set_dialogue_face(_id: String, _face: Variant) -> void: pass
-func _clear_dialogue_face(_id: String) -> void: pass
+func _set_dialogue_face(_id: String, _face: String) -> void: pass
+func _clear_dialogue_face(_id: String, _delivered:=false) -> void: pass
 func _listener_available() -> bool: return true
 func _audience(_actor: Node3D) -> Array[String]: return ["player"]
 func _record_heard(_speaker: String, _listener: String, _text: String, _heard: Array[String]) -> void: pass
@@ -95,20 +95,39 @@ func check_packs(loader: GDScript) -> void:
 		if not row.bundled: continue
 		var on := bool(row.enabled) and not bool(row.held) and str(row.superseded_by).is_empty()
 		var mod_errors: Array = []
+		var extensions: Array = []
 		for mod: Dictionary in loader.mods:
+			if mod.file == row.file: extensions.append_array(mod.extends)
 			if mod.file == row.file and not (mod.errors as Array).is_empty(): mod_errors.append("%s: %s" % [mod.id, mod.errors])
 		var bad: Array = []
 		if on and row.mounted:
 			var scripts: Array = Array(row.overrides).filter(func(path: String) -> bool: return path.ends_with(".gd"))
 			for id: String in row.ids: scripts += scripts_under("res://mods/%s/" % id)
 			for path: String in scripts:
-				var script := load(path) as Script
+				var script: Script = _installed_extension(loader,path) if path in extensions else load(path) as Script
 				var abstract := script != null and script.has_method("is_abstract") and bool(script.call("is_abstract"))
 				if script == null or (not abstract and not script.can_instantiate()): bad.append(path)
 		check((row.mounted or not on) and str(row.error).is_empty() and mod_errors.is_empty() and bad.is_empty(),
 			"%s: %s%s%s%s" % [row.file, "mounted" if row.mounted else ("off" if not on else "NOT mounted"),
 			(" error " + str(row.error)) if not str(row.error).is_empty() else "", (" mod errors " + str(mod_errors)) if not mod_errors.is_empty() else "",
 			(" scripts that do not load " + str(bad)) if not bad.is_empty() else ""])
+
+# An extension can depend on the previous layer at the same target. Compiling
+# its source in isolation skips the loader’s rebased parent, and may even
+# replace the production cache entry during the test. Walk the actual chain
+# and require the mounted source under that target, ignoring only its rewritten
+# extends line. Each member must still instantiate.
+func _installed_extension(loader: GDScript, path: String) -> Script:
+	var source := FileAccess.get_file_as_string(path)
+	var target: String = loader._extends_target(source,path)
+	if target.is_empty(): return load(path) as Script
+	var expected: String = loader._with_head(source,target)
+	var layer := load(target) as Script
+	while layer != null:
+		if not layer.can_instantiate(): return null
+		if layer.has_source_code() and loader._with_head(layer.source_code,target) == expected: return layer
+		layer = layer.get_base_script()
+	return null
 
 func scripts_under(folder: String) -> Array:
 	var out: Array = []
@@ -138,6 +157,7 @@ func check_hooked(loader: GDScript) -> void:
 ## 3. G pickup of a clip-tier pony.
 func check_pickup() -> void:
 	var world := Node3D.new(); root.add_child(world)
+	load("res://world/audio/interaction_sounds.gd").setup(world)
 	var ground := StaticBody3D.new(); world.add_child(ground)
 	var shape_node := CollisionShape3D.new(); var box := BoxShape3D.new(); box.size = Vector3(60, .2, 60)
 	shape_node.shape = box; ground.add_child(shape_node); ground.position.y = -.1
@@ -165,6 +185,10 @@ func check_pickup() -> void:
 	interactor.call("_drop")
 	world.queue_free()
 	await process_frame
+	# This isolated room has no Game._exit_tree to retire its asynchronous
+	# gathers. Lowering a pony while they are pending must release them too.
+	for script_path in ["hybrid_near_mesh", "hybrid_far_mesh", "pony_touch_body"]:
+		load("res://world/characters/hybrid_mare/%s.gd" % script_path).discard_pending()
 
 ## 4. One spoken line, one caption start.
 func check_spoken_line() -> void:

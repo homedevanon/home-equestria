@@ -90,7 +90,7 @@ func stow(which:int)->void:
 			pop.stow_traveller(id,passenger.actor)
 			_pause(id)
 
-func situation(pony:Node3D)->String:
+func situation(pony:Node3D,observer:="")->String:
 	for id:String in riders:
 		if riders[id].actor!=pony:continue
 		var row:Dictionary=book[id]
@@ -98,6 +98,22 @@ func situation(pony:Node3D)->String:
 		if row.leg<line.sheet.circuit:return "The Friendship Express has just arrived in "+to+"."
 		var reason:="returning home to " if row.to==row.home else "on a visit to "
 		return "You have a seat on the Friendship Express, "+reason+to+". You can get off at the station."
+	# Identity alone is insufficient while a resident streams out. Only the
+	# current live observer receives this private part of the itinerary.
+	if observer.is_empty() or not is_instance_valid(pony) or (not walkers.has(observer) and not book.has(observer)):return ""
+	var pop:=_pop()
+	if not is_instance_valid(pop) or pop.live.get(observer,{}).get("actor")!=pony:return ""
+	if walkers.has(observer):
+		var walk:WALK=walkers[observer]
+		var here:=KIT.station(walk.upper_stop)
+		if walk.return_trip:
+			var goal:=KIT.station(not walk.upper_stop)
+			if walk.waiting:return "You are waiting at "+here+" station for the train home to "+goal+"."
+			return "You are walking to the station in "+here+" for the train home to "+goal+"."
+		return "You arrived by train in "+here+" and are walking from the platform into town."
+	var visit:Dictionary=book[observer]
+	if visit.train<0:
+		return "You came by train to visit "+KIT.station(visit.to=="cantertown")+". Your home is in "+KIT.station(visit.home=="cantertown")+"."
 	return ""
 
 func _pause(id:String)->void:
@@ -113,7 +129,7 @@ func accompany(id:String)->void:
 	book.erase(id)
 	_pause(id)
 
-func alight(id:String,upper:bool,at:Vector3,passenger:GUEST=null)->void:
+func alight(id:String,upper:bool,at:Vector3,passenger:GUEST=null,stop:="")->void:
 	book.erase(id)
 	var core:=_life()
 	if core==null or not core.state.residents.has(id):return
@@ -126,7 +142,7 @@ func alight(id:String,upper:bool,at:Vector3,passenger:GUEST=null)->void:
 	r.journey={}
 	core.pause_resident(id,false)
 	r.next_review=core.state.elapsed+4.
-	r.last_reason="Arrived by train in "+KIT.station(upper)
+	r.last_reason="Arrived by train in "+KIT.station(upper) if stop.is_empty() else "Got off the train at "+stop
 	if r.home_region!=region and r.home_region in CITIES:
 		book[id]={"train":-1,"home":r.home_region,"to":region,"leg":line.sheet.circuit}
 	var actor:=pop.live.get(id,{}).get("actor") as Node3D
@@ -177,7 +193,8 @@ func _street(dt:float)->void:
 	if not is_instance_valid(pop) or core==null:return
 	for id:String in walkers.keys():
 		var r:Dictionary=core.state.residents.get(id,{})
-		if r.is_empty() or not walkers[id].step(pop,id,r,dt):_finish_walk(id)
+		var hold:bool=walkers[id].return_trip and (line.sheet.seconds>=WAY.RUN-132. or (line.sheet.seconds<line.WORK.SHUT and not line.sheet.open()))
+		if r.is_empty() or not walkers[id].step(pop,id,r,dt,hold):_finish_walk(id)
 	approach_timer-=dt
 	if approach_timer>0.:return
 	approach_timer=2.1
@@ -225,6 +242,8 @@ func _arrive(id:String,n:int)->void:
 func _free(id:String,pop:Node,r:Dictionary,train:Node3D)->bool:
 	if id==pop.get("_spawning") or pop.visiting.has(id) or pop.is_overnight_visitor(id):return false
 	if line.party.owns(id) or aboard(id) or not pop.available.has(id) or pop.resuming(id):return false
+	var company:=line.game.get("companions") as Node
+	if is_instance_valid(company) and (company.paired(id) or company.occupied(id) or company.runs.has(id)):return false
 	if r.get("paused",false) or r.get("day_busy",false) or r.get("asleep",false) or not r.activity.is_empty():return false
 	if r.region!=CITIES[int(not train.road.up)] or r.home_region!=pop.config.assignments.get(id):return false
 	var balloon:=line.game.get("balloon") as Node
@@ -271,6 +290,7 @@ func _call(train:Node3D,core:RefCounted,pop:Node)->void:
 		if book.has(id) or not core.state.residents.has(id):continue
 		var r:Dictionary=core.state.residents[id]
 		if r.home_region!=r.region or not _free(id,pop,r,train):continue
+		if is_instance_valid(line.clock) and preload("res://world/cantertown/city_day.gd").rostered(id,int(line.clock.day),float(line.clock.hours)):continue
 		var score:=float(absi(("%s/%d/%s"%[id,line.sheet.circuit,core.state.seed]).hash()))
 		if pop.live.has(id):score-=4300000000.
 		if score<best:

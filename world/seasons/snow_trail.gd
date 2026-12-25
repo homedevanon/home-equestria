@@ -126,6 +126,7 @@ func tick(delta := FAST_TICK) -> void:
 			_high_ground = peaks
 			if is_inside_tree(): get_tree().call_group("snow_play", "set_high_ground", peaks)
 		_update_shelter(eye, cover > MIN_COVER or _amount("leaf_litter") > 0.01 or _amount("wetness") > 0.01)
+	if is_instance_valid(season_state) and "paths" in season_state: season_state.paths.focus(eye)
 	var want := trail_size() if cover > MIN_COVER or _high_ground else 0
 	if want != size: resize(want, eye)
 	if size > 0:
@@ -201,7 +202,7 @@ func resize(pixels: int, eye: Vector3) -> void:
 		if ResourceLoader.exists(BLACK): _bind("imprint_map",load(BLACK),true)
 	if pixels <= 0:
 		image = null; texture = null
-		RenderingServer.global_shader_parameter_set("snow_trail_rect", Vector4.ZERO)
+		_publish_rect()
 		if ResourceLoader.exists(BLACK): RenderingServer.global_shader_parameter_set("snow_trail_map", load(BLACK))
 		return
 	image = Image.create(pixels, pixels, false, Image.FORMAT_R8)
@@ -210,8 +211,11 @@ func resize(pixels: int, eye: Vector3) -> void:
 	RenderingServer.global_shader_parameter_set("snow_trail_map", texture)
 	_publish_rect()
 
+func trail_rect() -> Vector4:
+	return Vector4(origin.x, origin.y, SPAN, SPAN) if size > 0 else Vector4.ZERO
+
 func _publish_rect() -> void:
-	RenderingServer.global_shader_parameter_set("snow_trail_rect", Vector4(origin.x, origin.y, SPAN, SPAN))
+	RenderingServer.global_shader_parameter_set("snow_trail_rect", trail_rect())
 
 ## Move the window with the camera; prints keep their world place (whole-texel shift).
 func scroll_to(eye: Vector3) -> void:
@@ -273,7 +277,10 @@ func step(key: int, feet: Vector3) -> void:
 	var boot := key == PLAYER_KEY and (not is_inside_tree() or not get_tree().has_group(&"player_pony_form"))
 	for i in prints:
 		var mark := from + dir * STRIDE * (i + 1) + Vector2(-dir.y, dir.x) * PRINT_SIDE * side
-		if stamp(mark) and imprints != null: imprints.press(mark,dir,boot,side)
+		if stamp(mark):
+			if imprints != null: imprints.press(mark,dir,boot,side)
+			if is_instance_valid(season_state) and season_state.has_method("compact_path"):
+				season_state.compact_path(mark)
 		side = -side
 	last[0] = at if prints == MAX_PRINTS else from + dir * STRIDE * prints
 	last[1] = side
@@ -497,6 +504,8 @@ func snow_at(pos: Vector3, normal := Vector3.ZERO) -> float:
 		normal = WorldTerrain.instance.normal_at(pos) if is_instance_valid(WorldTerrain.instance) else Vector3.UP
 	var amount := SNOW.snow_on(normal, pos, cover, trail_at(pos))
 	if amount > 0.0: amount *= 1.0 - shelter_at(pos)
+	if is_instance_valid(season_state) and season_state.has_method("path_at"):
+		amount = season_state.path_at(pos, amount)
 	return maxf(amount, SNOW.alpine(pos,normal))
 
 ## Leaf litter at a world point (0..1) for footsteps (ground_contact_audio.gd, group leaf_ground):

@@ -19,6 +19,13 @@ var _finished := false
 var _exiting := false
 var _desktop := false
 var _waking := false
+var _settling_view := false
+var _entry_pitch := 0.0
+var _entry_yaw := 0.0
+var _view_pitch := 0.0
+const BED_PITCH := 0.46
+var spread:RefCounted
+var mattress:RefCounted
 ## Sleep may end while the tracked head is still outside the mattress. Rearm
 ## automatic get-up only after it returns, so waking cannot defer a rig jump.
 var _roomscale_exit_suspended := false
@@ -35,7 +42,13 @@ func configure(owner_couch: Node3D, body: Node3D, spot: Node3D, eye: Camera3D, v
 
 func _ready() -> void:
 	if _desktop:
-		# Desktop normally has no body. Supply the same accepted avatar for this physical rest.
+		# Keep the player's live rig, clothing and hand driver. A second
+		# body here would keep solving the upright pose at eye level.
+		# A viewer without DesktopPresentation still needs a rest body.
+		var presentation:=player.get_node_or_null("DesktopPresentation")
+		if avatar==null and presentation!=null and presentation.get("player_body")==player and is_instance_valid(presentation.get("avatar")):
+			var current:Node3D=presentation.avatar
+			if current.is_visible_in_tree() and current.get("desktop_pose_driver")==presentation:avatar=current
 		_left = Node3D.new(); _left.name = "RestLeftHand"; add_child(_left)
 		_right = Node3D.new(); _right.name = "RestRightHand"; add_child(_right)
 		if avatar == null:
@@ -51,17 +64,58 @@ func _ready() -> void:
 		avatar.couch_rest_amount = 0.0
 		if _desktop and is_instance_valid(avatar.get("desktop_pose_driver")):
 			avatar.desktop_pose_driver.set_rest_hand_targets(_left, _right)
-	_offset = couch.sleep_eye(seat) - camera.global_position
+	if _desktop and BED_USE.mattress(seat) and is_instance_valid(avatar) and "bed_pose" in avatar:
+		mattress=preload("res://world/life/couch/mattress_pose.gd").new()
+		avatar.bed_pose=mattress
+		if _owns_desktop_eye() and camera.rotation.x < BED_PITCH:
+			_settling_view = true
+			_entry_pitch = camera.rotation.x
+			_entry_yaw = player.rotation.y
+			_view_pitch = _entry_pitch
+	var goal:Vector3=couch.sleep_eye(seat)
+	if mattress!=null:goal=mattress.fit(couch,goal,clampf(avatar.model_scale,.35,3.))
+	_offset = goal - camera.global_position
 	_update_hands()
+	if BED_USE.mattress(seat):
+		spread=preload("res://world/life/couch/bed_spread.gd").new()
+		if not spread.bind(self):
+			spread.release()
+			spread=null
+		else:spread.cover.visible=false
+
+## The downward ray for choosing a mattress points into the shirt once the
+## torso is horizontal. Follow the same settle curve until the first live turn.
+## A tracked, top-level or form-owned view always supplies its own orientation.
+func _owns_desktop_eye() -> bool:
+	return _desktop and is_instance_valid(camera) and camera.current and not camera.top_level \
+			and camera.get_parent() == player and player.get("camera") == camera \
+			and player.get("headset_view") == false and player.get("form_driver") == null \
+			and player.get("_pitch") is float
+
+
+func _settle_eye() -> void:
+	if not _owns_desktop_eye() or not is_equal_approx(float(player._pitch), _view_pitch) \
+			or not is_equal_approx(camera.rotation.x, _view_pitch) or not is_equal_approx(player.rotation.y, _entry_yaw):
+		_settling_view = false
+		return
+	_view_pitch = lerpf(_entry_pitch, BED_PITCH, amount)
+	player._pitch = _view_pitch
+	camera.rotation.x = _view_pitch
+	if amount >= 1.0 or _waking:
+		_settling_view = false
+
 
 func _physics_process(delta: float) -> void:
 	if _finished: return
 	if not is_instance_valid(couch) or not is_instance_valid(seat):
 		player.stand_up()
 		return
-	if couch.extension < 0.99: return
+	# A fixed mattress has no moving pull-out to wait for. The human bed
+	# pose can start immediately, including when another guest just left.
+	if mattress == null and couch.extension < 0.99: return
 	_seconds = clampf(_seconds + (-delta * 1.5 if _waking else delta), 0.0, SETTLE.length)
 	amount = float(SETTLE.value_track_interpolate(0, _seconds))
+	if _settling_view: _settle_eye()
 	var offset := _offset * amount + Vector3.UP * _lift
 	player.global_position += offset - _applied
 	_applied = offset
@@ -74,6 +128,7 @@ func _physics_process(delta: float) -> void:
 	if avatar != null:
 		avatar.couch_rest_amount = amount
 	_update_hands()
+	if spread!=null:spread.advance(self,delta)
 	if _waking and _seconds <= 0.0:
 		finish()
 		return
@@ -100,7 +155,7 @@ func wake() -> void:
 ## looking at the ceiling still steers. The head stays inside the furniture's shift bounds.
 const SHIFT_SPEED := 0.3
 
-func shift(input: Vector2, delta: float) -> bool:
+func shift(input: Vector2, delta: float, assist:=false) -> bool:
 	if _finished or _waking or amount < 0.99 or input.length_squared() < 0.02: return false
 	var facing: Basis = couch.rest_frame(seat).global_basis.orthonormalized()
 	var move: Vector3 = (facing.x * input.x - facing.z * input.y)
@@ -110,7 +165,17 @@ func shift(input: Vector2, delta: float) -> bool:
 	var head := camera.global_position + move
 	var allowed: bool = couch.shift_contains(seat, head) if couch.has_method("shift_contains") else couch.rest_contains(seat, head)
 	if not allowed: return false
+	var mattress:=BED_USE.mattress(seat) and couch.has_method("permits_shift")
+	if mattress:
+		if player.get("controls_locked")==true or not couch.permits_shift(player,head):return false
+		var probe:=PhysicsRayQueryParameters3D.create(camera.global_position,head+move.normalized()*.104,1)
+		if player is CollisionObject3D:probe.exclude=[player.get_rid()]
+		if not player.get_world_3d().direct_space_state.intersect_ray(probe).is_empty():return false
 	player.global_position += move
+	if mattress:
+		_offset+=move
+		_applied+=move
+		couch.shifted(player,assist)
 	return true
 
 func _update_hands() -> void:
@@ -121,6 +186,9 @@ func _update_hands() -> void:
 	var centre := head + forward * lerpf(0.18, 0.42, amount) - Vector3.UP * lerpf(0.4, 0.16, amount)
 	_left.global_transform = Transform3D(facing, centre - facing.x * 0.22)
 	_right.global_transform = Transform3D(facing, centre + facing.x * 0.22)
+	if mattress!=null:
+		mattress.advance(self)
+		return
 	var companion: Node3D = couch.partner(seat)
 	if is_instance_valid(companion) and companion.has_meta("shared_nap_closeness"):
 		# Keep the untracked hands beside the torso. A head-on-shoulder rest must not
@@ -137,6 +205,7 @@ func _update_hands() -> void:
 func finish() -> void:
 	if _finished: return
 	_finished = true
+	if spread!=null:spread.release();spread=null
 	if is_instance_valid(player):
 		player.global_position -= _applied
 		player.remove_meta("couch_sleeping")
@@ -144,6 +213,9 @@ func finish() -> void:
 	if is_instance_valid(avatar):
 		if _desktop and is_instance_valid(avatar.get("desktop_pose_driver")):
 			avatar.desktop_pose_driver.clear_rest_hand_targets(_left, _right)
+		if mattress!=null:
+			mattress.release(avatar)
+			mattress=null
 		avatar.couch_rest_frame = null
 		avatar.couch_rest_amount = 0.0
 		if _temporary_avatar:

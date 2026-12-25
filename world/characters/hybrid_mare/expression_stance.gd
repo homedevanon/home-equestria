@@ -1,5 +1,5 @@
 extends RefCounted
-## An angry standing accent, through the existing terrain/leg solver. The motor,
+## An angry standing accent for animated legs and the supported rig. The motor,
 ## source poses and ground locks stay authoritative; these offsets never accumulate.
 const SPREAD := .023
 const LOWER := .020
@@ -30,6 +30,28 @@ func unavailable() -> bool:
 	if pony.activity_mouth_pose != null and pony.activity_mouth_pose.active(): return true
 	if pony.pinkie_bounce != null and pony.pinkie_bounce.active(): return true
 	return false
+
+# A fixed additive standing pose. Offset each chain once in parent
+# space so the shoulders lower while the four soles remain at rest
+# height. No ground queries, per-stride targets or leg solver.
+var _stance_offsets:Array[Vector3]=[]
+
+
+func pose(clip:Array[Transform3D])->Array[Transform3D]:
+	if amount<=0. or pony.HOOF_SOLVER or unavailable():return clip
+	if _stance_offsets.is_empty():
+		var base:Array[Transform3D]=pony._forward_kinematics(pony.profile.standing)
+		for leg:Dictionary in pony.profile.legs:
+			var parent:int=pony.profile.parents[leg.root]
+			var basis:=base[parent].basis if parent>=0 else Basis.IDENTITY
+			var spread:=signf(Vector3(leg.neutral_sole).x)*SPREAD
+			_stance_offsets.append(basis.inverse()*Vector3(spread,LOWER,0.))
+	var out:=clip.duplicate()
+	for i in pony.profile.legs.size():
+		var root:int=pony.profile.legs[i].root
+		out[root].origin+=_stance_offsets[i]*amount
+	return out
+
 
 func apply_body() -> void:
 	_drop = LOWER * amount * pony.body_scale

@@ -254,6 +254,8 @@ protected:
 
 public:
 	// posed_shoulder_surface.gd: stateless batches; lifecycle/cache thresholds stay in script.
+	Dictionary surface_support(const PackedVector3Array &p_points, const PackedVector3Array &p_cloth,
+			const PackedInt32Array &p_indices, const Transform3D &p_seat, double p_scale);
 	PackedVector3Array surface_skin(const PackedInt32Array &p_starts, const PackedInt32Array &p_slots,
 			const PackedVector3Array &p_points, const PackedFloat32Array &p_weights, const Array &p_poses);
 	Dictionary surface_envelope(const PackedVector3Array &p_vertices, const PackedVector3Array &p_normals,

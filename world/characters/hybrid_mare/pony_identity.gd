@@ -61,6 +61,8 @@ static var _eyelid_palette: Dictionary = {}
 @export var tail_angle_limits_deg: Array[float] = [5.0, 8.0, 10.0, 12.0, 14.0, 14.0]
 ## Full hair articulation for physical draping; old small limits describe sway only.
 @export var tail_bend_limits_deg: Array[float] = [60.0, 75.0, 80.0, 80.0, 75.0, 70.0]
+## Select the weighted underside when an arched tail extends beyond its spring chain.
+@export var tail_surface_floor := false
 @export var tail_terminal_length := 0.21088 * 0.82
 @export var tail_segment_radii: Array[float] = [0.045, 0.065, 0.085, 0.075, 0.05, 0.016]
 ## Legacy serialized field; ignored. Fit mesh AND rest bones in the exporter.
@@ -84,6 +86,9 @@ static var _eyelid_palette: Dictionary = {}
 ## (MLP Vector Club colour guide), else one derived from the iris (UnicornMagic.color_for).
 @export var magic_color := Color(0.0, 0.0, 0.0, 0.0)
 ## Personality knobs (hybrid_attention.gd / hybrid_expressions.gd).
+## Only a free outdoor stroll. Negative values take their time and
+## linger more often. A directed pace or formation takes precedence.
+@export_range(-1.,1.,.05) var stroll_energy:=0.
 @export var notice_distance := 5.0
 @export var close_distance := 1.8
 @export var rest_smile := 1.0  # the default face (dev 2026-10-01): the closed smile at full

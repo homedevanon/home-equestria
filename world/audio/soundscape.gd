@@ -242,9 +242,11 @@ func _decide() -> void:
 	# Beds.
 	_want("storm_wind", outdoor * smoothstep(0.55, 1.0, gust))
 	_want("snow_wind", outdoor * snow * (1.0 - smoothstep(0.55, 1.0, gust)) * 0.8)
-	_want("bees", outdoor * far_from_town * daylight * (1.0 if warm and dry else 0.0) * (1.0 - gust))
+	# Bees, cicadas, a sleigh on the road and dripping eaves belong to the land, not to a city in the clouds.
+	var land := 1.0 - preload("res://world/sky_place.gd").weight(self, at)
+	_want("bees", outdoor * land * far_from_town * daylight * (1.0 if warm and dry else 0.0) * (1.0 - gust))
 	var heat := smoothstep(12.5, 14.5, hours) * (1.0 - smoothstep(17.0, 18.5, hours))
-	_want("cicadas", outdoor * heat * (1.0 if season == "summer" and dry else 0.0))
+	_want("cicadas", outdoor * land * heat * (1.0 if season == "summer" and dry else 0.0))
 
 	# Sources that move: the nearest lit house's hearth, frogs at the nearest water.
 	_seek_wait -= STEP
@@ -283,14 +285,14 @@ func _decide() -> void:
 			_shot("rooster", _ground(ROOSTER_AT), -6.0, 1.0, 25.0)
 		_last_hour = hour
 	# A sleigh somewhere off in town, now and then on a winter day.
-	if season == "winter" and cover > 0.2 and outdoor > 0.3 and daylight > 0.4 and gust < 0.6:
+	if season == "winter" and cover > 0.2 and outdoor > 0.3 and daylight > 0.4 and gust < 0.6 and land > 0.5:
 		_sleigh_wait -= STEP
 		if _sleigh_wait <= 0.0:
 			_sleigh_wait = _rng.randf_range(300.0, 660.0)
 			var bearing := _rng.randf_range(0.0, TAU)
 			var away := Vector3(cos(bearing), 0.0, sin(bearing)) * _rng.randf_range(45.0, 80.0)
 			_shot("sleigh_bells", at + away, -9.0 + linear_to_db(hush), _rng.randf_range(0.97, 1.03), 22.0)
-	if cover > 0.05 and season == "spring" and outdoor > 0.3 and daylight > 0.4:
+	if cover > 0.05 and season == "spring" and outdoor > 0.3 and daylight > 0.4 and land > 0.5:
 		_drip_wait -= STEP
 		if _drip_wait <= 0.0:
 			_drip_wait = _rng.randf_range(14.0, 30.0)

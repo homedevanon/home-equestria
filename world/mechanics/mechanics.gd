@@ -31,6 +31,7 @@ var stations: Node     # stations/stations.gd; WP4
 var jobs: Node         # jobs/jobs.gd; WP5
 var calendar: Node     # calendar/town_calendar.gd; WP7
 var market: Node       # market/market.gd; WP1 (seller lookup), WP8 (economy)
+var workyard: Node3D
 var saa_sites: Node    # stations/saa_sites.gd; WP6 (places Anon's row, the cider press and stand on the farm)
 var wagon_wheel: Node  # wagon_wheel/wagon_wheel.gd (Applesack's apple wagon breaks a wheel; a favour Anon fixes with the spare)
 var _ai_cache: Dictionary = {}   # pony id -> {"at": msec, "keys": {context keys}, "caps": [], "lines": []}
@@ -73,6 +74,11 @@ func setup(host: Node) -> void:
 	if saa_sites == null:
 		saa_sites = SAA_SITES.new(); saa_sites.name = "SweetAppleAcresSites"; add_child(saa_sites)
 	saa_sites.hub = self
+	if workyard == null:
+		workyard = preload("res://world/mechanics/farm/workyard.gd").new()
+		workyard.name = "FarmWork"
+		add_child(workyard)
+	workyard.setup(self)
 	# Applesack's wagon wheel (after asks and the calendar, whose favours and seasons it uses).
 	if wagon_wheel == null:
 		wagon_wheel = WAGON_WHEEL.new(); wagon_wheel.name = "WagonWheel"; add_child(wagon_wheel)
@@ -107,6 +113,9 @@ func _ai_row(id: String, actor: Node3D) -> Dictionary:
 	if cached is Dictionary and Time.get_ticks_msec() - int((cached as Dictionary).at) < int(AI_CACHE_S * 1000.0) and (cached as Dictionary).get("actor") == actor:
 		return cached
 	var row := {"at": Time.get_ticks_msec(), "actor": actor, "caps": [], "keys": {}, "lines": []}
+	if is_instance_valid(calendar) and calendar.has_method("birthday_note"):
+		var celebration:String=calendar.birthday_note(id)
+		if not celebration.is_empty():row.lines.append(celebration)
 	# [give] (gifts.gd): what she really has, while Anon is beside her with room for it.
 	if gifts != null and is_instance_valid(actor):
 		var ids: Array[String] = gifts.offerable(id, actor)
@@ -171,6 +180,13 @@ func invalidate(id := "") -> void:
 ## Runs a validated mechanic action. {"status": "completed"|"failed"|"accepted", "reason"}.
 func dispatch(id: String, actor: Node3D, action: Dictionary) -> Dictionary:
 	var type := str(action.get("type", ""))
+	if type=="use" and str(action.get("id","")).begins_with("routine_"):
+		# A program can only work a registered physical process. Other
+		# uses of the Classic tag may own a trip, body or player menu.
+		if stations==null or not stations.has_method("process_entry"):return {"status":"failed","reason":"No production registry"}
+		var order:Dictionary=stations.request_use(id,str(action.get("station_id","")),str(action.id),actor)
+		invalidate(id)
+		return order
 	var result: Dictionary = {"status": "failed", "reason": "No mechanic handles %s yet." % (type if not type.is_empty() else "that")}
 	match type:
 		"give":

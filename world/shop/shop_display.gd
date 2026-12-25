@@ -7,6 +7,20 @@ const CURRENCY := preload("res://world/ui/currency.gd")
 signal stock_changed(state: Dictionary)
 const TICKET := preload("res://world/shop/price_ticket.gd")
 var ticket_depths := PackedFloat32Array()
+## A flat strip below a tilted rack, in the counter's local heights and depths.
+var ticket_rail := Vector2.INF
+## Optional staff handover point in the display frame. No carry service
+## is assumed for an unknown stand, a wardrobe unlock or an unstaffed mod UI.
+var order_front := Vector2.INF
+var for_sale: bool:
+	get: return order_front.is_finite()
+
+func customer_position(product: String) -> Vector3:
+	if not for_sale: return Vector3.INF
+	var i:=item_ids.find(product)
+	if i<0 or i>=slot_transforms.size():return Vector3.INF
+	if not queue.is_empty():return to_global(TICKET.before(queue,slot_transforms[i].origin.x))
+	return to_global(Vector3(slot_transforms[i].origin.x,order_front.x,order_front.y))
 const ITEMS := preload("res://world/shop/shop_items.gd")
 const FADE := preload("res://world/food/food_mesh_merge.gd")
 const PLAYER_FORM := preload("res://world/life/player_form.gd")
@@ -19,6 +33,10 @@ const SHELF_LAYER := 1 << 17
 @export var spacing := Vector2(0.62, 0.55)
 ## Optional authored surfaces, one per item. Empty retains the existing table grid.
 @export var slot_transforms: Array[Transform3D] = []
+## Optional measured card places, one per slot, and measured places for a customer, both in the
+## display's frame. Empty retains the card before its item and the one handover line.
+var card_transforms: Array[Transform3D] = []
+var queue: Array[Vector3] = []
 ## id -> bool: whether Anon already keeps it in his wardrobe (set by shop_world.gd). Owned
 ## human clothes stay on the shelf as samples, marked "In your wardrobe", and cannot be bought.
 var owned_check: Callable
@@ -42,11 +60,21 @@ func populate() -> void:
 		_make_surface(Vector3(width * spacing.x + 0.1, 0.06, rows * spacing.y + 0.1))
 	for index in count:
 		var id := str(item_ids[index])
+		if id.is_empty():continue
 		var key := "%d:%s" % [index, id]
 		if (_taken.has(key) and _cards.has(key)) or is_instance_valid(_items.get(key)): continue
 		var point := Vector3((float(index % width) - (width - 1) * 0.5) * spacing.x, 0.0, (float(index / width) - (rows - 1) * 0.5) * spacing.y)
 		var local_surface := Transform3D(Basis.IDENTITY, point) if slot_transforms.is_empty() else slot_transforms[index]
+		# A furled scroll sits on the same brass stop as the bottom of
+		# a binding. Its spindle can be picked up without a book-sized box.
+		if id.begins_with("book:") and ITEMS.BOOKS.is_scroll(id) and ticket_rail.is_finite():
+			local_surface=local_surface.translated_local(Vector3(-.119,0.,.023)).rotated_local(Vector3.UP,PI*.5)
 		var surface := global_transform.orthonormalized() * local_surface
+		# This tool stands on the street alongside the stall. The tent's foot
+		# is inset slightly differently in the two published towns.
+		if id == "snow-shovel" and is_instance_valid(WorldTerrain.instance):
+			var floor_y := WorldTerrain.instance.height_at(surface.origin)
+			if is_finite(floor_y) and absf(floor_y - surface.origin.y) < .35: surface.origin.y = floor_y
 		if not _taken.has(key):
 			var item := spawn_item(self, id, surface)
 			if item == null: continue
@@ -60,15 +88,22 @@ func populate() -> void:
 				depth=ticket_depths[index]
 				ticket_at.basis=global_basis.orthonormalized()
 			var position_at:=ticket_at.translated_local(Vector3(0,.002,depth))
+			if ticket_rail.is_finite():
+				position_at=global_transform.orthonormalized().translated_local(Vector3(slot_transforms[index].origin.x if index<slot_transforms.size() else local_surface.origin.x,ticket_rail.x+.002,ticket_rail.y))
 			if display_id=="horseville:boutique:accessories" and id in ["wear:necktie:0","wear:spa-necklace:0","wear:bowtie:0","wear:cat-eye-glasses:0"]:
 				# A small flat item disappears behind a centred price tag at eye height.
 				position_at=position_at.translated_local(Vector3(-.174 if id=="wear:cat-eye-glasses:0" else .174,0,0))
+			if id=="snow-shovel":
+				position_at=global_transform.translated_local(Vector3(-1.47,.002,.55))
 			if display_id=="horseville:market:furniture":
 				# A hanging rug and the freestanding easel have no top of their own.
 				if id=="goods:rug-round":position_at=global_transform.translated_local(Vector3(.856,.002,-.243))
 				if id=="goods:crib": position_at=global_transform.translated_local(Vector3(-1.43,.002,.71))
 				if id=="goods:easel":position_at=global_transform.translated_local(Vector3(1.445,.002,.735))
+			if index<card_transforms.size():position_at=global_transform.orthonormalized()*card_transforms[index]
 			_cards[key] = _make_price_card(id,position_at)
+			if id.begins_with("book:") and ITEMS.BOOKS.is_scroll(id) and index<slot_transforms.size() and card_transforms.is_empty():
+				_scroll_card(_cards[key],slot_transforms[index],id)
 			if _taken.has(key): TICKET.write(_cards[key].get_node("PriceLabel"),str(ITEMS.definition(id).get("name",""))+"\nSold out")
 		_owned.erase(key)
 	refresh_owned()
@@ -92,6 +127,8 @@ func refresh_owned() -> void:
 		_owned[key] = state
 		item.visible = state != "hidden"
 		item.collision_layer = 0 if state == "hidden" else SHELF_LAYER
+		if display_id == "horseville:market:parlour" and state == "sale":
+			item.collision_layer |= 1
 		if state == "sale": item.add_to_group("shop_items")
 		else: item.remove_from_group("shop_items")
 		var card: Node3D = _cards.get(key)
@@ -151,11 +188,26 @@ func _make_surface(size: Vector3) -> void:
 
 ## Called by the purchase once the good is in the player's hands.
 func sold(key: String) -> void:
+	_sold(key)
+	stock_changed.emit(snapshot())
+
+## Publish the completed batch once. The transaction has already written
+## the exact slot ids together with both purses and the recipient's parcel.
+func publish_sale(keys: Array) -> void:
+	for key: String in keys:
+		var item:=_items.get(key) as Node
+		if is_instance_valid(item):
+			item.set_meta("shop_claiming",true)
+			if item.is_in_group("shop_items"):item.remove_from_group("shop_items")
+			item.queue_free()
+		_sold(key)
+	stock_changed.emit(snapshot())
+
+func _sold(key: String) -> void:
 	_taken[key] = true
 	var card: Node3D = _cards.get(key)
 	if is_instance_valid(card): TICKET.write(card.get_node("PriceLabel"),str(ITEMS.definition(key.substr(key.find(":")+1)).get("name",""))+"\nSold out")
 	_items.erase(key)
-	stock_changed.emit(snapshot())
 
 func restock() -> void:
 	if _taken.is_empty(): return
@@ -175,7 +227,7 @@ func stock_rows() -> Array[Dictionary]:
 
 ## A pony took this slot (bought it or gave it away): the good leaves the table.
 func take(key: String) -> bool:
-	if key.is_empty() or _taken.has(key): return false
+	if key.is_empty() or _taken.has(key) or not is_instance_valid(_items.get(key)): return false
 	var item: Variant = _items.get(key)
 	if is_instance_valid(item): (item as Node).queue_free()
 	sold(key)
@@ -208,3 +260,52 @@ func restore_stock(state: Dictionary) -> bool:
 	for key: Variant in state.taken:
 		if key is String: _taken[key] = true
 	return true
+
+## Close only unsold offers. A purchased item can still be a display
+## child for a frame. It is already out of _items and belongs to the hand.
+func replace_titles(titles:PackedStringArray,unpaid:Array)->void:
+	for body:Variant in _items.values():
+		if not is_instance_valid(body) or body.get_meta("shop_display",null)!=self:continue
+		body.collision_layer=0
+		body.hide()
+		body.set_meta("shop_claiming",true)
+		if body.is_in_group("shop_items"):body.remove_from_group("shop_items")
+		body.queue_free()
+	for card:Variant in _cards.values():
+		if is_instance_valid(card):
+			card.hide()
+			card.queue_free()
+	_items.clear()
+	_cards.clear()
+	_owned.clear()
+	_taken.clear()
+	item_ids=titles
+	for key:String in unpaid:_taken[key]=true
+	populate()
+	stock_changed.emit(snapshot())
+
+## Mount a furled sheet upright with its own title and byline.
+## Kept with its card, never carried along with a bought copy.
+func _scroll_card(ticket:Node3D,slot:Transform3D,id:String)->void:
+	var meta:=ITEMS.BOOKS.book(id)
+	var title:=str(meta.get("title","")).strip_edges()
+	var author:=str(meta.get("author","")).strip_edges()
+	for i in 3:
+		var label:=Label3D.new()
+		label.name=["Format","Title","Author"][i]
+		label.text=["S C R O L L",title,author][i]
+		label.font=TICKET.TYPE
+		label.pixel_size=.00048
+		label.font_size=[34,49 if title.length()<22 else 37,33][i]
+		label.width=480.
+		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		label.outline_size=0
+		label.no_depth_test=false
+		label.modulate=Color("ffdf9a") if i!=1 else Color("fff8db")
+		label.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var local:=slot.translated_local(Vector3(.03,.004,[-.109,.0,.111][i]))
+		local=local.rotated_local(Vector3.RIGHT,-PI*.5)
+		ticket.add_child(label)
+		label.global_transform=global_transform.orthonormalized()*local
+		FADE.fade_out_far(label,.18)
+

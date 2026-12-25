@@ -373,12 +373,22 @@ void AnonBodyNative::update_fists(double p_delta) {
 		for (int64_t e = 0; e < fingers.size(); e++) {
 			const Array entry = fingers[e];
 			const int32_t bone = int32_t(int64_t(entry[0]));
-			const bool is_index = bool(entry[3]);
-			const double close = is_index ? trigger : pony::maxf(grip, trigger);
-			const double curl = pony::deg_to_rad(pony::lerpf(rest_curl, fist_angle, close));
-			const double splay = pony::deg_to_rad(rest_splay) * (1.0 - close);
-			const Basis rest = skeleton->get_bone_rest(bone).basis;
-			const Basis pose = rest * pony::basis_axis_angle(Vector3(0, 1, 0), splay * as_double(entry[2])) * pony::basis_axis_angle(Vector3(0, 0, 1), -curl * as_double(entry[1]));
+			// One set of fitted keys in anon_fingers.gd, shared with the
+			// script fallback. Pulling just the trigger flexes only the index.
+			if (entry.size() != 5) continue;
+			const double amount = bool(entry[3]) ? trigger : grip;
+			const double t = clampf(amount * fist_angle / 80., 0., 1.);
+			constexpr double wrap_at = .55;
+			const Vector3 wrap = entry[2];
+			Vector3 angles;
+			if (t >= wrap_at) {
+				angles = wrap.lerp(Vector3(entry[4]), real_t((t - wrap_at) / (1. - wrap_at)));
+			} else {
+				const double flex = clampf(rest_curl / 14., 0., 1.5);
+				const Vector3 relaxed = Vector3(entry[1]) * Vector3(flex, clampf(rest_splay / 4., 0., 1.7), flex);
+				angles = relaxed.lerp(wrap, real_t(t / wrap_at));
+			}
+			const Basis pose = skeleton->get_bone_rest(bone).basis * Basis::from_euler(angles * real_t(Math_PI / 180.));
 			skeleton->set_bone_pose_rotation(bone, pose.get_rotation_quaternion());
 		}
 		_fist_first[side] = skeleton->get_bone_pose_rotation(first_bone);

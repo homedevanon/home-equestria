@@ -5,6 +5,7 @@ extends RefCounted
 ## suit, shirt, tie and trousers, kept in his wardrobe once bought).
 ## Ids: "goods:<model>" and "outfit:<name>". Prices follow docs/DECISIONS_AND_AUDIT_2026_09_30.md; every outfit and piece of
 ## pony wear costs 50 bits and the wing sandals 200 (dev 2026-10-22).
+const BOOKS := preload("res://world/books/book_library.gd")
 const VISUAL := preload("res://world/shop/shop_item_visual.gd")
 const CIDER := preload("res://world/items/cider_keg.gd")
 ## The apple sapling sold at the farm stall (P5, planted in Anon's row at Sweet Apple Acres).
@@ -14,10 +15,25 @@ const HOUSEHOLD := "res://world/props/household/%s.glb"
 ## item (owned pieces persist where they were set down); only some are stocked
 ## (shop_world.gd PLACEMENTS; trimmed 2026-10-15, see world/shop/archived_stock.json).
 const GOODS := {
+	"sofa": ["Two-seat sofa", 2.0, 135, "Set it in your home and share it with a friend."],
+	"armchair": ["Armchair", 1.1, 85, "A deep green chair for one. Leave space in front to sit down."],
+	"wooden-bench": ["Wooden bench", 1.5, 55, "Room for two side by side."],
+	"bookshelf": ["Bookcase", 1.7, 95, "A tall wooden bookcase with an arched top."],
+	"coffee-table": ["Coffee table", 0.84, 38, "A low round table for a sitting room."],
+	"round-cafe-table": ["Café table", 0.8, 50, "A small round pedestal table."],
+	"rug-oval": ["Oval rug", 2.0, 48, "A green oval rug with a narrow cream border."],
+	"vanity": ["Dressing table", 1.52, 72, "A little wooden dressing table with an oval glass."],
+	"sunstone": ["Sunstone", 0.215, 45, "A warm red crystal on a gilded stand for a sunny shelf."],
+	"moonstone": ["Moonstone", 0.215, 45, "A blue crystal for the bedside. Each facet catches the light."],
+	"rainstone": ["Rainstone", 0.215, 45, "A sea green crystal on a polished wooden stand."],
+	"pet-bowl": ["Pet bowl", 0.274, 12, "A ceramic bowl with a band of little paw prints."],
+	"grooming-brush": ["Grooming brush", 0.216, 16, "A small oval brush with soft bristles and a curved handle."],
+	"treat-tin": ["Treat tin", 0.159, 8, "A tin of crunchy animal biscuits. Keep the lid shut around curious noses."],
 	"crib": ["Rocking crib", 1.34, 60, "A little painted crib with a quilt and a star mobile. Set it on the floor at home."],
 	"pillow": ["Pillow", 0.55, 15, "A soft pillow. Put it anywhere."],
 	"folded-blanket": ["Folded blanket", 0.5, 20, "A warm blanket, folded."],
 	"cottage-tea-set": ["Tea set", 0.45, 25, "A cottage tea set on a little tray."],
+	"gramophone": ["Gramophone", 1.4825, 95, "Place it at home. Use the turntable to wind and play, or the record rack to change the music."],
 	"clock": ["Clock", 0.35, 30, "A cheerful clock."],
 	"floor-cushion": ["Floor cushion", 0.62, 25, "Something soft to sit on."],
 	"doormat": ["Doormat", 0.9, 10, "Wipe your hooves. Or feet."],
@@ -48,6 +64,13 @@ const GOODS := {
 const GOODS_STACKS := {"paper-plain": 10, "paper-cream": 10, "paper-floral": 10, "paper-hearts": 10, "canvas": 5}
 ## Reuse installed authored models; their in-hand size is also their placed size.
 const GOODS_MODELS := {
+	"gramophone": "res://world/shop/goods/gramophone.scn",
+	"sunstone": "res://world/shop/goods/sunstone.scn",
+	"moonstone": "res://world/shop/goods/moonstone.scn",
+	"rainstone": "res://world/shop/goods/rainstone.scn",
+	"pet-bowl": "res://world/shop/goods/pet-bowl.scn",
+	"grooming-brush": "res://world/shop/goods/grooming-brush.scn",
+	"treat-tin": "res://world/shop/goods/treat-tin.scn",
 	"crib": "res://world/items/crib.tscn",
 	"table-lamp": "res://world/props/lamps/kit/table_lamp.glb",
 	"picture": "res://world/buildings/cloudominium/models/room_pack/rd_picture.scn",
@@ -67,13 +90,21 @@ const GOODS_MODELS := {
 ## stays false for them and the briefcase, gift and drop code treat them as before; only the shop
 ## asks sellable() (W1-MECHANICS hook 1: the spray bottle that waters a sapling).
 const TOOLS := {
+	"snow-shovel": [18, AABB(Vector3(-.33521, -1.42346, -.11457), Vector3(.67042, 1.45026, .20585))],
 	"spray-bottle": [8, AABB(Vector3(-0.0425, -0.095, -0.05), Vector3(0.085, 0.23, 0.09))],
 	"notebook": [5, AABB(Vector3(-.05,-.012,-.071),Vector3(.1,.024,.142))],
-	"rubbish-bucket": [8, AABB(Vector3(-.18,0,-.175),Vector3(.36,.48,.35))]
+	"rubbish-bucket": [8, AABB(Vector3(-.18,0,-.175),Vector3(.36,.48,.35))],
+	# The posies of Sweet Apple Acres on the flower stall of Cloudsdale. Picking one is still free.
+	"garden-daisy": [6, AABB(Vector3(-.1415,-.0881,-.0625),Vector3(.2712,.349,.1382))],
+	"garden-bluebell": [6, AABB(Vector3(-.1467,-.0881,-.0625),Vector3(.286,.3751,.1638))],
+	"garden-poppy": [6, AABB(Vector3(-.1428,-.0881,-.0625),Vector3(.2731,.3491,.1393))]
 }
 ## Clothing profile values: part -> [colour index, pattern index, scale index]
 ## (world/customization/clothing_profile.gd PALETTES/PATTERNS/SCALES).
 const OUTFITS := {
+	"opera-night": ["Opera night", 50, {"suit": [6, 3, 1], "tie": [4, 0, 1], "pants": [0, 0, 1], "shirt": [1, 0, 1]}],
+	"garden-party": ["Garden party", 50, {"suit": [7, 2, 1], "tie": [2, 1, 1], "pants": [4, 0, 1], "shirt": [4, 0, 1]}],
+	"observatory": ["Stargazer", 50, {"suit": [1, 4, 0], "tie": [5, 1, 1], "pants": [2, 0, 1], "shirt": [5, 0, 1]}],
 	"horseville-casual": ["Horseville casual", 50, {"suit": [4, 0, 1], "tie": [2, 0, 1], "pants": [7, 0, 1], "shirt": [4, 0, 1]}],
 	"cantertown-evening": ["Cantertown evening", 50, {"suit": [1, 1, 1], "tie": [6, 0, 1], "pants": [1, 1, 1], "shirt": [1, 0, 1]}],
 	"farm-work": ["Sweet Apple work clothes", 50, {"suit": [3, 3, 1], "tie": [3, 0, 1], "pants": [5, 0, 1], "shirt": [6, 0, 1]}],
@@ -120,12 +151,16 @@ static func has(id: String) -> bool:
 	if id.begins_with("outfit:"): return OUTFITS.has(id.substr(7))
 	return false
 
-## What a shop display may stock and sell: every has() id plus the catalogue TOOLS.
+## A bound edition keeps its reader, inventory rules and shelf identity.
+## Like a tool, it can be sold without becoming a generic shop prop.
 static func sellable(id: String) -> bool:
-	return has(id) or TOOLS.has(id)
+	return has(id) or TOOLS.has(id) or BOOKS.in_print(id)
 
 ## A sold tool's collision box (TOOLS), or an empty AABB.
 static func tool_bounds(id: String) -> AABB:
+	if BOOKS.in_print(id):
+		if BOOKS.is_scroll(id):return AABB(Vector3(-.138,-.0164,-.0164),Vector3(.276,.03445,.0328))
+		return AABB(-BOOKS.BOUND_SIZE*.5,BOOKS.BOUND_SIZE)
 	return TOOLS[id][1] if TOOLS.has(id) else AABB()
 
 static func kind(id: String) -> String:
@@ -152,6 +187,9 @@ static func extras(id: String) -> Array[String]:
 	return []
 
 static func definition(id: String) -> Dictionary:
+	if BOOKS.in_print(id):
+		var edition:=BOOKS.book(id)
+		return {"name":edition.title, "description":"by "+str(edition.author), "price_bits":BOOKS.COPY_VALUE, "book":true, "shop":true}
 	if TOOLS.has(id):
 		var catalogue: Dictionary = (load("res://world/inventory/item_catalog.gd") as Script).get_script_constant_map().get("ITEMS", {}).get(id, {})
 		var row := catalogue.duplicate()
@@ -192,8 +230,10 @@ static func outfit(id: String) -> Dictionary:
 	return result
 
 static func scene(id: String) -> PackedScene:
+	if BOOKS.in_print(id): return load("res://world/books/book_item.tscn") as PackedScene
 	if TOOLS.has(id):
 		var path := "res://world/inventory/assets/%s.tscn" % id
+		if not ResourceLoader.exists(path): path = str(definition(id).get("scene", ""))
 		return load(path) as PackedScene if ResourceLoader.exists(path) else null
 	if not has(id): return null
 	if not _scenes.has(id):

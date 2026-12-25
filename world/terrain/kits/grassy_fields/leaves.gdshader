@@ -37,6 +37,9 @@ uniform float twig_density : hint_range(0.0, 1.0) = 0.0;  // twigs off (dev 2026
 // A bare twig card is this much larger than its leaf card (the spray needs room to read as
 // branches); it grows as the card's leaves go.
 uniform float twig_scale = 1.6;
+// Only the surveyed broadleaf meshes carry the same fork id on all four
+// corners. Existing materials and warm crowns keep the original card hashes.
+uniform bool branch_clusters = false;
 varying vec3 source_world_normal;
 // x = deciduous share, y = snow response of the biome under the card (vegetation_season_local).
 varying vec2 season_local;
@@ -66,7 +69,10 @@ void vertex() {
 	// A card is four consecutive vertices (Everfree build_trees.gd and the Grassy LOD0 cards), so
 	// VERTEX_ID / 4 names the card on all four corners; the root seeds it per tree.
 	float card_hash = vegetation_hash(uint(VERTEX_ID / 4) ^ vegetation_seed(MODEL_MATRIX[3].xyz));
-	leaf_kept = vegetation_leaf_kept(card_hash, leaf_overlap, season_local.x, evergreen, blossom_tree);
+	bool dropping = branch_clusters && season_leaf_drop > .001;
+	float selection = dropping ? vegetation_hash(uint(UV2.x) ^ vegetation_seed(MODEL_MATRIX[3].xyz)) : card_hash;
+	float overlap = dropping ? 1.0 : leaf_overlap;
+	leaf_kept = vegetation_leaf_kept(selection, overlap, season_local.x, evergreen, blossom_tree);
 	leaf_amount = 1.0;
 	twig_card = 0.0;
 	twig_uv = UV;
@@ -86,7 +92,7 @@ void vertex() {
 	}
 	spring_card = vec3(flower, spring.x, spring.z);
 	if ((season_leaf_drop > 0.001 || in_spring) && !evergreen && season_local.x > 0.001) {
-		leaf_amount = vegetation_leaf_amount(vegetation_leaf_life(card_hash, leaf_overlap, season_local.x, evergreen, blossom_tree));
+		if (!dropping) leaf_amount = vegetation_leaf_amount(vegetation_leaf_life(card_hash, leaf_overlap, season_local.x, evergreen, blossom_tree));
 		// Twig cards cast no sun shadow (an orthographic pass): thin twigs barely shade the ground
 		// and the shadow cascades would draw them again several times a frame.
 		if (fract(card_hash * 53.17) < twig_density && PROJECTION_MATRIX[3][3] < 0.5) {

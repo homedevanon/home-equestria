@@ -119,6 +119,11 @@ func _start(parent: Node, world_dir: String) -> bool:
 		var content: Control = _panel.get("content")
 		position = Vector2.ZERO; size = content.size
 		content.add_child(self)
+		# XR is driven by the spatial panel, without desktop shortcut capture.
+		set_process_input(false)
+		set_process_unhandled_input(false)
+		_panel.tree_exiting.connect(close)
+		_panel.visibility_changed.connect(_check_host)
 	else:
 		_layer = CanvasLayer.new(); _layer.name = "PopulationWindowLayer"; _layer.layer = LAYER
 		_layer.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -140,6 +145,9 @@ func _start(parent: Node, world_dir: String) -> bool:
 	var first: Control = _cards.get(_shown[0]) if not _shown.is_empty() else _search
 	first.grab_focus()
 	_redraw()
+	_host.tree_exiting.connect(close)
+	if _host is CanvasItem: _host.visibility_changed.connect(_check_host)
+	_check_host()
 	return true
 
 
@@ -161,6 +169,8 @@ func _fit_window() -> void:
 func close() -> void:
 	if _closed: return
 	_closed = true
+	set_process_input(false)
+	set_process_unhandled_input(false)
 	for node in _silenced:
 		if is_instance_valid(node): node.set_process_input(true)
 	_silenced.clear()
@@ -170,10 +180,11 @@ func close() -> void:
 		_layer.queue_free()
 	else:
 		queue_free()
-	if is_instance_valid(_panel): _panel.call("refresh")
+	if is_instance_valid(_panel) and _panel.is_inside_tree() and not _panel.is_queued_for_deletion(): _panel.call("refresh")
 
 
-func _process(_delta: float) -> void:
+func _check_host() -> void:
+	if _closed: return
 	# The menu that opened it went away (Back, quit to title, the headset panel put down).
 	var gone := not is_instance_valid(_host) or (_host is CanvasItem and not (_host as CanvasItem).is_visible_in_tree())
 	if _panel != null: gone = gone or not is_instance_valid(_panel) or not (_panel as Node3D).is_visible_in_tree()
@@ -566,6 +577,10 @@ func _move_to(region: String) -> void:
 	if _selected.is_empty():
 		_say("Select ponies first, then press a place."); return
 	var ids := PackedStringArray(_selected.keys())
+	var heavy: Array = choices.call("too_heavy", _selected.keys(), region) if choices.has_method("too_heavy") else []
+	if heavy.size() == ids.size():
+		_say("Cloudsdale's clouds hold only ponies with wings: choose pegasi or alicorns for it."); return
+	for id: String in heavy: ids.remove_at(ids.find(id))
 	if region.is_empty(): choices.call("set_not_spawned", ids)
 	else: choices.call("move", ids, region)
 	var many := "%d ponies" % ids.size() if ids.size() != 1 else str((_cards[ids[0]] as Button).tooltip_text)

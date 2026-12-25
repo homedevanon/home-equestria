@@ -9,6 +9,7 @@ var _point := Vector3.INF
 var _phase := "travel"
 var _stay := 60.0
 var _tries := 0
+var reach := 3.0
 var _beat_in := 0.0
 ## What she does, as meta "season_play" while playing (playmates find each other by it).
 var play_kind := ""
@@ -24,22 +25,27 @@ func beat(_ctx: Dictionary) -> void: pass
 
 func finish(_ctx: Dictionary) -> void: pass
 
-func start(ctx: Dictionary) -> bool:
-	var target := str(ctx.step.get("target", ""))
-	_point = ctx.actor.global_position if target.is_empty() else place_point(ctx, target)
-	if not _point.is_finite(): return false
+func destination(ctx: Dictionary, target: String) -> Vector3:
+	var point: Vector3 = ctx.actor.global_position if target.is_empty() else place_point(ctx, target)
+	if not point.is_finite(): return Vector3.INF
 	# Spread out around a shared place instead of all standing on one point.
 	if not target.is_empty():
 		var h := absi(hash(str(ctx.id) + target))
 		var angle := float(h % 360) * PI / 180.0
-		_point += Vector3(cos(angle), 0.0, sin(angle)) * (2.0 + float(h % 5) * 0.5)
+		point += Vector3(cos(angle), 0.0, sin(angle)) * (2.0 + float(h % 5) * 0.5)
 	if ctx.nav.has_method("command_support"):
-		var walkable: Vector3 = ctx.nav.command_support(_point)
-		if walkable.is_finite(): _point = walkable
+		var walkable: Vector3 = ctx.nav.command_support(point)
+		if walkable.is_finite(): point = walkable
+	return point
+
+func start(ctx: Dictionary) -> bool:
+	var target := str(ctx.step.get("target", ""))
+	_point = destination(ctx, target)
+	if not _point.is_finite(): return false
 	if not allowed(ctx, _point): return false
 	claim(ctx)
 	_stay = duration(float(ctx.step.get("minutes", 20.0)))
-	if target.is_empty() or arrived(ctx, _point, 3.0):
+	if target.is_empty() or arrived(ctx, _point, reach):
 		_begin(ctx)
 	else:
 		var far: bool = ctx.actor.global_position.distance_to(_point) > 40.0
@@ -58,10 +64,11 @@ func tick(ctx: Dictionary, delta: float) -> String:
 	var nav: Node = ctx.nav
 	match _phase:
 		"travel":
-			if arrived(ctx, _point, 3.0) or nav.state == nav.State.ARRIVED:
+			if arrived(ctx, _point, reach):
+				if not allowed(ctx, _point): return "failed"
 				_begin(ctx)
 				return "running"
-			if nav.state in [nav.State.UNREACHABLE, nav.State.BLOCKED]:
+			if nav.state in [nav.State.UNREACHABLE, nav.State.BLOCKED, nav.State.ARRIVED]:
 				_tries += 1
 				if _tries > 2: return "failed"
 				nav.go_to(_point, nav.Gait.WALK)

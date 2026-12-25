@@ -1,0 +1,12 @@
+{
+	"actions": {
+		"watch_sunrise": {
+			"weight": 9.5, "handler": "seasonal/gather", "opening": [5.05, 12.45],
+			"hours": [5.0, 12.4], "when": {"event": "summer_sun"},
+			"target": "summer_hall", "minutes": [35, 60],
+			"phrase": "join the Summer Sun Celebration outside {target}", "reasons": "summer_sun"
+		}
+	},
+	"targets": {"summer_hall": {"places": ["landmark:town_hall"]}},
+	"reasons": {"summer_sun": ["for the morning bell", "to see the sun wheel", "to celebrate the start of summer"]}
+}

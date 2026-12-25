@@ -86,11 +86,20 @@ func _inner_radius() -> float:
 	return size * pow(2.0, lods) * 0.85
 
 
+## Camera cell on the finest ring (x, z) and inner radius (y) that the rings were last placed for.
+var _placed_for := Vector3.INF
+
 func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null: return
 	var at := camera.global_position
 	var inner := _inner_radius()
+	# Every ring's step is a multiple of the finest one's. While the camera stays in its cell and the
+	# real ground reaches as far as before, all six rings are where they belong.
+	var step := _spacing[0] * 2.0
+	var cell := Vector3(floorf(at.x / step), inner, floorf(at.z / step))
+	if cell == _placed_for: return
+	_placed_for = cell
 	_material.set_shader_parameter("inner_radius", inner)
 	for i in _levels.size():
 		var s := _spacing[i]; var snap := s * 2.0
@@ -108,6 +117,7 @@ func _build_material() -> bool:
 	var altitude := Image.create_from_data(w, h, false, Image.FORMAT_RF, heights)
 	preload("res://world/terrain/stream_ground.gd").horizon(altitude, "height")
 	preload("res://world/cantertown/ground.gd").horizon(altitude,config)
+	preload("res://world/terrain/shoreline.gd").published(altitude, "horizon")
 	var height_tex := ImageTexture.create_from_image(altitude)
 	var paint := preload("res://world/terrain/gaea_material.gd").paint_texture(config)
 	if paint == null: return false

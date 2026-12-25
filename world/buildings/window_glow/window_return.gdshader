@@ -12,7 +12,7 @@ void vertex() {
     float face = dot(normalize(MODEL_MATRIX[2].xyz), toward_eye / max(d, 0.05));
     float luma = dot(interior_light.rgb, vec3(0.2126, 0.7152, 0.0722));
     float lit = step(1.0, INSTANCE_CUSTOM.w) * (1.0 - smoothstep(0.12, 0.35, luma));
-    amount = lit * smoothstep(0.43, 0.79, face) * smoothstep(1.7, 5.2, d) * (1.0 - smoothstep(39.0, 60.0, d));
+    amount = lit * smoothstep(0.43, 0.79, face) * smoothstep(4.0, 10.0, d) * (1.0 - smoothstep(39.0, 60.0, d));
     if (amount < 0.001) {
         VERTEX = vec3(0.0);
     } else {

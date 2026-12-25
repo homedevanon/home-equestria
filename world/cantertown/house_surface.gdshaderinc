@@ -2,6 +2,9 @@
 global uniform vec4 interior_light;
 uniform float hours = -1.0;
 uniform bool indoors = false;
+#ifdef INTERIOR_PASS
+uniform float daylight_fill = 0.0;
+#endif
 uniform bool avenue = false;
 instance uniform vec4 paint = vec4(1.,1.,1.,0.);
 instance uniform float lamps = 1.0;
@@ -101,7 +104,10 @@ void fragment() {
 	float bounce = .74 + .25 * world_n.y;
 	vec3 dim = mix(min(interior_light.rgb * .192, vec3(.138,.156,.19)),
 		vec3(.036,.045,.071), night);
-	vec3 room = rgb * dim * bounce;
+	// Public halls publish their measured window to floor ratio. The
+	// default stays zero for the furnished residences and palace.
+	vec3 skylight = vec3(1.,.94,.87) * daylight_fill * mix(1.,.14,night);
+	vec3 room = rgb * (dim + skylight) * bounce;
 	glimmer = rgb * (.54 - .38 * night);
 #else
 	vec3 room = indoors ? vec3(0.) : rgb * mix(.034,.014,night);

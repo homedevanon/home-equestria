@@ -134,7 +134,14 @@ static func romantic(said: String) -> bool:
 static func says_yes(speech: String) -> bool:
 	reads += 1
 	var line := lower(speech)
-	return RegEx.create_from_string(YES).search(line) != null and not _any(line, REFUSALS)
+	if refuses(line) or line.contains("?") or line.contains('"') or line.contains("“") or line.contains("”"):return false
+	# Fallback only for a direct assent, never "the answer to that
+	# other thing was yes" or an agreement with a condition.
+	return RegEx.create_from_string("^(oh[,! ]+|well[,! ]+|why[,! ]+)?"+YES+"(?=[,.! ]|$)").search(line.strip_edges())!=null and not _any(line,["\\b(if|unless|but|except|however|provided|hypothetically|instead)\\b"])
+
+
+static func refuses(speech:String)->bool:
+	return _any(lower(speech),REFUSALS)
 
 ## She invites a kiss in her own words, and does not negate it.
 static func invites_kiss(speech: String) -> bool:
@@ -147,6 +154,7 @@ static func asks_out(speech: String) -> bool:
 	reads += 1
 	var line := lower(speech)
 	if not line.contains("?") or _any(line, REFUSALS): return false
+	if _any(line,["\\b(would you like to|do you want to|shall we|could we|can we) (try dating|be a couple)\\b"]):return true
 	for sentence: String in line.split("?", false):
 		if RegEx.create_from_string(HER_ASK).search(sentence) != null and RegEx.create_from_string("\\b(don't|do not|won't|never|not)\\b").search(sentence) == null: return true
 	return false
@@ -169,14 +177,20 @@ static func he_proposes(said: String) -> bool:
 	return _his_sentence(said, HIS_PROPOSAL)
 
 static func _his_sentence(said: String, pattern: String) -> bool:
-	for sentence: String in RegEx.create_from_string("[.!?\\n]+").sub(lower(said), "|", true).split("|", false):
-		if RegEx.create_from_string(pattern).search(sentence) != null and RegEx.create_from_string("\\b(don't|do not|won't|never|not|no longer|stop)\\b").search(sentence) == null: return true
-	return false
+	# One complete question, with an optional direct address and a
+	# trailing expression of affection. A later caveat invalidates it.
+	var line:=lower(said.strip_edges())
+	if line.count("?")!=1:return false
+	var tail:=line.get_slice("?",1).strip_edges()
+	if not tail.is_empty() and (not _any(tail,ROMANTIC) or _any(tail,REFUSALS) or RegEx.create_from_string("\\b(but|unless|except|however|instead|if)\\b").search(tail)!=null):return false
+	var sentences:=RegEx.create_from_string("[.!\\n]+").sub(line.get_slice("?",0), "|", true).split("|",false)
+	if sentences.is_empty():return false
+	var direct:="^([a-z]+( [a-z]+)?, )?((do you |would you |will you |can we |should we |shall we |can you |could you )?(want to |like to |please )?)"
+	return RegEx.create_from_string(direct+pattern+"(,? please)?$").search(sentences[-1].strip_edges())!=null
 
-## Faces that show romance on her (hybrid_mare/face_poses.gd: "affectionate" draws heart eyes and a
-## blush). Her reply wearing one is a warm moment, like a romance tag (thread 43714868: "She literally
-## looked at me blushing with heart shaped pupils" and the game refused the kiss).
-const WARM_FACES := ["affectionate"]
+
+## Kept for old readers. Expressions never grant permission for contact.
+const WARM_FACES := []
 
 ## An outing or date invitation in her words (for a generated offer she voiced without its tag).
 static func invites(speech: String) -> bool:

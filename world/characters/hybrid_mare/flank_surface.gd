@@ -26,13 +26,20 @@ func _init(body:MeshInstance3D,marks:Array[Vector3])->void:
 	var key:=[body.mesh,body.skin,marks[0],marks[1]]
 	if not _source_cache.has(key):_source_cache[key]=_gather(body,marks)
 	source=_source_cache[key]
-	# Flatten once; no dictionaries or Variant conversions in the skinning loop.
-	for vertex:Dictionary in source.vertices:
-		_rest_positions.append(vertex.position);_rest_normals.append(vertex.normal)
+	# Flatten once per body shape; no dictionaries or Variant conversions in the skinning loop. The
+	# packed arrays below are only read, so every pony of the shape holds the same ones.
+	if not source.has("flat"):
+		for vertex:Dictionary in source.vertices:
+			_rest_positions.append(vertex.position);_rest_normals.append(vertex.normal)
+			_offsets.append(_bones.size())
+			for influence:Vector2 in vertex.influence:
+				_bones.append(int(influence.x));_weights.append(influence.y)
 		_offsets.append(_bones.size())
-		for influence:Vector2 in vertex.influence:
-			_bones.append(int(influence.x));_weights.append(influence.y)
-	_offsets.append(_bones.size());_indices=source.indices
+		source.flat=[_rest_positions,_rest_normals,_offsets,_bones,_weights]
+	else:
+		var flat:Array=source.flat
+		_rest_positions=flat[0];_rest_normals=flat[1];_offsets=flat[2];_bones=flat[3];_weights=flat[4]
+	_indices=source.indices
 	_positions.resize(_rest_positions.size());_normals.resize(_rest_positions.size())
 	faces.resize(_indices.size());vertex_normals.resize(_indices.size())
 

@@ -132,6 +132,8 @@ func _on_stt_completed(result: int, code: int, _headers: PackedStringArray, body
 		return
 	if is_feedback:
 		handle_feedback(text)
+	elif preload("res://world/characters/magic/spell_words.gd").route(host,heard,true):
+		return
 	else:
 		# "Minuet" -> "Minuette" before routing, so the right pony is addressed and nobody corrects his spelling.
 		var respelled: String = VOCABULARY.correct(text)
@@ -170,7 +172,10 @@ func _on_speech_state(value: String) -> void:
 
 ## Button down takes the floor immediately, before any microphone samples arrive.
 func _on_talk_pressed() -> void:
-	if not host.floor_held() and not dictating(): host.interrupt()
+	# An idle microphone press is the beginning of an answer. Creating
+	# a phantom turn here used to invalidate the question just heard.
+	if host.floor_held() or dictating():return
+	if host.state!="idle" or (host.get("group")!=null and host.group.active()):host.interrupt()
 
 
 ## Letter dictation (docs/LETTERS_PLAN_2026_10_29.md section 7): while a `letter_dictation` node

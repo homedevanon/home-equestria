@@ -66,8 +66,54 @@ func route(label: String, destination: Vector3) -> bool:
 	trace(label + "-final")
 	nav.stay()
 	return success
+
+## Observe the actual animation in body space. A frozen stand translated
+## along the same arc has zero lift, even if collision and arrival pass.
+const FK := preload("res://world/characters/locomotion/limb_solver.gd")
+var air := {"climb":Vector2.ZERO,"wake":Vector2.ZERO}
+func measure_fold(key: String) -> void:
+	if pony.corrected_pose.is_empty() or pony.profile.legs.size()!=4: return
+	var pose: Array[Transform3D] = FK.forward_kinematics(pony.profile.parents,pony.corrected_pose,pony._model_frame)
+	var lift := Vector2.ZERO
+	for i in 4:
+		var leg: Dictionary = pony.profile.legs[i]
+		lift[i/2] += .5*(pose[leg.end].origin.y-float(leg.end_height))
+	var peak: Vector2 = air[key]
+	air[key] = peak.max(lift)
+
+func sole_only(query: PhysicsShapeQueryParameters3D, collider: Object, foot: Vector3) -> bool:
+	var mark: Vector3 = tower.bed_side()
+	if not foot.is_equal_approx(mark) or not is_instance_valid(collider): return false
+	if collider!=tower.get_node_or_null("../TowerRoom/ContinuousTowerStair/ContinuousTowerStair_col"): return false
+	var contacts := pony.get_world_3d().direct_space_state.collide_shape(query,32)
+	if contacts.is_empty(): return false
+	for point: Vector3 in contacts:
+		if not point.is_equal_approx(mark): return false
+	return true
+
+func contact_controls() -> void:
+	var mark: Vector3 = tower.bed_side()
+	var floor_body: StaticBody3D = tower.get_node("../TowerRoom/ContinuousTowerStair/ContinuousTowerStair_col")
+	var head: StaticBody3D = tower.bed.get_node("Solid")
+	var query := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius=.08
+	query.shape=ball
+	query.collision_mask=1
+	query.exclude=[pony.get_rid()]
+	query.transform=Transform3D(Basis.IDENTITY,mark+Vector3.UP*.072)
+	var space := pony.get_world_3d().direct_space_state
+	var contacts := space.intersect_shape(query,32)
+	check(contacts.any(func(hit: Dictionary) -> bool: return hit.collider==floor_body) and not sole_only(query,floor_body,mark),"reject eight millimetres of penetration into endpoint")
+	var hold := head.shape_find_owner(1)
+	query.transform=Transform3D(Basis.IDENTITY,head.to_global(head.shape_owner_get_transform(hold).origin))
+	contacts=space.intersect_shape(query,32)
+	check(contacts.any(func(hit: Dictionary) -> bool: return hit.collider==head and int(hit.shape)==1) and not sole_only(query,head,mark),"reject headboard overlap during landing")
+	print("TOWER_CONTACT_CONTROLS ",contacts.size()," samples")
+
 func observe_bed_hop(label: String) -> void:
 	if not pony.motion_paused: return
+	measure_fold(label)
 	var collision: CollisionShape3D = pony._collision
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = collision.shape; query.transform = collision.global_transform
@@ -78,11 +124,17 @@ func observe_bed_hop(label: String) -> void:
 		# Authored bed shape0 is mattress support; shape1 is the headboard and is NOT excluded.
 		if collider == mattress and int(hit.shape) == 0:
 			mattress_contacts += 1; continue
-		# The hop begins/ends on the floor. Ignore only its first/last2cm vertical contact.
-		if collider is Node and str(collider.name).contains("Floor") and absf(pony.global_position.y-tower.bed_side().y) < .02: continue
+		# The joined landing is part of the staircase. At the very end
+		# of a wake a tangent capsule can report its sole in contact.
+		# Require the actual authored endpoint and coincident contact
+		# pairs there. Earlier steps, an edge, or penetration still fail.
+		if label=="wake" and sole_only(query,collider,pony.global_position):
+			print("TOWER_SOLE_SUPPORT at ",tower.bed_side())
+			continue
 		var detail := label + ":" + (str(collider.get_path()) if collider is Node else str(collider)) + ":shape=" + str(hit.shape)
 		if detail not in bed_hop_contacts: bed_hop_contacts.append(detail)
 func bed_cycle() -> bool:
+	contact_controls()
 	var population := BedPopulation.new(); population.home = tower; world.add_child(population)
 	var rest := preload("res://world/life/night_rest.gd").new(); world.add_child(rest)
 	rest.population = population; rest.set_physics_process(false)
@@ -112,6 +164,12 @@ func bed_cycle() -> bool:
 		if not pony.sleeping and not pony.motion_paused and pony.posture_status().settled and pony.global_position.distance_to(tower.bed_side()) < .2:
 			woke = true; break
 	check(woke,"actual NightRest wake stands on assigned bedside floor")
+	check((-pony.global_basis.z).dot((tower.bed_side()-tower.bed.global_position).slide(Vector3.UP).normalized())>.89,"steps face forward off the footboard")
+	check(not pony.has_meta("bed_transfer"),"release completed transfer")
+	for direction: String in air:
+		var lift: Vector2=air[direction]
+		print("TOWER_HOOF_LIFT ",direction," ",lift)
+		check(lift.x>.1 and lift.y>.08,direction+" visibly folds both pairs of legs")
 	check(bed_hop_contacts.is_empty(),"bed hop controller clearance: "+str(bed_hop_contacts))
 	print("TOWER_PONY_BED_CONTACTS mattress_support=",mattress_contacts," other=",bed_hop_contacts)
 	rest.queue_free(); population.queue_free()
@@ -169,6 +227,12 @@ func run() -> void:
 		" clearance=", pony.profile.clearance, " step_height=", pony.profile.step_height, " native=", nav.native_follow)
 	check(is_equal_approx(pony.body_scale, actor_scale), "actual selected production body scale applied")
 	check(nav.native_follow, "actual native follower available")
+	if "--check-refusal" in OS.get_cmdline_user_args():
+		var night:=preload("res://world/life/night_rest.gd")
+		check(not tower.fits(pony.profile) and not night.door_fits(tower,pony),"oversize profile excluded by approach")
+		check(not nav._has_target and not pony.has_meta("bed_transfer"),"no transfer or walk started")
+		await finish()
+		return
 	if not ground_only: check(tower.fits(pony.profile), "unchanged Ponka Po profile fits authored route")
 	check(HOUSE.at(self, pony.global_position) == bakery, "initial actor settles on actual bakery floor")
 	if ground_only:

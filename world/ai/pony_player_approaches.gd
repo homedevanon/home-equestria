@@ -121,6 +121,9 @@ func tick(d: Node, delta: float) -> void:
 	_tick = .5
 	if knocked and active():
 		advance(d); return
+	if is_instance_valid(d.get("companion_brain")) and d.companion_brain.quiet_requested():
+		if active(): end(d)
+		return
 	if not bool(d.config.get_value("player_approaches/enabled", true)) or not preload("res://world/ai/ai_config.gd").background_allowed(d.config):
 		end(d); return
 	if active():

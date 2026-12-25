@@ -26,8 +26,11 @@ const FACING_WALK_TIMEOUT := 10.0
 const LOCAL_WAIT_SECONDS := LLM.LOCAL_TIMEOUT + 30.0
 ## A pony Anon talked with this recently is still in his conversation (_group_candidates).
 const CHAT_PARTNER_SECONDS := 120.0
+## A passenger on another pony's back joins this share of the turns Anon has with the pony carrying him.
+const PASSENGER_CHIME := 0.75
 
 var host: Node
+var _program_exchange:=-1
 var _ambient_roll_wait := 1.0
 var _heard_serial := 0
 ## Why the exchange stopped being valid (empty while valid), and why the last group reply was not
@@ -117,6 +120,18 @@ func _clear_group() -> void:
 	host._prefetch_result = {}
 
 
+## The pony whose back he sits on, while he can talk from up there; null for everyone else. His ride
+## (spike_ride sr_*) keeps him busy for walks and errands, not for words. Hopping up or down, someone's
+## hands on him, or a mount who is held or out of sight, leaves the ordinary rule in place.
+static func _carried_by(node: Node3D) -> Node3D:
+	if not node.has_method("sr_seated") or not bool(node.call("sr_seated")): return null
+	var mount: Variant = node.get("sr_mount")
+	if not is_instance_valid(mount) or not mount is Node3D or not (mount as Node3D).is_visible_in_tree(): return null
+	if (mount as Node3D).has_method("is_held") and bool(mount.call("is_held")): return null
+	if node.has_method("contact_interruption_reason") and str(node.call("contact_interruption_reason")) != "": return null
+	return mount
+
+
 func _group_candidates(first: String) -> Array[String]:
 	var ids: Array[String] = []
 	if not bool(host.config.get_value("group_conversations/enabled", true)) or first == "": return ids
@@ -125,7 +140,7 @@ func _group_candidates(first: String) -> Array[String]:
 		var node: Variant = host.characters[id].node
 		if not is_instance_valid(node) or not node.is_inside_tree() or not node.is_visible_in_tree(): continue
 		if node.has_method("is_held") and node.is_held(): continue
-		if node.has_method("action_interruption_reason") and node.action_interruption_reason() != "": continue
+		if node.has_method("action_interruption_reason") and node.action_interruption_reason() != "" and _carried_by(node) == null: continue
 		var distance: float = host.awareness.point(node).distance_to(host.awareness.point(host.player_head))
 		if distance <= GROUP.RANGE: candidates.append({"id": id, "distance": distance})
 	candidates.sort_custom(func(a, b): return a.distance < b.distance)
@@ -139,7 +154,14 @@ func _group_candidates(first: String) -> Array[String]:
 	# before, every pony in earshot joined, turned to him and was held, and long chats drew a crowd.
 	if not bool(host._address.get("everyone", false)):
 		var addressed: Array = host._address.get("addressed", [])
-		offered = offered.filter(func(item: Dictionary) -> bool: return item.id == first or item.id in addressed or item.id in companions or _in_chat(item.id) or _mentioned(item.id))
+		offered = offered.filter(func(item: Dictionary) -> bool:
+			if item.id == first or item.id in addressed: return true
+			var mount := _carried_by(host.characters[item.id].node)
+			if mount != null:
+				# He chimes in when Anon talks with the pony under him, never in another pony's turn.
+				if not _mentioned(item.id) and (mount != host.characters[first].node or randf() >= PASSENGER_CHIME): return false
+			elif item.id not in companions and not _in_chat(item.id) and not _mentioned(item.id): return false
+			return not host.awareness.has_method("implicit_listener") or host.awareness.implicit_listener(first, item.id))
 	offered.sort_custom(func(a, b):
 		var rank_a := 0 if a.id == first else (1 if _mentioned(a.id) else (2 if a.id in companions else 3))
 		var rank_b := 0 if b.id == first else (1 if _mentioned(b.id) else (2 if b.id in companions else 3))
@@ -152,7 +174,8 @@ func _group_candidates(first: String) -> Array[String]:
 			if not host.awareness.can_hear(node, host.characters[id].node, GROUP.RANGE): compatible = false; break
 		if compatible: ids.append(candidate.id)
 		if ids.size() == GROUP.MAX_MEMBERS: break
-	return ids if not ids.is_empty() and ids[0] == first else []
+	if not ids.is_empty() and ids[0] != first: ids.clear()
+	return ids
 
 
 ## Named in his line, by any name she answers to ("Derpy" for Derpy Hooves, "Dash", "Pinky").
@@ -203,6 +226,8 @@ func _begin_group(ids: Array[String], ambient := false) -> void:
 		# The exchange's clock starts when its request is sent, not while it queued behind another.
 		host.group.started_at = host._now()
 		_hold_members()
+	var programs:Variant=host.get("companion_brain")
+	_program_exchange=host._turn_id if not ambient and programs!=null and programs.has_method("group_program") and programs.group_program() else -1
 	if not _complete_group(host._group_prompt(), [{"role":"user", "content":request}], host._on_group_reply.bind(host._turn_id)):
 		if host.group.ambient: host._finish_silence()
 		else: host._fail("llm busy")
@@ -334,6 +359,12 @@ func _on_group_reply(text: String, error: String, turn: int) -> void:
 		dropped_why = "a newer turn started" if turn != host._turn_id else ("the exchange ended" if not host.group.active() else "state is " + str(host.state))
 		print("[ai] group reply dropped (%s): %s" % [dropped_why, text.strip_edges().left(80)])
 		return
+	var programs: Variant = host.get("companion_brain")
+	var writing:bool=_program_exchange==turn and turn>=0
+	if writing and (programs==null or not programs.has_method("group_program") or not programs.group_program()):
+		host._finish_silence()
+		return
+	if programs != null: text = programs.extract(text,true,error.is_empty())
 	if error == LLM.OUTPUT_LIMIT_ERROR:
 		# A script cut off at the output limit keeps its complete lines (tester 2026-10-20: ambient
 		# chats showed "group llm: model output limit reached"). Ponies chatting among themselves do
@@ -369,11 +400,16 @@ func _on_group_reply(text: String, error: String, turn: int) -> void:
 	var contexts := {}
 	for id in host.group.members:
 		host.awareness.sample(id, host.characters[id].node, host.characters, host.player_head, host._now(), host._earshot(id), true)
-		contexts[id] = host.actions.context(id, host._action_targets(id))
+		# A second action tag in the spoken line must not bypass a
+		# rejected program or compete with an accepted one.
+		contexts[id] = {"capabilities":[],"locations":[],"targets":{},"callable_ponies":[]} if writing else host.actions.context(id, host._action_targets(id))
 	text = host.take_story_notes(text, true)
 	var decoded: Dictionary = host.group.decode(text, turn, contexts, true)
 	if host.group.ambient and text.strip_edges() == "[silence]": decoded = {"beats":[]}
 	if decoded.has("fallback"):
+		if writing:
+			host._fail("No addressed group response")
+			return
 		if host._repair_response(text, "Write each beat as its own line: speaker_id: spoken words [tags].", true): return
 		if host.group.ambient:
 			# Legacy plain text remains an opener, not a distant reply to the player.
@@ -412,7 +448,7 @@ func _on_group_reply(text: String, error: String, turn: int) -> void:
 	var said := {}
 	for beat in decoded.beats:
 		if bool(beat.get("silent_travel", false)): continue
-		var missing := INTENT.missing(host._player_text, beat.speech, beat.actions) if not host.group.ambient else ""
+		var missing := INTENT.missing(host._player_text, beat.speech, beat.actions) if not host.group.ambient and (programs == null or not programs.staged(beat.speaker_id)) else ""
 		if not missing.is_empty():
 			if host._repair_response(text, missing, true): return
 			host._fail("Accepted trip lacks travel action"); return
@@ -592,6 +628,9 @@ func _audience(source: Node3D) -> Array[String]:
 
 
 func _record_heard(speaker_id: String, listener_id: String, text: String, audience: Array[String]) -> void:
+	if speaker_id == "player" and host.awareness.has_method("remember_listeners"):
+		var addressed: Array = host.group.members if host.group.active() else [listener_id]
+		host.awareness.remember_listeners(addressed.filter(func(id: String) -> bool: return id in audience))
 	_heard_serial += 1
 	var event := {"id":_heard_serial, "speaker_id":speaker_id, "listener_id":listener_id, "text":text}
 	for id in audience:
@@ -609,6 +648,7 @@ func _record_heard(speaker_id: String, listener_id: String, text: String, audien
 
 func _tick_ambient(delta: float) -> void:
 	if host.player_approaches.active(): return
+	if is_instance_valid(host.get("companion_brain")) and host.companion_brain.quiet_requested(): return
 	host._ambient_wait = maxf(0.0,host._ambient_wait-delta)
 	if host._ambient_wait > 0.0 or host.state != "idle" or host.speech.state == "hearing":
 		_ambient_roll_wait = 1.0; return

@@ -5,6 +5,7 @@ extends RefCounted
 
 const REACH := 2.5
 const HAND_REACH := .48
+const NEAR := preload("res://world/inventory/near_things.gd")
 
 static func record(anchor: Node3D, slot: Node3D, floor_y: float, clear: float) -> void:
 	if not anchor.has_meta("book_rows"): anchor.set_meta("book_rows", {})
@@ -52,7 +53,7 @@ static func aim(tree: SceneTree, origin: Vector3, direction: Vector3, placing: b
 	if not origin.is_finite() or not direction.is_finite() or direction.length_squared() < .5: return {}
 	var result := {}
 	var nearest := reach
-	for shelf: Node3D in tree.get_nodes_in_group("book_shelves"):
+	for shelf: Node3D in NEAR.of(tree, &"book_shelves", origin):
 		if not _near(shelf, origin, nearest): continue
 		var inverse := shelf.global_transform.affine_inverse()
 		var local := inverse * origin

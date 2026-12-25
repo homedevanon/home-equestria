@@ -24,6 +24,7 @@ func _ready() -> void:
 		var tent: Node3D = get_node_or_null(path)
 		if tent != null:
 			tent.rotation.y = 0.0
+	preload("res://world/shop/book_stall.gd").install(get_node_or_null("Town/Market") as Node3D)
 	# The fixed rubbish bins in the market and at Anon's door (player board card 69).
 	var bins := preload("res://world/props/rubbish_bins.gd").new()
 	bins.name = "RubbishBins"

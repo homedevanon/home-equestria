@@ -27,7 +27,8 @@ func bind(actor: CharacterBody3D, pause_ground := true) -> void:
 	pony = actor
 	for bone_name in ["pony_neck1", "pony_neck2", "pony_head"]:
 		_neck_bones.append(pony.skeleton.find_bone(bone_name))
-	standing = pony.corrected_pose.duplicate()
+	# A wings-only preview may be the very first pose written by a fresh rig.
+	standing = pony.corrected_pose.duplicate() if pony.corrected_pose.size() == pony.profile.rest.size() else pony.profile.rest.duplicate()
 	if pause_ground: pony.motion_paused = true
 	pony.animation.pause()
 	var modified := FileAccess.get_modified_time(SOURCE)

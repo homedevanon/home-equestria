@@ -107,11 +107,12 @@ const EVENTS := {
 	# landing: the fast trot's diagonal pair lands 39-51 ms apart at clip speed 1 and clip-tier
 	# ponies play up to 1.6x (24 ms), so the per-pony gap only stops same-tick duplicates.
 	# A full cue replaces its farthest voice for a nearer footfall (the player's own pony and the
-	# closest mare are never silenced by the crowd behind them).
-	"env_hoofstep": {"streams": HOOF_SOFT, "materials": HOOF_MATERIALS, "volume_db": -16.0, "distance": 18.0, "cooldown": .02, "concurrency": 4, "priority": 1, "pitch_min": .94, "pitch_max": 1.06, "replace_farthest": true},
-	"env_hoof_wade": {"streams": HOOF_WATER, "volume_db": -18.0, "distance": 18.0, "cooldown": .1, "concurrency": 3, "priority": 1, "pitch_min": .92, "pitch_max": 1.06},
+	# closest mare are never silenced by the crowd behind them). Hooves are 10 dB louder since
+	# 25 December 2026 (Anon: "turn them up i want to hear them more in game").
+	"env_hoofstep": {"streams": HOOF_SOFT, "materials": HOOF_MATERIALS, "volume_db": -6.0, "distance": 18.0, "cooldown": .02, "concurrency": 4, "priority": 1, "pitch_min": .94, "pitch_max": 1.06, "replace_farthest": true},
+	"env_hoof_wade": {"streams": HOOF_WATER, "volume_db": -8.0, "distance": 18.0, "cooldown": .1, "concurrency": 3, "priority": 1, "pitch_min": .92, "pitch_max": 1.06},
 	"env_land": {"streams": GRASS, "materials": FOOT_MATERIALS, "volume_db": -15.0, "distance": 18.0, "cooldown": .25, "concurrency": 2, "priority": 1, "pitch_min": .86, "pitch_max": .94},
-	"env_hoof_land": {"streams": HOOF_SOFT, "materials": HOOF_MATERIALS, "volume_db": -16.0, "distance": 18.0, "cooldown": .25, "concurrency": 2, "priority": 1, "pitch_min": .90, "pitch_max": .98},
+	"env_hoof_land": {"streams": HOOF_SOFT, "materials": HOOF_MATERIALS, "volume_db": -6.0, "distance": 18.0, "cooldown": .25, "concurrency": 2, "priority": 1, "pitch_min": .90, "pitch_max": .98},
 	"env_jump": {"streams": CLOTH, "volume_db": -23.0, "distance": 6.0, "cooldown": .35, "concurrency": 2, "priority": 1},
 	"env_splash": {"streams": SPLASH, "volume_db": -17.0, "distance": 18.0, "cooldown": .4, "concurrency": 2, "priority": 2},
 	"env_wade": {"streams": SPLASH, "volume_db": -23.0, "distance": 10.0, "cooldown": .85, "concurrency": 2, "priority": 1},

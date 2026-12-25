@@ -34,6 +34,10 @@ void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(right * max(size.x, size.z), 0.0),
 		vec4(up * size.y, 0.0), vec4(toward * size.z, 0.0), vec4(centre, 1.0));
 }
+// 128 square single-channel views of the actual six bare trees.
+uniform sampler2D branch_silhouette : filter_linear_mipmap, repeat_disable;
+uniform bool has_silhouette = false;
+
 void fragment() {
 	vec4 color = texture(atlas, (UV + atlas_cell) / vec2(8.0, 3.0));
 	float green = vegetation_green_mask(color.rgb);
@@ -58,7 +62,15 @@ void fragment() {
 		kept = far.x;
 		bloom_kind = far.y;
 	}
-	if (kept < 0.5) {
+	vec2 mask_coord = (UV + atlas_cell) / vec2(8.0, 3.0);
+	vec2 mask_dx = dFdx(mask_coord);
+	vec2 mask_dy = dFdy(mask_coord);
+	if (has_silhouette && !evergreen && season_leaf_drop >= .99999 && season_local.x >= .90) {
+		float edge = clamp(log2(max(.001, 128.0 * max(length(mask_dx * vec2(8., 3.)), length(mask_dy * vec2(8., 3.))))), 0., 4.);
+		float wood = textureLod(branch_silhouette, mask_coord, edge).r;
+		ALPHA = min(1., wood * (.82 + .145 * edge));
+		ALBEDO = season_snow_albedo(vec3(.21,.154,.108), season_snow_cover * season_local.y * .1);
+	} else if (kept < 0.5) {
 		// Bare twigs where the leaves have fallen.
 		vec4 twig = vegetation_twig_lace(twig_q, twig_dx, twig_dy, uint(plant_seed), 0.6);
 		ALBEDO = season_snow_albedo(twig.rgb, vegetation_twig_snow(1.0 - UV.y * 1.3, season_local.y, 0.0) * 0.4);

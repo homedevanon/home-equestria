@@ -16,13 +16,15 @@ var index:int
 var retry:=.0
 var sitting:=false
 var restored:=false
+var managed:=false
 var bench_back:StaticBody3D
 
 static func executors(game:Node,pony:Node3D)->Array[Node]:
 	var pool:Array[Node]=[]
 	var director:=game.get("director") as Node
-	if not is_instance_valid(director):return pool
-	var actions:=director.get("actions") as Node
+	var actions:=director.get("actions") as Node if is_instance_valid(director) else null
+	var service:=game.get("companions") as Node
+	if not is_instance_valid(actions) and is_instance_valid(service):actions=service.get("actions") as Node
 	if not is_instance_valid(actions):return pool
 	for unit:Node in actions.executors.values():
 		if is_instance_valid(unit) and unit.actor==pony:pool.append(unit)
@@ -77,6 +79,11 @@ func board(line:Node,pony:Node3D,place:Node3D,coach:int,slot:int,resuming:bool)-
 	follow=nav.get("_follow_target")
 	restored=resuming
 	if resuming:follow=line.rider.body
+	if managed:
+		# Ground control is reacquired only after alighting, if the same
+		# agreement still exists. Leaving on the train cancels it locally.
+		previous_owner=""
+		follow=null
 	for unit in executors(line.game,actor):
 		paused.append({"node":unit,"on":unit.is_physics_processing()})
 		unit.set_physics_process(false)

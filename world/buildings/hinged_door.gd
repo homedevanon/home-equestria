@@ -29,6 +29,11 @@ const PASSAGE_LEASE_MS := 6000
 const PASSAGE_QUEUE_RANGE := 18.0
 const WATER_MASK := 1 << 15
 var _passage_owner := 0
+var _obstruction_owner := 0
+var _obstruction_body := 0
+var _obstruction_start := 0
+var _obstruction_last := 0
+var _obstruction_asked := false
 var _passage_order := 0
 var _passage_crossing := false
 var _close_after_passage:=false:
@@ -136,10 +141,26 @@ func _holding_point(pony: Node3D, entering: bool, outside: Vector3, inside: Vect
 	var exclude: Array[RID] = []
 	if pony is CollisionObject3D: exclude.append(pony.get_rid())
 	var space := get_world_3d().direct_space_state
+	# The gap between two waiting places says nothing about the line from
+	# an approaching guest to the ramp. Keep that whole diagonal free,
+	# including the distance at which a waiting walker stops at her place.
+	var claim: Dictionary = _visitors.get(_passage_owner, {})
+	var owner: Node3D = claim.actor.get_ref() if claim.has("actor") else null
+	var corridor := entering and is_instance_valid(owner) and owner != pony and bool(claim.get("entering", false))
+	var toward := Vector2(base.x, base.z)
+	var start := Vector2(owner.global_position.x, owner.global_position.z) if corridor else toward
+	var other: Resource = owner.get("profile") if corridor else null
+	var width := radius + (float(other.radius) if other != null else radius) + .43
+	var near_side := -1.0 if (pony.global_position - base).dot(side) < 0.0 else 1.0
 	for ring in range(1, 5):
-		for sign_: float in [-1.0, 1.0]:
+		for sign_: float in [near_side, -near_side]:
 			for depth: float in [.8, 1.8]:
-				var candidate := base + side * (ring * spacing * sign_) + forward * (depth if not entering else -depth)
+				var lateral := ring * spacing + (.40 if entering else .0)
+				var candidate := base + side * (lateral * sign_) + forward * (depth if not entering else -depth)
+				if corridor:
+					var point := Vector2(candidate.x, candidate.z)
+					var nearest := Geometry2D.get_closest_point_to_segment(point, start, toward) if start != toward else toward
+					if nearest.distance_to(point) < width: continue
 				var centre := Vector3.INF
 				var supported := true
 				for offset: Vector3 in [Vector3.ZERO, Vector3(radius,0,0), Vector3(-radius,0,0), Vector3(0,0,radius), Vector3(0,0,-radius)]:
@@ -449,6 +470,15 @@ func palm_push(side: String, point: Vector3) -> bool:
 	return true
 
 ## Desktop: three raps. True when it counts as a knock.
+func knock_from_pony(pony: Node3D) -> bool:
+	if not is_instance_valid(pony) or not pony.is_inside_tree() or not is_instance_valid(get_tree()): return false
+	if is_instance_valid(holder) or opening_angle() > SHUT: return false
+	if pony.global_position.distance_to(handle_world()) > 2.4 or not knock(): return false
+	if pony.has_method("door_gesture"): pony.door_gesture(self)
+	_rap_times(3)
+	return true
+
+
 func knock_from_desktop() -> bool:
 	if is_instance_valid(holder) or opening_angle() > SHUT: return false
 	_rap_times(3)
@@ -464,6 +494,8 @@ func knock() -> bool:
 	var now := Time.get_ticks_msec() / 1000.0
 	if now < _knock_ready or opening_angle() > SHUT or not is_inside_tree(): return false
 	_knock_ready = now + 4.0
+	var company := get_tree().get_first_node_in_group(&"pony_companions")
+	if company != null and company.get("neighbours") != null: company.neighbours.knock(self)
 	return true
 
 ## VR: a fist reaching the shut leaf fast is a rap (its own sound); two within 1.5 s are a knock
@@ -523,14 +555,22 @@ func _physics_process(delta: float) -> void:
 	var leaf_transform: Transform3D = get_parent().global_transform * Transform3D(Basis(Vector3.UP,next*swing_direction).scaled(scale),position)
 	query.transform=leaf_transform*$LeafCollision.transform
 	query.collision_mask=2048|(1<<17)|(2 if next < opening_angle() else 0);query.exclude=[get_rid()];query.margin=.001
-	if not get_world_3d().direct_space_state.intersect_shape(query,1).is_empty():
+	var contacts := get_world_3d().direct_space_state.intersect_shape(query,1)
+	if not contacts.is_empty():
+		if next > opening_angle():
+			if _makes_room(contacts[0].collider): return
+			_obstructed(contacts[0].collider)
 		if not is_instance_valid(holder):target=opening_angle()
 		return
 	# The added solid pulls must respect the same occupied-doorway stop as the leaf.
 	for collision: CollisionShape3D in _pull_collisions:
 		query.shape = collision.shape
 		query.transform = leaf_transform * collision.transform
-		if not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
+		contacts = get_world_3d().direct_space_state.intersect_shape(query, 1)
+		if not contacts.is_empty():
+			if next > opening_angle():
+				if _makes_room(contacts[0].collider): return
+				_obstructed(contacts[0].collider)
 			if not is_instance_valid(holder):target=opening_angle()
 			return
 	if next > opening_angle(): _allow_opening_pony_overlap(leaf_transform)
@@ -539,6 +579,33 @@ func _physics_process(delta: float) -> void:
 	if next>.001 and not _nav_open:_nav_open=true;add_to_group("open_house_doors")
 	if _shut and next>=SHUT:_shut=false;_play(OPEN_SOUND)
 	elif not _shut and next<=.001:_shut=true;_play(CLOSE_SOUND)
+
+## True when whoever stands in the way of the opening leaf has just moved a little out of it, and the
+## leaf may try again in the next tick. A door of the valley stops at him (world/cloudsdale/leaf.gd).
+func _makes_room(_other: Node) -> bool: return false
+
+## A held door, a closing leaf and a brief brush never prompt the player.
+## Repeated contacts during the same opening attempt produce one local
+## request. The existing collision response still owns every motion.
+func _obstructed(other: Node) -> void:
+	if _passage_owner == 0 or is_instance_valid(holder) or not is_instance_valid(other):return
+	var frame := Engine.get_physics_frames()
+	var rate := Engine.physics_ticks_per_second
+	if _obstruction_owner != _passage_owner or _obstruction_body != other.get_instance_id() or frame - _obstruction_last > rate * .4:
+		_obstruction_owner = _passage_owner
+		_obstruction_body = other.get_instance_id()
+		_obstruction_start = frame
+		_obstruction_asked = false
+	_obstruction_last = frame
+	if _obstruction_asked or frame - _obstruction_start < rate * .75:return
+	_obstruction_asked = true
+	var entry: Dictionary = _visitors.get(_passage_owner, {})
+	if not entry.has("actor"):return
+	var visitor: Node3D = entry.actor.get_ref()
+	if not is_instance_valid(visitor):return
+	var company := get_tree().get_first_node_in_group(&"pony_companions")
+	if is_instance_valid(company) and company.get("neighbours") != null and company.neighbours.has_method("blocked_door"):
+		company.neighbours.blocked_door(visitor, self, other)
 
 const OVERLAP_REFRESH := 0.2
 var _overlap_wait := 0.0

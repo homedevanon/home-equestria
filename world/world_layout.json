@@ -1,5 +1,5 @@
 {
-  "_adjacent_why": "pairs allowed to touch: canon neighbours (Horseville/orchards/Everfree/Zecora) and Cloudsdale, which floats 600 m above whatever is under it.",
+  "_adjacent_why": "pairs allowed to touch: canon neighbours (Horseville/orchards/Everfree/Zecora) and Cloudsdale, which floats 850 m above whatever is under it.",
   "_comment": "World frame for the 15 km Equestria (WORLD.md). Centres are world metres (+X east, -Z north). Native zones carry a zone-local footprint (xmin,zmin,xmax,zmax); zones.json origins are derived by tools/world_layout.py --write-zones. Generated regions are placed by canon pixel through `canon`. footprint_source approx = to be measured by tools/inspect_zone.gd --footprint when the zone is stitched (Phase 3).",
   "adjacent": [
     [
@@ -264,7 +264,7 @@
       ],
       "center": [
         -40.0,
-        -40.0,
+        7.0,
         1000.0
       ],
       "footprint": [
@@ -448,24 +448,24 @@
         240.0
       ],
       "center": [
-        220.0,
-        450.0,
-        -3670.0
+        -700.0,
+        710.0,
+        -1560.0
       ],
-      "elevation": 600.0,
+      "elevation": 860.0,
       "flight_only": true,
       "footprint": [
-        -500.0,
-        -470.0,
-        700.0,
-        280.0
+        -400.0,
+        -350.0,
+        400.0,
+        350.0
       ],
       "footprint_source": "meshes: Buildings/Clouds/Cylinder Platforms bounds; platform level ~150 local",
       "id": "cloudsdale",
       "kind": "sky_city",
       "lighting": "sky",
       "name": "Cloudsdale",
-      "radius": 750.0
+      "radius": 450.0
     },
     {
       "_note": "placed in tools/layout_lab.gd",
@@ -476,7 +476,7 @@
       ],
       "center": [
         4220.0,
-        300.0,
+        158.9,
         -3910.0
       ],
       "elevation": 300.0,
@@ -488,6 +488,10 @@
       ],
       "footprint_source": "meshes: POIs/ski lifts/cafe bounds; ground ~0 local",
       "id": "crystal_mountains",
+      "spawn": [
+        4208.0,
+        -4168.0
+      ],
       "kind": "range",
       "lighting": "snow",
       "name": "Crystal Mountains",
@@ -676,6 +680,11 @@
         "depth": 140.0
       },
       "id": "galloping_gorge",
+      "spawn": [
+        -2768.0,
+        -3464.0
+      ],
+      "population_radius": 40.0,
       "kind": "gorge",
       "lighting": "default",
       "name": "Galloping Gorge",
@@ -713,6 +722,11 @@
       ],
       "generated": {},
       "id": "smokey_mountains",
+      "spawn": [
+        -4520.0,
+        -1408.0
+      ],
+      "population_radius": 40.0,
       "kind": "range",
       "lighting": "default",
       "name": "Smokey Mountains",
@@ -733,6 +747,11 @@
         "flatten": true
       },
       "id": "vanhoover",
+      "spawn": [
+        -5144.0,
+        -2680.0
+      ],
+      "population_radius": 40.0,
       "kind": "city",
       "lighting": "default",
       "name": "Vanhoover",
@@ -771,6 +790,11 @@
       ],
       "generated": {},
       "id": "luna_bay",
+      "spawn": [
+        -6424.0,
+        -2152.0
+      ],
+      "population_radius": 40.0,
       "kind": "bay",
       "lighting": "default",
       "name": "Luna Bay",
@@ -784,7 +808,7 @@
       ],
       "center": [
         -3870.0,
-        0.0,
+        -10.9,
         1850.0
       ],
       "generated": {
@@ -829,6 +853,11 @@
       ],
       "generated": {},
       "id": "san_palomino",
+      "spawn": [
+        -2624.0,
+        3504.0
+      ],
+      "population_radius": 40.0,
       "kind": "desert",
       "lighting": "desert",
       "name": "San Palomino Desert",
@@ -883,7 +912,7 @@
       ],
       "center": [
         450.0,
-        0.0,
+        -9.0,
         4040.0
       ],
       "generated": {},
@@ -906,6 +935,11 @@
       ],
       "generated": {},
       "id": "badlands",
+      "spawn": [
+        5304.0,
+        3416.0
+      ],
+      "population_radius": 40.0,
       "kind": "badlands",
       "lighting": "desert",
       "name": "Badlands",
@@ -924,6 +958,11 @@
       ],
       "generated": {},
       "id": "hayseed_swamps",
+      "spawn": [
+        5312.0,
+        1752.0
+      ],
+      "population_radius": 40.0,
       "kind": "swamp",
       "lighting": "swamp",
       "name": "Hayseed Swamps",
@@ -942,6 +981,11 @@
       ],
       "generated": {},
       "id": "forbidden_jungle",
+      "spawn": [
+        5496.0,
+        4560.0
+      ],
+      "population_radius": 40.0,
       "kind": "jungle",
       "lighting": "swamp",
       "name": "Forbidden Jungle",
@@ -955,11 +999,16 @@
       ],
       "center": [
         -980.0,
-        0.0,
+        -74.1,
         5410.0
       ],
       "generated": {},
       "id": "arimaspi_territory",
+      "spawn": [
+        56.0,
+        4560.0
+      ],
+      "population_radius": 40.0,
       "kind": "scrub",
       "lighting": "desert",
       "name": "Arimaspi Territory",
@@ -1018,6 +1067,11 @@
       ],
       "generated": {},
       "id": "horseshoe_bay",
+      "spawn": [
+        6864.0,
+        576.0
+      ],
+      "population_radius": 40.0,
       "kind": "bay",
       "lighting": "default",
       "name": "Horseshoe Bay",
@@ -1114,6 +1168,11 @@
       ],
       "generated": {},
       "id": "yaket_range",
+      "spawn": [
+        7920.0,
+        -5960.0
+      ],
+      "population_radius": 40.0,
       "kind": "range",
       "lighting": "snow",
       "name": "Yaket Range",

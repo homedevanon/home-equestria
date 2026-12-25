@@ -15,6 +15,7 @@ extends Node
 ## - {"id", "kind": "door_lanterns"}: a second kit wall lantern on the other side of every house
 ##   door that has one (mirrored across the doorway; furnish_lamps.gd mount check and its window
 ##   rule), a few houses per LANTERN_PERIOD. Skipped when Seasonal effects is Off.
+const FESTIVAL_BELL := preload("res://world/events/festival_bell.gd")
 const KIT_LAMP := preload("res://world/props/lamps/kit_lamp.gd")
 const FURNISH_LAMPS := preload("res://world/interiors/furnish_lamps.gd")
 const FURNITURE_ASSETS := preload("res://world/interiors/furniture_assets.gd")
@@ -112,6 +113,15 @@ func take_down(event_id: String) -> void:
 
 func _put_up(event: Dictionary, town: Node3D) -> void:
 	var id := str(event.get("id", ""))
+	# A town can finish streaming its authored hall after the scenery root.
+	# Wait before attaching any pieces so retry never duplicates an installation.
+	var hall: Node3D
+	for piece: Variant in event.decor:
+		if piece is Dictionary and piece.get("kind") == "hall_trim":
+			hall = get_tree().get_first_node_in_group("town_hall_rooms") as Node3D
+			if not is_instance_valid(hall) or hall.is_queued_for_deletion():
+				_retry()
+				return
 	var holder := Node3D.new()
 	holder.name = "SeasonalDecor_" + id
 	town.add_child(holder)
@@ -121,6 +131,19 @@ func _put_up(event: Dictionary, town: Node3D) -> void:
 		var piece: Dictionary = value
 		if str(piece.get("kind", "scene")) == "door_lanterns":
 			if _effects_level() > 0: _queue_lanterns(holder)
+		elif piece.get("kind") == "hall_trim":
+			var path := str(piece.get("scene", ""))
+			if not ResourceLoader.exists(path, "PackedScene"): continue
+			var trim := load(path) as PackedScene
+			if trim == null: continue
+			var frame := trim.instantiate()
+			if not frame is Node3D:
+				frame.free()
+				continue
+			holder.add_child(frame)
+			frame.global_transform = hall.global_transform.orthonormalized()
+			if piece.get("id") == "sun_bell":
+				FESTIVAL_BELL.new().place(frame, _calendar(), id)
 		else:
 			_place_scene(holder, town, piece)
 	print("[decor] %s up: %d pieces, %d door lanterns queued" % [id, holder.get_child_count(), _queue.size()])

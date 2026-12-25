@@ -18,8 +18,11 @@ extends Node
 ## Without a camera (headless tests) every pony stays HERO, so nothing else changes.
 ## One crowd per SceneTree, created lazily by the first pony (`for_pony`).
 
-const CROWD_PROFILE := preload("res://tools/crowd_cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
+const CROWD_PROFILE := preload("res://world/performance/cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
 const SIM_CORE := preload("res://world/characters/crowd/sim_core_policy.gd")
+## The walk grid of the sky city while it is open (world/cloudsdale/ways.gd). A pony up there never
+## takes the height of the land below for her floor.
+static var cloud_grid: Node
 ## Rollback (2026-11-18): false restores the old per-frame view test. Measured before: 24 µs a frame
 ## for ~47 ponies (script profiler, town street, ~470 FPS). Same test, same order, same result; the
 ## pony position is read through a typed Node3D reference (refreshed with the members in rank()),
@@ -312,10 +315,6 @@ func _ready() -> void:
 	if at >= 0 and at + 1 < args.size() and args[at + 1] == "off": _idle_far_beat = false
 	var deep_at := args.find("--deep-far-beat")
 	if deep_at >= 0 and deep_at + 1 < args.size() and args[deep_at + 1] == "off": _deep_far_beat = false
-	# FAR off-beat skip A/B (pony_locomotion.gd TICK_SKIP).
-	at = args.find("--tick-skip")
-	if at >= 0 and at + 1 < args.size() and args[at + 1] == "off":
-		load("res://world/characters/locomotion/pony_locomotion.gd").tick_skip_enabled = false
 
 
 ## Quality tiers: every pony stays present in every tier (dev 2026-09-29: "all ponies should be
@@ -586,15 +585,26 @@ func _on_pony_seen() -> void:
 ## Floor height under `position` from the walk grid (no physics ray): the span nearest
 ## `near_y`, NAN when the column is unknown.
 func floor_y(position: Vector3, near_y: float) -> float:
-	if not is_instance_valid(_service):
-		_service = get_tree().get_first_node_in_group("pony_navigation") if is_inside_tree() else null
-		if _service == null or not (_service is WalkGridService):
-			_service = null
-			return WorldTerrain.instance.height_at(position) if is_instance_valid(WorldTerrain.instance) else NAN
+	if cloud_grid != null and is_instance_valid(cloud_grid) and cloud_grid.serves(position):
+		return WalkGrid.nearest_height(cloud_grid.grid.snapshot(), WalkGrid.column(position), near_y, 1.5)
+	if not _grid_ready():
+		return WorldTerrain.instance.height_at(position) if is_instance_valid(WorldTerrain.instance) else NAN
 	var best := WalkGrid.nearest_height(_service.grid.snapshot(), WalkGrid.column(position), near_y, 1.5)
 	if not is_finite(best) and is_instance_valid(WorldTerrain.instance):
 		best = WorldTerrain.instance.height_at(position)
 	return best
+
+
+func covered_floor(at:Vector3,hit_y:float,land_y:float,body:Resource)->bool:
+	return _grid_ready() and WalkGrid.dry_cover(_service.grid.snapshot(),at,hit_y,land_y,body)
+
+
+func _grid_ready()->bool:
+	if not is_instance_valid(_service):
+		_service = get_tree().get_first_node_in_group("pony_navigation") if is_inside_tree() else null
+		if _service == null or not (_service is WalkGridService):
+			_service = null
+	return _service is WalkGridService
 
 
 ## Godot 4.5 MeshStorage keeps the previous skinned vertices only if the

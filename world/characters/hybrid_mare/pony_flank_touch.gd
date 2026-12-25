@@ -1,6 +1,6 @@
 extends Node3D
 ## Swept palm hitboxes in the native body frame, independent of gaze/render LOD.
-const CROWD_PROFILE := preload("res://tools/crowd_cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
+const CROWD_PROFILE := preload("res://world/performance/cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
 const DOCK := preload("res://world/characters/hybrid_mare/hybrid_dock.gd")
 const HITCH := preload("res://world/debug/hitch_monitor.gd")
 const FADE_SECONDS := 18.0

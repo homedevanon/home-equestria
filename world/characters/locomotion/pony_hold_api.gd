@@ -31,7 +31,15 @@ static func begin_grab(pony: Node, grip: String, world_target: Vector3, player_h
 
 
 static func begin_two_hand_grab(pony: Node, left_target: Vector3, right_target: Vector3, player_head: Vector3) -> void:
-	pony.begin_grab("chest", (left_target + right_target) * 0.5, player_head)
+	var center:Vector3=(left_target+right_target)*.5
+	if pony._held and pony.carry.active:
+		# Another hand shares the same lift. Keep the leg blend, sway,
+		# physical reaction timer and safe release point through the change.
+		pony.carry.grip_name="chest"
+		pony.carry.look_target=player_head
+		pony._hold_target=center
+	else:
+		pony.begin_grab("chest", center, player_head)
 	pony._hand_targets = {"left_chest": left_target, "right_chest": right_target}
 
 

@@ -2184,16 +2184,9 @@
         1.0,
         1.0
       ],
-      "rect": [
-        0,
-        960,
-        96,
-        96
-      ],
       "identity": "res://world/characters/background/nurse_redheart.tres",
       "source": "res://world/characters/background/marks/nurse_redheart.png",
       "blank": false,
-      "source_sha256": "3b56fa6650e4e8d4addad5648dad19b98dc2d2004d020cd1fcf1a47db37cfce1",
       "upright_bounds": [
         16,
         16,
@@ -2203,7 +2196,14 @@
       "icon_art_size": [
         88,
         88
-      ]
+      ],
+      "rect": [
+        0,
+        960,
+        96,
+        96
+      ],
+      "source_sha256": "33df411bd1a07b01b3fd440622949a95ae834c303f3dde1e3a241da6b477242c"
     },
     "octavia_melody": {
       "name": "Octavia Melody",
@@ -3828,6 +3828,236 @@
         88,
         51
       ]
+    },
+    "zecora": {
+      "name": "Zecora",
+      "coat": [
+        0.69999999,
+        0.69999999,
+        0.73000002,
+        1.0
+      ],
+      "identity": "res://world/characters/zecora/zecora.tres",
+      "source": null,
+      "blank": true,
+      "upright_bounds": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "icon_art_size": [
+        1,
+        1
+      ],
+      "rect": [
+        384,
+        1632,
+        96,
+        96
+      ]
+    },
+    "spike": {
+      "name": "Spike",
+      "coat": [
+        0.77249998,
+        0.60780001,
+        0.73329997,
+        1.0
+      ],
+      "identity": "res://world/characters/spike/spike.tres",
+      "source": null,
+      "blank": true,
+      "upright_bounds": [
+        0,
+        0,
+        1,
+        1
+      ],
+      "icon_art_size": [
+        1,
+        1
+      ],
+      "rect": [
+        480,
+        1632,
+        96,
+        96
+      ]
+    },
+    "sunset_shimmer": {
+      "name": "Sunset Shimmer",
+      "coat": [
+        1.0,
+        0.79215688,
+        0.32941177,
+        1.0
+      ],
+      "identity": "res://world/characters/background/sunset_shimmer.tres",
+      "source": "res://world/characters/background/marks/sunset_shimmer.png",
+      "blank": false,
+      "upright_bounds": [
+        16,
+        16,
+        517,
+        615
+      ],
+      "icon_art_size": [
+        74,
+        88
+      ],
+      "rect": [
+        576,
+        1632,
+        96,
+        96
+      ],
+      "source_sha256": "0a268e7334bff0e5dcfb653d9d76b5026aaf21312185c6b1e08f7363b757e92a"
+    },
+    "teacherlee": {
+      "name": "Teacherlee",
+      "coat": [
+        0.75294119,
+        0.35686275,
+        0.57254905,
+        1.0
+      ],
+      "identity": "res://world/characters/background/teacherlee.tres",
+      "source": "res://world/characters/background/marks/teacherlee.png",
+      "blank": false,
+      "upright_bounds": [
+        16,
+        16,
+        168,
+        183
+      ],
+      "icon_art_size": [
+        80,
+        88
+      ],
+      "rect": [
+        672,
+        1632,
+        96,
+        96
+      ],
+      "source_sha256": "1ef4aeb6b7d5797bb81ca3afcb55f9bc57008c98bc0c9cbe32b9f5ff50af486b"
+    },
+    "coco_pommel": {
+      "name": "Coco Pommel",
+      "coat": [
+        0.98431373,
+        0.95686275,
+        0.87450981,
+        1.0
+      ],
+      "identity": "res://world/characters/background/coco_pommel.tres",
+      "source": "res://world/characters/background/marks/coco_pommel.png",
+      "blank": false,
+      "upright_bounds": [
+        5,
+        5,
+        507,
+        252
+      ],
+      "icon_art_size": [
+        88,
+        43
+      ],
+      "rect": [
+        0,
+        1728,
+        96,
+        96
+      ],
+      "source_sha256": "74aaf7a9979ffdfd198d7fc24819ba7f3d5265b6d75d93b9aa5bbbd365acc32d"
+    },
+    "fleur_dis_lee": {
+      "name": "Fleur Dis Lee",
+      "coat": [
+        0.98039216,
+        0.98039216,
+        0.98039216,
+        1.0
+      ],
+      "identity": "res://world/characters/background/fleur_dis_lee.tres",
+      "source": "res://world/characters/background/marks/fleur_dis_lee.res",
+      "blank": false,
+      "upright_bounds": [
+        2,
+        2,
+        34,
+        32
+      ],
+      "icon_art_size": [
+        88,
+        83
+      ],
+      "rect": [
+        96,
+        1728,
+        96,
+        96
+      ],
+      "source_sha256": "b1081da13ccd9cb125be46a623f5063cab4e238e3ff6cc4b9e683e2f6ff4323a"
+    },
+    "marble_pie": {
+      "name": "Marble Pie",
+      "coat": [
+        0.76078433,
+        0.80392158,
+        0.80392158,
+        1.0
+      ],
+      "identity": "res://world/characters/background/marble_pie.tres",
+      "source": "res://world/characters/background/marks/marble_pie.png",
+      "blank": false,
+      "upright_bounds": [
+        66,
+        66,
+        578,
+        638
+      ],
+      "icon_art_size": [
+        79,
+        88
+      ],
+      "rect": [
+        192,
+        1728,
+        96,
+        96
+      ],
+      "source_sha256": "2cffda9c1056b653f7365fa812971194880222db0a6e0bf77706a5641658af4f"
+    },
+    "tree_hugger": {
+      "name": "Tree Hugger",
+      "coat": [
+        0.72549021,
+        0.87450981,
+        0.50196075,
+        1.0
+      ],
+      "identity": "res://world/characters/background/tree_hugger.tres",
+      "source": "res://world/characters/background/marks/tree_hugger.png",
+      "blank": false,
+      "upright_bounds": [
+        3,
+        5,
+        508,
+        609
+      ],
+      "icon_art_size": [
+        74,
+        88
+      ],
+      "rect": [
+        288,
+        1728,
+        96,
+        96
+      ],
+      "source_sha256": "08c1d0aa0f97c4c0ab86e1bf715ca276aee6ff1d78899af827b89a41704d8498"
     }
   }
 }

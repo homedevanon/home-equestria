@@ -1,6 +1,7 @@
 extends Node3D
 ## Installed only on the close, furnished shell. Every transform is relative to its own
 ## building. Calls from the two hands and the desktop carry the same point of contact.
+const SHARED:=preload("res://world/household/shared_control.gd")
 const SURFACE := preload("res://world/household/surfaces.gd")
 const MOVE := preload("res://world/household/motion.gd")
 const LABELS := preload("res://world/household/labels.gd")
@@ -22,6 +23,10 @@ var doc: Dictionary
 var rows := {}
 var items := {}
 var parts := {}
+var _shelves:Array[String]=[]
+var _progressive:=false
+var _steps:Array[Callable]=[]
+var _next:=0
 var state := {}
 var instruments := {}
 var timers := {}
@@ -42,38 +47,78 @@ var _note_key:=""
 var _eyes: Array[Node3D]=[]
 var _lights: Array[Node3D]=[]
 
-func setup(home: Node3D, site: String, saved: Dictionary, inventory: Node=null) -> void:
+func setup(home: Node3D, site: String, saved: Dictionary, inventory: Node=null, progressive:=false) -> void:
+	begin(home,site,saved,inventory,progressive)
+	while not build():pass
+
+## The same work for an approach on foot: begin() once, then build() until it says true. Each call makes one fitting,
+## in the order setup() always had. Nobody finds the room in its groups before it is whole.
+func begin(home: Node3D, site: String, saved: Dictionary, inventory: Node=null, progressive:=false) -> void:
+	set_process(false)
+	_progressive=progressive
 	art=home
 	addr=site
 	state=saved
 	ui=inventory
 	clock=get_node_or_null("/root/TimeOfDay")
 	doc=art.get_meta("home")
-	add_to_group("furnished_spaces")
-	add_to_group("fixed_controls")
 	shape=SURFACE.shell(self,doc)
 	for spec:Dictionary in doc.features:
-		var id:String=spec.group
-		if doc.id=="09" and id=="Light_0_3":spec.vertical=true
-		rows[id]=spec
-		items[id]=SURFACE.connect_piece(self,spec)
-		parts[id]=[]
-	# Each mobile child is authored in house space. Set its rest pose after parenting to the fitting.
-	for id:String in doc.pieces:
-		var source:Dictionary=doc.pieces[id]
-		var owner_id:String=source.get("parent",id)
-		if not items.has(owner_id):continue
-		var m:=home.get_node_or_null(NodePath(id)) as MeshInstance3D
-		if m!=null:
-			var rule:=MOVE.connect_visual(items[owner_id],m,source)
-			parts[owner_id].append(rule)
-	for id:String in rows:
-		_install(id)
-		CUPBOARDS.install(self,id)
-		WORKSHOP.installed(self,id)
+		if doc.id=="09" and spec.group=="Light_0_3":spec.vertical=true
+		rows[spec.group]=spec
+		_steps.append(_fit.bind(spec))
+	for id:String in doc.pieces:_steps.append(_hang.bind(id))
+	for id:String in rows:_steps.append(_finish.bind(id))
+
+func build()->bool:
+	if _next<_steps.size():
+		_steps[_next].call()
+		_next+=1
+		return false
+	_steps.clear()
+	_next=0
 	_sync_windows()
 	clock_tick()
+	add_to_group("furnished_spaces")
+	add_to_group("fixed_controls")
 	_update_activity()
+	return true
+
+## Everything is made, only the last call of build() is left.
+func nearly()->bool:
+	return _next>=_steps.size()
+
+## Show a house that was built out of sight. Each book slot hears that, and every shelf would lay out its batch again.
+func reveal()->void:
+	var shelves:Array[Node]=[]
+	for body:Node in items.values():
+		for child:Node in body.get_children():
+			if child.is_in_group("book_shelves") and not child.has_meta(&"stock_pending"):shelves.append(child)
+	for shelf:Node in shelves:shelf.set_meta(&"stock_pending",true)
+	art.show()
+	for shelf:Node in shelves:shelf.remove_meta(&"stock_pending")
+
+func _fit(spec:Dictionary)->void:
+	var id:String=spec.group
+	var control:=SHARED.new() if art.has_meta("venue") and SHARED.supports(spec) else null
+	items[id]=SURFACE.connect_piece(self,spec,control)
+	parts[id]=[]
+
+# Each mobile child is authored in house space. Set its rest pose after parenting to the fitting.
+func _hang(id:String)->void:
+	var source:Dictionary=doc.pieces[id]
+	var owner_id:String=source.get("parent",id)
+	if not items.has(owner_id):return
+	var m:=art.get_node_or_null(NodePath(id)) as MeshInstance3D
+	if m!=null:
+		var rule:=MOVE.connect_visual(items[owner_id],m,source)
+		parts[owner_id].append(rule)
+
+func _finish(id:String)->void:
+	_install(id)
+	CUPBOARDS.install(self,id)
+	WORKSHOP.installed(self,id)
+	if items[id] is SHARED:items[id].install(self,id)
 
 func bind_inventory(inventory: Node) -> void:
 	if ui == inventory: return
@@ -106,6 +151,8 @@ func _install(id:String) -> void:
 		body.add_child(player)
 		player.setup(body,action,parts[id],ui)
 		instruments[id]=player
+	elif action=="post_slot" and art.has_meta("venue"):
+		preload("res://world/letters/courier/post_slot.gd").install(body,o.get("slot"))
 	elif action=="telescope":
 		var scope:=TELESCOPE.new()
 		scope.name="OpticalView"
@@ -115,10 +162,8 @@ func _install(id:String) -> void:
 		body.add_child(scope)
 		_eyes.append(scope)
 	elif action in ["bookcase","book_bins"]:
-		var dy:=float(o.height)+.014
-		var prefix:=addr+":"+id
-		if o.has("shelf"):SHELVES.cabinet(body,o.shelf,prefix)
-		SHELVES.stack(body,Transform3D(Basis.IDENTITY,Vector3(-float(o.width)*.27,dy,.0)),prefix,2,Vector3(.167,.042,.239))
+		if _progressive:_shelves.append(id)
+		else:_bind_books(id)
 	elif action=="orrery" and active(id):running[id]=true
 	elif action=="drape" and active(id):_curtain(id,true,false)
 	elif action in ["fruit","herb"] and int(state.get(id,-1))==day():
@@ -137,10 +182,34 @@ func _install(id:String) -> void:
 			if action=="pot_shelf" or action=="book_bins":
 				SURFACE.box(latch,Vector3(-float(o.width)*.259,float(o.height)+.076,-.04),Vector3(.441*float(o.width),.192,.331))
 
+func _bind_books(id:String)->void:
+	var o:Dictionary=rows[id]
+	var body:Node3D=items[id]
+	var dy:=float(o.height)+.014
+	var prefix:=addr+":"+id
+	if o.has("shelf"):SHELVES.cabinet(body,o.shelf,prefix)
+	SHELVES.stack(body,Transform3D(Basis.IDENTITY,Vector3(-float(o.width)*.27,dy,.0)),prefix,2,Vector3(.167,.042,.239))
+
+
+func has_pending_books()->bool:
+	return not _shelves.is_empty()
+
+
+## Only the far approach opts into staged loading. Allocate complete
+## cases in order, with stable keys. A close arrival needs every slot now.
+func stock_pending(immediate:bool)->bool:
+	if _shelves.is_empty():return false
+	while not _shelves.is_empty():
+		_bind_books(_shelves.pop_front())
+		if not immediate:break
+	return true
+
+
 func day()->int:
 	return int(clock.day) if is_instance_valid(clock) else 0
 
 func active(id:String) -> bool:
+	if rows[id].has("recital") and items[id] is SHARED:return is_instance_valid(items[id].concert)
 	return bool(state.get(id,rows[id].action in ["lamp","pendant","lamp_table"]))
 
 func _toggle(id:String)->bool:
@@ -150,6 +219,10 @@ func _toggle(id:String)->bool:
 
 func prompt(id:String,point:Vector3,handle:="")->String:
 	if not rows.has(id):return ""
+	if has_meta("company_wash"):
+		var wash_action: Node=get_meta("company_wash")
+		if is_instance_valid(wash_action) and wash_action.accepts(items[id]):return wash_action.label(items[id])
+	if rows[id].has("recital") and items[id] is SHARED:return items[id].title()
 	if _note_key==id and Time.get_ticks_msec()<_note_until:return _notice
 	var o:Dictionary=rows[id]
 	if timers.has(id):return timers[id].prompt()
@@ -238,6 +311,7 @@ func _sync_windows()->void:
 				for p:Dictionary in parts[key]:p.node.set_instance_shader_parameter("lamps",1. if lit else 0.)
 
 func _wash(key:String,kind:String)->bool:
+	if items[key].has_meta("drinking"):return false
 	var on:=not active(key)
 	if kind in ["shower","bath"]:
 		if on:
@@ -290,6 +364,10 @@ func use_control(key:String,inventory:Node,side:String,point:Vector3,handle:="")
 		CUPBOARDS.use(self,key,drawer)
 		return true
 	if action in OPENINGS:return _opening(key)
+	if body is SHARED:return body.move_control(true)
+	if has_meta("company_wash"):
+		var wash_action: Node=get_meta("company_wash")
+		if is_instance_valid(wash_action) and wash_action.accepts(body):return wash_action.use(body)
 	if action in FAUCETS:return _wash(key,action)
 	if o.get("privacy",false):
 		MOVE.parts(pieces,_toggle(key),true,"private")
@@ -319,7 +397,8 @@ func use_control(key:String,inventory:Node,side:String,point:Vector3,handle:="")
 			var on:=_toggle(key)
 			MOVE.parts(pieces,on)
 			AUDIO.play_at(body,"burner" if action=="hearth" else "cover")
-			if action=="wardrobe" and on and is_instance_valid(ui) and ui.has_method("_open_clothes"):ui._open_clothes()
+			if action=="wardrobe" and on:
+				preload("res://world/customization/thread/station.gd").request(ui,body,point,addr+"."+key)
 		"pottery":
 			return bool(load("res://world/pottery/kiln.gd").open(ui,body,true,"",pieces))
 		"glaze":
@@ -341,6 +420,13 @@ func use_control(key:String,inventory:Node,side:String,point:Vector3,handle:="")
 			return bool(load("res://world/cooking/book.gd").open(ui,origin,heat_parts,action=="pantry"))
 		"fruit":return _inventory(key,"food:orchard-pear" if o.crop=="Pears" else "food:apricot","Pear" if o.crop=="Pears" else "Apricot",true)
 		"herb":return _inventory(key,"food:spices","Fresh herbs",true)
+		"directory":
+			if preload("res://world/cantertown/venues/directory.gd").open(ui,body):return true
+			notice(key,"The map is unavailable.")
+			return false
+		"post_slot":
+			notice(key,"Bring a finished letter and aim at the brass opening.")
+			return true
 		"letters":return _inventory(key,"goods:paper-cream","Writing paper")
 		"harp","piano":return instruments[key].use(ui,side,point)
 		"telescope":
@@ -348,13 +434,16 @@ func use_control(key:String,inventory:Node,side:String,point:Vector3,handle:="")
 			if view.looking():view.stop()
 			elif is_instance_valid(ui) and ui.get("camera") and side=="desktop":view.start(ui.camera)
 			else:notice(key,"Lean into the eyepiece.")
-		"orrery":
-			if _toggle(key):running[key]=true
-			else:running.erase(key)
-			AUDIO.play_at(body,"select")
-			_update_activity()
+		"orrery":switch_orrery(key)
 		_:return WORKSHOP.use_fitting(self,key,ui,side,point)
 	return true
+
+func switch_orrery(key:String)->void:
+	if _toggle(key):running[key]=true
+	else:running.erase(key)
+	AUDIO.play_at(items[key],"select")
+	_update_activity()
+
 
 func clock_tick() -> void:
 	if not clock:return
@@ -388,6 +477,8 @@ func _process(delta:float)->void:
 
 func busy()->bool:
 	if not wash.session.is_empty():return true
+	for activity in ["company_wheel","company_music","company_wash"]:
+		if has_meta(activity): return true
 	if is_instance_valid(ui) and ui.has_node("WorkSurface"):
 		var source:Node=ui.get_node("WorkSurface").source
 		if is_instance_valid(source) and is_ancestor_of(source):return true

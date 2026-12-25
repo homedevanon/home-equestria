@@ -6,7 +6,9 @@ extends RefCounted
 
 const HOUSE := preload("res://world/buildings/house_interior.gd")
 const PLACES := preload("res://world/navigation/place_directory.gd")
+const SLOT := preload("res://world/navigation/formation_slot.gd")
 const ROSTER_PLACEMENT := preload("res://world/navigation/roster_placement.gd")
+const SKY_WAYS := preload("res://world/cloudsdale/ways.gd")
 
 
 static func _flat(a: Vector3, b: Vector3) -> float:
@@ -72,9 +74,55 @@ static func command_target_visible(nav: Node, who: Node3D) -> bool:
 
 static func command_target_floor(nav: Node, at: Vector3) -> Vector3:
 	var pony: CharacterBody3D = nav.pony
-	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * .2, at - Vector3.UP * 4, 1)
+	var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * .2, at - Vector3.UP * 4, SKY_WAYS.mask(nav))
 	var hit := pony.get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.position if not hit.is_empty() else Vector3.INF
+
+
+## An outdoor contact step may leave the moving Terrain3D collision
+## window when the player walks away. Only a detached clip actor with
+## matching sampled, dry terrain may continue. Never infer a bridge,
+## building, landing, swimming surface or a path across unknown ground.
+static func contact_floor(nav:Node,at:Vector3,lift:=1.)->Vector3:
+	var hit:Vector3=nav.command_target_floor(at+Vector3.UP*lift)
+	if hit.is_finite():return hit
+	var pony:=nav.get("pony") as CharacterBody3D
+	var land:=WorldTerrain.instance
+	if not is_instance_valid(pony) or not is_instance_valid(land) or not at.is_finite():return Vector3.INF
+	if land.terrain==null or land.terrain.collision_mode!=1 or not (nav.get("_service") is WalkGridService):return Vector3.INF
+	if PhysicsServer3D.body_get_space(pony.get_rid()).is_valid() or not pony.grounded():return Vector3.INF
+	if is_instance_valid(pony.get("moving_support")) or pony.get_meta("loft_route",false) or pony.has_meta("seated"):return Vector3.INF
+	if pony.global_position.distance_squared_to(at)>1. or _inside_home(pony.get_tree(),at):return Vector3.INF
+	var ground:float=land.height_at(at)
+	if not is_finite(ground) or absf(at.y-ground)>pony.profile.step_height or absf(pony.global_position.y-ground)>pony.profile.step_height:return Vector3.INF
+	if land.normal_at(at).y<cos(deg_to_rad(pony.profile.max_slope_degrees)):return Vector3.INF
+	if not _mapped_contact(nav._service.grid.snapshot(),at,ground,pony.profile):return Vector3.INF
+	return Vector3(at.x,ground,at.z)
+
+
+static func _mapped_contact(data:Dictionary,at:Vector3,ground:float,body:Resource)->bool:
+	var c:=WalkGrid.column(at)
+	var cell:=WalkGrid.sample(data,Vector3i(c.x,0,c.y))
+	if not WalkGrid.allowed(cell,WalkGrid.profile(body)) or not is_finite(ground):return false
+	if not is_finite(cell.height) or not is_finite(cell.water) or cell.water>.001 or cell.flags&(WalkGrid.WATER|WalkGrid.EDGE|WalkGrid.ROOF) or absf(cell.height-ground)>.052:return false
+	return WalkGrid.sample(data,Vector3i(c.x,1,c.y)).is_empty()
+
+
+## A horizontal sweep across even a gentle uphill grade can first
+## touch the floor we are already standing on. Require a second clear
+## full capsule sweep above that contact plus support at both ends.
+## The real motor still performs ordinary collision and floor checks.
+static func walkable_segment(nav:Node,pony:CharacterBody3D,travel:Vector3)->bool:
+	var hit:=KinematicCollision3D.new()
+	if not pony.test_move(pony.global_transform,travel,hit,.001,false,8):return true
+	if travel.length()>.5 or not pony.is_on_floor() or pony.get_floor_normal().y<.985:return false
+	for i in hit.get_collision_count():
+		if hit.get_normal(i).y<.985 or absf(hit.get_position(i).y-pony.global_position.y)>.025:return false
+	var end:=pony.global_position+travel
+	for point:Vector3 in [end,pony.global_position.lerp(end,.5)]:
+		var floor:Vector3=nav.command_target_floor(point+Vector3.UP*.3)
+		if not floor.is_finite() or absf(floor.y-pony.global_position.y)>.025:return false
+	return nav.house_travel.controller_clear(pony,end)
 
 
 ## Final sub-half-metre step after a supported activity route has arrived.
@@ -82,11 +130,23 @@ static func command_contact_approach(nav: Node, destination: Vector3) -> bool:
 	if nav._movement_refused("command_contact_approach") or not destination.is_finite(): return false
 	var pony: CharacterBody3D = nav.pony
 	if not pony.grounded() or pony.global_position.distance_to(destination) > .5: return false
-	var floor: Vector3 = nav.command_target_floor(destination + Vector3.UP)
+	var floor: Vector3 = contact_floor(nav,destination)
 	if not floor.is_finite() or absf(floor.y - pony.global_position.y) > float(pony.profile.step_height): return false
 	var travel := floor - pony.global_position
 	travel.y = 0.0
-	if pony.test_move(pony.global_transform, travel): return false
+	# Clip locomotion deliberately detaches the rigid body from Jolt.
+	# Sweep its real capsule in world space, as at a doorway. Never put
+	# the body back in physics just to probe the last few centimetres.
+	var shape := pony.get("_collision") as CollisionShape3D
+	if not PhysicsServer3D.body_get_space(pony.get_rid()).is_valid() or (shape!=null and shape.disabled):
+		# A clip actor is supported by the terrain, outside Jolt. Sweep
+		# along the measured grade. A purely horizontal capsule clips a
+		# gentle uphill floor. Still reject a gap, curb or obstacle.
+		var middle:=pony.global_position.lerp(floor,.5)
+		var support:Vector3=contact_floor(nav,middle,.26)
+		if not support.is_finite() or absf(support.y-middle.y)>.045:return false
+		if not nav.house_travel.controller_clear(pony,floor): return false
+	elif not walkable_segment(nav,pony,travel): return false
 	nav.stay()
 	nav.target = floor; nav._live_goal = floor; nav._contact_approach = floor
 	nav._has_target = true; nav._needs_path = false
@@ -103,6 +163,20 @@ static func command_support(nav: Node, at: Vector3) -> Vector3:
 	return service.closest(at, nav.pony.profile, .8)
 
 
+## A path request has priority over speculative sampling. While an
+## outdoor chunk is cold the actual clear footprint can nominate a
+## goal, without declaring the corridor to it walkable.
+static func command_floor_slot(nav:Node, at:Vector3, leader:Vector3)->Vector3:
+	var p:CharacterBody3D=nav.pony
+	if not at.is_finite() or not is_instance_valid(p) or not p.is_inside_tree():return Vector3.INF
+	var point:Vector3=nav.command_target_floor(at+Vector3.UP*.35)
+	if not point.is_finite() or absf(point.y-leader.y)>.45:return Vector3.INF
+	if is_instance_valid(nav._service):
+		var exact:Vector3=nav._service.closest(point,p.profile,.28)
+		if exact.is_finite() and absf(exact.y-point.y)<.21:return exact
+	return ROSTER_PLACEMENT.support(p.get_world_3d().direct_space_state,point,p.profile,null,[p.get_rid()])
+
+
 ## A travelling group narrows to single file when side slots leave the road.
 static func command_formation_support(nav: Node, at: Vector3, leader: Vector3) -> Vector3:
 	var floor: Vector3 = nav.command_support(at)
@@ -114,22 +188,44 @@ static func command_formation_support(nav: Node, at: Vector3, leader: Vector3) -
 
 static func command_follow_goal(nav: Node, goal: Vector3, leader: Vector3) -> Vector3:
 	if not goal.is_finite() or not leader.is_finite(): return Vector3.INF
+	# Public rooms share the same standing geometry as houses but have no loft,
+	# house slots or indoor routing graph. The native navigator owns the route.
+	var venue:Node3D
+	var origin:Node3D
+	var slot:RefCounted=SLOT.current(nav.pony,nav.command_owner)
+	for place:Node3D in nav.get_tree().get_nodes_in_group("walk_in_interiors"):
+		if place.contains(leader):
+			venue=place
+			break
+		if slot!=null and place.has_method("follow_passage") and place.contains(nav.pony.global_position):origin=place
 	var now := Time.get_ticks_msec()
+	if slot!=null:
+		var passing:Dictionary=slot.queue(nav,leader,venue if venue!=null else origin)
+		if not passing.is_empty():return passing.at
 	var cache: Dictionary = nav._indoor_follow_cache
 	if not cache.is_empty() and now - int(cache.time) < 500 \
-			and goal.distance_squared_to(cache.goal) < .04 \
-			and leader.distance_squared_to(cache.leader) < .04:
+			and is_same(venue, cache.get("venue")) and goal.distance_squared_to(cache.goal) < .04 \
+			and leader.distance_squared_to(cache.leader) < .04 and (slot==null or slot.room_for(cache.result)):
 		return cache.result
-	var home: Node3D = HOUSE.at(nav.get_tree(), leader)
+	var home: Node3D = venue if venue != null else HOUSE.at(nav.get_tree(), leader)
 	if home == null:
 		cache.clear()
-		return goal
+		return goal if slot==null or slot.verified else Vector3.INF
 	var pony: CharacterBody3D = nav.pony
 	# contains() describes the room envelope, including its furniture and loft voids.
 	# Use the same full-body standing certificate as placement, on the leader's floor.
 	var floor: Vector3 = nav.command_target_floor(leader)
 	var selected := Vector3.INF
 	if floor.is_finite():
+		# A seated or leaning visitor's eye may be over the table. A single-storey
+		# shop can name its walking level. Still require physical support for
+		# every candidate and keep the venue's staff side and door restrictions.
+		var sight := floor + Vector3.UP * .55
+		if venue != null and venue.has_method("follow_floor_y"):
+			var level: float = venue.follow_floor_y()
+			if not is_finite(level): return Vector3.INF
+			if floor.y > level + .20: sight.y = minf(floor.y + .18, leader.y)
+			floor.y = level
 		var wanted := Vector3(goal.x, floor.y, goal.z)
 		var candidates: Array[Vector3] = [wanted]
 		var offset := Vector3(goal.x - leader.x, 0, goal.z - leader.z)
@@ -138,20 +234,27 @@ static func command_follow_goal(nav: Node, goal: Vector3, leader: Vector3) -> Ve
 		for step: int in [1,-1,2,-2,3,-3,4,-4,5,-5,6]:
 			var turn := angle + float(step) * TAU / 12.0
 			candidates.append(Vector3(leader.x + cos(turn) * radius, floor.y, leader.z + sin(turn) * radius))
-		for slot: Vector3 in home.slots():
-			if absf(slot.y - floor.y) < .25 and _flat(slot, leader) <= radius + .5: candidates.append(slot)
-		var from: Vector3 = pony.global_position if home.contains(pony.global_position) else home.inside()
+		var from := pony.global_position
+		if venue == null:
+			for place: Vector3 in home.slots():
+				if absf(place.y - floor.y) < .25 and _flat(place, leader) <= radius + .5: candidates.append(place)
+			if not home.contains(from): from = home.inside()
 		var arrival: float = nav.arrival_distance
 		for candidate: Vector3 in candidates:
 			if not home.contains(candidate) or Vector2(candidate.x - leader.x, candidate.z - leader.z).length() < 1.0: continue
+			if venue != null and not venue.follow_slot(candidate, leader): continue
 			var supported: Vector3 = nav._indoor_follow_support(home, candidate, floor.y)
-			if not supported.is_finite(): continue
+			if not supported.is_finite() or (slot!=null and not slot.room_for(supported)): continue
 			# A free island behind furniture is not a usable follow destination.
-			var next: Vector3 = nav.house_travel._waypoint(home, pony, from, supported)
-			if from.distance_to(supported) > arrival and next.distance_to(from) < .05: continue
+			if venue != null:
+				var ray := PhysicsRayQueryParameters3D.create(sight, supported + Vector3.UP * clampf(sight.y - floor.y, .55, 1.23), 1)
+				if not pony.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(): continue
+			else:
+				var next: Vector3 = nav.house_travel._waypoint(home, pony, from, supported)
+				if from.distance_to(supported) > arrival and next.distance_to(from) < .05: continue
 			selected = supported
 			break
-	nav._indoor_follow_cache = {"time": now, "goal": goal, "leader": leader, "result": selected}
+	nav._indoor_follow_cache = {"time": now, "goal": goal, "leader": leader, "venue": venue, "result": selected}
 	return selected
 
 
@@ -190,7 +293,7 @@ static func command_location(nav: Node, id: String) -> Vector3:
 		var xz := id.trim_prefix("point:").split_floats(",")
 		if xz.size() != 2: return Vector3.INF
 		var at := Vector3(xz[0], pony.global_position.y, xz[1])
-		var h: float = WorldTerrain.instance.height_at(at) if is_instance_valid(WorldTerrain.instance) else NAN
+		var h: float = WorldTerrain.instance.height_at(at) if is_instance_valid(WorldTerrain.instance) and SKY_WAYS.mask(nav) == 1 else NAN
 		if is_finite(h): at.y = h
 		return at
 	var service: Variant = nav._service
@@ -208,7 +311,7 @@ static func command_location(nav: Node, id: String) -> Vector3:
 	# a partially loaded grid must not move them 14 m away, then restart the trip
 	# when more cells arrive. Route planning still validates support and obstacles.
 	if place.kind == PLACES.HOUSE_KIND or place.get("interior_goal", false) or not at.is_finite(): return at
-	if place.get("open_ground", false):
+	if place.get("open_ground", false) or place.get("exact", false):
 		location_cache[id] = [at, Time.get_ticks_msec(), place.get("node")]
 		return at
 	# A landmark that is a home (Flustershy's cottage) means meeting at its front door, outside

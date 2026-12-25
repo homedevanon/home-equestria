@@ -80,6 +80,19 @@ func bed_rest(_id: String = "") -> Transform3D:
 	var rest: Vector3 = bed.get_meta("rest_local", Vector3(0, top, .15))
 	return BED_SLOT.rest(bed, rest)
 
+## A side sleeper extends her forelegs across the quilt. A curled
+## sleeper gathers them near the chest. The existing bed fitter checks
+## the resulting rest against the actor's own reach and nearby walls.
+func sleep_anchor(id: String, actor: Node3D) -> Transform3D:
+	var at := bed_rest(id)
+	if not is_instance_valid(bed) or actor.get("body_scale")==null: return at
+	var side: bool = actor.get("sleep_style")=="side"
+	var shift := (.263 if side else .089)*float(actor.body_scale)
+	var right := at.basis.x
+	at.origin += right * (shift - (at.origin-bed.global_position).dot(right))
+	return at
+
+
 func on_mattress(point: Vector3, _id: String = "") -> bool:
 	if not is_instance_valid(bed): return false
 	return BED_SLOT.on_mattress(bed, point, Vector3(1.4, 1.1, 2.1))

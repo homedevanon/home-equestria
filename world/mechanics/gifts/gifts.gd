@@ -131,30 +131,36 @@ func is_sale(pony: Node, pony_id: String, item_id: String) -> bool:
 
 ## Called by hand_feeding after any successful gift (food "feed", wear "wear", other "gift"): the
 ## bond, the "gave" fact, her observed line and her gaze back to her own business.
-func received(pony: Node3D, pony_id: String, item_id: String, ref := "gift") -> void:
+func received(pony: Node3D, pony_id: String, item_id: String, ref := "gift", recovered := false) -> void:
 	if pony_id.is_empty(): return
 	# A paying customer being served at a job (the cider stand, P5: meta "job_customer"): the "gave"
 	# fact completes her order ask; it is a sale, not a gift (no bond points, no paid model line).
-	if is_sale(pony, pony_id, item_id):
+	if not recovered and is_sale(pony, pony_id, item_id):
 		if is_instance_valid(facts):
 			facts.add("gave", {"actor": "player", "target": pony_id, "item": item_id, "count": 1, "amount": ITEM_CATALOG.value(item_id), "ref": "serve"})
 		_release_gaze(pony)
 		return
 	# Her live [buy] offer for this item (market.gd, P7): she pays Anon; a sale is not a gift, so no
 	# bond points and no "gave" fact (the market writes "sold"/"bought").
-	if is_instance_valid(market) and market.has_method("complete_buy") and bool(market.call("complete_buy", pony, pony_id, item_id)):
+	if not recovered and is_instance_valid(market) and market.has_method("complete_buy") and bool(market.call("complete_buy", pony, pony_id, item_id)):
 		_release_gaze(pony)
 		return
 	var like := liking(pony_id, item_id)
 	var worth := points(pony_id, item_id)
 	var n := gifts_today(pony_id)
 	var day := _day()
+	var cal:=get_tree().get_first_node_in_group("town_calendar") if is_inside_tree() else null
+	var special:bool=not recovered and is_instance_valid(cal) and cal.has_method("birthday") and cal.birthday(pony_id,day).get("today",false)
 	if _writable():
 		var gift_log: Variant = context.state.get(LOG_KEY)
 		if not gift_log is Dictionary:
 			gift_log = {}
 			context.state[LOG_KEY] = gift_log
 		MEMORY.remember(gift_log, pony_id, item_id, day, n+1, like, taste(pony_id))
+		if special and gift_log[pony_id].get("birthday_day",-1)!=day:
+			gift_log[pony_id].birthday_day=day
+			if context.has_method("record"):
+				context.record("day","Anon gave me "+MEMORY.label(item_id)+" on my birthday.",[pony_id,"player"],[pony_id,"player"],"birthday_gift_%s_%d"%[pony_id,day])
 		context._changed()
 		var impressions: Variant = context.get("impressions")
 		if worth > 0 and is_instance_valid(impressions):
@@ -163,7 +169,8 @@ func received(pony: Node3D, pony_id: String, item_id: String, ref := "gift") -> 
 		facts.add("gave", {"actor": "player", "target": pony_id, "item": item_id, "count": 1, "amount": ITEM_CATALOG.value(item_id), "ref": ref})
 	# Every told line is a paid model request: past the third gift of her day (worth nothing more)
 	# she just takes it, and the gift record already tells her model next time they talk.
-	if n < DIMINISH.size(): _tell(pony, pony_id, note(pony, item_id, like))
+	if not recovered and n < DIMINISH.size():
+		_tell(pony,pony_id,("It's your birthday today. " if special else "")+note(pony,item_id,like))
 	_release_gaze(pony)
 
 ## Anon held out wear she cannot take (pony_wardrobe.gd refusal(); thread 2026-11-13: "I told her I
@@ -286,13 +293,26 @@ func give_to_anon(pony_id: String, pony: Node3D, item_id: String) -> Dictionary:
 	var entry: Dictionary = {}
 	for row: Dictionary in givables(pony_id):
 		if str(row.id) == item_id: source = str(row.source); break
-	if source == "belonging":
+	var where := ""
+	if source=="belonging" and ITEM_CATALOG.SEWN.valid(item_id):
+		var service:Node=game.get("companions")
+		if not is_instance_valid(service):return {"status":"failed","reason":"No safe transfer"}
+		var result:Dictionary=service.transfers.return_piece(pony_id,item_id,service.transfers.key())
+		if result.error!="":return {"status":"failed","reason":result.error.replace("_"," ")}
+		where=result.where
+	elif source=="belonging" and preload("res://world/pottery/vase_code.gd").valid(item_id):
+		var service: Node = game.get("companions")
+		if not is_instance_valid(service) or not service.adapters.has("keepsakes"): return {"status":"failed","reason":"No safe transfer"}
+		var result: Dictionary = service.adapters.keepsakes.inventory.give_back(pony_id,item_id,service.transfers.key(),false)
+		if result.error!="": return {"status":"failed","reason":result.error.replace("_"," ")}
+		where = result.where
+	elif source == "belonging":
 		entry = belongings.take_entry(pony_id, item_id)
 		if entry.is_empty(): source = ""
 	elif source == "stock":
 		if not bool(market.call("take_from_stock", pony_id, item_id)): source = ""
 	if source.is_empty(): return {"status": "failed", "reason": "You do not have that to give"}
-	var where := HAND_OVER.give_to_anon(inventory, item_id)
+	if where.is_empty(): where = HAND_OVER.give_to_anon(inventory, item_id)
 	if where.is_empty():
 		if source == "belonging": belongings.restore(pony_id, entry)
 		elif source == "stock" and market.has_method("untake"): market.call("untake", pony_id, item_id)

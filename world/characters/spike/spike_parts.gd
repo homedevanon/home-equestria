@@ -57,9 +57,9 @@ class Throw extends RefCounted:
 	func bind(owner: CharacterBody3D) -> void: actor = owner
 	func active() -> bool: return _active
 	func cancel() -> void: _active = false
-	func launch(momentum: Vector3) -> bool:
+	func launch(momentum: Vector3, most := 9.0) -> bool:
 		if momentum.length() < 0.5: return false
-		_velocity = momentum.limit_length(9.0)
+		_velocity = momentum.limit_length(most)
 		_active = true; _air = 0.0
 		return true
 	func hop() -> void: pass

@@ -54,7 +54,7 @@ const NICKNAMES := {
 	"starlight_glimmer": ["starlight"], "nurse_redheart": ["nurse", "redheart"],
 	"spike": ["spikey", "spikey wikey", "spikey-wikey", "spike the dragon", "dragon"]}
 ## Name parts too common as English words to stand alone for a pony.
-const COMMON_PARTS := ["pie", "star", "sweet", "apple", "berry", "wings", "hearts", "heart", "lace", "rock",
+const COMMON_PARTS := ["smart", "fast", "purple", "squeaky", "pie", "star", "sweet", "apple", "berry", "wings", "hearts", "heart", "lace", "rock",
 	"blossom", "mare", "tail", "swirl", "gem", "links", "lane", "flower", "harvest", "valley", "shadow", "armor",
 	"light", "dust", "fire", "trail", "sky", "skies", "rays", "spoon", "spanner", "mint", "punch", "finish", "favor",
 	"quartz", "kicker", "fly", "hooves", "big", "king", "prince", "white", "wild", "red", "blue", "golden", "night",
@@ -80,6 +80,8 @@ static func names_for(id: String, profile: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	var raw: Array = [str(profile.get("name", id)), id.replace("_", " ")]
 	raw.append_array(profile.get("aliases", []))
+	# Previous full and short forms are valid addresses whatever label is shown.
+	raw.append_array(NAMES.IDS.input_forms(id))
 	raw.append_array(NICKNAMES.get(id, []))
 	for shown: String in [NAMES.display_name(id), NAMES.short_name(id), NAMES.default_name(id)]:
 		if not shown.is_empty(): raw.append(shown)
@@ -107,8 +109,28 @@ static func _word_regex() -> RegEx:
 	return _regex
 
 
+## Count only an explicit form of address. A head count cannot pick
+## a subset of the conversation, and two different counts conflict.
+const COUNT_WORDS:={"both":2,"two":2,"three":3,"four":4,"five":5,"six":6,"seven":7,"eight":8,"nine":9,"ten":10}
+const COUNTED:=r"(?:you (?:both|two|three|four|five|six|seven|eight|nine|ten|[2-9]\d*)|(?:(?:all|the) )?(?:both|two|three|four|five|six|seven|eight|nine|ten|\d+) of you)"
+static var _counted:RegEx
+
+
+static func audience_count(text:String)->int:
+	if _counted==null:_counted=RegEx.create_from_string(r"\b"+COUNTED+r"\b")
+	var count:=0
+	for token:RegExMatch in _counted.search_all(text.to_lower()):
+		var words:=token.get_string().split(" ")
+		var word:String=words[1] if words[0] in ["all","the","you"] else words[0]
+		var how_many:int=COUNT_WORDS.get(word,word.to_int())
+		if how_many<2 or (count>0 and count!=how_many):return -1
+		count=how_many
+	return count
+
+
 static func group_address(text: String) -> bool:
 	var line := " " + " ".join(_words(text)) + " "
+	if audience_count(line)>=2:return true
 	for phrase: String in GROUP_ADDRESS:
 		if (" " + phrase + " ") in line: return true
 	return false

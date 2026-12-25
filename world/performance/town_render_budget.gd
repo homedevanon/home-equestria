@@ -3,10 +3,8 @@ extends Node
 ## - Small parts stop casting sun shadows: window sashes and reveals, door pieces, props under
 ##   SMALL_CASTER metres. Every caster is drawn again for each shadow cascade it is in, which
 ##   was 32-42 % of all draws in town.
-## - Occlusion culling: every house's exterior shell becomes an occluder (simplified), so at street
-##   level whatever is behind a house (ponies, other houses, props) is not drawn at all. The house
-##   the camera is inside drops its own occluder, so its windows still show the outside even if
-##   simplification closed their holes.
+## - Fitted cottages use their actual wall openings for occlusion, inside and out.
+##   Legacy houses drop the simplified exterior occluder when the camera enters.
 ## game.gd adds this node under the town once at startup.
 ##
 ## Sun and moon shadows, second pass (dev 2026-09-26, tools/profile/shadow_casters.gd at dev's
@@ -22,6 +20,7 @@ extends Node
 
 const HOUSE := preload("res://world/buildings/house_interior.gd")
 const INTERIOR_OCCLUDER := preload("res://world/buildings/interior_occluder.gd")
+const TRUE_LEVELS := preload("res://world/performance/true_levels.gd")
 const SMALL_CASTER := 1.6
 ## Anything lower than this casts a sliver at most.
 const FLAT_CASTER := 0.4
@@ -47,8 +46,21 @@ const INDOOR := ["HouseInterior", "RestaurantInterior", "PonyBed", "FloorSlab", 
 ## get generated ones on worker threads, so distance lowers their detail like the scenery's.
 ## LOD0 is the unchanged mesh. Meshes under this many triangles are not worth a task.
 const VISIBLE_LOD_MIN_TRIANGLES := 600
+## At 1080p and 75 degrees, 25 mm projects to about two pixels at 9 m.
+## Scale the smallest generated levels to the viewport's pixel threshold
+## when building them. Leave authored levels and shadow workers alone.
+const STREET_LOD_EDGE_M := 0.025
+## A float custom channel without its format bits is interpreted as packed bytes.
+## Array presence and the engine's internal format version come from the new arrays.
+const CUSTOM_CHANNELS := ((1 << (Mesh.ARRAY_FORMAT_CUSTOM_BITS * 4)) - 1) << Mesh.ARRAY_FORMAT_CUSTOM_BASE
+const SURFACE_FLAGS := CUSTOM_CHANNELS | Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS | Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE | Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES
+## A house with this shell casts its own shadow. It shades itself, and only the same shape at the same level does that
+## rightly: a straight stand-in over a sagging thatch kept the whole roof dark, and the roof turned bright in one step
+## where the stand-in ended, 30 m from the player (25 December 2026).
+const OWN_SHADOW := "Exterior"
 ## lod_bias of the merged shadow cells (1.0 = the engine default).
-const SHADOW_LOD_BIAS := 0.25
+## (0.25 until 25 December 2026, when the levels said they were nearer to the shape than they are.)
+const SHADOW_LOD_BIAS := 0.5
 ## Occluder triangles per house exterior after simplification (the originals are ~11k).
 const OCCLUDER_TRIANGLES := 1500
 
@@ -353,6 +365,7 @@ static func _tree_arrays(group: Dictionary) -> Array:
 ## Match depth inputs, not Resource identity. Some species use separate
 ## materials with the same cutout and displacement but different leaf colours.
 ## An unfamiliar shader, a twig override or a material pass keeps its old path.
+const BRANCHES := preload("res://world/foliage/boughs/seasonal_wood.gd")
 const CROWN_SHADER := "res://world/terrain/kits/grassy_fields/leaves.gdshader"
 const CROWN_DEPTH := preload("res://world/performance/crown_shadow.gdshader")
 const CROWN_INPUTS := [&"opacity_mask", &"billboard_size_cm", &"inflate_cm", &"billboard_scale",
@@ -436,13 +449,14 @@ static func _append_distant(group: Dictionary, mi: MeshInstance3D, local: Transf
 	var far_tree := mi.get_parent().get_node_or_null(label.trim_suffix("_part0") + "_far") as MeshInstance3D
 	if far_tree == null or far_tree.mesh == null or far_tree.visibility_range_begin <= 0.0: return false
 	var near_mat: ShaderMaterial = group.material
-	for slot in far_tree.mesh.get_surface_count():
-		var mat := far_tree.get_active_material(slot) as ShaderMaterial
+	var far_base: Mesh = BRANCHES.source(far_tree)
+	for slot in far_base.get_surface_count():
+		var mat := (far_tree.get_active_material(slot) if far_tree.mesh == far_base else far_base.surface_get_material(slot)) as ShaderMaterial
 		if mat == null or mat.shader != near_mat.shader or mat.get_shader_parameter("opacity_mask") != near_mat.get_shader_parameter("opacity_mask"): continue
 		if not group.has("far"): group.far = _tree_group(mat)
 		if not _same_crown(group.far.material, mat): return false
 		var xf := far_tree.global_transform
-		_append_tree(group.far, _surface_arrays(sources, far_tree.mesh, slot), local * xf, xf.basis.get_scale().x)
+		_append_tree(group.far, _surface_arrays(sources, far_base, slot), local * xf, xf.basis.get_scale().x)
 		return true
 	return false
 
@@ -464,13 +478,15 @@ func _merge_tree_shadows() -> bool:
 			var xf: Transform3D = to_holder * mi.global_transform
 			var tree_scale := mi.global_transform.basis.get_scale().x
 			var centre := (mi.global_transform * mi.get_aabb()).get_center()
-			for surface in mi.mesh.get_surface_count():
-				var material := mi.get_active_material(surface)
+			var base: Mesh = BRANCHES.source(mi)
+			for surface in base.get_surface_count():
+				var material := mi.get_active_material(surface) if base == mi.mesh else base.surface_get_material(surface)
 				if material == null: continue
 				var key := [floori(centre.x / TREE_SHADOW_CELL), floori(centre.z / TREE_SHADOW_CELL), material.get_instance_id()]
 				if not groups.has(key): groups[key] = _tree_group(material)
 				var group: Dictionary = groups[key]
-				_append_tree(group, _surface_arrays(sources, mi.mesh, surface), xf, tree_scale)
+				_append_tree(group, _surface_arrays(sources, base, surface), xf, tree_scale)
+				if _leaf_cards(material) and not BRANCHES.deciduous(mi): group.retain_cards = true
 				if _leaf_cards(material) and not group.has("incomplete") and not _append_distant(group, mi, to_holder, sources):
 					group.incomplete = true
 		originals.append(mi)
@@ -484,6 +500,7 @@ func _merge_tree_shadows() -> bool:
 		shadow.mesh = mesh
 		shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		holder.add_child(shadow)
+		if _leaf_cards(group.material) and not group.has("retain_cards"): BRANCHES.register_cards(shadow)
 		if group.has("far") and not group.has("incomplete") and group.far.i.size() < group.i.size():
 			var crown := Crown.new()
 			crown.draw = shadow
@@ -632,6 +649,9 @@ func _exit_tree() -> void:
 	_lod_meshes.clear()
 
 func _request_visible_lods() -> void:
+	# No views on the dummy driver. Its mesh storage cannot reliably
+	# service background LOD generation while other rigs stream in.
+	if DisplayServer.get_name()=="headless":return
 	_lod_requested = true
 
 ## The live town takes one bounded slice per frame. A late scan waits for the
@@ -688,14 +708,31 @@ func _submit_mesh(mesh: ArrayMesh, users: Array) -> void:
 		triangles += (indices if indices > 0 else mesh.surface_get_array_len(s)) / 3
 	if triangles < VISIBLE_LOD_MIN_TRIANGLES: return
 	var surfaces := []
+	var flags := PackedInt32Array()
 	for s in mesh.get_surface_count():
 		if not (RenderingServer.mesh_get_surface(mesh.get_rid(), s).get("lods", []) as Array).is_empty(): return
 		var arrays := mesh.surface_get_arrays(s)
 		if arrays.size() < Mesh.ARRAY_MAX: return # No vertex data with the dummy renderer.
+		if not arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array: return
 		surfaces.append(arrays)
+		flags.append(mesh.surface_get_format(s) & SURFACE_FLAGS)
 	var result: Array[Dictionary] = []
-	var task: int = WorkerThreadPool.add_task(_surface_lods.bind(surfaces, result), false, "Town mesh LODs")
-	_mesh_tasks[task] = {"source":mesh, "surfaces":surfaces, "result":result, "users":users}
+	# Bake the extra close-up detail once. Use the largest copy of a shared
+	# mesh so a tiny instance cannot force full detail on every other user.
+	var scale := 0.0
+	for ref: WeakRef in users:
+		var draw := ref.get_ref() as GeometryInstance3D
+		if not is_instance_valid(draw) or not draw.is_inside_tree(): continue
+		var axes := draw.global_basis.get_scale().abs()
+		scale = maxf(scale, axes[axes.max_axis_index()])
+	# Low and Very Low allow 4 and 12 pixels, versus 2 on Medium. The
+	# threshold still chooses distant detail as usual, including live changes.
+	var viewport := get_viewport()
+	var pixels := viewport.mesh_lod_threshold if viewport != null else 2.0
+	var factor := clampf(pixels * 0.5, 1.0, 6.0)
+	var edge := STREET_LOD_EDGE_M * factor / scale if scale > 0.0 else 0.0
+	var task: int = WorkerThreadPool.add_task(_surface_lods.bind(surfaces, result, flags, edge), false, "Town mesh LODs")
+	_mesh_tasks[task] = {"source":mesh, "surfaces":surfaces, "flags":flags, "result":result, "users":users}
 	_scan_queued += 1
 	_scan_triangles += triangles
 	statistics.lod_queued += 1
@@ -706,7 +743,7 @@ static func _lod_source(node: Node) -> ArrayMesh:
 	return null
 
 ## Worker thread: per-surface LOD indices only; the main thread builds the mesh.
-static func _surface_lods(surfaces: Array, result: Array[Dictionary]) -> void:
+static func _surface_lods(surfaces: Array, result: Array[Dictionary], flags: PackedInt32Array, edge: float) -> void:
 	var lods := {}
 	for s in surfaces.size():
 		var importer := ImporterMesh.new()
@@ -716,12 +753,17 @@ static func _surface_lods(surfaces: Array, result: Array[Dictionary]) -> void:
 			var indices := PackedInt32Array(); indices.resize(count)
 			for i in count: indices[i] = i
 			arrays = arrays.duplicate(); arrays[Mesh.ARRAY_INDEX] = indices; surfaces[s] = arrays
-		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, _lod_input(arrays))
+		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, _lod_input(arrays), [], {}, null, "", flags[s])
+		if importer.get_surface_count() != 1: return
 		importer.generate_lods(60.0, 25.0, [])
 		var levels := {}
 		for i in importer.get_surface_lod_count(0):
-			levels[importer.get_surface_lod_size(0, i)] = importer.get_surface_lod_indices(0, i)
-		if not levels.is_empty(): lods[s] = levels
+			# A simple clamp would collapse several levels into one abrupt switch.
+			# Keep them ordered, then meet the original curve at twice the floor.
+			var size := importer.get_surface_lod_size(0, i)
+			levels[maxf(size, edge + size * 0.5)] = importer.get_surface_lod_indices(0, i)
+		# What the importer calls a few centimetres can be a missing door.
+		if not levels.is_empty(): lods[s] = TRUE_LEVELS.honest(arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_INDEX], levels)
 	if not lods.is_empty(): result.append(lods)
 
 func _poll_mesh_lods(deadline := 0) -> void:
@@ -738,9 +780,14 @@ func _poll_mesh_lods(deadline := 0) -> void:
 		var mesh := ArrayMesh.new()
 		mesh.resource_name = source.resource_name
 		for s in (job.surfaces as Array).size():
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job.surfaces[s], [], result[0].get(s, {}))
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, job.surfaces[s], [], result[0].get(s, {}), job.flags[s])
+			if mesh.get_surface_count() != s + 1: break
 			mesh.surface_set_material(s, source.surface_get_material(s))
 			mesh.surface_set_name(s, source.surface_get_name(s))
+		# Never swap a live model for a partial or empty replacement.
+		if mesh.get_surface_count() != source.get_surface_count():
+			if deadline and Time.get_ticks_usec() >= deadline: return
+			continue
 		mesh.custom_aabb = source.custom_aabb
 		_lod_meshes[source.get_instance_id()] = mesh
 		_lod_meshes[mesh.get_instance_id()] = null
@@ -898,6 +945,7 @@ func _merge_kinds(mi: MeshInstance3D) -> Array:
 	if not (mi.cast_shadow in [GeometryInstance3D.SHADOW_CASTING_SETTING_ON, GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED]): return []
 	if mi.visibility_range_end > 0.0 and mi.visibility_range_end < 210.0: return []
 	if mi.visibility_range_begin > 0.0: return []
+	if str(mi.name) == OWN_SHADOW: return []
 	var at: Node = mi.get_parent()
 	while at != null and at != town:
 		if at is CharacterBody3D or str(at.name).contains("Door") or str(at.name) == "TownTrees": return []
@@ -1187,6 +1235,8 @@ func _batch_background_houses() -> void:
 		var list: Array = groups[key]
 		if list.size() < 2: continue
 		_make_batch(list, holder)
+		# The batch casts for them now. A hidden house that says it casts got a second shadow from Better Clouds.
+		for house: MeshInstance3D in list: house.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		houses_batched += list.size()
 	print("[render budget] background houses: %d meshes drawn as %d batches" % [houses_batched, statistics.prop_batches - before])
 
@@ -1385,16 +1435,35 @@ func _add_house_occluders() -> void:
 		if not str(plot.name).begins_with("plot_"): continue
 		var exterior := plot.find_child("Exterior", true, false) as MeshInstance3D
 		if exterior == null or exterior.mesh == null: continue
-		var occluder := _occluder_for(exterior.mesh)
+		# The fitted collision wall already accounts for the lean of this plot,
+		# every opening, and the thickness of each reveal. The appearance mesh's
+		# coarsest LOD can bridge a window or an entire doorway.
+		var cottage := plot.has_meta(&"horseville_cottage")
+		var wall := plot.get_node_or_null("Structure/Physics_Walls") as CollisionShape3D if cottage else null
+		var occluder := _wall_occluder(wall) if cottage else _occluder_for(exterior.mesh)
 		if occluder == null: continue
 		var instance := OccluderInstance3D.new()
 		instance.name = "HouseOccluder"
 		instance.occluder = occluder
+		if cottage: instance.transform = exterior.global_transform.affine_inverse() * wall.global_transform
 		exterior.add_child(instance)
 		statistics.occluders += 1
 		statistics.occluder_triangles += occluder.indices.size() / 3
+		# The same fitted wall works from both sides. No camera-dependent swap.
+		if cottage: continue
 		for home in plot.find_children("*", "", true, false):
 			if home.is_in_group("house_interiors"): _by_house[home] = instance
+
+## Keep the authored holes even for windows high up a gable. A replacement
+## cottage without the expected wall shape is safer with no occlusion proxy.
+static func _wall_occluder(wall: CollisionShape3D) -> ArrayOccluder3D:
+	if wall == null or not wall.shape is ConcavePolygonShape3D: return null
+	var faces := (wall.shape as ConcavePolygonShape3D).get_faces()
+	if faces.is_empty(): return null
+	var occluder := ArrayOccluder3D.new()
+	occluder.set_arrays(faces, PackedInt32Array(range(faces.size())))
+	return occluder
+
 
 ## The exterior's opaque surfaces, each reduced to its coarsest generated LOD that still has at
 ## least a share of OCCLUDER_TRIANGLES, as one occluder.

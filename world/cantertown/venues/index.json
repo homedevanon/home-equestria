@@ -1,0 +1,732 @@
+{
+ "boutique": {
+  "arrival": [
+   0.0,
+   1.306,
+   1.853
+  ],
+  "bounds": [
+   -5.399,
+   1.306,
+   -5.141,
+   5.399,
+   5.669,
+   2.813
+  ],
+  "counter": {
+   "formal": {
+    "depth": 0.974,
+    "p": [
+     0.0,
+     2.237,
+     -3.023
+    ],
+    "width": 5.45,
+    "yaw": 0.0
+   },
+   "ribbons": {
+    "depth": 0.816,
+    "p": [
+     -2.141,
+     2.091,
+     -0.448
+    ],
+    "width": 2.142,
+    "yaw": 1.5707963267949
+   }
+  },
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 2.428,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.0,
+     1.306,
+     3.159
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 2.012
+   }
+  ],
+  "fittings": "d0e1f2d0bbf84c03df4ffd29cfb17aa9087740ac02a6f885cefef49d499ef67e",
+  "stone": "b6692cdec75e5e5aaf79eab443fe3637",
+  "walls": "57126bd1b6ef36fc905c83ac2b985e5615213e038f888182bd150e7e6560e756"
+ },
+ "cafe": {
+  "arrival": [
+   0.0,
+   0.173,
+   0.955
+  ],
+  "bounds": [
+   -4.781,
+   0.173,
+   -3.889,
+   4.781,
+   3.64,
+   1.915
+  ],
+  "counter": {
+   "breakfast": {
+    "depth": 0.688,
+    "p": [
+     0.0,
+     1.061,
+     -2.197
+    ],
+    "width": 2.95,
+    "yaw": 0.0
+   }
+  },
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 2.553,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.0,
+     0.173,
+     2.1735
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 2.121
+   }
+  ],
+  "fittings": "e307d2d6e74977d23523cfd0be7ca3200fc5b196a01563ff72d83c5f0d22ab29",
+  "stone": "ef987705e23587daf857811422a1316e",
+  "walls": "bb006521040bb45e8d5f5e6c505519e9bac1d8b37fb0d9ecef2bc2aff0ca51ca"
+ },
+ "dining": {
+  "arrival": [
+   0.0,
+   0.399,
+   -2.76
+  ],
+  "bounds": [
+   -5.114,
+   0.399,
+   -4.631,
+   5.114,
+   4.413,
+   -1.8
+  ],
+  "counter": {
+   "teas": {
+    "depth": 0.636,
+    "p": [
+     0.0,
+     1.294,
+     -4.196
+    ],
+    "width": 3.424,
+    "yaw": 0.0
+   }
+  },
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 2.798,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.0,
+     0.399,
+     -1.6255
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 1.64
+   }
+  ],
+  "fittings": "e3348e647744fb83ce6edf2409ebaa2a29635c78917b9ed00b3bfe25444c4809",
+  "stone": "9d684b2518e45ffaf5c253af07a76ca9",
+  "walls": "e89dc7cd845803c45989ebbe0b21213be0ce7fe31083b764a58037a2a7b20477"
+ },
+ "donuts": {
+  "arrival": [
+   3.562,
+   0.176,
+   2.402
+  ],
+  "bounds": [
+   -4.88,
+   0.176,
+   -3.602,
+   4.88,
+   3.224,
+   3.362
+  ],
+  "counter": {
+   "diner": {
+    "depth": 0.699,
+    "p": [
+     1.447,
+     1.048,
+     -0.864
+    ],
+    "width": 4.037,
+    "yaw": 0.0
+   }
+  },
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 2.644,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     3.562,
+     0.176,
+     3.5915
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 1.612
+   }
+  ],
+  "fittings": "81395ebd8b55585863dcf4d33e2badde691c947abc5ed817547841d78597cbd7",
+  "stone": "8118298b5c88895b7d682472bc9dc83c",
+  "walls": "ee43e126fa3d7cd6ed1f5461b0c9ebbdd50cabc43d46ffa1ac6fb29e4b2b65d2"
+ },
+ "gala": {
+  "arrival": [
+   0.0,
+   1.249,
+   2.281
+  ],
+  "bounds": [
+   -4.392,
+   1.249,
+   -5.759,
+   4.392,
+   8.547,
+   3.241
+  ],
+  "counter": {},
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 3.874,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.0,
+     1.249,
+     5.328
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 2.821
+   }
+  ],
+  "fittings": "62b4e67b519e6a0ea66cd8769aff004b9572636b05e13d5748d0a990870fe5f0",
+  "stone": "ad95c0aa27c1319626e535786f46aec3",
+  "walls": "f5013e0fb9d06bb7db3f0ddb7f4d586a8ba02d8619968752e500daf91ef2bc22"
+ },
+ "gem": {
+  "arrival": [
+   0.0,
+   0.713,
+   1.068
+  ],
+  "bounds": [
+   -3.479,
+   0.713,
+   -3.649,
+   3.479,
+   4.224,
+   2.028
+  ],
+  "counter": {
+   "stones": {
+    "depth": 0.846,
+    "p": [
+     0.0,
+     1.552,
+     -1.992
+    ],
+    "width": 3.657,
+    "yaw": 0.0
+   }
+  },
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 2.923,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.0,
+     0.713,
+     2.2875
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 1.911
+   }
+  ],
+  "fittings": "a06876039fc6a2c3c3fc8b6da946354772722d2f93156aa1056700b4b460f3d0",
+  "stone": "e766fae095b3942c7bf2e469ae2782cd",
+  "walls": "48ac07496f496fcfc81f72dfa4e3022518362c9f75efed56f67ae8d8f0fa685e"
+ },
+ "guard": {
+  "arrival": [
+   0.0,
+   0.059,
+   0.398
+  ],
+  "bounds": [
+   -1.762,
+   0.059,
+   -2.102,
+   1.762,
+   3.256,
+   1.358
+  ],
+  "counter": {},
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 2.855,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.0,
+     0.059,
+     2.392
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 1.535
+   }
+  ],
+  "fittings": "e5144f1231b72bbbe0268706154b0bf97ab01c7c684fcd76784aee5c1c109c4b",
+  "stone": "d7577f100060a45f63e44b4a025c9046",
+  "walls": "e1319af6a1e15d7072830e347440af484893e246a25a085eae3048280b29ef9a"
+ },
+ "hat": {
+  "arrival": [
+   0.0,
+   0.047,
+   1.897
+  ],
+  "bounds": [
+   -3.566,
+   0.047,
+   -3.673,
+   3.566,
+   3.337,
+   2.857
+  ],
+  "counter": {
+   "crowns": {
+    "depth": 1.227,
+    "p": [
+     0.0,
+     0.854,
+     -1.716
+    ],
+    "width": 4.758,
+    "yaw": 0.0
+   }
+  },
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 2.589,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.0,
+     0.047,
+     3.0935
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 1.53
+   }
+  ],
+  "fittings": "9f9c53e2e46dfde01c5c7df96bc8f379050f03031cad0b1941c07b7ca2ad9be5",
+  "stone": "bb5832574d7321b5957234b2fa1e0502",
+  "walls": "2acb9f0361161bd25e08bb0d84ee71c5a4ff11137f27b4a641a83c251870c0d8"
+ },
+ "inn": {
+  "arrival": [
+   0.0,
+   0.353,
+   1.801
+  ],
+  "bounds": [
+   -6.356,
+   0.353,
+   -4.629,
+   6.356,
+   3.533,
+   2.761
+  ],
+  "counter": {},
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 2.845,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.0,
+     0.353,
+     3.0095
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 2.223
+   },
+   {
+    "angle": 0.0,
+    "auto": false,
+    "height": 2.486,
+    "id": "Sun",
+    "leaves": [
+     "Portal_SunA",
+     "Portal_SunB"
+    ],
+    "middle": [
+     -2.566,
+     0.353,
+     -0.454
+    ],
+    "slide": true,
+    "thickness": 0.089,
+    "width": 1.621
+   },
+   {
+    "angle": 0.0,
+    "auto": false,
+    "height": 2.486,
+    "id": "Moon",
+    "leaves": [
+     "Portal_MoonA",
+     "Portal_MoonB"
+    ],
+    "middle": [
+     2.566,
+     0.353,
+     -0.454
+    ],
+    "slide": true,
+    "thickness": 0.089,
+    "width": 1.621
+   }
+  ],
+  "fittings": "e9cf977b5ceac1fe83a60b5e6e79e078ea80d7bd81399dc4fec767c3ae5d9e88",
+  "stone": "b7aefd12783f3c9815f25edcd6310507",
+  "walls": "5da447b168ce3dc6c29611877a56dabaef0c89b106348c6b853c7050490415ac"
+ },
+ "library": {
+  "arrival": [
+   0.0,
+   1.878,
+   1.598
+  ],
+  "bounds": [
+   -15.173,
+   1.878,
+   -5.869,
+   15.173,
+   7.658,
+   2.558
+  ],
+  "counter": {},
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 3.45,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.0,
+     1.878,
+     2.8475
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 2.624
+   }
+  ],
+  "fittings": "c98fb2c6d9ca07fdbdaa7ce8a512334d455cbf912b905eb088d60a54b01109e7",
+  "stone": "79ca8ba873aa00f4f368f071ff8d19ae",
+  "walls": "6505e79fa30b734d2c59f8e1d01c86860c8c186c8ea358bed3d4b7982f8df9f5"
+ },
+ "museum": {
+  "arrival": [
+   0.0,
+   1.241,
+   1.72
+  ],
+  "bounds": [
+   -9.71,
+   1.241,
+   -5.758,
+   9.71,
+   7.534,
+   2.68
+  ],
+  "counter": {},
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 4.304,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.0,
+     1.241,
+     2.9845
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 2.905
+   }
+  ],
+  "fittings": "ad2d48d652553403af570209d9f21c88f3a512735e6f83f1d002d6e55ca03a69",
+  "stone": "7d5d4cd802df31865ac61e9c9aa00c6d",
+  "walls": "858624fefabcc0cddd04674cd30b5b57a111f4de299648caef3c5a3d40198624"
+ },
+ "pets": {
+  "arrival": [
+   0.0,
+   0.061,
+   2.302
+  ],
+  "bounds": [
+   -3.497,
+   0.061,
+   -3.578,
+   3.497,
+   3.36,
+   3.262
+  ],
+  "counter": {
+   "care": {
+    "depth": 1.062,
+    "p": [
+     0.0,
+     0.849,
+     -1.706
+    ],
+    "width": 2.921,
+    "yaw": 0.0
+   }
+  },
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 2.708,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.0,
+     0.061,
+     3.596
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 1.436
+   }
+  ],
+  "fittings": "11bcb28ec330eba3c7aae7b224c76892fd68130c6b1ee2e0cf6fa20f8b090fb8",
+  "stone": "a1426be7bf69b9b0de90a348c0cb4399",
+  "walls": "9147d511e0910b09d40ee511f44a3bedf616305547f7f2cc5f534a1393380dfe"
+ },
+ "post": {
+  "arrival": [
+   0.0,
+   0.054,
+   0.309
+  ],
+  "bounds": [
+   -5.691,
+   0.054,
+   -3.75,
+   5.691,
+   3.995,
+   1.269
+  ],
+  "counter": {
+   "paper": {
+    "depth": 0.874,
+    "p": [
+     -2.789,
+     0.876,
+     -2.173
+    ],
+    "width": 4.032,
+    "yaw": 0.0
+   }
+  },
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 2.993,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.0,
+     0.054,
+     3.894
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 1.855
+   }
+  ],
+  "fittings": "37785630231aa3d2871c1185da7cf115f92c78e05c62969317cdfefd25d668ee",
+  "stone": "2d3b7eaf25cc0dc5f88a341ad448a9b2",
+  "walls": "ff167e73524f3cf2522d11c37e09ef2a1621892decb13d359359903032dc16b9"
+ },
+ "salon": {
+  "arrival": [
+   0.899,
+   0.061,
+   0.967
+  ],
+  "bounds": [
+   -3.904,
+   0.061,
+   -3.637,
+   3.904,
+   3.384,
+   1.927
+  ],
+  "counter": {
+   "finishing": {
+    "depth": 0.845,
+    "p": [
+     2.079,
+     0.938,
+     -2.436
+    ],
+    "width": 2.436,
+    "yaw": 0.0
+   }
+  },
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 2.79,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.899,
+     0.061,
+     2.709
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 1.499
+   }
+  ],
+  "fittings": "0ed53eb60fb85ae2740728622f82094defd81276e0f460fe43ce01ccc58019b4",
+  "stone": "11afca4c9edd3406dabeb0a608614e79",
+  "walls": "68a971a2980749ff95da01c4031671b7ee8a871923c1d72415a5ab9faad1c225"
+ },
+ "school": {
+  "arrival": [
+   0.0,
+   1.531,
+   2.58
+  ],
+  "bounds": [
+   -15.129,
+   1.531,
+   -6.706,
+   15.129,
+   7.624,
+   3.54
+  ],
+  "counter": {},
+  "doors": [
+   {
+    "angle": 0.0,
+    "auto": true,
+    "height": 4.354,
+    "id": "Front",
+    "leaves": [
+     "Portal_FrontA",
+     "Portal_FrontB"
+    ],
+    "middle": [
+     0.0,
+     1.531,
+     4.667
+    ],
+    "slide": true,
+    "thickness": 0.094,
+    "width": 3.139
+   }
+  ],
+  "fittings": "579b5d6d4639cd60935d0b80fc8efee1d8b8a9eb353baf5b2eb3f71fabb4e64e",
+  "stone": "f98a771705d862ab456245131b476c6b",
+  "walls": "b00ac5515fe91c8208feb2c30d7571b081d430cae364e45ba7c72d536478884c"
+ }
+}

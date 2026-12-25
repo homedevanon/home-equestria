@@ -1,6 +1,6 @@
 extends "res://world/pottery/wheel_art.gd"
 signal dismiss
-const KILN:=preload("res://world/pottery/kiln.gd")
+const STORE:=preload("res://world/pottery/vase_store.gd")
 const PAINT:=preload("res://world/pottery/painting.gd")
 const AUDIO:=preload("res://world/audio/interaction_sounds.gd")
 var ui:Node
@@ -9,22 +9,42 @@ var parts:Array
 var last:=Vector2.INF
 var ramp:=.0
 var room_body:Node3D
+var partners: RefCounted
+var partner_id := ""
+var clay := ""
+
+func _paired()->bool:
+	return partners!=null and not partner_id.is_empty() and not editing and not fired
+
+func _changed_shape()->void:
+	if _paired(): partners.keep_draft(self)
+
+func _exchange()->void:
+	if not _paired():return
+	partner_shapes=not partner_shapes
+	spinning=not partner_shapes
+	status="Turn the wheel to help." if partner_shapes else "You shape the clay."
+	held=""
+	_set_tick()
+	queue_redraw()
 
 func mounted()->void:
 	stage=STAGE.new()
 	add_child(stage)
 	from_wheel=original==""
 	editing=not from_wheel
-	variants=KILN.options(ui)
+	variants=STORE.options(ui)
 	if editing:decorate(original)
 	else:
 		values=CODE.SAMPLES[0].duplicate()
 		_preview()
 	spinning=false
+	if partners!=null and from_wheel:partners.attached(self)
 	_set_tick()
 	AUDIO.play_at(spot,"cover")
 
 func leaving()->void:
+	if partners!=null:partners.detached(self)
 	if editing:painting.release()
 	if is_instance_valid(room_body): room_body.queue_free()
 	for p:Dictionary in parts:
@@ -69,6 +89,7 @@ func key(code:int)->void:
 		KEY_LEFT:activate("left")
 		KEY_RIGHT:activate("right")
 		KEY_SPACE:activate("spin")
+		KEY_TAB:_exchange()
 		KEY_Z:if editing:activate("undo")
 		KEY_Y:if editing:activate("redo")
 		KEY_UP,KEY_DOWN:
@@ -86,17 +107,24 @@ func request_exit()->void:
 	else:dismiss.emit()
 
 func _change(index:int,new_value:float)->void:
-	if editing or fired:return
+	if editing or fired or (_paired() and partner_shapes):return
 	values[index]=clampf(new_value,0.,1.)
 	selected=index
 	changed_since=true
 	status=""
 	_preview()
+	_changed_shape()
 
 func _fire()->void:
 	if fired or editing:return
 	var id:=CODE.fresh(values)
-	if ui.inventory.grant(id,1)<0:
+	if _paired():
+		var result:String=partners.fire_together(self,id)
+		if result!="":
+			status="No room in your case." if result=="no_space" else "Couldn't fire. Your clay is safe."
+			queue_redraw()
+			return
+	elif ui.inventory.grant(id,1)<0:
 		status="Make a little room in your case first."
 		return
 	AUDIO.play_at(spot,"stow")
@@ -112,7 +140,7 @@ func _fire()->void:
 func _save()->void:
 	if not editing or confirm!="":return
 	painting.release()
-	if not KILN.finish(ui,original,painting.canvas):
+	if not STORE.finish(ui,original,painting.canvas):
 		status="Couldn’t save the glaze. Your vase is still safe."
 		return
 	if is_instance_valid(ui.get("hotbar")):ui.hotbar.set_message("Vase painted.")
@@ -143,6 +171,10 @@ func _accept(action:String)->void:
 
 func activate(action:String)->void:
 	if action=="leave":request_exit();return
+	if _paired():
+		if action=="swap":_exchange();return
+		if partner_shapes and (action=="reset" or action.begins_with("t") or action.begins_with("c")):return
+		if not partner_shapes and action in ["spin","left","right"]:return
 	if confirm!="":
 		if action=="remain":
 			status=""
@@ -159,6 +191,9 @@ func activate(action:String)->void:
 	elif action=="fire":_fire()
 	elif action=="paint" and fired:decorate(original)
 	elif action=="more" and fired:
+		partner_id=""
+		partner_name=""
+		partners=null
 		fired=false
 		original=""
 		changed_since=true
@@ -178,10 +213,12 @@ func activate(action:String)->void:
 			values=CODE.SAMPLES[template].duplicate()
 			changed_since=false
 			_preview()
+			_changed_shape()
 		elif action.begins_with("c"):
 			values[5]=action.right(1).to_int()
 			changed_since=true
 			_preview()
+			_changed_shape()
 	queue_redraw()
 
 func _set_tick()->void:
@@ -202,6 +239,7 @@ func _turn(delta:float)->void:
 func _process(delta:float)->void:
 	ramp=move_toward(ramp,1.71 if spinning else .0,delta*9.2)
 	_turn(ramp*delta)
+	if _paired() and partner_shapes and spinning:partners.shape_together(self,delta)
 	if editing and last.is_finite() and confirm=="":_touch(last)
 	_set_tick()
 
@@ -223,7 +261,7 @@ func _drag(p:Vector2)->void:
 		var i:=held.right(1).to_int()
 		_change(i,(p.x-822.)/276.)
 	elif held=="rotate" or (held=="canvas" and not editing):
-		if last.is_finite():_turn((p.x-last.x)*.016)
+		if last.is_finite() and not (_paired() and not partner_shapes):_turn((p.x-last.x)*.016)
 	elif editing:_touch(p)
 
 func _gui_input(event:InputEvent)->void:
@@ -239,6 +277,7 @@ func _gui_input(event:InputEvent)->void:
 	var h:=_pick(p)
 	last=p
 	if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		if _paired() and not partner_shapes:return
 		_turn(.169 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -.169)
 	elif event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed:

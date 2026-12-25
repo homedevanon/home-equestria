@@ -621,7 +621,7 @@ func _init() -> void:
 	_adopt_patched_settings()
 
 
-## The Settings autoload mounts the patch packs (tools/build/packs.gd) in its _init, after the
+## The Settings autoload mounts the patch packs (world/update/resource_packs.gd) in its _init, after the
 ## engine already read its script from the base pack, so a patched settings.gd never ran (its
 ## window size, the magic switch). Quality is created next, before either enters the tree: it
 ## compiles the pack's settings.gd (packed as text) and hands it to the Settings node, whose
@@ -659,12 +659,34 @@ func _ready() -> void:
 		_apply_viewport_settings()
 	get_viewport().size_changed.connect(_on_window_resized)
 	_plan_engine_threads()
+	_prime_mobile_debug_material()
 	# Player builds log errors and warnings only until debug mode is on (world/debug/log_level.gd).
 	LOG_LEVEL.apply()
 	var settings := get_node_or_null("/root/Settings")
 	if settings != null: settings.changed.connect(func(key: String) -> void:
 		if key == "debug/unlocked": LOG_LEVEL.apply()
 		if key == "video/cpu_workers": _plan_engine_threads(true))
+
+
+# A cold Mobile editor or debug template may request the built-in
+# collision/path material for the first time as the first actor appears.
+# In 4.5 that shader can wait for a compile group while every worker is
+# already waiting for the Mobile shader lock. Resolve the same shader key
+# before submitting the scene's mesh pipelines. No mesh or extra draw.
+var _mobile_debug_material: StandardMaterial3D
+
+
+func _prime_mobile_debug_material() -> void:
+	if _mobile_debug_material != null or not OS.is_debug_build(): return
+	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "mobile": return
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_is_srgb = true
+	mat.vertex_color_use_as_albedo = true
+	mat.disable_fog = true
+	_mobile_debug_material = mat
+	mat.get_rid()
 
 
 # Engine threads (dev 2026-10-20 multithreading), checked against the Godot 4.5-stable source:
@@ -967,7 +989,9 @@ func _apply_render_scale(vp: Viewport, cfg: Dictionary, android: bool = OS.has_f
 	if mode == Viewport.SCALING_3D_MODE_FSR2: aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.scaling_3d_mode = mode
 	vp.scaling_3d_scale = scale
-	vp.screen_space_aa = aa
+	# A resize also enters here directly, bypassing the rest of the viewport
+	# pass. Never re-enable desktop post AA over the Android eye buffers.
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if android else aa
 	# Settings → Anti-aliasing "TAA" (desktop only; FSR2 already resolves temporally).
 	vp.use_taa = bool(cfg.get("use_taa", false)) and forward_plus and not xr_mode and not android and mode != Viewport.SCALING_3D_MODE_FSR2
 
@@ -975,6 +999,38 @@ func _apply_render_scale(vp: Viewport, cfg: Dictionary, android: bool = OS.has_f
 func _on_window_resized() -> void:
 	var vp := get_viewport()
 	if vp != null and _applied: _apply_render_scale(vp, get_config())
+
+
+# Godot 4.5 updates specialization constants on every filter call.
+# Mobile clears every pipeline even when the value is unchanged. Share
+# the last submitted values with SkyController across time-of-day changes.
+var _sun_filter := -1
+var _lamp_filter := -1
+var _sun_atlas := -1
+
+
+func apply_sun_shadows(level: int, pixels: int) -> bool:
+	var changed := false
+	if level != _sun_filter:
+		RenderingServer.directional_soft_shadow_filter_set_quality(level as RenderingServer.ShadowQuality)
+		_sun_filter = level
+		changed = true
+	if pixels != _sun_atlas:
+		RenderingServer.directional_shadow_atlas_set_size(pixels, true)
+		_sun_atlas = pixels
+		changed = true
+	return changed
+
+
+## Godot 4.5 builds the pipelines of a new surface ahead, on its workers, for the sample count of the
+## PROJECT SETTING and not for the viewport's (render_forward_clustered.cpp,
+## _update_global_pipeline_data_requirements_from_project). project.godot says 2x and the desktop draws
+## without MSAA, so every colour and depth pipeline made ahead was of no use, and the frame that first
+## showed a surface stood still until the driver had built the right one ("draw+N" in the [hitch] lines).
+## The engine reads the setting again in every frame. Nothing is written to disk.
+const SAMPLES := "rendering/anti_aliasing/quality/msaa_3d"
+static func _prepare_pipelines_for(samples: int) -> void:
+	if int(ProjectSettings.get_setting(SAMPLES, 0)) != samples: ProjectSettings.set_setting(SAMPLES, samples)
 
 
 func _apply_viewport_settings(android: bool = OS.has_feature("android")) -> void:
@@ -999,17 +1055,19 @@ func _apply_viewport_settings(android: bool = OS.has_feature("android")) -> void
 		vp.msaa_3d = Viewport.MSAA_2X
 		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		vp.texture_mipmap_bias = 0.0
+	_prepare_pipelines_for(int(vp.msaa_3d))
 	vp.positional_shadow_atlas_size = cfg["shadow_atlas"]
 	vp.mesh_lod_threshold = cfg["mesh_lod_threshold"]
-	RenderingServer.directional_soft_shadow_filter_set_quality(cfg["soft_shadow_quality"])
-	RenderingServer.positional_soft_shadow_filter_set_quality(cfg["soft_shadow_quality"])
+	var level := int(cfg["soft_shadow_quality"])
+	if level != _lamp_filter:
+		RenderingServer.positional_soft_shadow_filter_set_quality(level as RenderingServer.ShadowQuality)
+		_lamp_filter = level
 	# The sun's shadow map is entirely separate from the positional atlas above.
 	# Only setting the atlas left the directional shadow at its default size
 	# stretched over a 100 m+ range, which is what made shadow edges pixelated.
 	# 16-bit depth, as SkyController's twilight budget sets it right after every preset change
 	# (perf 0.1.0): asking for 32-bit here freed and reallocated the whole map twice per change.
-	RenderingServer.directional_shadow_atlas_set_size(
-		cfg["directional_shadow_size"], true)
+	apply_sun_shadows(level, int(cfg["directional_shadow_size"]))
 
 
 func _unhandled_input(event: InputEvent) -> void:

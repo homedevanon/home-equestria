@@ -52,6 +52,7 @@ var survey: Dictionary = {}
 ## True while the season materials are in place.
 var active := false
 var shaders: Dictionary = {}               # variant key -> Shader
+var _cottage_weather := Vector2.ZERO
 var stats := {"scanned": 0, "swapped": 0, "unsupported": 0, "missing_shader": 0, "restored": 0}
 
 var _snow: Dictionary = {}                 # source material instance id -> ShaderMaterial or null
@@ -93,13 +94,21 @@ func setup(state: Node) -> void:
 		add_child(_timer)
 
 func _exit_tree() -> void:
+	_set_cottages(Vector2.ZERO)
 	if active or not _restoring.is_empty(): deactivate(true)
 
 # ------------------------------------------------------------------ state
 
 ## Switches on or off to match the season (also called by the 1 Hz timer).
+func _set_cottages(flags: Vector2) -> void:
+	if flags == _cottage_weather: return
+	_cottage_weather = flags
+	RenderingServer.global_shader_parameter_set("cottage_weather", flags)
+
 func refresh() -> void:
 	var want := _wanted()
+	# All eight cottages share the exterior paint shader. No per-house swaps.
+	_set_cottages(Vector2(1., float(_quality_flag("wet_surfaces"))) if want else Vector2.ZERO)
 	if want and not active: activate()
 	elif not want and active: deactivate()
 	elif active and _slots.size() > maxi(256, _compacted_at * 2): _compact()

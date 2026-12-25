@@ -162,7 +162,7 @@ func _on_season_signal(_season: String) -> void: tick()
 
 func _on_day(day: int) -> void:
 	for pile: Node3D in piles():
-		if int(pile.get("burst_day")) < day: pile.visible = true
+		if int(pile.get("burst_day")) < day and cover_at(pile.global_position) > SCOOP_COVER: pile.visible = true
 	tick()
 
 ## The slow check: on or off, melting, piles, the timers' own schedule.
@@ -436,6 +436,36 @@ func _drop_pile(key: String) -> void:
 	_piles.erase(key)
 	if pile is Node and is_instance_valid(pile): (pile as Node).queue_free()
 
+## Apply work only to visible ground. Piles are soft, always clear of the
+## hinge and never nav obstacles. The seasonal patch remembers the shovel.
+func clear_snow(from: Vector3, to: Vector3) -> bool:
+	if not active() or not is_instance_valid(seasons) or not seasons.has_method("scrape"): return false
+	if not from.is_finite() or not to.is_finite() or from.distance_squared_to(to) > 2.25: return false
+	var land := WorldTerrain.instance
+	if not is_instance_valid(land): return false
+	var level := 0.
+	for p: Vector3 in [from, from.lerp(to, .5), to]:
+		if not land.has_ground(p) or absf(land.height_at(p) - p.y) > .15: return false
+		if land.normal_at(p).y < .64: return false
+		if preload("res://world/buildings/house_interior.gd").at(get_tree(), p + Vector3.UP * .17) != null:
+			return false
+		# A roof, floor, bridge or closed door between the edge and the
+		# snow must not turn into a remote patch on the terrain below it.
+		var query := PhysicsRayQueryParameters3D.create(p + Vector3.UP * .53, p + Vector3.UP * .083, 1)
+		if not land.get_world_3d().direct_space_state.intersect_ray(query).is_empty(): return false
+		level = maxf(level, cover_at(p))
+	if level < .08: return false
+	if not seasons.scrape(from, to, level): return false
+	# The blade leaves a trail immediately on all graphics tiers, whether
+	# its owner is a player or a volunteer. Do not move the window to an NPC.
+	var camera := preload("res://world/player_view.gd").camera(self)
+	if camera != null and camera.global_position.distance_squared_to(to) < 625. and "paths" in seasons:
+		seasons.paths.focus(camera.global_position)
+	for heap: Node3D in piles():
+		if heap.visible and heap.global_position.distance_squared_to(to) < .53:
+			heap.burst(seasons.today(), effects_level())
+	return true
+
 ## Beside an outside door, under the eave: a ground point with snow next to the door frame, or INF.
 func eave_spot(door: Node3D) -> Vector3:
 	var terrain := WorldTerrain.instance
@@ -457,6 +487,8 @@ func eave_spot(door: Node3D) -> Vector3:
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, ground + 2.4, at.z), Vector3(at.x, ground - 0.5, at.z), 1))
 		if not hit.is_empty() and absf((hit.position as Vector3).y - ground) > 0.3: continue
 		var spot := Vector3(at.x, ground, at.z)
+		if is_instance_valid(seasons) and seasons.has_method("cleared_at") and seasons.cleared_at(spot) > .25:
+			return Vector3.INF
 		if cover_at(spot) > SCOOP_COVER: return spot
 	return Vector3.INF
 

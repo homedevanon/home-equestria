@@ -21,6 +21,11 @@ func bind(value: Node) -> void:
 	for id in manager.zone_ids():
 		var dir: String = str(manager._defs[id].scene).get_base_dir()
 		var path := dir.path_join(id + ".proxy.scn")
+		if _finished(id):
+			# Made once from the finished art; there is no bake whose changes it must follow.
+			if ResourceLoader.exists(path): _queue.append(id)
+			else: push_warning("[zones] '%s' has no distant view. Run tools/%s/bake_far.gd" % [id, id])
+			continue
 		if ResourceLoader.exists(path):
 			_queue.append(id)
 			var report_path := path.replace(".scn", ".json")
@@ -30,6 +35,23 @@ func bind(value: Node) -> void:
 		else: missing.append(id)
 	if not missing.is_empty(): push_warning("[zones] Missing distant representations: %s. Run tools/bake_zone_proxy.gd -- --all" % [missing])
 	if not stale.is_empty(): push_warning("[zones] Rebuild outdated distant representations: %s (tools/bake_zone_proxy.gd). Retaining their last visuals until rebuilt." % [stale])
+
+func _finished(id: String) -> bool:
+	return bool(manager._defs.get(id, {}).get("finished", false))
+
+## The bake paints a distant cloud like the cloud furniture. A zone that brings a shader of its own gets it.
+func _light_cloud(node: Node3D, path: String) -> void:
+	if not ResourceLoader.exists(path): return
+	var material := ShaderMaterial.new()
+	material.shader = load(path)
+	for item: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		var baked := item.mesh.surface_get_material(0) as ShaderMaterial
+		if baked != null and baked.shader != null and baked.shader.resource_path.ends_with("/cloudominium/cloud.gdshader"):
+			item.material_override = material
+
+## The owner of a finished zone puts its distant view away, when what replaces it is really drawn.
+func retire(id: String) -> void:
+	if _proxies.has(id) and _ready_zones.has(id): _proxies[id].hide()
 
 func _report_stale(report: Variant, bake: String, id := "") -> bool:
 	if not report is Dictionary or int(report.get("version", 0)) not in [8, 9]: return true
@@ -51,7 +73,7 @@ static func _terrain_revision() -> String:
 	return revision
 
 func _process(_delta: float) -> void:
-	var profiling := preload("res://tools/crowd_cpu_profile.gd")
+	var profiling := preload("res://world/performance/cpu_profile.gd")
 	if not profiling.enabled:
 		_profiled_process(_delta)
 		return
@@ -81,6 +103,17 @@ func _profiled_process(_delta: float) -> void:
 		var scene := ResourceLoader.load_threaded_get(_pending_path) as PackedScene
 		if scene != null:
 			var node := scene.instantiate() as Node3D
+			if _finished(_pending):
+				_light_cloud(node, _pending_path.get_base_dir().path_join("far_cloud.gdshader"))
+				# The soft cloud round it, where a zone has one.
+				var air := _pending_path.get_base_dir().path_join("far_air.scn")
+				if ResourceLoader.exists(air): node.add_child((load(air) as PackedScene).instantiate())
+				node.position = manager._defs[_pending].origin
+				node.visible = not _ready_zones.has(_pending)
+				add_child(node); _proxies[_pending] = node
+				if node.visible and manager._staging.has(_pending): manager._loaded[_pending].hide()
+				_pending = ""; _pending_path = ""
+				return
 			if _pending == "cantertown":
 				preload("res://world/terrain/cantertown_corridor.gd").apply_proxy(node, _pending_path)
 			_restore_grassy_shared_meshes(node)
@@ -174,7 +207,7 @@ func native_ground_changed(bounds: AABB, detailed_ids: Array) -> void:
 
 func _loaded(id: String) -> void:
 	_ready_zones[id] = true
-	if _proxies.has(id): _proxies[id].hide()
+	if _proxies.has(id) and not _finished(id): _proxies[id].hide()
 	if manager._loaded.has(id): manager._loaded[id].show()
 
 func _unloaded(id: String) -> void:

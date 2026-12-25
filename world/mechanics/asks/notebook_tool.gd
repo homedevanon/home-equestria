@@ -69,9 +69,17 @@ static func compose(tree: SceneTree) -> String:
 	var favours := str(asks.call("notebook_text")) if asks != null and asks.has_method("notebook_text") else EMPTY
 	var lines: Variant = jobs.call("notebook_lines") if jobs != null and jobs.has_method("notebook_lines") else null
 	var work: PackedStringArray = lines if lines is PackedStringArray else PackedStringArray()
-	if work.is_empty(): return favours
-	if favours == EMPTY: return "\n".join(work) # asks.gd NOTEBOOK_EMPTY is the same words
-	return "\n".join(work) + "\n" + favours
+	# Keep work and open favours in front. This page is only available
+	# after a voluntary first walk. Old worlds keep their original notebook.
+	var notes:=work.duplicate()
+	if favours!=EMPTY:notes.append(favours)
+	var story:Node=tree.get_first_node_in_group("arrival_story") if tree!=null else null
+	if is_instance_valid(story) and is_instance_valid(story.get("game")):
+		var walk:Variant=story.game.get("first_walk")
+		if walk is Object and is_instance_valid(walk) and walk.has_method("notebook_hint"):
+			var hint:String=walk.notebook_hint()
+			if not hint.is_empty():notes.append("Settling in\n- "+hint)
+	return "\n".join(notes) if not notes.is_empty() else EMPTY
 
 func _close(sheet: Node3D) -> void:
 	sheet.fold()

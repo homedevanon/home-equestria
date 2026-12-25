@@ -16,5 +16,6 @@ iris_color = Color(0.98039216, 0.8352941, 0.25882354, 1)
 flank_mark = ExtResource("2")
 hair_scene = "res://world/characters/background/lyra_heartstrings_hair.scn"
 hair_prefix = "LyraHeartstrings"
+tail_surface_floor = true
 tail_terminal_length = 0.151937242
 ai_profile = "res://world/characters/background/ai/lyra_heartstrings.json"

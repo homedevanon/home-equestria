@@ -18,6 +18,10 @@ func _ready() -> void:
 func _print_stand() -> void:
 	if not is_inside_tree() or is_queued_for_deletion(): return
 	_press = PRESS.get_instance(get_tree())
+	_press.wait_for_view(self)
+
+func print_pages() -> void:
+	if not is_inside_tree() or is_queued_for_deletion() or not is_instance_valid(_press):return
 	if not _press.use_book(_story): return
 	_press.retain(_story)
 	_press.page_ready.connect(_printed)
@@ -37,4 +41,5 @@ func _disconnect() -> void:
 		_press.release(_story)
 
 func _exit_tree() -> void:
+	if is_instance_valid(_press): _press.forget_stand(self)
 	_disconnect()

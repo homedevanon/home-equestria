@@ -29,7 +29,7 @@ const OPEN_ROUTES_DESKTOP := {"corridor_off_m": 200.0, "open_limit": 400000, "ex
 const OPEN_ROUTES_QUEST := {"corridor_off_m": 80.0, "open_limit": 150000, "expand_step": 24, "route_chunks": ROUTE_CHUNKS}
 const BUDGET_REASON := "Search budget reached"
 const SAMPLE_BUDGET_US := 1000
-const SIM_CORE := preload("res://world/characters/crowd/sim_core_policy.gd")
+const SIM_CORE := preload("res://world/performance/simulation.gd")
 ## Cold route admission shares the sampling slice. Keep most of it for keys, rays and paint.
 const ROUTE_ADMISSION_SHARE := 0.25
 ## Share of the slice for speculative sampling while no route or spawn waits (2026-10-23 CPU pass:
@@ -48,7 +48,7 @@ var _dirty := false
 var revision := 0
 var statistics := {}
 ## Worker searches since start, by outcome, for profiling (statistics.searches).
-var search_counts := {"path":0,"wander":0,"retry":0,"stale":0,"cancelled":0,"busy_ms":0.0,"native":0,"native_cpu_ms":0.0,"native_wander":0,"concurrent_peak":0}
+var search_counts := {"path":0,"wander":0,"retry":0,"stale":0,"cancelled":0,"busy_ms":0.0,"failed":0,"grown_chunks":0,"native":0,"native_cpu_ms":0.0,"native_wander":0,"concurrent_peak":0}
 ## Route search expansion cap from the quality tier (quality.gd nav_search_limit), read when a
 ## search starts so a tier change applies to the next route.
 var _search_limit := WalkPlanner.LIMIT
@@ -302,7 +302,7 @@ func _setup_geometry() -> void:
 	_derive_base = _derive_signature()
 
 var _quality_node: Node
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd")
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd")
 ## A bounded live batch runs the first block here and three more in the shared pool.
 ## The Overhaul enables this only for its native surface merge. Offline bakes keep
 ## the original large batches and the serial fallback keeps its per-column deadline.
@@ -337,11 +337,18 @@ func _physics_process(delta: float) -> void:
 		var wanted: Array[Vector2i] = []
 		var deriving: Array[Vector2i] = []
 		var keying: Array[Vector2i] = []
-		for c in (urgent if _jobs.is_empty() else _jobs[0].chunks):
-			if not grid.chunks.has(c): continue
-			if grid.chunks[c].state == WalkChunk.State.SAMPLING and c in _queue: wanted.append(c)
-			elif grid.chunks[c].state == WalkChunk.State.DERIVING and c in _paint_queue: deriving.append(c)
-			elif grid.chunks[c].state == WalkChunk.State.QUEUED and c in _key_queue: keying.append(c)
+		# SAMPLING and DERIVING are set only where the chunk joins _queue or _paint_queue. Looking each of
+		# up to 256 chunks up in those lists took a part of every step's slice that grew with the lists.
+		# QUEUED can also mean "waits for its file".
+		for c: Vector2i in (urgent if _jobs.is_empty() else _jobs[0].chunks):
+			var waiting: WalkChunk = grid.chunks.get(c)
+			if waiting == null or waiting.state == WalkChunk.State.READY: continue
+			if waiting.state == WalkChunk.State.SAMPLING: wanted.append(c)
+			elif waiting.state == WalkChunk.State.DERIVING: deriving.append(c)
+			elif waiting.state == WalkChunk.State.QUEUED and c in _key_queue: keying.append(c)
+		# release() empties the lists and leaves the states.
+		if _queue.is_empty(): wanted.clear()
+		if _paint_queue.is_empty(): deriving.clear()
 		# Player follows/commands/approaches, spawns: request_path queues them first.
 		var urgent_job := _jobs.is_empty() or bool(_jobs[0].get("priority", false))
 		route_work = not wanted.is_empty() or not deriving.is_empty() or not keying.is_empty()
@@ -426,7 +433,7 @@ func _physics_process(delta: float) -> void:
 					derived_copy.set_meta("cache_key", derive_key)
 					_io_queue.append({"kind":"save","chunk":derived_copy,"coord":coord,"path":_keyed_path(coord, true, derive_key)})
 			_paint_queue.pop_front(); _paint_column = 0
-			grid._snapshot_frame = -1; _room_cache.clear(); generation += 1
+			grid.touch(coord); _room_cache.clear(); generation += 1
 			navigation_ready.emit()
 	_counts["paint_us"] = int(_counts.get("paint_us", 0)) + Time.get_ticks_usec() - paint_from
 	var door_checked := Vector2i(2147483647, 2147483647)
@@ -617,13 +624,58 @@ func _complete_search(result: Dictionary) -> void:
 
 ## Delivery of one finished search, shared by the single search and the parallel ones.
 func _deliver(job: Dictionary, result: Dictionary) -> void:
-	var current: bool = job.revision == revision and not bool(result.get("stale", false))
+	var current: bool = not bool(result.get("stale", false)) and (job.revision == revision or _answer_stands(job, result))
 	if _cancelled.has(job.id):
 		_cancelled.erase(job.id); search_counts.cancelled += 1
 	elif current and _expand_route(job,result): search_counts.retry += 1
+	elif current and job.kind == "path" and (result.get("path", PackedVector3Array()) as PackedVector3Array).is_empty():
+		search_counts.failed += 1
+		if job.callback.is_valid(): job.callback.call(result,job.id,revision)
 	elif current and job.callback.is_valid(): job.callback.call(result,job.id,revision)
 	elif job.callback.is_valid():
 		job.callback.call({"path":PackedVector3Array(),"stale":true},job.id,revision); search_counts.stale += 1
+
+## Perf 2026-12-24: where the ground changed at each revision, so that a route or a search elsewhere goes on. The new
+## key of one chunk or a door that fell shut made every walking pony of the zone drop her search, her place in the
+## queue and her route, and ask again in the same few steps. Rollback: CHANGE_PLACES = false.
+static var CHANGE_PLACES := true
+const CHANGES_KEPT := 32
+## A body's width and the nearest-cell search round a changed chunk (metres).
+const CHANGE_REACH := 2.0
+const EVERYWHERE := Rect2(-1e6, -1e6, 2e6, 2e6)
+## [revision, area], the newest last.
+var _changes: Array[Array] = []
+
+func _ground_changed(area := EVERYWHERE) -> void:
+	revision += 1
+	_changes.append([revision, area.grow(CHANGE_REACH)])
+	if _changes.size() > CHANGES_KEPT: _changes.pop_front()
+
+## True when the ground this line passes over changed after revision `since`, or when that is no longer known.
+func line_changed(line: PackedVector3Array, since: int) -> bool:
+	if since == revision: return false
+	var age := revision - since
+	if not CHANGE_PLACES or line.is_empty() or age < 0 or age > _changes.size(): return true
+	if int(_changes[-1][0]) != revision or int(_changes[-age][0]) != since + 1: return true
+	for k in range(_changes.size() - age, _changes.size()):
+		var area: Rect2 = _changes[k][1]
+		var a := Vector2(line[0].x, line[0].z)
+		if area.has_point(a): return true
+		for i in range(1, line.size()):
+			var b := Vector2(line[i].x, line[i].z)
+			if area.intersects(Rect2(a, Vector2.ZERO).expand(b), true): return true
+			a = b
+	return false
+
+## An answer from before a change stands when the way it names is as it was. The native search looks itself at
+## every chunk it read (navigation_jobs.cpp poll: "Route geometry changed while searching"). "No route" does
+## not stand: the change may have opened one.
+func _answer_stands(job: Dictionary, result: Dictionary) -> bool:
+	var line: PackedVector3Array = result.get("path", PackedVector3Array())
+	if job.kind == "wander":
+		var goal: Vector3 = result.get("destination", Vector3.INF)
+		if goal.is_finite(): line = PackedVector3Array([goal])
+	return not line_changed(line, int(job.revision))
 
 ## Starts the active route search on the native backend; false keeps the GDScript worker.
 func _start_native(job: Dictionary, snapshot: Dictionary) -> bool:
@@ -701,18 +753,29 @@ func _sync_native(snapshot: Dictionary) -> void:
 	if is_same(snapshot, _native_synced): return
 	_native_synced = snapshot
 	_counts["native_syncs"] = int(_counts.get("native_syncs", 0)) + 1
+	# Only the chunks told since the last hand-over (WalkGrid.touch); `snapshot` is always the current one.
+	if not grid.unsynced_all:
+		for coord: Vector2i in grid.unsynced: _sync_view(coord, snapshot.get(coord))
+		grid.unsynced.clear()
+		return
+	grid.unsynced_all = false
+	grid.unsynced.clear()
 	for coord: Vector2i in _native_views.keys():
 		if not snapshot.has(coord):
 			NATIVE_BACKEND.remove_chunk(_native_world, coord)
 			_native_views.erase(coord)
-	for coord: Vector2i in snapshot:
-		var view: Dictionary = snapshot[coord]
-		if is_same(_native_views.get(coord), view): continue
+	for coord: Vector2i in snapshot: _sync_view(coord, snapshot[coord])
+
+## One chunk's view, or null when it has left the snapshot.
+func _sync_view(coord: Vector2i, view: Variant) -> void:
+	if view != null:
+		if is_same(_native_views.get(coord), view): return
 		if NATIVE_BACKEND.publish_view(_native_world, coord, view) > 0:
 			_native_views[coord] = view
-		else:
-			NATIVE_BACKEND.remove_chunk(_native_world, coord)
-			_native_views.erase(coord)
+			return
+	elif not _native_views.has(coord): return
+	NATIVE_BACKEND.remove_chunk(_native_world, coord)
+	_native_views.erase(coord)
 
 func _poll_native() -> void:
 	for result: Dictionary in NATIVE_BACKEND.take_results(_native_world):
@@ -749,6 +812,7 @@ func _release_native() -> void:
 		for handle: PackedInt64Array in _native_actors.values():
 			native.unregister_actor(handle[0], handle[1])
 	_native_actors.clear(); _native_views.clear(); _native_synced = {}
+	grid.unsynced_all = true
 	NATIVE_BACKEND.release_world(_native_world)
 	_native_world = -1
 
@@ -1122,9 +1186,17 @@ func _admit_waiting_route(deadline: int) -> void:
 		_counts["route_admitted"] = int(_counts.get("route_admitted", 0)) + admitted
 
 func _route_chunks_ready(job: Dictionary) -> bool:
+	# The chunk that was missing the last time is asked first: a route across town looked at its many
+	# ready ones on each step before it came to the same missing one.
+	var missing: Variant = job.get("missing")
+	if missing != null:
+		var still: WalkChunk = grid.chunks.get(missing)
+		if still == null or still.state != WalkChunk.State.READY: return false
 	for c: Vector2i in job.chunks:
 		var chunk: WalkChunk = grid.chunks.get(c)
-		if chunk == null or chunk.state != WalkChunk.State.READY: return false
+		if chunk == null or chunk.state != WalkChunk.State.READY:
+			job.missing = c
+			return false
 	return true
 
 ## Disk first: a derived copy skips DERIVING, a sampled copy skips physics; else sample.
@@ -1157,11 +1229,11 @@ func _admit_keyed(c: Vector2i, chunk: WalkChunk, stage: int) -> void:
 	var key := str(_chunk_keys.get(c, ""))
 	if key != "" and _blockers.is_empty() and not _dynamic_blocks(c):
 		var baked: Array = _baked.get(c, [])
-		var baked_match := not baked.is_empty() and str(baked[0]) == key
-		if stage <= STAGE_DERIVED and _derive_cache and baked_match and str(baked[3]) != "" and str(baked[3]) == _derive_key(c, key):
+		var baked_match := not baked.is_empty() and str(baked[0]) == _shipped_key(key)
+		if stage <= STAGE_DERIVED and _derive_cache and baked_match and str(baked[3]) != "" and str(baked[3]) == _derive_key(c, _shipped_key(key)):
 			# The baked chunk painted exactly as this world would paint it: ready without painting.
 			chunk.state = WalkChunk.State.QUEUED
-			_io_queue.append({"kind":"load","coord":c,"revision":revision,"derived":true,"path":_baked_path,"key":str(baked[3]),"baked":baked})
+			_io_queue.append({"kind":"load","coord":c,"revision":revision,"derived":true,"path":_baked_path,"key":_derive_key(c, key),"baked":baked})
 			return
 		var derive_key := _derive_key(c, key) if stage <= STAGE_DERIVED and _derive_cache else ""
 		if derive_key != "" and FileAccess.file_exists(_keyed_path(c, true, derive_key)):
@@ -1180,6 +1252,11 @@ func _admit_keyed(c: Vector2i, chunk: WalkChunk, stage: int) -> void:
 	chunk.allocate()
 	chunk.state = WalkChunk.State.SAMPLING
 	_queue.append(c)
+
+## The capital is the same town with and without the Ponyville overhaul, so one survey serves
+## both. The overhaul's sampler made it and signs its chunks with its own mark (_chunk_key there).
+func _shipped_key(key: String) -> String:
+	return ("overhaul_ground_merge_1|" + key).sha256_text() if zone_id == "cantertown" else key
 
 ## Key of chunk `c`, "" while the registry still has bodies to read.
 func _chunk_key(c: Vector2i) -> String:
@@ -1228,8 +1305,8 @@ func _check_key(coord: Vector2i) -> void:
 				_reset_chunk(coord)
 				_counts["late_resampled"] = int(_counts.get("late_resampled", 0)) + 1
 			if published:
-				revision += 1
-				grid._snapshot_frame = -1
+				_ground_changed(_chunk_rect(coord))
+				grid.touch(coord)
 				_room_cache.clear()
 				rebuild_started.emit()
 
@@ -1241,7 +1318,7 @@ func _check_key(coord: Vector2i) -> void:
 func _reload_for_key(coord: Vector2i, fresh: String) -> bool:
 	if fresh == "" or not _blockers.is_empty() or _dynamic_blocks(coord): return false
 	var baked: Array = _baked.get(coord, [])
-	if not (baked.size() > 0 and str(baked[0]) == fresh) and not FileAccess.file_exists(_keyed_path(coord, false, fresh)) \
+	if not (baked.size() > 0 and str(baked[0]) == _shipped_key(fresh)) and not FileAccess.file_exists(_keyed_path(coord, false, fresh)) \
 			and not (_derive_cache and FileAccess.file_exists(_keyed_path(coord, true, _derive_key(coord, fresh)))):
 		return false
 	_door_tainted.erase(coord)
@@ -1252,6 +1329,7 @@ func _reload_for_key(coord: Vector2i, fresh: String) -> bool:
 	_key_queue.erase(coord); _key_retried.erase(coord)
 	var chunk := WalkChunk.new(); chunk.coord = coord
 	chunk.state = WalkChunk.State.QUEUED
+	chunk.last_used_frame = grid.chunks[coord].last_used_frame
 	grid.chunks[coord] = chunk
 	_chunk_keys[coord] = fresh
 	_counts["key_reloaded"] = int(_counts.get("key_reloaded", 0)) + 1
@@ -1382,6 +1460,11 @@ func request_path(from: Vector3, to: Vector3, profile: Resource, callback: Calla
 	_enqueue_path({"id":_next_request,"kind":"path","from":from,"to":to,"profile":WalkGrid.profile(profile),"chunks":coords,"callback":callback,"revision":revision,"any_floor":any_floor,"relaxed":relaxed,"priority":priority,"extra":extra})
 	return _next_request
 
+## Whether this grid may answer for a pony who stands here. Only a grid above the land refuses
+## (world/navigation/cloud_grid.gd).
+func serves(_at:Vector3)->bool:
+	return true
+
 ## Zone geometry bounds are a streaming/cache footprint, not an invisible fence.
 ## Extend only around a supported requested point; cell physics still certifies every step.
 func include_supported_ground(at:Vector3)->bool:
@@ -1426,8 +1509,19 @@ func closest(pos: Vector3, profile: Resource, radius := 1.0) -> Vector3:
 	var settings := WalkGrid.profile(profile)
 	var sig := settings.hash()
 	if radius < .5: return _closest_column(pos, settings, sig, radius)
-	var key := _nearest_cached(pos, settings, _rooms_for(settings, sig), radius)
-	return _cell_point(key) if key.y >= 0 else Vector3.INF
+	if radius < 3.0:
+		var near := _nearest_cached(pos, settings, _rooms_for(settings, sig), radius)
+		return _cell_point(near) if near.y >= 0 else Vector3.INF
+	# A landmark asks 3, 8 and 14 m round itself, each time anew while it finds nothing. The same question on the
+	# same published ground has the same answer (_sync_cells forgets it with the next chunk).
+	var asked := [pos, radius, settings]
+	var known: Variant = _wide_known.get(asked)
+	if known == null:
+		var key := _nearest_cached(pos, settings, _rooms_for(settings, sig), radius)
+		known = _cell_point(key) if key.y >= 0 else Vector3.INF
+		if _wide_known.size() >= 512: _wide_known.clear()
+		_wide_known[asked] = known
+	return known
 
 ## Main-thread queries (steering, closest, trails) run many times per tick over the same
 ## few cells. Each cell is decoded once per published snapshot instead of once per query,
@@ -1436,10 +1530,11 @@ const CELL_CACHE_LIMIT := 32768
 var _cells_for: Dictionary = {}
 var _cells := {}
 var _rooms := {}
+var _wide_known := {}      # [point, radius, body] -> closest() of 3 m and more
 
 func _sync_cells(data: Dictionary) -> void:
 	if is_same(data, _cells_for) and _cells.size() < CELL_CACHE_LIMIT: return
-	_cells_for = data; _cells = {}; _rooms = {}
+	_cells_for = data; _cells = {}; _rooms = {}; _wide_known = {}
 
 ## WalkGrid.sample(snapshot, key) for the snapshot given to _sync_cells. Read only.
 func _cell(key: Vector3i) -> Dictionary:
@@ -1529,21 +1624,48 @@ func _nearest_cached(pos: Vector3, p: Dictionary, rooms: Dictionary, radius: flo
 const NEAREST_BY_DISTANCE := true
 var _near_keys: Array[Vector3i] = []
 var _near_dist := PackedFloat64Array()
+const NEAR_FIRST := 6
 
+## Perf 2026-12-24: the same cells in the same order, read from the published arrays: WalkGrid.allowed() and the
+## height written out, no record made for each cell (25,000 of them when a landmark asks 14 m round), and a chunk
+## that is not measured yet is passed as a whole.
 func _nearest_by_distance(pos: Vector3, p: Dictionary, rooms: Dictionary, radius: float) -> Vector3i:
 	var c := WalkGrid.column(pos)
 	var limit := radius*radius
 	var r := ceili(radius/WalkGrid.CELL)
 	_near_keys.clear(); _near_dist.clear()
-	for z in range(-r,r+1):
-		for x in range(-r,r+1):
-			for span in WalkGrid.SPANS:
-				var key := Vector3i(c.x+x,span,c.y+z)
-				if not WalkGrid.allowed(_cell(key),p): continue
-				var d := _cell_point(key).distance_squared_to(pos)
-				if d <= limit: _near_keys.append(key); _near_dist.append(d)
+	const SIDE := WalkGrid.CHUNK_CELLS
+	var steepest: float = p.slope
+	var clearance: float = p.clearance
+	var wade: float = p.wade + .001
+	var swim: bool = p.swim
+	var end := c.x+r+1
+	for z in range(c.y-r,c.y+r+1):
+		var deep := (z+.5)*WalkGrid.CELL
+		var row := posmod(z,SIDE)*SIDE
+		var x := c.x-r
+		while x < end:
+			var chunk := Vector2i(floori(float(x)/SIDE),floori(float(z)/SIDE))
+			var stop := mini(end,(chunk.x+1)*SIDE)
+			var view: Variant = _cells_for.get(chunk)
+			if view == null: x = stop; continue
+			var flags: PackedByteArray = view.flags
+			var floors: PackedFloat32Array = view.floor_y
+			var slopes: PackedByteArray = view.slope_deg
+			var depths: PackedFloat32Array = view.water_depth
+			var headroom: PackedFloat32Array = view.headroom
+			while x < stop:
+				var slot := (row+x-chunk.x*SIDE)*WalkGrid.SPANS
+				for span in WalkGrid.SPANS:
+					var i := slot+span
+					var flag := flags[i]
+					if not (flag & WalkGrid.SOLID) or flag & (WalkGrid.NO_CLEARANCE|WalkGrid.PAINT_BLOCK) or slopes[i] > steepest: continue
+					if not (headroom[i]+.001 >= clearance) or not (swim or depths[i] <= wade): continue
+					var d := Vector3((x+.5)*WalkGrid.CELL,floors[i],deep).distance_squared_to(pos)
+					if d <= limit: _near_keys.append(Vector3i(x,span,z)); _near_dist.append(d)
+				x += 1
 	var count := _near_dist.size()
-	while true:
+	for asked in NEAR_FIRST:
 		var best := -1
 		var best_d := limit
 		for i in count:
@@ -1551,6 +1673,21 @@ func _nearest_by_distance(pos: Vector3, p: Dictionary, rooms: Dictionary, radius
 		if best < 0: return Vector3i(0,-1,0)
 		if _pure_room(_near_keys[best],p,rooms): return _near_keys[best]
 		_near_dist[best] = INF
+	# The nearest ones have no room (a landmark deep in its walls): the rest in rings of 6 cm, so that the next
+	# nearest one is looked for among some hundred cells, not among all 25,000 again. The order stays the same.
+	var rings: Array[Array] = []
+	rings.resize(int(radius*16.0)+2)
+	for i in count:
+		if _near_dist[i] <= limit: rings[int(sqrt(_near_dist[i])*16.0)].append(i)
+	for ring: Array in rings:
+		while true:
+			var best := -1
+			var best_d := limit
+			for i: int in ring:
+				if _near_dist[i] <= best_d: best_d = _near_dist[i]; best = i
+			if best < 0: break
+			if _pure_room(_near_keys[best],p,rooms): return _near_keys[best]
+			_near_dist[best] = INF
 	return Vector3i(0,-1,0)
 
 ## True when nothing *known* along the segment is bad: every sample is walkable or lies
@@ -1597,9 +1734,12 @@ func trail_weight_at(pos: Vector3) -> float:
 ## A placed pony may already overlap the grid's clearance margin. Permit only a
 ## short departure to full-clearance ground; every centre cell must still have
 ## legal floor, slope, headroom and water. The caller also sweeps the physical body.
-func escape_point(from: Vector3, locomotion: Resource) -> Vector3:
+func escape_point(from: Vector3, locomotion: Resource, reach:=0.0) -> Vector3:
 	if is_walkable(from, locomotion): return Vector3.INF
+	# Long, narrow starts need a little more distance to find full body
+	# clearance. Preserve the near search first and the same floor test.
 	var goal := closest(from, locomotion, locomotion.radius + WalkGrid.CELL * 2.0)
+	if not goal.is_finite() and reach>0.:goal=closest(from,locomotion,minf(reach,2.))
 	if not goal.is_finite(): return Vector3.INF
 	var planner := WalkPlanner.new()
 	planner.data = grid.snapshot()
@@ -1749,15 +1889,18 @@ func door_settled_shut(box: AABB) -> void:
 	if _door_tainted.is_empty(): return
 	var area := Rect2(box.position.x-1.0, box.position.z-1.0, box.size.x+2.0, box.size.z+2.0)
 	var published := false
+	var changed := Rect2()
 	for c: Vector2i in _door_tainted.keys():
 		if not _chunk_rect(c).intersects(area): continue
 		_door_tainted.erase(c)
 		if not grid.chunks.has(c): continue
-		published = published or grid.chunks[c].state == WalkChunk.State.READY
+		if grid.chunks[c].state == WalkChunk.State.READY:
+			changed = changed.merge(_chunk_rect(c)) if published else _chunk_rect(c)
+			published = true
+			grid.touch(c)
 		_reset_chunk(c)
 	if published:
-		revision += 1
-		grid._snapshot_frame = -1
+		_ground_changed(changed)
 		_room_cache.clear()
 		rebuild_started.emit()
 
@@ -1781,12 +1924,12 @@ func remove_blocker(id: StringName) -> void:
 	_invalidate(box)
 
 func _invalidate(box: AABB) -> void:
-	revision += 1
+	var a := WalkGrid.chunk_of(WalkGrid.column(box.position-Vector3.ONE))
+	var b := WalkGrid.chunk_of(WalkGrid.column(box.end+Vector3.ONE))
+	_ground_changed(_chunk_rect(a).merge(_chunk_rect(b)))
 	grid._snapshot_frame = -1
 	_room_cache.clear()
 	rebuild_started.emit()
-	var a := WalkGrid.chunk_of(WalkGrid.column(box.position-Vector3.ONE))
-	var b := WalkGrid.chunk_of(WalkGrid.column(box.end+Vector3.ONE))
 	for z in range(a.y,b.y+1):
 		for x in range(a.x,b.x+1):
 			var c := Vector2i(x,z)
@@ -1803,6 +1946,8 @@ func _reset_chunk(c: Vector2i) -> void:
 	_key_queue.erase(c); _chunk_keys.erase(c); _key_retried.erase(c)
 	var chunk := WalkChunk.new(); chunk.coord = c; chunk.allocate()
 	chunk.state = WalkChunk.State.SAMPLING
+	# (With no date it was the first to be thrown out of a full cache, although somepony stands on it.)
+	chunk.last_used_frame = grid.chunks[c].last_used_frame
 	grid.chunks[c] = chunk; _queue.append(c)
 
 func reload_layers() -> void:
@@ -1813,7 +1958,7 @@ func reload_layers() -> void:
 			chunk.state = WalkChunk.State.DERIVING
 			_paint_queue.append(chunk.coord)
 	_paint_column = 0
-	revision += 1
+	_ground_changed()
 	grid._snapshot_frame = -1
 	_room_cache.clear()
 	navigation_ready.emit()
@@ -1829,45 +1974,71 @@ func _paint_signature() -> String:
 	return str(stamp)
 
 func _evict() -> bool:
-	var protected := {}
-	for job in _jobs.slice(0,1) + ([_active] if not _active.is_empty() else []):
-		for c in job.chunks: protected[c] = true
-	for entry: Dictionary in _running:
-		for c in entry.job.chunks: protected[c] = true
-	for c in urgent: protected[c] = true
-	# Finish the column work in progress; queued speculative chunks can yield.
-	if not _queue.is_empty(): protected[_queue[0]] = true
-	if not _paint_queue.is_empty(): protected[_paint_queue[0]] = true
 	# Chunks of every queued route too, while anything else can go (2026-11-21: with only the
 	# oldest waiter protected, 100 cross-town routes at the Quest's cap evicted and reloaded 3743
 	# chunks in 600 steps). When everything left is routed, today's rule: the oldest waiter still
 	# admits its chunks. Order: least recently used (ensure_chunk refreshes it on every route
 	# admission). Rollback: PROTECT_ROUTES = false.
-	var oldest := Vector2i.ZERO
-	var frame := 9223372036854775807
-	var free_oldest := Vector2i.ZERO
-	var free_frame := 9223372036854775807
-	for c in grid.chunks:
-		if protected.has(c): continue
-		var used: int = grid.chunks[c].last_used_frame
-		if used < frame: frame = used; oldest = c
-		if used < free_frame and (not PROTECT_ROUTES or not _waiting_chunks.has(c)): free_frame = used; free_oldest = c
-	if frame == 9223372036854775807: return false
-	if free_frame != 9223372036854775807: oldest = free_oldest
+	var found: Variant = _oldest_chunk()
+	if found == null: return false
+	var oldest: Vector2i = found
 	# READY-only eviction kept a full cache of unfinished samples and discarded
 	# each freshly usable chunk. Evict the least recently needed work instead.
-	_queue.erase(oldest)
-	_paint_queue.erase(oldest)
-	_io_queue = _io_queue.filter(func(job): return job.kind != "load" or job.coord != oldest)
-	_door_tainted.erase(oldest)
 	var was_ready: bool = grid.chunks[oldest].state == WalkChunk.State.READY
+	# A ready chunk waits in none of these.
+	if not was_ready:
+		_queue.erase(oldest)
+		_paint_queue.erase(oldest)
+		_io_queue = _io_queue.filter(func(job): return job.kind != "load" or job.coord != oldest)
+	_door_tainted.erase(oldest)
 	if _chunk_keys.has(oldest) and was_ready: _session_keys[oldest] = _chunk_keys[oldest]
 	_admitted_at.erase(oldest)
 	_key_queue.erase(oldest); _chunk_keys.erase(oldest); _key_retried.erase(oldest)
 	grid.chunks.erase(oldest)
-	if was_ready: grid._snapshot_frame = -1
+	if was_ready: grid.touch(oldest)
 	_counts["evicted"] = int(_counts.get("evicted", 0)) + 1
 	return true
+
+## Perf 2026-12-24: the resident chunks by last use, oldest first, made once and used until it is spent. A use only
+## moves forward, so the first chunk whose use is still the noted one is the oldest of all; one used since is newer
+## than every chunk noted here. Looking at all 2236 chunks for each one thrown out was the cost of a full cache.
+var _lru_coords: Array = []
+var _lru_order := PackedInt64Array()   # last_used_frame << 20 | place in _lru_coords
+var _lru_at := 0
+
+func _oldest_chunk() -> Variant:
+	for fresh: bool in [false, true]:
+		if fresh: _sort_by_use()
+		var waiting: Variant = null
+		for i in range(_lru_at, _lru_order.size()):
+			var c: Vector2i = _lru_coords[_lru_order[i] & 0xFFFFF]
+			var chunk: WalkChunk = grid.chunks.get(c)
+			if chunk == null or chunk.last_used_frame != _lru_order[i] >> 20:
+				if i == _lru_at: _lru_at += 1
+				continue
+			if _chunk_in_use(c): continue
+			if not PROTECT_ROUTES or not _waiting_chunks.has(c): return c
+			if waiting == null: waiting = c
+		# Only chunks of waiting routes were left in a list made now.
+		if fresh: return waiting
+	return null
+
+func _sort_by_use() -> void:
+	_lru_coords = grid.chunks.keys()
+	_lru_order.resize(_lru_coords.size())
+	for i in _lru_coords.size():
+		_lru_order[i] = (grid.chunks[_lru_coords[i]] as WalkChunk).last_used_frame << 20 | i
+	_lru_order.sort()
+	_lru_at = 0
+
+## The oldest waiter's chunks, those of a running search or a spawn, and the column work in progress stay;
+## queued speculative chunks can yield.
+func _chunk_in_use(c: Vector2i) -> bool:
+	if not _jobs.is_empty() and c in _jobs[0].chunks: return true
+	if not _active.is_empty() and c in _active.chunks: return true
+	for entry: Dictionary in _running:
+		if c in entry.job.chunks: return true
+	return c in urgent or (not _queue.is_empty() and _queue[0] == c) or (not _paint_queue.is_empty() and _paint_queue[0] == c)
 
 func debug_mesh(center: Vector3, radius := 12.0, water := false) -> ImmediateMesh:
 	var mesh := ImmediateMesh.new()
@@ -1975,7 +2146,7 @@ func _poll_io() -> void:
 						_io_loaded.painted = not layers.rasters.is_empty()
 						_io_loaded.last_used_frame = Engine.get_physics_frames()
 						grid.chunks[c] = _io_loaded
-						grid._snapshot_frame = -1; _room_cache.clear(); generation += 1
+						grid.touch(c); _room_cache.clear(); generation += 1
 						navigation_ready.emit()
 					else:
 						_admit(c, grid.chunks[c], false)
@@ -2019,7 +2190,7 @@ func _finish_keyed_load(c: Vector2i) -> void:
 			_io_loaded.painted = not layers.rasters.is_empty()
 			_io_loaded.last_used_frame = Engine.get_physics_frames()
 			grid.chunks[c] = _io_loaded
-			grid._snapshot_frame = -1; _room_cache.clear(); generation += 1
+			grid.touch(c); _room_cache.clear(); generation += 1
 			_counts.loaded += 1; _counts.derived_loaded += 1
 			if _io_job.has("baked"): _counts.baked += 1
 			_note_ready(c, "baked_painted" if _io_job.has("baked") else "derived")
@@ -2054,11 +2225,32 @@ func _cache_io(job: Dictionary) -> void:
 
 ## Keep the same queue class when a route discovers that it needs a detour.
 ## FIFO within the class lets other waiting customers get their turn too.
+## On a cold grid a four-metre walk used to wait for every chunk of
+## every earlier cross-town trip. Let a small local request pass long
+## background routes at enqueue time. Keep FIFO within a class, keep
+## player priority, and bound how often any waiting route is passed.
+## No larger sampling slice, direct movement over unknown ground or
+## interruption of an active search. A detour is charged like any trip.
+const LOCAL_TRIP_M:=12.
+const MAX_LOCAL_PASS:=6
+
+static func _near_route(job:Dictionary)->bool:
+	if job.get("kind")!="path" or job.chunks.size()>4 or not job.has("from") or not job.has("to"):return false
+	var start:Vector3=job.from
+	var target:Vector3=job.to
+	return start.distance_squared_to(target)<=LOCAL_TRIP_M*LOCAL_TRIP_M
+
 func _enqueue_path(job: Dictionary) -> void:
 	var priority: bool=job.get("priority",false)
 	var insertion: int=0
 	while insertion<_jobs.size() and _jobs[insertion].kind=="path" and (not priority or _jobs[insertion].get("priority",false)):
 		insertion+=1
+	if not priority and _near_route(job):
+		while insertion>0:
+			var earlier:Dictionary=_jobs[insertion-1]
+			if earlier.get("priority",false) or _near_route(earlier) or int(earlier.get("local_passes",0))>=MAX_LOCAL_PASS:break
+			earlier.local_passes=int(earlier.get("local_passes",0))+1
+			insertion-=1
 	_jobs.insert(insertion,job)
 	_pin_waiting_chunks(job)
 
@@ -2094,6 +2286,7 @@ func _expand_route(job: Dictionary, result: Dictionary) -> bool:
 		job.chunks.append(c); added += 1
 		if added >= (int(_open_rules().expand_step) if OPEN_ROUTES else 12): break
 	if added == 0: return false
+	search_counts.grown_chunks += added
 	_enqueue_path(job)
 	return true
 
@@ -2111,7 +2304,7 @@ func _terrain_controls_changed(locations: Array) -> void:
 			if coord not in _paint_queue: _paint_queue.append(coord)
 			changed = true
 	if changed:
-		revision += 1; grid._snapshot_frame = -1; _room_cache.clear()
+		_ground_changed(); grid._snapshot_frame = -1; _room_cache.clear()
 	# Region hashes predate this edit, and chunks at a region edge are not re-derived.
 	_derive_cache = false
 

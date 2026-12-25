@@ -82,6 +82,9 @@ group_uniforms;
 
 uniform sampler2D clothing_mask : filter_linear, repeat_disable;
 uniform sampler2D shoe_mask : filter_linear, repeat_disable;
+// Only the modular neck and wrists use this. The lettering on UV2.x
+// 0.875, original one-piece avatar and garment masks all remain untouched.
+uniform vec4 skin_tone : source_color = vec4(0.0);
 uniform vec4 shoe_tint : source_color = vec4(0.0);
 uniform vec4 suit_tint : source_color = vec4(0.0);
 uniform sampler2D suit_pattern : filter_linear_mipmap, repeat_enable;
@@ -167,6 +170,9 @@ void fragment() {
 	vec3 fill = color.rgb * texture(base_texture, base_uv).rgb;
 	vec3 shade = shadow_color.rgb * texture(base_texture, base_uv).rgb;
 	ALBEDO = mix(fill, shade, shadow_color.a);
+	if (skin_tone.a > 0.0 && UV2.x > 0.25 && UV2.x < 0.75) {
+		ALBEDO=mix(ALBEDO,skin_tone.rgb,0.74*skin_tone.a);
+	}
 	vec4 garment = UV2.x < 0.25 ? texture(clothing_mask, base_uv) : vec4(0.0);
 
 	if (garment.r > 0.01) {

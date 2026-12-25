@@ -44,8 +44,11 @@ static func say(inventory: Node, text: String) -> void:
 	if not is_instance_valid(bar) or not bar.has_method("set_message"): return
 	bar.set_message(text)
 	if not inventory.is_inside_tree(): return
+	# A world reload can retire the HUD while the tree-level timer is live.
+	var pending := weakref(bar) as WeakRef
 	inventory.get_tree().create_timer(4.0).timeout.connect(func() -> void:
-		if is_instance_valid(bar) and str(bar.get("message")) == text: bar.set_message(""))
+		var current := pending.get_ref() as Node
+		if is_instance_valid(current) and str(current.get("message")) == text: current.set_message(""))
 
 static func _id_ok(id: String, size: int) -> bool:
 	if id.is_empty() or id.length() > size: return false
@@ -220,7 +223,17 @@ static func transfer(game: Node, from: String, to: String, amount: int, reason: 
 	if to != PLAYER and to != TOWN:
 		kept = _kept(context, to, amount, capped)
 		if kept < amount and not capped: return "Her purse is full." if _is_pony(to) else "The till is full."
-	if payer == PLAYER:
+	# A shared station transaction stages the player's debit on a detached
+	# briefcase copy with the slot and till. Never publish a partial sale.
+	var station:Variant=opts.get("station_settlement")
+	if station!=null and (not station is Callable or not station.is_valid() or reason!="sale" or receipt.is_empty() or not writable or not to.begins_with(BUSINESS)):return BUSY
+	var civic: Variant = opts.get("town_settlement")
+	if civic != null:
+		# A player-owned purchase from the town has no shop till. The caller
+		# stages the wallet and property together, like a finite counter sale.
+		if not civic is Callable or not civic.is_valid() or station != null or payer != PLAYER or to != TOWN or reason != "sale" or receipt.is_empty() or not writable: return BUSY
+		station = civic
+	if payer == PLAYER and station==null:
 		if not bool(store.call("debit_bits", amount)):
 			return str(store.get("last_error")) if not str(store.get("last_error")).is_empty() else "Could not pay."
 		if to != TOWN:
@@ -243,6 +256,20 @@ static func transfer(game: Node, from: String, to: String, amount: int, reason: 
 		if payer != TOWN:
 			_put(context, payer, _context_balance(context, payer) - amount)
 	else:
+		# A companion may take one physical stock slot. Save the owner's
+		# supplies and both purses in the same checkpoint before publishing.
+		var settle:Variant=station if station!=null else opts.get("companion_settlement")
+		if settle is Callable:
+			if receipt.is_empty() or not writable or reason!="sale": return BUSY
+			var stage := func(staged: Dictionary) -> void:
+				_put_receipt(_state_block(staged),receipt)
+				if payer!=TOWN: _put_state(staged,payer,_context_balance(context,payer)-amount)
+				if to!=TOWN: _put_state(staged,to,_context_balance(context,to)+kept)
+				if _facts(context)!=null:
+					FACTS.stage(staged,"paid",paid_data)
+					for entry: Array in extra: FACTS.stage(staged,str(entry[0]),entry[1])
+			var error: String = settle.call(stage)
+			if not error.is_empty(): return error
 		if payer != TOWN: _put(context, payer, _context_balance(context, payer) - amount)
 		if to != TOWN: _put(context, to, _context_balance(context, to) + kept)
 	if writable:

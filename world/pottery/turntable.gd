@@ -3,7 +3,6 @@ extends SubViewport
 ## point into this camera in local pixels. Left / right turn the clay, never the room.
 const ITEM:=preload("res://world/pottery/vase.gd")
 const CODE:=preload("res://world/pottery/vase_code.gd")
-const BUILD:="res://world/painting/easel_build.gd"
 const BRUSHES:={"brush":"brush","pencil":"pencil","sponge":"scraper"}
 const RECT:=Rect2(72,98,583,542)
 var vase:Node3D
@@ -68,7 +67,8 @@ func load_tool(id:String)->void:
 		var item:=load("res://world/painting/models/"+BRUSHES[id]+".glb").instantiate() as Node3D
 		add_child(item)
 		implements[id]=item
-		tip[id]=load(BUILD).local_of(item,item.find_child("Tip",true,false)).origin
+		var marker := item.find_child("Tip",true,false) as Node3D
+		tip[id] = item.to_local(marker.global_position) if marker else Vector3.ZERO
 		for m:MeshInstance3D in item.find_children("*","MeshInstance3D",true,false):
 			m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if m.mesh==null or id!="brush":continue

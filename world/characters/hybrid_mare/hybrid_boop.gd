@@ -16,7 +16,7 @@ extends Node
 ## mare's own body has mask 1 so she never collides with it; the player's body capsule and
 ## physics hands already collide with layer 2.
 
-const CROWD_PROFILE := preload("res://tools/crowd_cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
+const CROWD_PROFILE := preload("res://world/performance/cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
 const SQUEES := [preload("res://world/audio/pony/squee_1.ogg"), preload("res://world/audio/pony/squee_2.ogg")]
 ## Kiss sounds (KISS_SOURCE.md): kiss.wav plus kiss_2.wav, kiss_3.wav, ... when present.
 static var _kiss_streams: Array[AudioStream] = []
@@ -121,6 +121,66 @@ var _press_dir := Vector3.ZERO
 var _press_until := 0
 var _nose_shape: Node3D
 var _nose_press: NosePress
+const CHEEK:=preload("res://world/characters/hybrid_mare/cheek_pinch.gd")
+var _squeeze:RefCounted
+var _open_finger:={}
+
+
+func cheek_at(point:Vector3)->String:
+	return CHEEK.patch(self,point)
+
+
+func pinch(point:Vector3,pad:String,hand:String)->bool:
+	if _squeeze==null:_squeeze=CHEEK.new()
+	return _squeeze.begin(self,point,pad,hand)
+
+
+func keep_pinch(hand:String)->Vector3:
+	if _squeeze==null or not _squeeze.refresh(hand):return Vector3.INF
+	return _squeeze.current()
+
+
+func end_pinch(hand:String)->void:
+	if _squeeze!=null:_squeeze.end(hand)
+
+
+## A deliberate trigger squeeze at a cheek. The grip stays open.
+## A fist still belongs to carrying and the nose to pointing.
+func _try_cheek(hand:String,at:Vector3)->void:
+	var device:Node=_controllers.get(hand)
+	if not is_instance_valid(device) and not _input_override.has(hand):return
+	if is_instance_valid(device) and device.has_method("get_has_tracking_data") and not device.get_has_tracking_data():
+		_open_finger.erase(hand)
+		return
+	var reading:=_read_input(hand)
+	if reading.x<.28 and reading.y<.28:
+		_open_finger[hand]=true
+		return
+	if reading.y>.29:
+		_open_finger.erase(hand)
+		return
+	if reading.x<.73 or not at.is_finite():return
+	var renewing:bool=_squeeze!=null and _squeeze.source==hand
+	if not renewing and not _open_finger.has(hand):return
+	_open_finger.erase(hand)
+	var point:Vector3=_squeeze.current() if renewing else at
+	if not point.is_finite() or point.distance_to(at)>.056 or at.distance_to(nose_world())<tip_reach+.022:return
+	var palm:Node3D=_hands.get(hand)
+	if not is_instance_valid(palm) or not palm.global_position.is_finite():return
+	var ray:=PhysicsRayQueryParameters3D.create(palm.global_position,point,1|8|(1<<17))
+	ray.hit_from_inside=true
+	if not mare.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():return
+	if renewing:
+		_squeeze.refresh(hand)
+		return
+	var pad:=cheek_at(at)
+	if pad.is_empty():return
+	# The fingertip must meet a real face patch. No gesture through
+	# an ear, mane or an object between the palm and the wearer.
+	var skin:Node=mare.get("touch_body")
+	if not is_instance_valid(skin) or not skin.has_method("entries"):return
+	var hit:=preload("res://world/characters/hybrid_mare/coat_contact.gd").palm(skin,at,.035)
+	if not hit.is_empty() and hit.region=="head":pinch(hit.point,pad,hand)
 
 
 ## Moves one bone by a skeleton-space offset after the face modifiers (mouth, eyes) ran. Off while
@@ -214,6 +274,18 @@ func set_input_override(side: String, trigger_grip: Variant) -> void:
 	if trigger_grip == null: _input_override.erase(side)
 	else: _input_override[side] = trigger_grip
 
+
+## An inflated hair/contact hull can be the first desktop surface
+## even when the pointer passes straight through the physical nose.
+## Test the same nose shape, on this actor and from in front only.
+func aimed_at_nose(origin:Vector3,end:Vector3)->bool:
+	if not _nose_shape is CollisionShape3D or _nose_shape.disabled or not _nose_shape.shape is SphereShape3D:return false
+	if not origin.is_finite() or not end.is_finite() or end.distance_squared_to(origin)<.0001:return false
+	var nose:=nose_world()
+	if not nose.is_finite() or (origin-nose).normalized().dot((nose-skull_world()).normalized())<.5:return false
+	var radius:float=_nose_shape.shape.radius
+	var inverse:=_nose_shape.global_transform.affine_inverse()
+	return Geometry3D.get_closest_point_to_segment(Vector3.ZERO,inverse*origin,inverse*end).length_squared()<=radius*radius
 
 func nose_world() -> Vector3:
 	return (head_skeleton.global_transform * head_skeleton.get_bone_global_pose(_nose_bone)).origin
@@ -341,7 +413,11 @@ func touching_snoot(side: String) -> bool:
 
 
 func _unprofiled_physics_process(delta: float) -> void:
+	if _tap!=null:
+		_tap.age+=delta
+		if _tap.age>.12 or mare.sim_tier!=0 or mare._far or snoot==null:cancel_tap(_tap.side)
 	if snoot == null: return
+	if _squeeze!=null and _squeeze.source!="":_squeeze.step(delta,mare.sim_tier!=0 or mare._far==true)
 	if mare.sim_tier != 0 or mare._far == true:
 		finger_near = false
 		_press_until = 0
@@ -360,11 +436,13 @@ func _unprofiled_physics_process(delta: float) -> void:
 		if _hand_far(side, nose):
 			# Nothing below can happen this far out; what it would have left behind for a far hand.
 			_visible_samples.erase(side)
+			_open_finger.erase(side)
 			_visible_ready[side] = false
 			_latched[side] = false
 			continue
 		_visible_samples.erase(side)
 		if _hands[side].get_meta("pony_inspection",false) or _hands[side].get_meta("inventory_busy",false):
+			_open_finger.erase(side)
 			_visible_ready[side]=false;continue
 		if hand_sampler.is_valid():
 			var sample:Dictionary=hand_sampler.call(side)
@@ -373,6 +451,8 @@ func _unprofiled_physics_process(delta: float) -> void:
 			_visible_samples[side]=sample
 		var pointing_here := is_pointing(side)
 		var tip_now := tip_world(side)
+		_try_cheek(side,tip_now)
+		if _tap!=null:follow_tap(side,tip_now,pointing_here,delta)
 		if pointing_here and tip_now.is_finite() and tip_now.distance_to(nose_world()) < FINGER_NEAR: near = true
 		var touching := touching_snoot(side)
 		var on_nose := touching_nose(side)
@@ -398,6 +478,7 @@ func _unprofiled_physics_process(delta: float) -> void:
 		_latched[side] = true
 		_touch_tip[side] = tip_world(side)
 		boop()
+		offer_tap(side,tip_now)
 	finger_near = near
 	_advance_press(delta)
 	_advance_blush(delta)
@@ -442,7 +523,56 @@ func _unprofiled_process(delta: float) -> void:
 	_advance_hearts(delta)
 
 
-## The reaction; the gates above or a desktop pet on the head call it.
+## A return tap is a separate non-romantic action. An ordinary click
+## keeps its sound setting, and carries never invite a reach.
+const TAP:=preload("res://world/characters/hybrid_mare/return_boop.gd")
+var _tap:RefCounted
+var _tap_until:=0
+var tap_count:=0
+
+var _tap_hint_until:=0
+var _can_offer:=false
+
+func tap_hint()->bool:
+	if _tap!=null or Time.get_ticks_msec()<_tap_until or not TAP.free_now(mare) or mare.hoof_hold.leg_index>=0:return false
+	if Time.get_ticks_msec()>=_tap_hint_until:
+		_can_offer=TAP.willing(mare)
+		_tap_hint_until=Time.get_ticks_msec()+400
+	return _can_offer
+
+func offer_tap(side:String,point:Vector3)->bool:
+	if _tap!=null or Time.get_ticks_msec()<_tap_until or side not in ["desktop","left","right"]:return false
+	if not is_instance_valid(mare) or not is_instance_valid(snoot):return false
+	var next:=TAP.new()
+	if not next.start_for(mare,side,point,nose_world()):return false
+	_tap=next
+	wake_tick()
+	return true
+
+func tap_point()->Vector3:
+	return _tap.goal if _tap!=null else Vector3.INF
+
+func cancel_tap(side:String)->void:
+	if _tap==null or _tap.side!=side:return
+	_tap.stop()
+	if is_instance_valid(mare) and is_instance_valid(mare.expressions):mare.expressions.release_touch("return_tap")
+	_tap=null
+	_tap_until=Time.get_ticks_msec()+8000
+
+func follow_tap(side:String,tip:Vector3,offered:bool,delta:float)->void:
+	if _tap==null or _tap.side!=side:return
+	if offered and _tap.update(tip,delta):
+		# The smile builds after the finger waits, not at the first press.
+		if _tap.foot>=0:mare.expressions.touch("return_tap",.64*smoothstep(.31,.74,_tap.time),.0)
+		return
+	var landed:bool=offered and _tap.reached
+	cancel_tap(side)
+	if landed:
+		tap_count+=1
+		mare.expressions.boop()
+		_play_squee()
+
+## The reaction to a player boop is independent of any offered reply.
 func boop() -> void:
 	_play_squee()
 	# Read through the tree, not the autoload identifier: SceneTree test scripts compile this
@@ -532,7 +662,12 @@ func _place_nose_blush() -> void:
 	_nose_decal.global_transform = Transform3D(basis, nose_world().lerp(skull_world(), .3) + normal * .02)
 
 
-func _build_blush() -> void:
+## One blush picture for every pony. Each had her own: 0.4 ms of set_pixel at her spawn, and a new
+## picture on a Decal makes the renderer lay out and redraw its whole decal atlas once more.
+static var _blush_texture: ImageTexture
+
+static func _blush_picture() -> ImageTexture:
+	if _blush_texture != null: return _blush_texture
 	var image := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 	for y in 64:
 		for x in 64:
@@ -540,7 +675,12 @@ func _build_blush() -> void:
 			var r := Vector2(x + 0.5 - 32.0, y + 0.5 - 32.0).length() / 32.0
 			var a := 1.0 - smoothstep(0.0, 1.0, r)
 			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, a * a))
-	var texture := ImageTexture.create_from_image(image)
+	_blush_texture = ImageTexture.create_from_image(image)
+	return _blush_texture
+
+
+func _build_blush() -> void:
+	var texture := _blush_picture()
 	for side in ["left", "right"]:
 		var decal := Decal.new()
 		decal.name = "Blush" + side.capitalize()

@@ -37,14 +37,21 @@ func _reopened(_world_id := "") -> void:
 	if is_instance_valid(context): context.state[KEY] = data
 	if is_instance_valid(population.life): population.life._roster_stamp = 0
 
+## JSON may widen an integer or round the last decimal of a lodging
+## point. Preserve game-space precision and refuse impossible dates.
+static func _day_number(value:Variant,minimum:=0)->bool:
+	return (value is int or value is float) and value>=minimum and value<=2147483647 and int(value)==value
+
+
 static func normalized(value: Variant) -> Dictionary:
 	var result := {"version": 1, "last_day": -1, "active": {}, "cooldown": {}}
 	if not value is Dictionary: return result
 	var last_day: Variant = value.get("last_day", -1)
-	if (last_day is int or last_day is float) and is_finite(float(last_day)): result.last_day = int(last_day)
+	if _day_number(last_day,-1): result.last_day = int(last_day)
 	var rows: Variant = value.get("active", {})
 	if rows is Dictionary:
-		for id: String in rows:
+		for id: Variant in rows:
+			if not id is String or id=="":continue
 			var row: Variant = rows[id]
 			if not row is Dictionary or not row.get("home") is String: continue
 			var point: Variant = row.get("lodging")
@@ -53,15 +60,16 @@ static func normalized(value: Variant) -> Dictionary:
 			for coordinate: Variant in point:
 				if not (coordinate is float or coordinate is int) or not is_finite(float(coordinate)): valid = false
 			if not valid: continue
-			if not (row.get("arrived") is int or row.get("arrived") is float) or not (row.get("leaves") is int or row.get("leaves") is float): continue
-			if not is_finite(float(row.arrived)) or not is_finite(float(row.leaves)): continue
+			var at:=Vector3(point[0],point[1],point[2])
+			if not at.is_finite():continue
+			if not _day_number(row.get("arrived")) or not _day_number(row.get("leaves")):continue
 			var start := int(row.get("arrived", -1)); var end := int(row.get("leaves", -1))
 			if start < 0 or end <= start: continue
-			result.active[id] = {"home": row.home, "arrived": start, "leaves": end, "lodging": point.duplicate()}
+			result.active[id] = {"home": row.home, "arrived": start, "leaves": end, "lodging": [at.x,at.y,at.z]}
 	var cooldown: Variant = value.get("cooldown", {})
 	if cooldown is Dictionary:
-		for id: String in cooldown:
-			if (cooldown[id] is int or cooldown[id] is float) and is_finite(float(cooldown[id])): result.cooldown[id] = int(cooldown[id])
+		for id: Variant in cooldown:
+			if id is String and id!="" and _day_number(cooldown[id]):result.cooldown[id] = int(cooldown[id])
 	return result
 
 func active(id: String) -> bool:
@@ -75,7 +83,8 @@ func lodging(id: String) -> Vector3:
 
 static func unimplemented(region_id: String) -> bool:
 	var region := WorldLayout.region(region_id)
-	return region_id in ORIGINS and not region.is_empty() and str(region.get("zone", "")).is_empty()
+	return region_id in ORIGINS and not region.is_empty() and str(region.get("zone", "")).is_empty() \
+		and not preload("res://world/cloudsdale/sky_day.gd").home_region(region_id)
 
 func _protected(id: String) -> bool:
 	if population.visiting.has(id) or population._spawning == id: return true

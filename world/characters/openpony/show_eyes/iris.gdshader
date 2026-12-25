@@ -33,13 +33,16 @@ uniform vec4 shine_centers = vec4(0.647949, 0.271470, 0.495749, 0.442270);
 // of the physically moving lids. CUSTOM0 stores this vertex's authored basis.
 uniform mat4 eye_rest_from_pose = mat4(1.0);
 uniform float iris_projection = 0.0;
+// x is the apparent width. y is a tiny correction to convergence. A
+// portrait changes the lid opening without shearing the iris artwork.
+uniform vec2 portrait_frame = vec2(0.0);
 varying vec2 iris_uv;
 
 void vertex() {
 	vec3 rest = (eye_rest_from_pose * vec4(VERTEX, 1.0)).xyz;
 	vec3 change = rest - CUSTOM0.xyz;
 	vec2 shift = vec2(-change.x * 0.7071067812 / 0.110, -change.y / 0.148);
-	iris_uv = UV + shift * iris_projection;
+	iris_uv = UV + shift * (portrait_frame.x > 0.0 ? 1.0 : iris_projection);
 }
 
 // Show lids drawn on the eye (dev 2026-11-02, world/characters/openpony/show_lid.gd).
@@ -73,11 +76,15 @@ float heart(vec2 p, vec2 center, vec2 radius) {
 
 void fragment() {
 	vec2 uv = (iris_uv - gaze_uv - vec2(nose_sign * rest_convergence, 0.0) - iris_center) / (iris_scale * iris_shape) + iris_center;
+	if (portrait_frame.x > 0.0) {
+		uv.x = iris_center.x + (uv.x-iris_center.x + nose_sign * (portrait_frame.y+.012)) / (portrait_frame.x * 1.13);
+		uv.y = iris_center.y + (uv.y-iris_center.y-.053)*.914;
+	}
 	vec2 tint_uv = (uv - iris_center) * tint_source.zw + tint_source.xy;
 	vec4 tint = texture(tint_mask, tint_uv);
 	vec2 pupil_uv = (uv - iris_center) / max(pupil_dilation, 0.15) + iris_center;
 	vec2 q = pupil_uv - iris_center;
-	float pupil_edge = pupil_metric.x*q.x*q.x + 2.0*pupil_metric.y*q.x*q.y + pupil_metric.z*q.y*q.y - 1.0;
+	float pupil_edge = pupil_metric.x*q.x*q.x + 2.0*pupil_metric.y*q.x*q.y + pupil_metric.z*q.y*q.y - (portrait_frame.x>0.0 ? .88 : 1.0);
 	float pupil_aa = max(fwidth(pupil_edge), 0.001);
 	float pupil = 1.0 - smoothstep(-pupil_aa, pupil_aa, pupil_edge);
 	float inside = step(0.0,tint_uv.x)*step(tint_uv.x,1.0)*step(0.0,tint_uv.y)*step(tint_uv.y,1.0);

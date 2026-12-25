@@ -396,16 +396,38 @@ float season_canopy(vec2 xz) {
 	if (edge <= 0.0) return 0.0;
 	return textureLod(season_shelter_map, suv, 0.0).r * smoothstep(0.0, .12, edge);
 }
-// Puddle share at a point: flat ground x sine blobs, more of it floods as it gets wetter. The exact
-// formula of world/audio/ground_contact_audio.gd puddle_at (W2-SEAS-J), so a splash is heard where
-// a puddle is seen; change both together. wet = season_wet_amount(p).
-float season_puddle(vec3 p, vec3 n, float wet) {
+// Terrain3D region coordinates, including the half-texel offset at sample
+// centres. Only wet, sufficiently flat ground around the eye takes these taps.
+float pool_height(vec2 world_xz, float fallback) {
+	vec2 vertex = world_xz * _vertex_density;
+	ivec3 pixel = get_index_coord(floor(vertex), FRAGMENT_PASS);
+	if (pixel.z < 0) return fallback;
+	vec2 st = (vec2(pixel.xy) + fract(vertex) + vec2(.5)) * _region_texel_size;
+	return textureLod(_height_maps, vec3(st, float(pixel.z)), 0.).r;
+}
+// Shared with world/audio/ground_contact_audio.gd. Real low points flood
+// first and dry last. Fine edge variation survives on very level streets.
+float season_puddle(vec3 p, vec3 n, float wet, float distance_to_eye) {
 	if (wet < .35) return 0.0;
-	float level_ground = smoothstep(.975, .995, n.y);   // (`flat` is a shader keyword)
+	float level_ground = smoothstep(.975, .995, n.y);
 	if (level_ground <= 0.0) return 0.0;
+	float bowl = 0.;
+	float drain = 0.;
+	if (distance_to_eye < 74.) {
+		float h = pool_height(p.xz, p.y);
+		vec2 dx = vec2(3., 0.);
+		vec4 rim = vec4(pool_height(p.xz + dx, h), pool_height(p.xz - dx, h),
+			pool_height(p.xz + dx.yx, h), pool_height(p.xz - dx.yx, h)) - h;
+		float outlet = min(min(rim.x, rim.y), min(rim.z, rim.w));
+		float near_share = 1. - smoothstep(54., 74., distance_to_eye);
+		bowl = smoothstep(.015, .135, (rim.x + rim.y + rim.z + rim.w) * .11 + outlet * .56) * near_share;
+		drain = smoothstep(.035, .16, -outlet) * near_share;
+	}
 	float blobs = .5 + .25 * (sin(p.x * .43 + sin(p.z * .29) * 1.7) + sin(p.z * .37 + p.x * .19));
+	blobs += .049 * sin(p.z * 2.62 + p.x * 1.73) + .031 * sin(p.x * 5.08 - p.z * 2.57);
+	blobs = mix(blobs, .975, bowl * .89) - drain * .56;
 	float level = 1.05 - wet * .45;
-	return level_ground * smoothstep(level, level + .1, blobs);
+	return level_ground * smoothstep(.35, .49, wet) * smoothstep(level, level + .1, blobs);
 }
 // Rain rings on puddles: two offset grids of 0.4 m cells, one ring growing in each.
 vec2 season_ripples(vec2 xz, float t) {

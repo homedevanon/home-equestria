@@ -12,6 +12,7 @@ const LEAVE := 5.91
 const VIEW := 4370.
 const CELL := 32.
 const ART := preload("res://world/painting/painting_registry.gd")
+const HITCH := preload("res://world/debug/hitch_monitor.gd")
 
 class Address:
 	var id: String
@@ -65,11 +66,27 @@ var facades: RefCounted
 var furnished: Dictionary={}
 var addresses: Dictionary={}
 var visiting: Dictionary={}
+## Milliseconds between two questions to a house that could not close. A home with a resident in it was asked in every
+## drawn frame, from any distance: 0.4 ms each, all day (measured 2026-12-24: 5 to 7 homes, 1.9 to 3.3 ms a frame).
+const ASK_AGAIN:=487
+var _ask_at:=0
+## Houses that are being put together, oldest first. A whole one in one frame stood the game still for 85 to 104 ms.
+var building:Dictionary={}
+const BUILD_US:=3000
+const READ_MS:=1500
+const PATIENCE_MS:=2500
+const DOORSTEP:=1.7
+var _eye:=Vector3.INF
 var palace:Node3D
+var venues:RefCounted
 var saved: Dictionary={}
+## Rows of a loaded save for addresses that are not in the city now. They are kept and saved again.
+const MOST_AWAY := 256
+var away: Dictionary={}
 var templates: Dictionary={}
 var pending: Dictionary={}
 var warmed_frame:=-1
+var _warming:=""
 var radius_scale:=1.
 var previous:=Vector3.INF
 var last_approach:=Vector3.INF
@@ -81,6 +98,8 @@ var clock:Node
 var ui:Node
 var solid:=true
 var graphics:=true
+## district.gd shows the whole city as one mesh. The houses stay as they are and wait.
+var far:=false
 
 func install(court:Node3D,physical:bool,visible_city:bool)->void:
 	solid=physical
@@ -123,7 +142,43 @@ func _finish(key:String)->void:
 	pending.erase(key)
 	if templates.has(key):return
 	warmed_frame=Engine.get_process_frames()
-	templates[key]=load(DIR+key+"_close.scn")
+	var path:=DIR+key+"_close.scn"
+	# A real doorway, teleport or save restore needs its exact floor now.
+	# Normal approaches have requested the same design well before entry.
+	if key==_warming:
+		_warming=""
+		var loaded:=ResourceLoader.load_threaded_get(path) as PackedScene
+		if loaded:
+			templates[key]=loaded
+			return
+	templates[key]=load(path)
+
+func _warm(near_city:bool)->void:
+	if not _warming.is_empty():
+		var path:=DIR+_warming+"_close.scn"
+		if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return
+		var key:=_warming
+		_warming=""
+		var model:=ResourceLoader.load_threaded_get(path) as PackedScene
+		if near_city and model!=null and pending.has(key):templates[key]=model
+		pending.erase(key)
+	if not near_city or pending.is_empty() or warmed_frame==Engine.get_process_frames():return
+	var next:String=pending.keys()[0]
+	if not building.is_empty():
+		var first:String=building.values()[0].h.design
+		if pending.has(first):next=first
+	if ResourceLoader.load_threaded_request(DIR+next+"_close.scn","PackedScene")==OK:
+		_warming=next
+	else:pending.erase(next)
+
+func _exit_tree()->void:
+	if facades:facades._take()
+	for job:Dictionary in building.values():
+		if job.home!=null and job.home.get_parent()==null:job.home.free()
+	building.clear()
+	if _warming.is_empty():return
+	ResourceLoader.load_threaded_get(DIR+_warming+"_close.scn")
+	_warming=""
 
 func _nearby(position_in_town:Vector3)->void:
 	var cell:=_cell(position_in_town)
@@ -153,18 +208,42 @@ func prepare_house(h:Address)->void:
 	previous=Vector3.INF
 	if facades:facades.flush()
 
+## The whole house now: a jump, a doorstep, a loaded save, a bed. It also completes one that is half built.
 func _open(h:Address)->void:
-	_finish(h.design)
-	var home:Node3D=templates[h.design].instantiate()
-	home.transform=h.pose
-	home.name="Home%d"%get_child_count()
-	home.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
-	add_child(home)
-	var room:=ROOMS.new()
-	room.name="Fittings"
-	home.add_child(room)
-	if not saved.has(h.id):saved[h.id]={}
-	room.setup(home,h.id,saved[h.id],ui)
+	_begin(h)
+	while not _step(building[h.id]):pass
+
+func _begin(h:Address)->void:
+	if not building.has(h.id):building[h.id]={"h":h,"home":null,"room":null,"since":Time.get_ticks_msec()}
+
+## One part of a house, hidden until its last. True when it stands: from that call on it is furnished.
+func _step(job:Dictionary)->bool:
+	var h:Address=job.h
+	if job.home==null:
+		_finish(h.design)
+		var fresh:Node3D=templates[h.design].instantiate()
+		fresh.transform=h.pose
+		fresh.name="Home%d"%get_child_count()
+		fresh.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
+		fresh.hide()
+		job.home=fresh
+		return false
+	var home:Node3D=job.home
+	if job.room==null:
+		add_child(home)
+		var fittings:=ROOMS.new()
+		fittings.name="Fittings"
+		home.add_child(fittings)
+		if not saved.has(h.id):saved[h.id]={}
+		fittings.begin(home,h.id,saved[h.id],ui)
+		job.room=fittings
+		return false
+	var room:Node3D=job.room
+	if not room.build():return false
+	building.erase(h.id)
+	room.bind_inventory(ui)
+	room.reveal()
+	HITCH.mark("home "+h.design)
 	var swatch:Color=FRONT.COLORS[h.swatch]
 	for draw:MeshInstance3D in home.get_children().filter(func(n:Node)->bool:return n is MeshInstance3D):
 		if draw.name=="Outside":draw.set_instance_shader_parameter("paint",swatch)
@@ -180,11 +259,36 @@ func _open(h:Address)->void:
 		dwelling.attach_room(room)
 		if graphics:LIGHT_RIG.new().install(home,room,dwelling)
 	if facades:facades.show(h,-1)
+	return true
+
+## A fifth of a frame, 3 to 8 ms, for the oldest house. A frame that only waits for the disk costs nothing.
+func _build(p:Vector3)->bool:
+	var job:Dictionary=building[building.keys()[0]]
+	var h:Address=job.h
+	if job.home==null and not templates.has(h.design) and Time.get_ticks_msec()-int(job.since)<READ_MS:
+		pending[h.design]=true
+		return false
+	var until:=Time.get_ticks_usec()+int(clampf(get_process_delta_time()*2.e5,BUILD_US,8000.))
+	while not _step(job):
+		if Time.get_ticks_usec()>=until:return false
+	# Opened for a resident far away: ask it to close in its turn, also when he stands still.
+	if h.distance_to(p)>=LEAVE*LEAVE:visiting[h.id]=true
+	return true
+
+## A resident at her door: true when the house stands. It is built over the next frames while she waits for the door.
+func admit(h:Address)->bool:
+	if furnished.has(h.id) or not solid:return true
+	if not graphics or (building.has(h.id) and Time.get_ticks_msec()-int(building[h.id].since)>PATIENCE_MS):
+		prepare_house(h)
+		return true
+	_begin(h)
+	return false
 
 func _shut(h:Address,force:=false)->bool:
 	var room:Node=furnished[h.id]
 	var dwelling:Node3D=addresses.get(h.id)
-	if not force and (room.busy() or (dwelling!=null and dwelling.reserved())):return false
+	# The resident first: that costs 4 us, the search of the whole room for a taken seat 400.
+	if not force and ((dwelling!=null and dwelling.reserved()) or room.busy()):return false
 	if dwelling!=null:dwelling.detach_room()
 	furnished.erase(h.id)
 	h.roof(false)
@@ -209,9 +313,14 @@ func _tick()->void:
 func _approach(p: Vector3) -> bool:
 	_bind()
 	_tick()
-	if last_approach.distance_squared_to(p)<.343*.343 and visiting.is_empty():return false
+	var jumped:=_eye.distance_squared_to(p)>4.
+	_eye=p
+	var now:=Time.get_ticks_msec()
+	var ask:=now>=_ask_at
+	if last_approach.distance_squared_to(p)<.343*.343 and (visiting.is_empty() or not ask):return false
 	last_approach=p
 	var changed:=false
+	if ask:_ask_at=now+ASK_AGAIN
 	# Retain a loaded house while the player is seated or using an instrument,
 	# even when a camera is temporarily elsewhere.
 	for id:String in furnished.keys():
@@ -219,6 +328,7 @@ func _approach(p: Vector3) -> bool:
 		if h.distance_to(p)<LEAVE*LEAVE:
 			visiting.erase(id)
 			continue
+		if not ask and visiting.has(id):continue
 		if _shut(h):
 			visiting.erase(id)
 			changed=true
@@ -229,26 +339,34 @@ func _approach(p: Vector3) -> bool:
 		if furnished.has(h.id):continue
 		var d:=h.distance_to(p)
 		if d<ENTER*ENTER:
-			_open(h)
-			changed=true
+			if graphics and not jumped and d>DOORSTEP*DOORSTEP:_begin(h)
+			else:
+				_open(h)
+				changed=true
 		elif d<17.*17.:_request(h.design)
 	return changed
+
+func set_far(on:bool)->void:
+	far=on
+	previous=Vector3.INF
 
 func focus(eye:Vector3,quality:=3)->void:
 	var p:=to_local(eye)
 	var d:=p.length_squared()
 	var enter:=solid and (d<495.*495. or not furnished.is_empty())
+	if not enter:_eye=Vector3.INF
 	var dirty:=false
 	if enter:dirty=_approach(p)
 	if not graphics:return
-	# A scene with hundreds of embedded mesh resources needs the main
-	# rendering thread. Prepare one nearby design at a time between moves.
-	if not pending.is_empty() and d<605.*605. and warmed_frame!=Engine.get_process_frames():
-		_finish(pending.keys()[0])
-	if d>900.*900.:
+	if not building.is_empty() and _build(p):dirty=true
+	# Only resource decoding leaves the main thread. Room instances,
+	# physics, the ink on the door and the address always stay here.
+	if not pending.is_empty() or not _warming.is_empty(): _warm(d<605.*605. or not building.is_empty())
+	if d>900.*900. and building.is_empty():
 		pending.clear()
 		templates.clear()
-	if d>VIEW*VIEW:
+	else:facades.read_ahead()
+	if d>VIEW*VIEW or far:
 		if facades.visible:
 			facades.display(false)
 			previous=Vector3.INF
@@ -276,7 +394,15 @@ func snapshot()->Dictionary:
 		if row.is_empty():continue
 		rows[id]=row.duplicate(true)
 	if palace:palace.snapshot(rows)
+	if venues:venues.snapshot(rows)
+	rows.merge(away.duplicate(true))
 	return rows
+
+func _here(id:String)->bool:
+	if index.has(id):return true
+	for part:Variant in [palace,venues]:
+		if part!=null and id.begins_with(part.PREFIX) and part.state.has(id.trim_prefix(part.PREFIX)):return true
+	return false
 
 static func _read_row(row:Dictionary)->Dictionary:
 	# No scene paths or node references come from a checkpoint.
@@ -292,7 +418,14 @@ static func _read_row(row:Dictionary)->Dictionary:
 			if k.begins_with("@") and ART.is_art(v):clean[k]=v
 	return clean
 
+## Half-built houses of a world that goes away.
+func _drop()->void:
+	for job:Dictionary in building.values():
+		if job.home!=null:job.home.free()
+	building.clear()
+
 func restore(doc:Variant,at:Vector3,inventory:Node=null)->void:
+	_drop()
 	for id:String in furnished.keys():_shut(index[id],true)
 	visiting.clear()
 	saved.clear()
@@ -304,7 +437,14 @@ func restore(doc:Variant,at:Vector3,inventory:Node=null)->void:
 			h.lit=not bool(clean.get("#dark",false))
 			if not clean.is_empty():saved[h.id]=clean
 		if facades and h.level>=0:facades.show(h,-1)
+	away.clear()
+	if doc is Dictionary:
+		for id:Variant in doc:
+			if away.size()>=MOST_AWAY or not id is String or id.length()>126 or not doc[id] is Dictionary or _here(id):continue
+			var row:=_read_row(doc[id])
+			if not row.is_empty():away[id]=row
 	previous=Vector3.INF
 	last_approach=Vector3.INF
 	focus(at,last_quality if last_quality>=0 else 3)
 	if palace:palace.restore(doc,at,ui,_read_row)
+	if venues:venues.restore(doc,at,ui,_read_row)

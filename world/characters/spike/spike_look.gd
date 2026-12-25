@@ -25,11 +25,13 @@ func _ready() -> void:
 
 func _process_modification_with_delta(delta: float) -> void:
 	var sk := get_skeleton()
-	if sk == null or _head < 0 or _neck < 0: return
+	# A save transition can detach the model while the modifier still
+	# has a final scheduled update. Its world transforms no longer exist.
+	if sk == null or _head < 0 or _neck < 0 or not sk.is_inside_tree(): return
+	if not is_instance_valid(body) or not body.is_inside_tree(): return
 	var wanted_yaw := 0.0
 	var wanted_pitch := 0.0
 	var head_global: Transform3D = sk.global_transform * sk.get_bone_global_pose(_head)
-	if body == null: return
 	var body_forward := body.global_basis.orthonormalized() * Vector3(0, 0, -1)
 	var body_up := Vector3.UP
 	if target.is_finite() and weight > 0.0:

@@ -21,7 +21,7 @@ extends PonyIdleBodyNative
 ## nothing, when her joint limits are not on the native solver, and _script_step() runs instead.
 ## Rollback: NATIVE_STEP = false (or `--native-body=off`; `--native-body=on` or
 ## `--native-body=idle` turns it on for one run).
-const PROFILE := preload("res://tools/crowd_cpu_profile.gd")  # timed only under --profile-cpu / the benches
+const PROFILE := preload("res://world/performance/cpu_profile.gd")  # timed only under --profile-cpu / the benches
 const SECONDARY := preload("res://world/characters/locomotion/pony_secondary_motion.gd")
 const LEG_ROOTS := ["pony_flank_L", "pony_flank_R", "pony_shoulder_L", "pony_shoulder_R"]
 ## Pitch (radians) per metre of the secondary's back/forward weight offset.

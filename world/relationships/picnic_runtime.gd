@@ -69,6 +69,7 @@ func lay_out(side: String, item: RigidBody3D, pose_hint: Variant = null) -> bool
 	var inventory: Node = game.inventory
 	var token: String = str(item.get_meta("token", ""))
 	if inventory.held.get(side) != item or not inventory.inventory.loans.has(token): return false
+	if not preload("res://world/inventory/carried_parts.gd").ready(item): return false
 	var camera: Camera3D = game._find_camera(game.player)
 	if camera == null: return false
 	var forward: Vector3 = -camera.global_basis.z; forward.y = 0.0

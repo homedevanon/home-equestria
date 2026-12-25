@@ -199,7 +199,9 @@ func _index_zone(id: String) -> void:
 	# Generated candidates made before this zone arrived must respect its native plants.
 	# Visibility was already applied per plant in the sliced loop above. Only
 	# invalidate generated cells here; a second whole-zone visibility pass stalls.
-	_changed(WorldLayout.footprint(WorldLayout.region_of_zone(id)), field.revision, false)
+	var region := WorldLayout.region_of_zone(id)
+	if region.is_empty(): return   # the sky city: no land of its own on the map
+	_changed(WorldLayout.footprint(region), field.revision, false)
 
 
 ## Actual loaded canopy locations, using the existing 32 m vegetation index.
@@ -440,7 +442,7 @@ func _discard_generated(cells: Array, preserve_pending := false) -> void:
 
 
 func _process(delta: float) -> void:
-	var profiling := preload("res://tools/crowd_cpu_profile.gd")
+	var profiling := preload("res://world/performance/cpu_profile.gd")
 	if not profiling.enabled:
 		_profiled_process(delta)
 		return
@@ -759,6 +761,14 @@ func _cell_slots(cell: Vector2i, count: int) -> Array:
 	return slots
 
 
+# Keep the east riverbank clear. Both generators use the same 32 m cells
+# and slot numbers. Keep the original seed for species, size and rotation.
+static func _tree_site(cell: Vector2i, slot: int, point: Vector2) -> Vector2:
+	if cell == Vector2i(3, 0) and slot == 4: # (108.99424, 30.06656)
+		return point + Vector2(6.096, 0.0)
+	return point
+
+
 func _build_cell(cell: Vector2i) -> void:
 	if _cells.has(cell): return
 	if _preset_rows.size() != field.presets.size(): _cache_presets()
@@ -843,7 +853,8 @@ func _build_cell(cell: Vector2i) -> void:
 		if family in ["none", "rock"]: continue
 		# Settings → Graphics → Trees & plants: deterministic thinning of cells built from now on.
 		if _density_scale < 1.0 and _random(p, 71) > _density_scale: continue
-		var world := Vector3(p.x, 0, p.y); var h := terrain.height_at(world)
+		var site := _tree_site(cell, n, p) if tree else p
+		var world := Vector3(site.x, 0, site.y); var h := terrain.height_at(world)
 		if not is_finite(h) or terrain.normal_at(world).y < 0.74: continue
 		if tree and not _tree_spacing(cell, p, spacing, base_tree_slots, base_plant_slots, extra_tree_slots): continue
 		if family == "meadow": family = "woodland"; tree = false
@@ -854,12 +865,12 @@ func _build_cell(cell: Vector2i) -> void:
 		var blocked := false
 		var clearance := maxf(2.5, spacing * 0.45) if tree else 2.0
 		for trunk in native_points:
-			if trunk.distance_to(p) < clearance: blocked = true; break
+			if trunk.distance_to(site) < clearance: blocked = true; break
 		if blocked: continue
 		# No new plants under bridges, in water, or inside imported structures.
 		# Indexed source-tree bodies are excluded here: their broad canopy shapes
 		# must not suppress a whole painted grove; trunk clearance above still applies.
-		query.from = Vector3(p.x, h + 40, p.y); query.to = Vector3(p.x, h + 0.4, p.y)
+		query.from = Vector3(site.x, h + 40, site.y); query.to = Vector3(site.x, h + 0.4, site.y)
 		if not space.intersect_ray(query).is_empty(): continue
 		var choices: Array = _catalog_choices(family, tree)
 		if choices.is_empty(): continue
@@ -869,22 +880,23 @@ func _build_cell(cell: Vector2i) -> void:
 		var basis := Basis(Vector3.UP, _random(p, 73) * TAU).scaled(scale)
 		var contact_offset := GRASSY.contact_offset(entry) if entry.has("contact_offset") \
 			else Vector3(0.0, -float(entry.get("support_y", entry.base_y)), 0.0)
+		var planted := Vector3(site.x, h, site.y)
 		var transform := Transform3D(basis,
 			# Recentered scenes retain their authored collar through the measured contact vector.
-			Vector3(p.x, h, p.y) + basis * contact_offset - holder.position)
+			planted + basis * contact_offset - holder.position)
 		if tree and entry.has("trunk_radius"):
 			var offset: Array = entry.trunk_offset
-			var centre := Vector3(p.x,h,p.y) + basis * Vector3(offset[0],0,offset[2])
+			var centre := planted + basis * Vector3(offset[0],0,offset[2])
 			if not EVERFREE.clears_trail(centre, float(entry.trunk_radius)*maxf(scale.x,scale.z)): continue
 		if not groups.has(entry.id): groups[entry.id] = {"entry": entry, "transforms": []}
 		groups[entry.id].transforms.append(transform)
 		if tree:
 			var trunk_offset: Array = entry.get("trunk_offset", [0.0,0.0,0.0])
-			var trunk_at := Vector3(p.x,h,p.y) + basis * Vector3(trunk_offset[0],0,trunk_offset[2]) - holder.position
+			var trunk_at := planted + basis * Vector3(trunk_offset[0],0,trunk_offset[2]) - holder.position
 			var trunk_radius := float(entry.trunk_radius) * maxf(scale.x,scale.z) if entry.has("trunk_radius") else clampf(float(entry.radius)*.07*maxf(scale.x,scale.z),.25,1.2)
 			var trunk_height := float(entry.trunk_height) * scale.y if entry.has("trunk_height") else maxf(1,float(entry.height)*.65*scale.y)
 			colliders.append([trunk_at,trunk_radius,trunk_height])
-			tree_spots.append(Vector3(p.x,h,p.y))
+			tree_spots.append(planted)
 	_finish_cell(cell, holder, groups, colliders, tree_spots, kept, keep_trees)
 
 
@@ -966,9 +978,10 @@ func _build_cell_native(cell: Vector2i, result: Dictionary) -> void:
 	var rows: PackedInt32Array = result.rows; var points: PackedVector2Array = result.points; var spacings: PackedFloat64Array = result.spacing
 	for k in points.size():
 		var p := points[k]
-		var world := Vector3(p.x, 0, p.y); var h := terrain.height_at(world)
-		if not is_finite(h) or terrain.normal_at(world).y < 0.74: continue
 		var tree := rows[k * 3 + 2] != 0
+		var site := _tree_site(cell, rows[k * 3], p) if tree else p
+		var world := Vector3(site.x, 0, site.y); var h := terrain.height_at(world)
+		if not is_finite(h) or terrain.normal_at(world).y < 0.74: continue
 		var family: String = _preset_rows[rows[k * 3 + 1]][0]
 		if family == "meadow": family = "woodland"
 		var spacing := spacings[k]
@@ -977,9 +990,9 @@ func _build_cell_native(cell: Vector2i, result: Dictionary) -> void:
 		var blocked := false
 		var clearance := maxf(2.5, spacing * 0.45) if tree else 2.0
 		for trunk in native_points:
-			if trunk.distance_to(p) < clearance: blocked = true; break
+			if trunk.distance_to(site) < clearance: blocked = true; break
 		if blocked: continue
-		query.from = Vector3(p.x, h + 40, p.y); query.to = Vector3(p.x, h + 0.4, p.y)
+		query.from = Vector3(site.x, h + 40, site.y); query.to = Vector3(site.x, h + 0.4, site.y)
 		if not space.intersect_ray(query).is_empty(): continue
 		var choices: Array = _catalog_choices(family, tree)
 		if choices.is_empty(): continue
@@ -989,20 +1002,21 @@ func _build_cell_native(cell: Vector2i, result: Dictionary) -> void:
 		var basis := Basis(Vector3.UP, _random(p, 73) * TAU).scaled(scale)
 		var contact_offset := GRASSY.contact_offset(entry) if entry.has("contact_offset") \
 			else Vector3(0.0, -float(entry.get("support_y", entry.base_y)), 0.0)
-		var transform := Transform3D(basis, Vector3(p.x, h, p.y) + basis * contact_offset - holder.position)
+		var planted := Vector3(site.x, h, site.y)
+		var transform := Transform3D(basis, planted + basis * contact_offset - holder.position)
 		if tree and entry.has("trunk_radius"):
 			var offset: Array = entry.trunk_offset
-			var centre := Vector3(p.x,h,p.y) + basis * Vector3(offset[0],0,offset[2])
+			var centre := planted + basis * Vector3(offset[0],0,offset[2])
 			if not EVERFREE.clears_trail(centre, float(entry.trunk_radius)*maxf(scale.x,scale.z)): continue
 		if not groups.has(entry.id): groups[entry.id] = {"entry": entry, "transforms": []}
 		groups[entry.id].transforms.append(transform)
 		if tree:
 			var trunk_offset: Array = entry.get("trunk_offset", [0.0,0.0,0.0])
-			var trunk_at := Vector3(p.x,h,p.y) + basis * Vector3(trunk_offset[0],0,trunk_offset[2]) - holder.position
+			var trunk_at := planted + basis * Vector3(trunk_offset[0],0,trunk_offset[2]) - holder.position
 			var trunk_radius := float(entry.trunk_radius) * maxf(scale.x,scale.z) if entry.has("trunk_radius") else clampf(float(entry.radius)*.07*maxf(scale.x,scale.z),.25,1.2)
 			var trunk_height := float(entry.trunk_height) * scale.y if entry.has("trunk_height") else maxf(1,float(entry.height)*.65*scale.y)
 			colliders.append([trunk_at,trunk_radius,trunk_height])
-			tree_spots.append(Vector3(p.x,h,p.y))
+			tree_spots.append(planted)
 	_finish_cell(cell, holder, groups, colliders, tree_spots, kept, keep_trees)
 
 

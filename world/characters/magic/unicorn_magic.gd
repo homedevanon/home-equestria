@@ -72,6 +72,10 @@ func cast(seconds := 2.5) -> bool:
 	return true
 
 ## Excited unicorn (excitement.gd): a brief horn flare with a small burst of sparkles at its tip.
+func tip_world() -> Vector3:
+	if not _build():return Vector3.INF
+	return (_skeleton.global_transform * _skeleton.get_bone_global_pose(_bone)) * _tip_local
+
 func sparkle() -> bool:
 	if not cast(.7): return false
 	var tip := (_skeleton.global_transform * _skeleton.get_bone_global_pose(_bone)) * _tip_local

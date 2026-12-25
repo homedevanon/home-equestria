@@ -86,7 +86,7 @@ class PlayerIKNative : public RefCounted {
 	void solve_tracked_arm(Skeleton3D *p_skel, int32_t p_upper, int32_t p_lower, int32_t p_leaf,
 			const Transform3D &p_target, const Vector3 &p_pole_dir);
 	Vector3 arm_pole(int64_t p_key, const Vector3 &p_shoulder, const Transform3D &p_target,
-			const Basis &p_hip_basis, double p_outward_sign, double p_delta);
+			const Basis &p_hip_basis, double p_outward_sign, double p_delta, const Vector3 &p_support);
 	void solve_two_bone(Skeleton3D *p_skel, int32_t p_upper, int32_t p_lower, int32_t p_leaf,
 			const Transform3D &p_target, const Vector3 &p_pole_dir, double p_base_scale, double p_stretch_limit);
 

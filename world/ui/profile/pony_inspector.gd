@@ -84,6 +84,8 @@ func _populate():
 	if not is_instance_valid(selected) or not is_instance_valid(store) or not is_instance_valid(store.impressions):return
 	var id := str(selected.identity.id)
 	var info := _facts(id)
+	var calendar:=get_tree().get_first_node_in_group("town_calendar")
+	if calendar!=null and calendar.has_method("birthday_label"):info.birthday=calendar.birthday_label(id)
 	var state: Variant = store.get("state")
 	if state is Dictionary:
 		info.discoveries = preload("res://world/mechanics/gifts/gift_memory.gd").recent(state.get("gift_log"),id)

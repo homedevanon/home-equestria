@@ -308,7 +308,19 @@ bool PlayerIKNative::step(Skeleton3D *p_skel, Node3D *p_head_target, Node3D *p_h
 		Vector3 pole_dir = hip_t.basis.xform(limb.pole).normalized();
 		if (is_arm) {
 			const Vector3 shoulder = p_skel->get_bone_global_pose(upper).origin;
-			pole_dir = arm_pole(upper, shoulder, target_t, hip_t.basis, gd_signf(double(limb.pole.x)), delta);
+			Vector3 support;
+			if (!p_knee_hints.is_empty()) {
+				static const Variant left_elbow = String("left_elbow");
+				static const Variant right_elbow = String("right_elbow");
+				const Variant value = p_knee_hints.get(upper == limbs[0].upper ? left_elbow : right_elbow, Variant());
+				if (value.get_type() == Variant::VECTOR3) {
+					const Vector3 pos = value;
+					if (pos.is_finite()) {
+						support = to_skel.xform(pos) - shoulder;
+					}
+				}
+			}
+			pole_dir = arm_pole(upper, shoulder, target_t, hip_t.basis, gd_signf(double(limb.pole.x)), delta, support);
 		} else {
 			const Variant hint = p_knee_hints.get(upper == limbs[2].upper ? key_left() : key_right(), Variant());
 			if (hint.get_type() == Variant::VECTOR3) {
@@ -415,7 +427,7 @@ void PlayerIKNative::solve_tracked_arm(Skeleton3D *p_skel, int32_t p_upper, int3
 }
 
 Vector3 PlayerIKNative::arm_pole(int64_t p_key, const Vector3 &p_shoulder, const Transform3D &p_target,
-		const Basis &p_hip_basis, double p_outward_sign, double p_delta) {
+		const Basis &p_hip_basis, double p_outward_sign, double p_delta, const Vector3 &p_support) {
 	Vector3 axis = p_target.origin - p_shoulder;
 	if (double(axis.length_squared()) < 0.000001) {
 		const Vector3 *old = arm_axes.find(p_key);
@@ -425,7 +437,7 @@ Vector3 PlayerIKNative::arm_pole(int64_t p_key, const Vector3 &p_shoulder, const
 	const Vector3 down = -p_hip_basis.get_column(1);
 	const Vector3 outward = p_hip_basis.get_column(0) * real_t(p_outward_sign);
 	const Vector3 back = -p_hip_basis.get_column(2);
-	const Vector3 preferred = down + outward * real_t(0.30) + back * real_t(0.18) + p_target.basis.get_column(1) * real_t(0.08);
+	const Vector3 preferred = double(p_support.length_squared()) > 0.000001 ? p_support.normalized() : down + outward * real_t(0.30) + back * real_t(0.18) + p_target.basis.get_column(1) * real_t(0.08);
 	Vector3 desired = preferred - axis * preferred.dot(axis);
 	const Vector3 *stored = poles.find(p_key);
 	Vector3 previous = stored != nullptr ? *stored : Vector3();

@@ -9,6 +9,10 @@ const FITS := preload("res://world/props/horseville_kit/kit_fits.gd")
 const HOME := preload("res://world/buildings/house_interior.gd")
 const LETTER := "res://world/props/horseville_kit/activity/letter.scn"
 const FLOAT_SECONDS := 1.6
+const ACCESS:=preload("res://world/navigation/interaction_stance.gd")
+var _preferred:=Vector3.INF
+var _pickup:=Vector3.INF
+var _tried:Array[Vector3]=[]
 var _fit: Dictionary = {}
 var _placement := Transform3D.IDENTITY
 var _home_point := Vector3.INF
@@ -31,8 +35,30 @@ func start(ctx: Dictionary) -> bool:
 		var height: float = WorldTerrain.instance.height_at(approach)
 		if is_finite(height): approach.y = height
 	spot = spot.duplicate()
-	spot.approach = approach
+	_preferred=approach
+	var grip:=FITS.point(_fit.get("pickup"))
+	if not grip.is_finite():return false
+	_pickup=_placement*grip
+	_tried.clear()
+	spot.approach=_next_approach(ctx)
 	return _begin(ctx, spot)
+
+func _next_approach(ctx:Dictionary)->Vector3:
+	var point:=ACCESS.choose(ctx.nav,ctx.actor,_placement.origin,_preferred,_pickup,_tried)
+	if point.is_finite():_tried.append(point)
+	return point
+
+# The door-side stance already includes floor and visibility checks.
+func _snap_radius()->float:return 0.
+
+func _other_side(ctx:Dictionary)->bool:
+	if _tried.size()>=3 or _phase_seconds>=_travel_limit:return false
+	var point:=_next_approach(ctx)
+	if not point.is_finite():return false
+	_point=point
+	_spot.approach=point
+	ctx.nav.go_to(point,_gait,false)
+	return true
 
 func tick(ctx: Dictionary, delta: float) -> String:
 	seconds += delta
@@ -40,6 +66,8 @@ func tick(ctx: Dictionary, delta: float) -> String:
 	if not _owns(ctx) or _interrupted(ctx): return "failed"
 	match _phase:
 		"travel":
+			if ctx.nav.state in [ctx.nav.State.BLOCKED,ctx.nav.State.UNREACHABLE] and not ctx.nav._has_target:
+				return "running" if _other_side(ctx) else "failed"
 			var result := _travel(ctx)
 			if result != "arrived": return result
 			_begin_tending(ctx)
@@ -47,6 +75,7 @@ func tick(ctx: Dictionary, delta: float) -> String:
 		"align":
 			if not _at_spot(ctx) or _phase_seconds > ALIGN_LIMIT: return "failed"
 			if not _aligned(ctx): return "running"
+			if not ACCESS.clear(ctx.actor,ctx.actor.global_position,_pickup):return "failed"
 			# The horn glows only where her horn is drawn (HERO); her magic works at any detail.
 			ctx.actor.cast_magic(FLOAT_SECONDS + 1.0)
 			if not _state.collect_mail(_token): return "failed"

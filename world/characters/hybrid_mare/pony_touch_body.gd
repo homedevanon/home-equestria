@@ -26,7 +26,7 @@ extends Node3D
 ## hulls follow her bones in skeleton_updated (the modified pose); hulls more than NEAR_HULL from
 ## both hands only every FAR_EVERY ticks.
 
-const CROWD_PROFILE := preload("res://tools/crowd_cpu_profile.gd")
+const CROWD_PROFILE := preload("res://world/performance/cpu_profile.gd")
 const GESTURE := preload("res://world/characters/hybrid_mare/pet_stroke_gesture.gd")
 const LAYER := 4          # hybrid_boop.FACE_LAYER: the physics hands' contact layer
 const PONY_LAYER := 2     # her capsule; the hands no longer scan it
@@ -97,6 +97,10 @@ var _desktop_eye := Vector3.INF
 var _desktop_until := 0
 var _desktop_pet_until := 0
 var _desktop_pet_region := ""
+var _desktop_energy := 0.
+var _desktop_distance := 0.
+var _desktop_flick := 0.
+var _desktop_side := 0.
 ## FAR (PonyCrowd tier 2, 30 m and out) and idle: the physics tick is off. The tier change
 ## (hybrid_mare.set_sim_tier) and the desktop offer/pet wake it; nothing else can reach her there.
 var _parked := false
@@ -160,7 +164,46 @@ func desktop_pet(region: String) -> void:
 	_desktop_pet_until = Time.get_ticks_msec() + 120
 
 
+func note_cheek_contact()->void:
+	note_stroke("cheek")
+
+
+func note_stroke(part:String)->void:
+	if not part in ["cheek","belly"]:return
+	var now:=Time.get_ticks_msec()*.001
+	if now-_last_emit>=EMIT_COOLDOWN:
+		_last_emit=now
+		mare.physical_reaction.emit("petted:"+part)
+	_pet_quiet=0.
+
+
+## Distinguish a resting palm from movement. The mouse owner measures
+## travel relative to the living coat. No extra dialogue requests.
+func desktop_stroke(where: Vector3, distance: float, speed: float, dt: float) -> void:
+	if not where.is_finite() or not is_finite(speed) or not is_finite(distance): return
+	if mare.get("sleeping") == true or mare.is_held() or mare.has_meta("spa_client"): return
+	var size := maxf(.25, float(mare.body_scale))
+	var local := mare.to_local(where)
+	_desktop_side = lerpf(_desktop_side, clampf(local.x/(size*.12),-1.,1.),1.-exp(-dt*10.))
+	_desktop_energy = lerpf(_desktop_energy, smoothstep(.015, .28, speed/size), 1.-exp(-dt*9.))
+	_desktop_distance += clampf(distance/size,0.,.05)
+	_desktop_flick = maxf(0., _desktop_flick - dt)
+	if _desktop_distance < .067: return
+	_desktop_distance = 0.
+	strokes += 1
+	if _desktop_flick > 0. or mare.has_meta("affection_active") or mare.has_meta("cuddle_active"): return
+	_desktop_flick = 1.45
+	match _desktop_pet_region:
+		"head","neck","mane","withers":
+			mare.idle_twitches.flick_ears(mare.eye_motion)
+		"back","rump","flank","barrel","tail":
+			mare.idle_twitches.swish_tail(mare)
+
+
 func desktop_pet_end() -> void:
+	_desktop_energy = 0.
+	_desktop_distance = 0.
+	_desktop_side = 0.
 	_desktop_pet_until = 0
 	_desktop_pet_region = ""
 
@@ -369,6 +412,7 @@ func _unprofiled_sync(rig: int, every: bool) -> void:
 
 func _rescale(e: Dictionary, s: Vector3) -> void:
 	e.scale = s
+	e.erase("extent")
 	var points := PackedVector3Array()
 	for p: Vector3 in e.fit.points: points.append(p * s)
 	(e.shape as ConvexPolygonShape3D).points = points
@@ -629,6 +673,12 @@ func _advance_petting(delta: float, touching: Dictionary) -> void:
 		if REACTIONS.get(r, Vector3.ZERO).x > REACTIONS.get(region, Vector3.ZERO).x: region = r
 	pet_region = region
 	var w: Vector3 = REACTIONS.get(region, Vector3(.5, .3, .4))
+	if touching.has("desktop") and not mare.has_meta("spa_client") and mare.get("sleeping") != true:
+		# Eyes settle further on an actual pass. No perpetual blush from
+		# pointing at the same patch while the hand is at rest.
+		w.x *= .66 + .34*_desktop_energy
+		w.y = lerpf(w.y*.42, minf(.92, w.y+.28), _desktop_energy)
+		w.z *= .22 + .34*_desktop_energy
 	mare.expressions.touch("pet", w.x, w.y)
 	# A spa client's care is not affection: no blush, no petting session (nor its quiet gap), no
 	# "petted" for her AI (SPA_PLAN_2026_10_29.md section 3). The relaxed face and the stop stay.

@@ -42,8 +42,10 @@ If you agree to meet, say where and when in the letter. Name the day clearly, si
 ## Optional parts that are empty are left out.
 static func system_prompt(parts: Dictionary) -> String:
 	var persona := _clip(str(parts.get("persona", "")), PERSONA_CHARS)
-	# Persona files already open with "You are <Name>."
-	var head := persona if persona.to_lower().begins_with("you are") else "You are %s. %s" % [str(parts.get("name", "a pony")), persona]
+	# A persona may begin with a description instead of naming the
+	# addressee. Keep her configured identity in the first sentence.
+	var identity:="You are "+str(parts.get("name","a pony"))+"."
+	var head:=persona if persona.to_lower().begins_with(identity.to_lower()) else identity+"\n"+persona
 	var lines: PackedStringArray = [head.strip_edges()]
 	for key: String in ["standing", "bonds"]:
 		var line := _clip(str(parts.get(key, "")).replace("\n", " "), LINE_CHARS)

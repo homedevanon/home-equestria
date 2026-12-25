@@ -4,14 +4,14 @@ extends RefCounted
 ## BREAKDOWN start to finish"). Four parts, all from where the player stands:
 ##  1. Wall time partitioned by phase, plus main-thread CPU time where available and GPU time
 ##     alongside it. Each sample runs from one process_frame signal to the next.
-##  2. CPU by category from the game's own timers (tools/crowd_cpu_profile.gd labels, sampled for
+##  2. CPU by category from the game's own timers (world/performance/cpu_profile.gd labels, sampled for
 ##     CPU_SECONDS). These inclusive scopes overlap and cannot be added to find an untimed total.
 ##  3. Per group (ponies, houses, kit props, foliage, terrain, sky...): visible and shadow draws,
 ##     triangles and GPU ms, measured by hiding that group for a few frames (exact engine counts).
 ##  4. Inside each group, the items making its draws: every visible mesh in view counted by its
 ##     surfaces (MultiMesh = one draw per surface), with shadow casting, grouped by asset.
 ## Writes <stem>-breakdown.txt and .json; the caller shows the text.
-const CPU := preload("res://tools/crowd_cpu_profile.gd")
+const CPU := preload("res://world/performance/cpu_profile.gd")
 const ENGINE_PHASES := preload("res://world/debug/frame_phase_probe.gd")
 const CPU_SECONDS := 3.0
 ## Game timer label -> category. Physics-tick labels are scaled by steps per frame.

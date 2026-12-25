@@ -90,6 +90,7 @@ func aimed()->Node3D:
 	return node if node!=null and node.get_parent()==ship and String(node.name) in ["Lift","Vent","Helm","GateBell"] else null
 func take(side:String,control:Node3D,at:Vector3,palm:=Vector3.INF)->bool:
 	if not available() or (inventory.hand_busy(side) and not inventory.equipped_only(side)):return false
+	if is_instance_valid(ship.get("pilot")) and control.name!="GateBell":return false
 	for entry:Dictionary in held.values():
 		if entry.node==control:return false
 	if control.name=="GateBell":return ship.toggle_gate()
@@ -248,6 +249,8 @@ func interaction_hint()->Dictionary:
 			var prefix:String="[E]" if inventory.hand_busy("desktop") else "[LMB/E]"
 			text=_gate_text(prefix) if control.name=="GateBell" else prefix+" Grab "+String(control.name)
 			if held.has("desktop"):text="Mouse · steer | Space · rise | Ctrl · descend | LMB/E/Q · release" if control.name=="Helm" else "Pulling "+String(control.name)+" · [LMB/E/Q] release"
+			if held.has("desktop") and control.name=="Helm" and ship.velocity.length()>6.:
+				text="Cruise · %d km/h · release to brake"%roundi(ship.velocity.length()*3.6)
 	else:
 		for side:String in ["right","left"]:
 			if inventory.get("grab_router")!=null and not held.has(side):continue
@@ -255,7 +258,7 @@ func interaction_hint()->Dictionary:
 			if not at.is_finite():continue
 			control=held[side].node if held.has(side) else (nearby(at) if not inventory.hand_busy(side) or inventory.equipped_only(side) else null)
 			if control!=null:
-				text=_gate_text("Grip ·") if control.name=="GateBell" else ("Grip and tilt · steer" if control.name=="Helm" else "Grip and pull down · "+String(control.name));break
+				text=_gate_text("Grip ·") if control.name=="GateBell" else ("Grip and tilt · hold full tilt to cruise" if control.name=="Helm" else "Grip and pull down · "+String(control.name));break
 	if control==null:return {}
 	return {"target":control,"point":control.global_position,"collider":control,"text":text}
 ## The gate only opens resting on ground or cloud; say so instead of silently refusing.

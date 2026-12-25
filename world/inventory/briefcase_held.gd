@@ -31,11 +31,18 @@ static func hold_local(id:String)->Transform3D:
 	if CATALOG.is_book(id):return Transform3D(Basis.IDENTITY,Vector3(0,-.014,-.12))
 	# The folded easel: one hand at the strap, mid-stick (world/painting/). A finished painting
 	# is carried by the top of its frame (centred, it filled the desktop view in the review run).
+	if id=="goods:grooming-brush":return Transform3D(Basis.IDENTITY,Vector3(0.,-.037,-.084))
 	if id=="goods:easel":return Transform3D(Basis.IDENTITY,Vector3(0,-.05,-.04))
+	if id.begins_with("sew:"):
+		var height:=.115 if CATALOG.SEWN.cut(id)=="cap" else .089
+		return Transform3D(Basis(Vector3.RIGHT,.20),Vector3(.0,height,-.094))
 	if id.begins_with("vase:"):
 		var pottery:=preload("res://world/pottery/vase_code.gd")
 		return Transform3D(Basis.IDENTITY,Vector3(0,-pottery.height(pottery.shape(id))*.46,-.103))
 	if id.begins_with("art:"):return Transform3D(Basis.IDENTITY,Vector3(0,-.40,-.06))
+	# A figment's origin is the point one holds it by. Leaning away like a hammer, so that a big one
+	# leaves the view free, and turned a little, so that one sees it is solid.
+	if id.begins_with("figment:"):return Transform3D(Basis(Vector3.RIGHT,-.8)*Basis(Vector3.UP,.45),Vector3(0,.01,-.03))
 	return Transform3D(Basis.IDENTITY,Vector3(0,0,-.012))
 
 
@@ -43,6 +50,19 @@ func _held_world(item:RigidBody3D,pose:Transform3D,sample:Dictionary={})->Transf
 	var target:Transform3D=pose.orthonormalized()*item.get_meta("hold_offset",hold_local(String(item.get_meta("item_id",""))))
 	if not host._desktop and CATALOG.is_book(str(item.get_meta("item_id",""))) and sample.get("active",false):
 		target=preload("res://world/books/book_hold.gd").from_hand(sample,host.camera.global_transform,item.global_basis,host._book_open(item))
+	if not host._desktop and sample.get("active",false) and str(item.get_meta("item_id","")).begins_with("sew:"):
+		var normal:Vector3=sample.get("palm",Vector3.ZERO)
+		var at:Vector3=sample.get("grip_position",pose.origin)
+		if normal.is_finite() and at.is_finite() and normal.length_squared()>.25:
+			# As with a closed book, rest the back on the palm. Keep the
+			# collar toward the fingers so turning the hand turns the parcel.
+			normal=normal.normalized()
+			var fingers:=(-pose.basis.z).slide(normal)
+			if fingers.length_squared()>.08:
+				fingers=fingers.normalized()
+				var cap:=CATALOG.SEWN.cut(item.get_meta("item_id"))=="cap"
+				var frame:=Basis(fingers.cross(normal),normal,-fingers)*Basis(Vector3.RIGHT,.31)
+				target=Transform3D(frame,at+frame.y*(.11 if cap else .072)-frame.z*.074)
 	var blend:float=item.get_meta("hold_blend",1.)
 	if blend<1.:
 		blend=minf(1.,blend+host.get_physics_process_delta_time()/float(item.get_meta("hold_blend_seconds",.12)));item.set_meta("hold_blend",blend)
@@ -170,9 +190,7 @@ func _take_shelf_book(side: String, book: Node3D, pose: Transform3D) -> bool:
 	item.global_transform = _held_world(item, pose, host.hand_sample(side))
 	host.loose[token] = item; host.held[side] = item
 	host._track.erase(side); host._claim(side, true); _refresh_holding(); host._haptic(side)
-	book.remove_from_group("shelf_books")
-	book.hide()
-	book.collision_layer = 0
+	preload("res://world/books/shelf_books.gd").remove_copy(book)
 	host._play_deposit()
 	return true
 

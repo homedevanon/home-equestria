@@ -116,7 +116,8 @@ static func _fit_stone(house: Node3D, design: String, paint: ShaderMaterial, k: 
 	path.material_override = paint
 	path.set_meta("cottage_stone",true)
 
-## Outside this distance the window glow card takes over from the room.
+## The room stops here. Coming back it draws again 6 m nearer (the margin below, at 54 m), so the
+## window glow card is whole down to 50 m (window_glow.gdshader begin_distance).
 const LINING_RANGE := 60.0
 static func _mark_surfaces(lining: Node3D) -> void:
 	for mesh: MeshInstance3D in lining.find_children("*", "MeshInstance3D", true, false):

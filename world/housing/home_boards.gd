@@ -50,6 +50,52 @@ var boards: Dictionary = {}
 var _scene: PackedScene
 var _timer: Timer
 var _near := false
+var _quote := {}
+var _purchasing := false
+const DEEDS := preload("res://world/housing/home_deeds.gd")
+const CASH := preload("res://world/mechanics/ledger.gd")
+const QUOTE_MS := 8000
+const MIN_GAP_MS := 320
+
+func purchase_offer(house: Node3D) -> Dictionary:
+	var story := _story()
+	if _purchasing or not DEEDS.available(story,house): return {}
+	var id: String = house.place_id()
+	var confirm: bool = _quote.get("place") == id and _quote.get("house") == house.get_instance_id() and _quote.get("story") == story.get_instance_id() and _quote.get("home") == story.data.home and Time.get_ticks_msec() <= int(_quote.get("until",0))
+	var bits := CASH.balance(story.game,CASH.PLAYER)
+	return {"price":DEEDS.PRICE,"confirm":confirm,"funds":bits,"place":id}
+
+func _words(house: Node3D) -> String:
+	var offer := purchase_offer(house)
+	if offer.is_empty(): return "Make this house your home"
+	if offer.funds < offer.price: return "House costs %d bits · You have %d" % [offer.price,offer.funds]
+	return ("Confirm purchase · %d bits" if offer.confirm else "Buy an additional home · %d bits") % offer.price
+
+func _buy(story: Node, house: Node3D) -> bool:
+	var offer := purchase_offer(house)
+	if offer.is_empty() or offer.funds < offer.price:
+		_quote.clear()
+		return false
+	var now := Time.get_ticks_msec()
+	if not offer.confirm:
+		_quote = {"place":offer.place,"house":house.get_instance_id(),"story":story.get_instance_id(),
+			"home":story.data.home,"until":now+QUOTE_MS,"after":now+MIN_GAP_MS,"price":offer.price,
+			"receipt":Crypto.new().generate_random_bytes(12).hex_encode()}
+		CASH.say(inventory,"Keep your first home. Use this sign again to pay %d bits." % offer.price)
+		return true
+	if now < int(_quote.after): return true
+	var pending := _quote
+	_quote = {}
+	_purchasing = true
+	var error := DEEDS.purchase(story,house,pending)
+	_purchasing = false
+	if not error.is_empty():
+		CASH.say(inventory,error)
+		return false
+	CASH.say(inventory,"Bought %s · %d bits" % [house.label(),offer.price])
+	refresh_now()
+	return true
+
 
 func setup(owner_population: Node) -> void:
 	population = owner_population
@@ -72,11 +118,12 @@ func refresh_now() -> void:
 	var near_rows: Array = []
 	for node: Node in get_tree().get_nodes_in_group("house_interiors"):
 		var house := node as Node3D
-		if not _shows(house) or text_for(house).is_empty(): continue
+		if not _shows(house): continue
 		var door: Vector3 = house.call("outside")
 		if not door.is_finite(): continue
 		var distance := Vector2(door.x - player.x, door.z - player.z).length()
-		if distance <= RANGE: near_rows.append([distance, house])
+		# Who lives there is asked last, and only for the few doors within reach of the eye.
+		if distance <= RANGE and not text_for(house).is_empty(): near_rows.append([distance, house])
 	near_rows.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
 	var keep := {}
 	for row: Array in near_rows.slice(0, MAX_BOARDS): keep[str((row[1] as Node3D).call("place_id"))] = row[1]
@@ -144,6 +191,7 @@ func _build(house: Node3D) -> void:
 	boards[place] = {"house": house, "root": root, "board": board, "text": SIGN_TEXT, "scale": float(mount.scale)}
 
 func _remove(place: String) -> void:
+	if _quote.get("place")==place: _quote.clear()
 	var row: Dictionary = boards.get(place, {})
 	boards.erase(place)
 	if is_instance_valid(row.get("root")): (row.root as Node).queue_free()
@@ -155,7 +203,7 @@ func _clear() -> void:
 ## The words on this house's door: SIGN_TEXT on an empty plot house, "" (no sign) on every other.
 func text_for(house: Node3D) -> String:
 	if not str(house.get_path()).contains("HorsevilleTown/plot"): return ""
-	if str(house.get_meta("reserved_for", "")) == "player" or bool(house.get_meta("shared_player_home", false)): return ""
+	if house.has_meta("reserved_for") or bool(house.get_meta("shared_player_home", false)): return ""
 	for id: String in population.residents_of(str(house.call("place_id"))):
 		if id != "player": return ""
 	return SIGN_TEXT
@@ -169,13 +217,22 @@ func _story() -> Node:
 
 func _claimable(house: Node3D) -> bool:
 	var story := _story()
-	return story != null and story.has_method("can_claim") and bool(story.call("can_claim", house))
+	return story != null and story.has_method("can_claim") and (bool(story.call("can_claim", house)) or DEEDS.available(story,house))
 
 ## Spends his permit on this sign's house. True when it is his now.
 func claim(place: String) -> bool:
 	var row: Dictionary = boards.get(place, {})
 	var story := _story()
 	if row.is_empty() or story == null or not story.has_method("claim_home") or not is_instance_valid(row.get("house")): return false
+	if _purchasing: return false
+	if not story.data.get("home_permit") is Dictionary:
+		var eye: Node3D = population.get("anchor") as Node3D
+		if not _near or not _available() or not is_instance_valid(eye) or not is_instance_valid(row.get("root")) or eye.global_position.distance_to(_face(row).origin)>NEAR:
+			_quote.clear()
+			return false
+		return _buy(story,row.house)
+	_quote.clear()
+	if not story.can_claim(row.house): return false
 	var why := str(story.call("claim_home", row.house))
 	if not why.is_empty():
 		print("[home boards] claim refused at ", place, ": ", why)
@@ -190,6 +247,7 @@ func _set_near(value: bool) -> void:
 		var found: Variant = (host as Node).get("inventory") if host is Node and is_instance_valid(host) else null
 		if found is Node and is_instance_valid(found): inventory = found
 	value = value and is_instance_valid(inventory)
+	if not value: _quote.clear()
 	if value == _near: return
 	_near = value
 	if value:
@@ -241,7 +299,7 @@ func desktop_offer() -> Dictionary:
 		if body is CollisionObject3D: query.exclude = [(body as CollisionObject3D).get_rid()]
 		if not camera.get_world_3d().direct_space_state.intersect_ray(query).is_empty(): continue
 		gap = t
-		best = {"target": row.board, "point": hit, "text": "Click / E · Make this house your home", "place": place}
+		best = {"target": row.board, "point": hit, "text": "Click / E · " + _words(row.house), "place": place}
 	return best
 
 func interaction_hint() -> Dictionary:
@@ -255,7 +313,9 @@ func _input(event: InputEvent) -> void:
 	var focus: Control = get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit: return
 	var offer := desktop_offer()
-	if not offer.is_empty() and claim(str(offer.place)): get_viewport().set_input_as_handled()
+	if not offer.is_empty():
+		claim(str(offer.place))
+		get_viewport().set_input_as_handled()
 
 ## VR: a free palm at the face of a claimable sign.
 func grab_offer(side: String, sample: Dictionary) -> Dictionary:
@@ -276,10 +336,12 @@ func grab_offer(side: String, sample: Dictionary) -> Dictionary:
 		if distance < gap:
 			gap = distance
 			best = {"target": row.board, "point": face.origin, "distance": distance, "place": place,
-				"text": side.capitalize() + " grip · Make this house your home"}
+				"text": side.capitalize() + " grip · " + _words(row.house)}
 	return best
 
 func grab_take(side: String, offer: Dictionary, _sample: Dictionary) -> bool:
+	var now := grab_offer(side,_sample)
+	if now.is_empty() or now.place != offer.get("place") or now.target != offer.get("target"): return false
 	var taken := claim(str(offer.get("place", "")))
 	if taken and is_instance_valid(inventory) and inventory.has_method("_haptic"): inventory.call("_haptic", side)
 	return taken

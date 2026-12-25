@@ -19,11 +19,13 @@ const DEEP_SNOW := 0.6
 const FRESH_SNOW := 0.5
 const SNOWMAN_RANGE := 20.0
 const PILE_RANGE := 12.0
-## "Anon had to duck under the low doorway" (M-ACT-05, W2-AI-FEATURES hook 1).
+## Active towns keep the actual warning in the observer’s witness log.
 const MIND_YOUR_HEAD := preload("res://world/ai/awareness_events/mind_your_head.gd")
+const SKY := preload("res://world/cloudsdale/sky_day.gd")
 var _observations: Dictionary = {}
 var last_ray_count := 0
 var held_items: Callable
+var nearby: WeakRef
 
 
 func forget(id: String) -> void:
@@ -62,8 +64,14 @@ func can_hear(observer: Node3D, source: Node3D, distance: float) -> bool:
 
 
 func visible(observer: Node3D, target: Node3D) -> bool:
+	return target.is_visible_in_tree() and sees_peer(observer, target)
+
+
+## A crowd renderer hiding a model is not an obstruction. Reuse this
+## cone, physical eye points, distance and world ray even when AI is off.
+func sees_peer(observer: Node3D, target: Node3D) -> bool:
 	var direction := point(target) - point(observer)
-	return target.is_visible_in_tree() and direction.length() <= VIEW_RANGE \
+	return direction.is_finite() and direction.length_squared() <= VIEW_RANGE*VIEW_RANGE \
 		and (direction.length() < 0.1 or forward(observer).dot(direction.normalized()) >= -0.25) \
 		and clear_path(observer, point(target), target)
 
@@ -121,7 +129,9 @@ static func place_at(position: Vector3) -> Dictionary:
 		var distance := LAYOUT.distance_to(region, position)
 		# Floating cities cannot claim the ground directly beneath them.
 		if region.get("kind", "") == "sky_city" or region.get("id", "") == "cloudsdale":
-			distance = maxf(distance, absf(position.y - float(region.get("elevation", region.center[1]))) - 100.0)
+			# The city itself says how high its streets go. The number in the layout is for its middle.
+			var city: Node3D = SKY.city() if region.get("id", "") == SKY.REGION else null
+			distance = maxf(distance, SKY.off_level(city, position.y) - 25.0 if city != null else absf(position.y - float(region.get("elevation", region.center[1]))) - 100.0)
 		var area := LAYOUT.footprint(region).get_area()
 		if distance < best_distance or (is_equal_approx(distance, best_distance) and area < best_area):
 			best_distance = distance
@@ -211,8 +221,20 @@ static func own_posture(observer: Node3D) -> String:
 		if seats is Array:
 			for seat: Variant in seats:
 				if not is_instance_valid(seat) or not seat is Node3D or not (seat as Node3D).has_meta("occupant"): continue
-				if is_same((seat as Node3D).get_meta("occupant"), observer): return seat_words(seat as Node3D, lying)
+				if is_same((seat as Node3D).get_meta("occupant"), observer):
+					var how: String = seating.manner(observer) if not lying and seating.has_method("manner") else ""
+					return seat_words(seat as Node3D, lying) + (" " + how if how != "" else "")
 	return "lying down" if lying else "sitting"
+
+
+func _train(id: String, observer: Node3D) -> String:
+	if observer.has_meta("express_passenger"):
+		var coach: Variant = observer.get_meta("express_passenger")
+		if is_instance_valid(coach): return coach.situation(observer)
+	if not observer.is_inside_tree(): return ""
+	var line := observer.get_tree().get_first_node_in_group("express_service")
+	if line == null or not line.has_method("on_trip") or not line.on_trip(id): return ""
+	return line.situation(observer,id)
 
 
 func sample(id: String, observer: Node3D, characters: Dictionary, player: Node3D, now: float, hearing_range := HEARING_RANGE, include_present := false) -> Dictionary:
@@ -224,13 +246,14 @@ func sample(id: String, observer: Node3D, characters: Dictionary, player: Node3D
 		"hoof_held": observer.is_hoof_held() if observer.has_method("is_hoof_held") else false,
 		"hoofholds": observer.hoofhold_count() if observer.has_method("hoofhold_count") else 0,
 		"boops": observer.boop_count() if observer.has_method("boop_count") else 0,
+		"returned_boops":observer.returned_boops() if observer.has_method("returned_boops") else 0,
 		"pets": observer.pet_count() if observer.has_method("pet_count") else 0,
 		"kisses": observer.kiss_count() if observer.has_method("kiss_count") else 0,
 		"player_distance": INF, "player_visible": false, "player_audible": false,
 		"cover": "Indoor/outdoor status is unknown.", "events": [], "landmarks": [],
 		"asleep": observer.get("sleeping") == true,
 		"cradle": CRADLE_REST.situation(observer),
-		"express": observer.get_meta("express_passenger").situation(observer) if observer.has_meta("express_passenger") and is_instance_valid(observer.get_meta("express_passenger")) else "",
+		"express": _train(id,observer),
 		"riding": observer.has_meta("balloon_passenger"),
 		"aloft": observer.has_meta("balloon_passenger") and is_instance_valid(observer.get_meta("balloon_passenger")) and not bool(observer.get_meta("balloon_passenger").get("landed"))}
 	var previous: Dictionary = _observations.get(id, {})
@@ -310,7 +333,9 @@ func sample(id: String, observer: Node3D, characters: Dictionary, player: Node3D
 	var weather: Node = observer.get_tree().get_first_node_in_group("weather") if observer.is_inside_tree() else null
 	# Only weather Anon plainly sees or feels: windy and cloudy spells made every chat about gusts.
 	if weather != null and weather.kind in NOTICED_WEATHER:
-		sample.sky = (str(sample.get("sky", "")) + ", " if sample.has("sky") else "") + weather.describe()
+		var local: String = weather.describe_at(position) if weather.has_method("describe_at") else weather.describe()
+		if not local.is_empty():
+			sample.sky = (str(sample.get("sky", "")) + ", " if sample.has("sky") else "") + local
 	if weather != null and weather.has_method("describe_season"):
 		sample.season = weather.describe_season()
 	var candidates: Array = []
@@ -406,6 +431,8 @@ func sample(id: String, observer: Node3D, characters: Dictionary, player: Node3D
 		if sample.held != previous.held: events.append({"time": now, "text": "The player picked you up." if sample.held else "The player put you down."})
 		if sample.hoofholds > previous.get("hoofholds",0): events.append({"time":now,"text":"The player took hold of your hoof."})
 		if previous.get("hoof_held",false) and not sample.hoof_held: events.append({"time":now,"text":"The player released your hoof."})
+		if sample.returned_boops>previous.get("returned_boops",0):
+			events.append({"time":now,"text":"After the player booped you, you tapped the offered fingertip with a front hoof."})
 		if sample.boops > previous.boops: events.append({"time": now, "text": "The player booped your nose."})
 		if sample.pets > previous.get("pets", 0): events.append({"time": now, "text": "The player petted your %s." % (observer.pet_region() if observer.has_method("pet_region") and observer.pet_region() != "" else "coat")})
 		if sample.kisses > previous.kisses: events.append({"time": now, "text": "The player kissed your face."})
@@ -417,8 +444,11 @@ func sample(id: String, observer: Node3D, characters: Dictionary, player: Node3D
 		var after: Array = sample.visible.map(func(peer): return peer.id)
 		for peer: Dictionary in previous.visible:
 			if peer.id not in after: events.append({"time": now, "text": "%s went out of view (location unknown)." % peer.name})
-	var duck: Dictionary = MIND_YOUR_HEAD.event_for(id, observer, player, now, bool(sample.player_visible))
-	if not duck.is_empty(): events.append(duck)
+	# Use the legacy sight event only for a standalone director. Avoid
+	# a second hit, or sharing a warning with someone who came by later.
+	if (nearby==null or nearby.get_ref()==null) and in_bed.is_empty() and not on_moon:
+		var overhead:Dictionary=MIND_YOUR_HEAD.event_for(id,observer,player,now,bool(sample.player_visible))
+		if not overhead.is_empty():events.append(overhead)
 	sample.events = events.slice(maxi(0, events.size() - 6))
 	_observations[id] = sample
 	return sample
@@ -439,6 +469,10 @@ func footing(observer: Node3D, position: Vector3) -> String:
 		return "in mid-air, about %d m above the ground" % roundi(height) if height > 2.0 else ""
 	var collider: Object = hit.collider
 	if collider == null or collider.is_class("Terrain3D"): return ""
+	var street := SKY.words(position)
+	if street != "":
+		var cloud: bool = collider is CollisionObject3D and (collider as CollisionObject3D).collision_layer & CLOUD_LAYER
+		return "%s, high in the sky about %d m above the land. The floor here is %s" % [street, roundi(height), "cloud, and a pony without wings falls through it" if cloud else "stone"]
 	var what := ""
 	var node := collider as Node
 	for i in 10:
@@ -463,6 +497,24 @@ func footing(observer: Node3D, position: Vector3) -> String:
 	if what == "": what = "a structure"
 	elif not what.begins_with("the roof"): what = "top of " + what
 	return "ON %s, about %d m above the ground" % [what, roundi(height)]
+
+
+## The player may explicitly name or address another participant.
+## Inside a private room, an earlier street conversation is not enough.
+func implicit_listener(first: String, other: String) -> bool:
+	var watch: RefCounted = nearby.get_ref() if nearby != null else null
+	return watch == null or not watch.enabled or watch.shared_chat(first, other)
+
+
+func remember_listeners(ids: Array) -> void:
+	var watch: RefCounted = nearby.get_ref() if nearby != null else null
+	if watch != null and watch.enabled: watch.chat_here(ids)
+
+
+func social_note(id: String, observer: Node3D) -> String:
+	var watch: RefCounted = nearby.get_ref() if nearby != null else null
+	if watch == null or not watch.enabled: return ""
+	return watch.book.describe(id, observer)
 
 
 func describe(sample: Dictionary, player_name: String, now: float) -> PackedStringArray:

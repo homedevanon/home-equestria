@@ -6,6 +6,7 @@ extends Node
 signal changed(key: String)
 
 const IDS := preload("res://world/names/id_alias.gd")
+const PREVIOUS := preload("res://world/names/import_previous.gd")
 const TABLE := "res://world/names/names.json"
 const USER_FILE := "user://names.json"
 ## Names of ponies the table does not list (loaded when needed: no preload cycle, no early compile).
@@ -72,10 +73,13 @@ static func reload_table() -> void:
 	_user = {}
 	if OS.has_feature("template") and not _game.is_empty() and not FileAccess.file_exists(USER_FILE):
 		var pack := OS.get_executable_path().get_basename() + ".pck"
-		preload("res://world/names/import_previous.gd").run(USER_FILE, pack, _game)
+		PREVIOUS.run(USER_FILE, pack, _game)
 	if FileAccess.file_exists(USER_FILE):
 		var own: Variant = JSON.parse_string(FileAccess.get_file_as_string(USER_FILE))
 		if own is Dictionary:
+			# Ignore the accidental 0.4.0 snapshot in memory. Loading never
+			# rewrites an existing preference file or touches individual edits.
+			if PREVIOUS.is_stock_snapshot(own, _game): own = {}
 			own = IDS.rekey(own)
 			for key: Variant in own:
 				var value := str(own[key]).strip_edges()
@@ -182,7 +186,13 @@ static func _save_user(edited: Dictionary, key: String) -> bool:
 	var temp := USER_FILE + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if file == null: return false
-	var body := JSON.stringify(edited, "\t")
+	# A player can deliberately enter all the original game labels while a pack
+	# is active. Distinguish that choice from the old automatic import.
+	var saved := edited
+	if PREVIOUS.is_stock_snapshot(edited, _game):
+		saved = edited.duplicate()
+		saved["_explicit"] = true
+	var body := JSON.stringify(saved, "\t")
 	var written := file.store_string(body)
 	file.flush()
 	var ok := written and file.get_error() == OK

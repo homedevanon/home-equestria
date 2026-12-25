@@ -51,11 +51,26 @@ func _process(_delta: float) -> void:
 		_proxy.visible = false
 
 
+## A skin change may land between the first modification and add_child.
+## Keep that one pending node. Replacing it here can send a freed instance
+## to the deferred call. Only the shadow mesh needs rebuilding.
+func refresh_shadow() -> void:
+	_proxy_built = false
+	if is_instance_valid(_proxy):
+		_proxy.visible = false
+
+
 func _exit_tree() -> void:
-	if _proxy != null and is_instance_valid(_proxy):
-		_proxy.queue_free()
+	if is_instance_valid(_proxy):
+		if _proxy.get_parent() == self: _proxy.queue_free()
+		else: _proxy.free()
 	_proxy = null
 	_proxy_built = false
+
+
+func _attach_shadow() -> void:
+	if is_instance_valid(_proxy) and is_inside_tree() and _proxy.get_parent() == null:
+		add_child(_proxy)
 
 
 ## Triangles of every skinned mesh under the skeleton that belong to the head
@@ -116,11 +131,14 @@ func _build_proxy(skel: Skeleton3D) -> MeshInstance3D:
 	out[Mesh.ARRAY_NORMAL] = normals
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out)
+	if is_instance_valid(_proxy):
+		_proxy.mesh = mesh
+		return _proxy
 	var proxy := MeshInstance3D.new()
 	proxy.name = "HeadShadow"
 	proxy.mesh = mesh
 	proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	proxy.top_level = true
 	proxy.visible = false
-	add_child.call_deferred(proxy)
+	_attach_shadow.call_deferred()
 	return proxy

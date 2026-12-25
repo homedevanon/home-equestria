@@ -46,6 +46,9 @@ func _aim_at(point: Vector3) -> void:
 	if actor.has_method("set_action_gaze"): actor.set_action_gaze(_gaze_target)
 
 func _face_settled(point: Vector3) -> bool:
+	# Navigation can stop the capsule while the animation is still finishing
+	# a stride. A bow from that raised foot loses its front support.
+	if float(actor.get("_blend")) > .001: return false
 	var toward: Vector3 = point - actor.global_position
 	toward.y = 0.0
 	if toward.length_squared() < .0001: return true
@@ -75,6 +78,9 @@ func _deposit_point(tree_id: String) -> Vector3:
 func _physics_process(delta: float) -> void:
 	clock += delta
 	if not is_instance_valid(activity): return
+	if is_instance_valid(target) and activity.basket_moving(str(target.get_meta("tree_id",""))):
+		release()
+		return
 	if not lease.is_empty() and (not _owned() or _interrupted()):
 		# Her own in-place reply tag ([sit], [stand], [approach]...) took her navigator: the lease
 		# takes it back and she carries on collecting (private #336; the spa and Hayburger do the
@@ -181,6 +187,7 @@ func _physics_process(delta: float) -> void:
 				nav.arrival_distance = .05
 				nav.command_speed_limit = .25
 				if not nav.command_contact_approach(close): release(); return
+				_mouth_pose.tray = activity.baskets.get(tree_id)
 				approach_goal = nav.target
 				_basket_close = true
 				deadline = clock + 15.0
@@ -350,7 +357,9 @@ func release() -> void:
 		# Recovery, never a deposit: the apple falls wherever she is.
 		last_release = "released:" + phase
 		activity.release_apple(target, self)
-	if _mouth_pose != null: _mouth_pose.release(str(lease.get("owner", "")))
+	if _mouth_pose != null:
+		_mouth_pose.tray = null
+		_mouth_pose.release(str(lease.get("owner", "")))
 	if is_instance_valid(actor) and actor.get("action_gaze_target") == _gaze_target and actor.has_method("set_action_gaze"):
 		actor.set_action_gaze(null)
 	if not LEGACY.old_jobs():

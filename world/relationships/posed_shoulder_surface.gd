@@ -2,7 +2,7 @@ extends RefCounted
 const NATIVE:=preload("res://world/characters/locomotion/native_solver.gd")
 var native_enabled:=NATIVE.enabled("surface_contact")
 var _native:RefCounted=NATIVE.create()
-const CPU_PROFILE:=preload("res://tools/crowd_cpu_profile.gd")
+const CPU_PROFILE:=preload("res://world/performance/cpu_profile.gd")
 ## Actual shirt vertices near the shoulder, sampled only while shared contact is active.
 ## Bind data is immutable; only the few participating bone poses are cached each update.
 var avatar:Node3D
@@ -35,6 +35,11 @@ var _head_slots:PackedInt32Array=PackedInt32Array()
 var _head_points:PackedVector3Array=PackedVector3Array()
 var _head_weights:PackedFloat32Array=PackedFloat32Array()
 var _head_indices:PackedInt32Array=PackedInt32Array()
+var _face:MeshInstance3D
+var _shape_values:=PackedFloat32Array()
+var _shape_sources:Array=[]
+var _bind_bases:Array[Basis]=[]
+var _shape_slots:Dictionary={}
 var _head_frame:=Transform3D.IDENTITY
 var _head_ready:=false
 var _head_dirty:=true
@@ -53,98 +58,185 @@ var query_count:=0
 var rebuild_count:=0
 var rebuild_usec:=0
 
-func bind(body:Node3D,mare:Node3D)->bool:
+var _task:=-1
+var _success:=false
+var _finished:=false
+var _with_head:=false
+var _attached:=false
+var prep_usec:=0
+
+
+## A contact starts by reading the visible meshes once. Keep all
+## scene and renderer access on the main thread. Worker input below
+## contains only value arrays, with no references to the live scene.
+func _sources(mesh:MeshInstance3D,rig:Skeleton3D,areas:Array,head:bool)->Array:
+	var ids:=PackedInt32Array()
+	var relevant:Array[bool]=[]
+	var poses:Array[Transform3D]=[]
+	var any:=head
+	for index in mesh.skin.get_bind_count():
+		var bone:=mesh.skin.get_bind_bone(index)
+		var name:=String(mesh.skin.get_bind_name(index))
+		if not name.is_empty():bone=rig.find_bone(name)
+		if bone>=0:name=rig.get_bone_name(bone)
+		ids.append(bone)
+		relevant.append(name in areas)
+		any=any or name in areas
+		poses.append(mesh.skin.get_bind_pose(index))
+	var result:=[]
+	if not any:return result
+	for surface in mesh.mesh.get_surface_count():
+		var arrays:Array=mesh.mesh.surface_get_arrays(surface)
+		if arrays.size()<=Mesh.ARRAY_INDEX or arrays[Mesh.ARRAY_BONES]==null or arrays[Mesh.ARRAY_INDEX]==null:continue
+		var shapes:Array=[]
+		if head and not _shape_values.is_empty():shapes=mesh.mesh.surface_get_blend_shape_arrays(surface)
+		result.append({"ids":ids,"areas":relevant,"poses":poses,"id":mesh.skin.get_instance_id(),"arrays":arrays,"shapes":shapes})
+	return result
+
+
+func bind(body:Node3D,mare:Node3D,areas:=["LeftShoulder","RightShoulder","LeftUpperArm","RightUpperArm"],background:=false)->bool:
+	if not _snapshot_head(mare):return false
+	_with_head=true
+	return _start(body,areas,background)
+
+
+func bind_cloth(body:Node3D,areas:Array)->bool:
+	return _start(body,areas,true)
+
+
+func _start(body:Node3D,areas:Array,background:bool)->bool:
 	var began:=Time.get_ticks_usec()
 	avatar=body
 	if not is_instance_valid(avatar) or not is_instance_valid(avatar.get("_skeleton")):return false
 	skeleton=avatar._skeleton
-	var bone_slots:Dictionary={};var seen:Dictionary={}
+	var cloth:=[]
 	for mesh:MeshInstance3D in avatar.find_children("*","MeshInstance3D",true,false):
 		if not mesh.is_visible_in_tree() or mesh.mesh==null or mesh.skin==null or mesh.get_node_or_null(mesh.skeleton)!=skeleton:continue
-		var bind_bones:PackedInt32Array=PackedInt32Array();var relevant:Array[bool]=[]
-		for bind_index in mesh.skin.get_bind_count():
-			var bone:=mesh.skin.get_bind_bone(bind_index);var name:=String(mesh.skin.get_bind_name(bind_index))
-			if not name.is_empty():bone=skeleton.find_bone(name)
-			if bone>=0:name=skeleton.get_bone_name(bone)
-			bind_bones.append(bone)
-			relevant.append(name in ["LeftShoulder","RightShoulder","LeftUpperArm","RightUpperArm"])
-		for surface in mesh.mesh.get_surface_count():
-			var arrays:Array=mesh.mesh.surface_get_arrays(surface)
-			if arrays[Mesh.ARRAY_BONES]==null:continue
-			var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
-			var bones:PackedInt32Array=arrays[Mesh.ARRAY_BONES]
-			var weights:PackedFloat32Array=arrays[Mesh.ARRAY_WEIGHTS]
-			var stride:int=bones.size()/vertices.size()
-			var mapping:=PackedInt32Array();mapping.resize(vertices.size());mapping.fill(-1)
-			for vertex in vertices.size():
-				var useful:=false;var total:=0.0
-				for slot in stride:
-					var weight:=weights[vertex*stride+slot]
-					if weight<=0:continue
-					var index:=bones[vertex*stride+slot]
-					if relevant[index]:useful=true
-					total+=weight
-				if not useful or total<=0:continue
-				# Most avatar vertices cannot belong to the shoulder. Avoid their
-				# string/key allocations before this inexpensive relevance filter.
-				var key:=str(mesh.skin.get_instance_id())+str(vertices[vertex])
-				for slot in stride:
-					var weight:=weights[vertex*stride+slot]
-					if weight>0:key+="/%d:%s"%[bind_bones[bones[vertex*stride+slot]],str(weight)]
-				if seen.has(key):mapping[vertex]=int(seen[key]);continue
-				mapping[vertex]=_starts.size();seen[key]=_starts.size();_starts.append(_slots.size())
-				for slot in stride:
-					var weight:=weights[vertex*stride+slot]/total
-					if weight<=0:continue
-					var index:=bones[vertex*stride+slot];var bone:=bind_bones[index]
-					if bone<0:continue
-					if not bone_slots.has(bone):
-						bone_slots[bone]=_bones.size();_bones.append(bone);_poses.append(Transform3D.IDENTITY);_cloth_radius.append(0.0)
-					_slots.append(int(bone_slots[bone]))
-					var local:Vector3=mesh.skin.get_bind_pose(index)*vertices[vertex]
-					_cloth_radius[int(bone_slots[bone])]=maxf(_cloth_radius[int(bone_slots[bone])],local.length())
-					_points.append(local*weight)
-					_weights.append(weight)
-			var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
-			for offset in range(0,indices.size(),3):
-				var a:=mapping[indices[offset]];var b:=mapping[indices[offset+1]];var c:=mapping[indices[offset+2]]
-				if mini(a,mini(b,c))<0:continue
-				var face:=_triangles.size();_triangles.append_array(PackedInt32Array([a,b,c]))
-				for vertex:int in [a,b,c]:
-					if not _adjacent.has(vertex):_adjacent[vertex]=[]
-					_adjacent[vertex].append(face)
-	_starts.append(_slots.size())
-	if _starts.size()<2:return false
-	if not _bind_head(mare):return false
-	skeleton.skeleton_updated.connect(capture)
-	_head_rig.skeleton_updated.connect(capture_head)
+		cloth.append_array(_sources(mesh,skeleton,areas,false))
+	if cloth.is_empty():return false
+	var head:=[]
+	if _with_head:head=_sources(_face,_head_rig,[],true)
+	if background:
+		_task=WorkerThreadPool.add_task(_prepare.bind(cloth,head),false,"Fit posed clothing")
+		bind_usec=Time.get_ticks_usec()-began
+		return _task>=0
+	_prepare(cloth,head)
 	bind_usec=Time.get_ticks_usec()-began
+	return poll()
+
+
+func _prepare(cloth:Array,head:Array)->void:
+	var began:=Time.get_ticks_usec()
+	_success=_bind_cloth(cloth) and (not _with_head or _bind_head(head))
+	prep_usec=Time.get_ticks_usec()-began
+
+
+func poll()->bool:
+	if _attached:return true
+	if _finished:return false
+	if _task>=0:
+		if not WorkerThreadPool.is_task_completed(_task):return false
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task=-1
+	if not _success or not is_instance_valid(skeleton) or not skeleton.is_inside_tree():return false
+	if _with_head:
+		if not is_instance_valid(_head_rig) or not _head_rig.is_inside_tree():return false
+		_head_rig.skeleton_updated.connect(capture_head)
+	skeleton.skeleton_updated.connect(capture)
+	_attached=true
 	return true
 
-func _bind_head(mare:Node3D)->bool:
+
+func _snapshot_head(mare:Node3D)->bool:
+	if not is_instance_valid(mare):return false
 	var boop:Node=mare.get("boop_node")
 	if boop==null:return false
 	_head_rig=boop.head_skeleton;_head_bone=boop._head_bone
 	var model:Node=mare.get("_head_model")
 	var mesh:MeshInstance3D=model.find_child("Head",true,false) if is_instance_valid(model) else null
-	if mesh==null or mesh.mesh==null or mesh.skin==null or mesh.mesh.get_blend_shape_count()>0:return false
+	if mesh==null or not mesh.mesh is ArrayMesh or mesh.skin==null:return false
+	_face=mesh
+	# The dummy renderer exposes the channel count but cannot supply
+	# the arrays. Its structural fixture measures the undeformed skin.
+	if DisplayServer.get_name()!="headless":_shape_values.resize(mesh.mesh.get_blend_shape_count())
 	# Near rendering concatenates these original vertices and bind data unchanged.
 	# The parked source remains the exact coat surface, excluding eye/lash cards.
 	if not mesh.is_visible_in_tree() and not mesh.get_meta("near_hidden",false):return false
+	return _head_bone>=0 and is_instance_valid(_head_rig)
+
+
+func _bind_cloth(cloth:Array)->bool:
+	var bone_slots:Dictionary={};var seen:Dictionary={}
+	for batch:Dictionary in cloth:
+		var arrays:Array=batch.arrays
+		var bind_bones:PackedInt32Array=batch.ids
+		var bind_poses:Array[Transform3D]=batch.poses
+		var relevant:Array[bool]=batch.areas
+		var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+		var bones:PackedInt32Array=arrays[Mesh.ARRAY_BONES]
+		var weights:PackedFloat32Array=arrays[Mesh.ARRAY_WEIGHTS]
+		var stride:int=bones.size()/vertices.size()
+		var mapping:=PackedInt32Array();mapping.resize(vertices.size());mapping.fill(-1)
+		for vertex in vertices.size():
+			var useful:=false;var total:=0.0
+			for slot in stride:
+				var weight:=weights[vertex*stride+slot]
+				if weight<=0:continue
+				var index:=bones[vertex*stride+slot]
+				if relevant[index]:useful=true
+				total+=weight
+			if not useful or total<=0:continue
+			# Most avatar vertices cannot belong to the shoulder. Avoid their
+			# string/key allocations before this inexpensive relevance filter.
+			var key:=str(batch.id)+str(vertices[vertex])
+			for slot in stride:
+				var weight:=weights[vertex*stride+slot]
+				if weight>0:key+="/%d:%s"%[bind_bones[bones[vertex*stride+slot]],str(weight)]
+			if seen.has(key):mapping[vertex]=int(seen[key]);continue
+			mapping[vertex]=_starts.size();seen[key]=_starts.size();_starts.append(_slots.size())
+			for slot in stride:
+				var weight:=weights[vertex*stride+slot]/total
+				if weight<=0:continue
+				var index:=bones[vertex*stride+slot];var bone:=bind_bones[index]
+				if bone<0:continue
+				if not bone_slots.has(bone):
+					bone_slots[bone]=_bones.size();_bones.append(bone);_poses.append(Transform3D.IDENTITY);_cloth_radius.append(0.0)
+				_slots.append(int(bone_slots[bone]))
+				var local:Vector3=bind_poses[index]*vertices[vertex]
+				_cloth_radius[int(bone_slots[bone])]=maxf(_cloth_radius[int(bone_slots[bone])],local.length())
+				_points.append(local*weight)
+				_weights.append(weight)
+		var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+		for offset in range(0,indices.size(),3):
+			var a:=mapping[indices[offset]];var b:=mapping[indices[offset+1]];var c:=mapping[indices[offset+2]]
+			if mini(a,mini(b,c))<0:continue
+			var face:=_triangles.size();_triangles.append_array(PackedInt32Array([a,b,c]))
+			for vertex:int in [a,b,c]:
+				if not _adjacent.has(vertex):_adjacent[vertex]=[]
+				_adjacent[vertex].append(face)
+	_starts.append(_slots.size())
+	return _starts.size()>=2 and not _triangles.is_empty()
+
+
+func _bind_head(head:Array)->bool:
 	var slots:Dictionary={}
-	var bind_bones:PackedInt32Array=PackedInt32Array()
-	for bind_index in mesh.skin.get_bind_count():
-		var bone:=mesh.skin.get_bind_bone(bind_index);var name:=String(mesh.skin.get_bind_name(bind_index))
-		if not name.is_empty():bone=_head_rig.find_bone(name)
-		bind_bones.append(bone)
-	for surface in mesh.mesh.get_surface_count():
-		var arrays:Array=mesh.mesh.surface_get_arrays(surface)
-		if arrays[Mesh.ARRAY_BONES]==null:continue
+	for batch:Dictionary in head:
+		var arrays:Array=batch.arrays
+		var bind_bones:PackedInt32Array=batch.ids
+		var bind_poses:Array[Transform3D]=batch.poses
 		var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 		var bones:PackedInt32Array=arrays[Mesh.ARRAY_BONES]
 		var weights:PackedFloat32Array=arrays[Mesh.ARRAY_WEIGHTS]
 		var indices:PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
 		var stride:int=bones.size()/vertices.size();var offset:=_head_starts.size()
+		if not _shape_values.is_empty():
+			var shapes:Array=batch.shapes
+			if shapes.size()!=_shape_values.size():return false
+			var arrays_by_shape:Array[PackedVector3Array]=[]
+			for data:Array in shapes:
+				if data[Mesh.ARRAY_VERTEX]==null or data[Mesh.ARRAY_VERTEX].size()!=vertices.size():return false
+				arrays_by_shape.append(data[Mesh.ARRAY_VERTEX])
+			_shape_sources.append({"shapes":arrays_by_shape,"points":vertices,"at":offset})
 		for vertex in vertices.size():
 			_head_starts.append(_head_slots.size())
 			var total:=0.0
@@ -156,13 +248,15 @@ func _bind_head(mare:Node3D)->bool:
 				var index:=bones[vertex*stride+slot];var bone:=bind_bones[index]
 				if bone<0:return false
 				if not slots.has(bone):slots[bone]=_head_bones.size();_head_bones.append(bone);_head_poses.append(Transform3D.IDENTITY);_bone_radius.append(0.0)
-				var local:Vector3=mesh.skin.get_bind_pose(index)*vertices[vertex]
+				var local:Vector3=bind_poses[index]*vertices[vertex]
 				var bone_slot:int=slots[bone]
 				_bone_radius[bone_slot]=maxf(_bone_radius[bone_slot],local.length())
+				if not _shape_values.is_empty():_bind_bases.append(bind_poses[index].basis)
 				_head_slots.append(bone_slot);_head_points.append(local*weight);_head_weights.append(weight)
 		for index:int in indices:_head_indices.append(index+offset)
 	_head_starts.append(_head_slots.size())
-	return _head_bone>=0 and _head_starts.size()>1 and not _head_indices.is_empty()
+	return _head_starts.size()>1 and not _head_indices.is_empty()
+
 
 func capture_head()->void:
 	if not is_instance_valid(_head_rig) or not _head_rig.is_inside_tree():_head_ready=false;return
@@ -184,7 +278,49 @@ func capture_head()->void:
 		_head_poses[index]=pose
 	_head_ready=true
 
+## Classic heads can still carry their lip and cheek shapes. Build the
+## sparse displacement for a channel when it is first used, then change
+## only its participating skin slots. No polling outside contact queries.
+func _displacements(shape:int)->Array:
+	if _shape_slots.has(shape):return _shape_slots[shape]
+	var ids:=PackedInt32Array()
+	var values:=PackedVector3Array()
+	var relative:bool=_face.mesh.blend_shape_mode==Mesh.BLEND_SHAPE_MODE_RELATIVE
+	for source:Dictionary in _shape_sources:
+		var v:PackedVector3Array=source.shapes[shape]
+		var base:PackedVector3Array=source.points
+		for j in v.size():
+			var d:=v[j] if relative else v[j]-base[j]
+			if d.length_squared()<1.e-14:continue
+			var k:int=source.at+j
+			for i in range(_head_starts[k],_head_starts[k+1]):
+				ids.append(i)
+				values.append((_bind_bases[i]*d)*_head_weights[i])
+	var result:=[ids,values]
+	_shape_slots[shape]=result
+	return result
+
+
+func _update_shapes()->bool:
+	if _shape_values.is_empty():return true
+	if not is_instance_valid(_face) or _face.get_blend_shape_count()!=_shape_values.size():return false
+	for j in _shape_values.size():
+		var value:=_face.get_blend_shape_value(j)
+		if not is_finite(value):return false
+		var amount:=value-_shape_values[j]
+		if absf(amount)<.00001:continue
+		var pair:=_displacements(j)
+		var indices:PackedInt32Array=pair[0];var offsets:PackedVector3Array=pair[1]
+		_shape_values[j]=value
+		if indices.is_empty():continue
+		for i in indices.size():_head_points[indices[i]]+=offsets[i]*amount
+		_head_dirty=true
+		_envelope_poses.clear()
+	return true
+
+
 func _refresh_head()->bool:
+	if not _update_shapes():return false
 	if not _head_dirty:return true
 	var began:=Time.get_ticks_usec()
 	var vertices:=_skin(_head_starts,_head_slots,_head_points,_head_weights,_head_poses)
@@ -280,6 +416,7 @@ func contact()->Dictionary:
 	return result
 
 func _resolve_contact()->Dictionary:
+	if _task>=0 and not poll():return {}
 	if not _ready or not _head_ready or not _refresh_head():return {}
 	query_count=0
 	if _contact_unchanged():cache_hits+=1;return _contact
@@ -328,6 +465,11 @@ func _resolve_contact()->Dictionary:
 	return best
 
 func finish()->void:
+	_finished=true
+	_attached=false
+	if _task>=0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task=-1
 	if is_instance_valid(_head_rig) and _head_rig.skeleton_updated.is_connected(capture_head):_head_rig.skeleton_updated.disconnect(capture_head)
 	if is_instance_valid(skeleton) and skeleton.skeleton_updated.is_connected(capture):skeleton.skeleton_updated.disconnect(capture)
 

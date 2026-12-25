@@ -40,6 +40,9 @@ func interaction_hint() -> Dictionary:
 		var hit: Dictionary = _ray(camera.global_position, camera.global_position-camera.global_basis.z*maxf(_desktop_reach(), BASKET_LOOK))
 		var basket_id := _basket_id(hit.get("collider") as Node)
 		if not basket_id.is_empty():
+			if is_instance_valid(activity.carrier):
+				var offer: Dictionary = activity.carrier.desktop_offer()
+				if not offer.is_empty(): return offer
 			return {"target":activity.baskets[basket_id], "text":BASKET_TEXT, "point":activity.basket_for(basket_id), "visible_pick":true}
 		if hit.is_empty() or camera.global_position.distance_to(hit.position) > _desktop_reach(): return {}
 		return _trunk_hint(hit, "[LMB] Punch trunk · Shake ripe apples", true)
@@ -72,7 +75,9 @@ func interaction_hint() -> Dictionary:
 		for id: String in activity.baskets:
 			var basket: Node3D = activity.baskets[id] as Node3D
 			if is_instance_valid(basket) and pose.origin.distance_to(activity.basket_for(id)) < BASKET_HAND_NEAR * 0.5:
-				return {"target":basket, "text":BASKET_TEXT, "point":activity.basket_for(id), "visible_pick":true}
+				var text: String = BASKET_TEXT
+				if is_instance_valid(activity.carrier) and activity.carrier._can_move(id): text += "\nGrip a handle to carry"
+				return {"target":basket, "text":text, "point":activity.basket_for(id), "visible_pick":true}
 	return {}
 
 ## The tree id whose harvest basket `collider` is, or "".

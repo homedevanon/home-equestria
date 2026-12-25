@@ -41,9 +41,9 @@ const SECONDARY := preload("res://world/characters/locomotion/pony_secondary_mot
 const STEP_TIMING := preload("res://world/characters/locomotion/pony_step_timing.gd")
 const SELF_COLLISION := preload("res://world/characters/locomotion/pony_self_collision.gd")
 const ROSTER_PLACEMENT := preload("res://world/navigation/roster_placement.gd")
-## Finer opt-in wall timings inside the physics step (tools/crowd_cpu_profile.gd, --cpu-labels);
+## Finer opt-in wall timings inside the physics step (world/performance/cpu_profile.gd, --cpu-labels);
 ## one bool test per site while disabled.
-const LOCO_CPU := preload("res://tools/crowd_cpu_profile.gd")
+const LOCO_CPU := preload("res://world/performance/cpu_profile.gd")
 enum Motion { STANDING, STARTING, MOVING, STOPPING, UNSUPPORTED, HELD }
 
 ## A hoof has just taken weight while she moves. World contact position.
@@ -148,6 +148,7 @@ var activity_mouth_pose: RefCounted:
 		activity_mouth_pose = value
 		_clock_wake()  # FAR off-beat skip: an active one pins her (body_pinned)
 var step_timing := STEP_TIMING.new()
+var travel := preload("res://world/characters/locomotion/travel_clips.gd").new()
 var self_collision := SELF_COLLISION.new()
 var state := Motion.STANDING
 var phase := 0.0
@@ -185,6 +186,12 @@ var _blocked := false
 # var _face_direction := Vector3.ZERO  # native: PonyLocomotionCore
 var _turn_step_speed := 0.0
 var _turn_ground_safe := true
+## Turning on the spot beside furniture (_nav_turn). Without these she stood still for good: a bed's edge one step
+## ahead stopped her walk, and she only turned while walking; or the bed met her forehooves halfway round.
+const TURN_AWAY_RATE := 0.8      # rad/s, away from what stopped her
+const TURN_REFUSED_SECONDS := 0.4
+var _turn_other_way := 0.0       # the way she goes round instead (-1, 1), 0 as asked
+var _turn_refused := 0.0
 # var _tick := 0  # native: PonyLocomotionCore
 # var _command_speed := 0.0  # native: PonyLocomotionCore
 # var _ground_velocity := Vector3.ZERO  # native: PonyLocomotionCore
@@ -208,8 +215,8 @@ var _hand_targets: Dictionary = {}
 var _spawn_settle := 0.0
 var _pose_batch: Node
 var _gpu_pose_pending := false
-## Crowd simulation tier (world/characters/crowd/pony_crowd.gd): HERO runs the procedural
-## solver every tick (or every other tick past PonyCrowd.close_distance); NEAR and FAR play
+## HERO keeps the live collision body and combines recorded travel clips
+## with gestures and secondary motion. NEAR and FAR play
 ## the solver-baked gait clips (baked_gaits.gd, docs/CLIP_TIER_2026_09_25.md) with real floor
 ## rays and no collision body. NEAR keeps the full render, a live head, eyes and tail springs;
 ## FAR is the merged far mesh. `sim_phase` offsets the shared whole-step and logic clocks.
@@ -474,7 +481,31 @@ func _set_pivot_scaled(t: Transform3D) -> void:
 # var backing := false  # native: PonyLocomotionCore
 const BACK_SPEED_MAX := 0.35
 
+const SIDE_PASS := preload("res://world/characters/locomotion/side_pass.gd")
+var _side_pass:RefCounted
+var _sideways:=0.
+var _step_axis:=Vector3.ZERO
+
+
+func side_step(signed_speed:float, depth:=0.)->bool:
+	if not is_finite(signed_speed) or absf(signed_speed)<.01:return false
+	if sim_tier!=SimTier.HERO or not is_on_floor() or _held or hoof_hold.active() or _touch_blocks():return false
+	if _lunge_left>0. or (posture!=null and posture.active()) or is_instance_valid(moving_support):return false
+	if _side_pass==null:_side_pass=SIDE_PASS.new()
+	if not is_finite(depth):return false
+	var direction:=Vector2(signf(signed_speed),signf(depth)).normalized()
+	if not _side_pass.prepare(self,direction):return false
+	_step_axis=(global_basis.orthonormalized()*Vector3(direction.x,0.,direction.y)).normalized()
+	_sideways=signf(signed_speed)
+	backing=false
+	_nav_motion=false
+	_face_direction=Vector3.ZERO
+	_desired=_step_axis*minf(absf(signed_speed),.41)
+	return true
+
+
 func back_up(speed: float) -> void:
+	_sideways=0.
 	if hoof_hold.active(): return
 	speed = clampf(speed, 0.0, BACK_SPEED_MAX)
 	if speed <= 0.0:
@@ -489,6 +520,7 @@ func back_up(speed: float) -> void:
 	_desired = back.normalized() * speed
 
 func set_desired_velocity(world_velocity: Vector3) -> void:
+	_sideways=0.
 	if _idle_factor > 1 and world_velocity.length_squared() > 1e-4: _idle_exit()
 	if hoof_hold.active():return
 	if posture != null and posture.active() and world_velocity.length() > .05: posture.request("stand")
@@ -497,9 +529,16 @@ func set_desired_velocity(world_velocity: Vector3) -> void:
 	_face_direction = Vector3.ZERO
 	_desired = Vector3(world_velocity.x, 0.0, world_velocity.z)
 	_desired = _desired.limit_length(profile.max_travel_speed)
+	# Platform walkers, mods and legacy steering use a world velocity.
+	# Wake the same small-step limit as a navigator on the first request,
+	# even if the next crowd ranking is still several frames away.
+	if limit_far_stride and sim_tier==SimTier.FAR and (far_logic_divisor>12 or far_tick_divisor>3) and _desired.length_squared()>.0025:
+		set_far_beat(far_logic_divisor,far_tick_divisor,1)
+		_clock_wake()
 
 
 func stop() -> void:
+	_sideways=0.
 	_nav_motion = false
 	backing = false
 	_desired = Vector3.ZERO
@@ -543,6 +582,7 @@ const NAV_REFUSAL_TURN_SUPPORT := 3
 
 
 func accept_navigation_motion(forward_speed: float, yaw_rate: float, mode: int, gait_speed := -1.0) -> void:
+	_sideways=0.
 	if _idle_factor > 1: _idle_exit()
 	if hoof_hold.active(): return
 	if not (is_finite(forward_speed) and is_finite(yaw_rate)):
@@ -579,20 +619,36 @@ func _nav_motion_live() -> bool:
 func _nav_turn(delta: float, horizontal_speed: float, solve_tick: bool) -> Vector3:
 	var yaw := rotation.y
 	var rate := 0.0
-	if _nav_mode == NAV_MODE_STEP_TURN:
+	var ask := _nav_yaw_rate
+	var on_the_spot := _nav_mode == NAV_MODE_STEP_TURN
+	if _blocked and _nav_mode == NAV_MODE_TRAVEL and horizontal_speed < 0.03 and _nav_speed > 0.0001 \
+			and absf(_nav_yaw_rate) > 0.05 * _nav_speed:
+		# The route's own curve says which way is clear.
+		on_the_spot = true
+		ask = signf(_nav_yaw_rate) * TURN_AWAY_RATE
+	if on_the_spot:
+		if _turn_other_way != 0.0: ask = _turn_other_way * absf(ask)
 		if solve_tick:
-			_turn_ground_safe = is_on_floor() and _turn_support_safe(signf(_nav_yaw_rate) * 0.12, true)
+			_turn_ground_safe = is_on_floor() and _turn_support_safe(signf(ask) * 0.12, true)
+		_turn_refused = 0.0 if _turn_ground_safe else _turn_refused + delta
+		if _turn_refused > TURN_REFUSED_SECONDS and _turn_other_way == 0.0:
+			_turn_other_way = -signf(ask)
+			_turn_refused = 0.0
+	else:
+		_turn_other_way = 0.0
+		_turn_refused = 0.0
+	if on_the_spot:
 		if _turn_ground_safe:
 			# The legs step first (the gait starts from the turn's stepping speed); the body yaws as
 			# that walk blends in, exactly like the conversation turn above.
-			_turn_step_speed = minf(0.23, maxf(0.12, absf(_nav_yaw_rate) * 0.15))
-			rate = _nav_yaw_rate * _blend
+			_turn_step_speed = minf(0.23, maxf(0.12, absf(ask) * 0.15))
+			rate = ask * _blend
 		else:
 			nav_refusal = NAV_REFUSAL_TURN_SUPPORT
 	elif _nav_speed > 0.0001:
 		rate = clampf(_nav_yaw_rate / _nav_speed * horizontal_speed, -steer_turn_rate, steer_turn_rate)
 	var middle := yaw + rate * delta * 0.5
-	if _nav_mode == NAV_MODE_STEP_TURN and rate != 0.0:
+	if on_the_spot and rate != 0.0:
 		global_transform = _stance_turn_transform(rate * delta)
 	else:
 		rotation.y = yaw + rate * delta
@@ -613,6 +669,7 @@ func jump(speed: float) -> bool:
 var _lunge_velocity := Vector3.ZERO
 var _lunge_left := 0.0
 func lunge(world_velocity: Vector3, seconds: float) -> void:
+	_sideways=0.
 	_nav_motion = false
 	_lunge_velocity = Vector3(world_velocity.x, 0.0, world_velocity.z).limit_length(profile.max_travel_speed)
 	_lunge_left = maxf(seconds, 0.0)
@@ -645,6 +702,7 @@ func _touch_blocks() -> bool:
 ## A conversation may request a heading independently of forward movement.
 ## Rotation and foot contacts remain owned by this physics controller.
 func face_direction(world_direction: Vector3) -> void:
+	_sideways=0.
 	_nav_motion = false
 	backing = false
 	_desired = Vector3.ZERO
@@ -856,12 +914,23 @@ func throw_pony(momentum: Vector3) -> bool:
 		thrown.bind(self)
 	return thrown.launch(momentum)
 
+## The same without a hand on her: a thing sent her flying (world/figments/spell.gd).
+func fling_pony(momentum: Vector3) -> bool:
+	_clock_wake()
+	if thrown == null:
+		thrown = preload("res://world/characters/locomotion/pony_throw.gd").new()
+		thrown.bind(self)
+	return thrown.fling(momentum)
+
 
 func apply_body_impulse(world_impulse: Vector3) -> void:
 	_body_offset_velocity += global_basis.orthonormalized().inverse() * world_impulse.limit_length(0.3)
 
 
 func reset_motion(world_transform: Transform3D) -> void:
+	_sideways=0.
+	_side_pass=null
+	backing=false
 	_set_rest_frozen(false)
 	if thrown != null: thrown.cancel()
 	if flight != null: flight.cancel()
@@ -880,6 +949,7 @@ func reset_motion(world_transform: Transform3D) -> void:
 	carry.reset()
 	secondary.reset()
 	step_timing.reset()
+	travel.reset()
 	self_collision.reset()
 	_stride_scale = 1.0
 	_slope_angle = 0.0
@@ -895,6 +965,7 @@ func reset_motion(world_transform: Transform3D) -> void:
 	_initialized = false
 	_spawn_settle = 0.35
 	_blocked = false
+	_ground_settling=false
 	# Clip tiers: forget the floor under where she was; the next logic tick casts from here.
 	_clip_floor = NAN
 	_clip_probe_logic = 0
@@ -941,9 +1012,13 @@ var _support_fast_until := -1
 func set_moving_support(frame: Node3D) -> void:
 	_clock_wake()  # FAR off-beat skip: wake (TICK_SKIP)
 	if frame == moving_support: return
-	if is_instance_valid(moving_support): platform_floor_layers = _support_floor_layers
+	if frame!=null and (not is_instance_valid(frame) or not frame.is_inside_tree() or frame.is_queued_for_deletion()):return
+	if is_instance_valid(moving_support):
+		if moving_support.tree_exiting.is_connected(_support_removed):moving_support.tree_exiting.disconnect(_support_removed)
+		platform_floor_layers = _support_floor_layers
 	moving_support = frame
 	if is_instance_valid(frame):
+		frame.tree_exiting.connect(_support_removed)
 		_support_transform = frame.global_transform
 		_support_floor_layers = platform_floor_layers
 		platform_floor_layers = 0 # The rigid frame transfer below already carries the root.
@@ -951,6 +1026,10 @@ func set_moving_support(frame: Node3D) -> void:
 		_support_fast_until = _support_moved_frame + int(SUPPORT_PIN_HOLD * Engine.physics_ticks_per_second)
 
 ## On a support that pins her: valid and fast within the last SUPPORT_PIN_HOLD seconds.
+func _support_removed()->void:
+	set_moving_support(null)
+
+
 func _support_pins() -> bool:
 	if not is_instance_valid(moving_support): return false
 	return not SLOW_SUPPORT_UNPIN or Engine.get_physics_frames() <= _support_fast_until
@@ -958,21 +1037,25 @@ func _support_pins() -> bool:
 func _follow_moving_support() -> void:
 	if not is_instance_valid(moving_support): return
 	var current := moving_support.global_transform
-	var motion := current * _support_transform.affine_inverse()
-	var moved := current != _support_transform
-	# Drifting homes move in pulses. Between them, an exact identity transfer
-	# leaves the floor, root, feet and hoof targets where they already are.
-	if not moved and motion == Transform3D.IDENTITY: return
-	_support_transform = current
-	if moved:
-		# Speed of her own spot over the time since the frame last moved, at most 0.1 s back (the
-		# cloud's step): steps of a slow drift stay slow, a balloon's per-tick motion is per tick.
-		var now := Engine.get_physics_frames()
-		var ticks := clampi(now - _support_moved_frame, 1, ceili(0.1 * Engine.physics_ticks_per_second))
-		var travelled := (motion * global_position).distance_to(global_position)
-		if travelled > SUPPORT_PIN_SPEED * ticks / float(Engine.physics_ticks_per_second):
-			_support_fast_until = now + int(SUPPORT_PIN_HOLD * Engine.physics_ticks_per_second)
-		_support_moved_frame = now
+	# A product of an unchanged pose and its inverse is not bit-exact.
+	# On a stationary deck even tiny floating point errors accumulate.
+	if current==_support_transform:return
+	if not current.is_finite() or not _support_transform.is_finite() or absf(_support_transform.basis.determinant())<.000001 or absf(current.basis.determinant())<.000001:
+		set_moving_support(null)
+		return
+	# A long glide on a rotated deck was reapplying the inverse roundoff
+	# to every bone and foothold. When the axes stay put, use the exact
+	# translation. A real turn still carries the basis and planted hooves.
+	var motion:=Transform3D(Basis.IDENTITY,current.origin-_support_transform.origin) if current.basis==_support_transform.basis else current*_support_transform.affine_inverse()
+	_support_transform=current
+	# Speed of her own spot over the time since the frame last moved, at most 0.1 s back (the
+	# cloud's step): steps of a slow drift stay slow, a balloon's per-tick motion is per tick.
+	var now := Engine.get_physics_frames()
+	var ticks := clampi(now - _support_moved_frame, 1, ceili(0.1 * Engine.physics_ticks_per_second))
+	var travelled := (motion * global_position).distance_to(global_position)
+	if travelled > SUPPORT_PIN_SPEED * ticks / float(Engine.physics_ticks_per_second):
+		_support_fast_until = now + int(SUPPORT_PIN_HOLD * Engine.physics_ticks_per_second)
+	_support_moved_frame = now
 	if is_finite(_clip_floor) and _clip_floor_at.is_finite():
 		# The clip tiers' last measured floor rides with the frame too (the rays recast on a turn).
 		_clip_floor = (motion * Vector3(_clip_floor_at.x, _clip_floor, _clip_floor_at.z)).y
@@ -1009,9 +1092,9 @@ var water_escape := preload("res://world/characters/locomotion/pony_water_escape
 ## is seen on her next beat (at most far_tick_divisor - 1 steps later). The engine still calls her
 ## every step in its own order. (A dispatcher calling only due ponies from PonyCrowd was built and
 ## measured first: its script-side call overhead cost what the skipped calls saved.)
-## Rollback: TICK_SKIP = false, or `--tick-skip off` (PonyCrowd).
+## Rollback: TICK_SKIP = false, or `--tick-skip off`.
 const TICK_SKIP := true
-static var tick_skip_enabled := TICK_SKIP
+static var tick_skip_enabled := TICK_SKIP and preload("res://world/performance/simulation.gd").tick_skip_requested()
 # var _clock_asleep := false  # native: PonyLocomotionCore
 # var _clock_next := 0  # native: PonyLocomotionCore
 ## The skipped steps also add to _coarse_motion_delta (hidden or pictured, not resting or paused).
@@ -1306,6 +1389,8 @@ func _physics_process(delta: float) -> void:
 			var yaw_step := signf(yaw_error) * minf(absf(yaw_error), face_turn_rate * delta * _blend)
 			_yaw_rate = yaw_step / delta
 			rotation.y += yaw_step
+	elif _sideways!=0. and not _touch_blocks() and not _held:
+		travel_forward=_step_axis
 	elif backing and wanted_speed > 0.01 and not _touch_blocks() and not _held:
 		# Backing up: she keeps her heading and her body moves along her own +Z.
 		travel_forward = global_basis.z.normalized()
@@ -1330,9 +1415,13 @@ func _physics_process(delta: float) -> void:
 	# A pony can request a trot while taking her first slow step upstairs.
 	# At the crest the front hooves are level before the body leaves the ramp.
 	# Follow the actual contact normal for those indoor navigation steps.
+	# The first step after a stop on an entrance ramp can be slower
+	# than the floor push even with a trot ordered. Keep that start
+	# on the same inclined floor until it can gain walking speed.
 	if WALK_PUSH_ALONG_NORMAL and horizontal_speed>0.0 and velocity.y == -FLOOR_PUSH \
 			and ((_slope_angle > WALK_PUSH_SLOPE and _gait_request < profile.trot_entry) or \
-			(nav_motion and get_floor_normal().y<.996 and get_meta(&"loft_route",false))):
+			(nav_motion and get_floor_normal().y<.996 and (get_meta(&"loft_route",false) or \
+			(horizontal_speed<FLOOR_PUSH and get_meta(&"house_navigation",false))))):
 		var floor_normal := get_floor_normal()
 		if floor_normal.y > 0.5:
 			var rise := -(floor_normal.x * velocity.x + floor_normal.z * velocity.z) / floor_normal.y
@@ -1424,13 +1513,29 @@ func _physics_process(delta: float) -> void:
 		actual_speed = 0.0
 	_keep_stance(delta)
 	_update_state(delta, maxf(wanted_speed, _turn_step_speed))
-	if not _held and (state == Motion.MOVING or state == Motion.STARTING or (state == Motion.STOPPING and actual_speed > 0.02)):
-		step_timing.excluded_leg=hoof_hold.leg_index if hoof_hold.active() else -1
-		step_timing.reversed = backing
-		phase = step_timing.advance(delta, maxf(actual_speed, _turn_step_speed), phase, feet, global_basis.z.normalized(), maxf(_gait_request, _turn_step_speed))
+	var stepping := not _held and (state == Motion.MOVING or state == Motion.STARTING or (state == Motion.STOPPING and actual_speed > 0.02))
+	if stepping:
+		var speed := maxf(actual_speed,_turn_step_speed)
+		var request := maxf(_gait_request,_turn_step_speed)
+		if travel.enabled and _baked != null and not HOOF_SOLVER and carry.blend <= 0. and not hoof_hold.active() \
+				and step_timing.forced_gait.is_empty() and travel.advance(self,delta,speed,request,backing):
+			phase = travel.phase
+		else:
+			if not travel.gait.is_empty():
+				step_timing.reset(phase)
+				travel.reset()
+			step_timing.excluded_leg=hoof_hold.leg_index if hoof_hold.active() else -1
+			step_timing.reversed = backing
+			phase = step_timing.advance(delta,speed,phase,feet,global_basis.z.normalized(),request)
+	elif _blend <= 0. or _held or hoof_hold.active():
+		if not travel.gait.is_empty(): step_timing.reset(phase)
+		travel.reset()
 	if prof: lap = _cpu_lap("hero_state_timing", lap)
 	# Read a clean source pose every tick; the modifier's deferred write is never input.
-	source_pose = _sample_source_pose()
+	var lateral:=_sideways!=0. and not _held and not _touch_blocks()
+	source_pose = profile.standing.duplicate() if lateral else _sample_source_pose()
+	if _side_pass!=null and (lateral or _side_pass.blend>0.):
+		_side_pass.sample(source_pose,delta,absf(displacement.dot(_step_axis)),lateral)
 	if prof: lap = _cpu_lap("hero_pose_sample_gait", lap)
 	_update_secondary(delta)
 	if prof: lap = _cpu_lap("hero_pose_sample_secondary", lap)
@@ -1450,6 +1555,13 @@ func _physics_process(delta: float) -> void:
 	if not _initialized and is_on_floor():
 		_initialized = true
 	if prof: lap = _cpu_lap("hero_pose_sample", lap)
+	# Drive recorded footfalls every animation step, including the
+	# physics ticks where secondary corrections can be skipped.
+	var keyed_feet:=false
+	if _initialized and not travel.gait.is_empty() and not lateral and not _held and not hoof_hold.active() and carry.blend<=.0:
+		keyed_feet=_hoof_plants.recorded(self,skeleton,travel.gait,travel.phase,backing)
+	else:
+		_hoof_plants.reset_cursor()
 	if not solve_tick:
 		return
 	_update_body(solve_delta)
@@ -1463,7 +1575,7 @@ func _physics_process(delta: float) -> void:
 			_update_contacts(solve_delta)
 			# hoof_planted once the shown hoof is down (pony_hoof_plants.gd), not when the model loads it.
 			_hoof_plants.hero(self, solve_delta)
-		else:
+		elif not keyed_feet and (stepping or _blend>.0):
 			_hero_pose_plants()
 		_spawn_settle = maxf(0.0, _spawn_settle - solve_delta)
 	if prof: lap = _cpu_lap("hero_contacts", lap)
@@ -1493,10 +1605,12 @@ func _hero_pose_plants() -> void:
 	var camera: Camera3D = preload("res://world/player_view.gd").camera(self)
 	if camera == null or camera.global_position.distance_squared_to(global_position) > HOOF_PLANTS.AUDIBLE_DISTANCE * HOOF_PLANTS.AUDIBLE_DISTANCE: return
 	var frame := global_transform * pivot.transform * _model_frame
-	var fk := _forward_kinematics(source_pose, frame)
+	var fk := _forward_kinematics(source_pose)
 	var soles := PackedVector3Array()
-	for i in 4:
-		soles.append(fk[profile.legs[i].leaf] * Vector3(profile.legs[i].neutral_sole))
+	# The neutral sole is already in skeleton space. Multiplying it by
+	# the leaf transform again lifted footsteps and lost the toe roll.
+	for leg:Dictionary in profile.legs:
+		soles.append(frame * profile.sole_point(leg,fk))
 	_hoof_plants.hero_pose(self, soles, global_position.y)
 
 
@@ -1504,6 +1618,7 @@ func _sample_source_pose() -> Array[Transform3D]:
 	# blended_steps discards the gait at zero weight. Keep a fresh standing copy for the
 	# live secondary/interaction layers without computing those unused gait transforms.
 	if _blend <= 0.0: return profile.standing.duplicate()
+	if not travel.gait.is_empty(): return travel.sample(profile,_blend)
 	if profile.native_sampler != null:
 		return profile.native_sampler.sample(phase, step_timing.phases, step_timing.walk_blend,
 			step_timing.gallop_phase, step_timing.gallop_blend, step_timing.leg_blend, _blend)
@@ -1535,6 +1650,7 @@ func is_pinned() -> bool:
 ## the clip tiers play their baked postures. The hybrid adds conversation, which PonyCrowd limits
 ## to close range.
 func body_pinned() -> bool:
+	if _sideways!=0. or has_meta("requested_rest") or has_meta(&"bed_transfer"):return true
 	if activity_mouth_pose != null and activity_mouth_pose.active(): return true
 	if water_escape.active: return true
 	if _support_pins(): return true
@@ -1554,6 +1670,7 @@ func hand_pinned() -> bool:
 
 ## Pinned reasons that keep the solver at every tick whatever the distance (PonyCrowd.rank()).
 func needs_full_rate() -> bool:
+	if has_meta("requested_rest") or has_meta(&"bed_transfer"):return true
 	if activity_mouth_pose != null and activity_mouth_pose.active(): return true
 	if _held or hoof_hold.leg_index >= 0 or carry.blend > 0.0 or not _interaction.is_empty(): return true
 	if is_instance_valid(moving_support): return true
@@ -1659,16 +1776,35 @@ func set_sim_tier(tier: int, phase: int = 0) -> void:
 
 
 ## Idle FAR beat (PonyCrowd.IDLE_FAR_BEAT): the factor her FAR divisors were multiplied by (1 = none).
+## With long-range culling, 15 physics ticks of root travel could be
+## applied together (74 cm in one step at a trot), and a resident
+## could wait 36 ticks to steer again just after a sharp turn. Keep
+## walking steps small on the cheap gait, without promoting the rig.
+static var limit_far_stride:bool="--legacy-far-stride" not in OS.get_cmdline_user_args()
 var _idle_factor := 1
 ## The work-beat part of it: only while PonyCrowd hides her (a shown pony keeps her animation rate).
 var _idle_tick_factor := 1
 var _crowd_hidden := false
+var _ground_settling:=false
 
 ## PonyCrowd.rank() for a FAR pony: the tier's divisors, times `idle_factor` while she is settled
 ## (the work beat only while she is hidden: it sets how often a shown pony's clip advances).
 func set_far_beat(logic: int, tick: int, idle_factor: int) -> void:
+	if _ground_settling:
+		idle_factor=1
+		logic=mini(logic,6)
+		tick=mini(tick,2)
 	_idle_factor = idle_factor if idle_factor > 1 and far_idle() else 1
 	_idle_tick_factor = _idle_factor if _crowd_hidden else 1
+	if limit_far_stride and _idle_factor==1 and not _nav_motion and not backing and _desired.length_squared()>.0025:
+		var sprint:=_desired.length_squared()>3.7*3.7
+		logic=mini(logic,6 if sprint or -global_basis.z.dot(_desired.normalized())<.94 else 12)
+		tick=mini(tick,2 if sprint else 3)
+	elif limit_far_stride and _idle_factor==1 and (_nav_motion or backing):
+		var turning:=_nav_mode==NAV_MODE_STEP_TURN or absf(_nav_yaw_rate)>.35
+		logic=mini(logic,6 if turning else 12)
+		if _nav_speed>.05 or actual_speed>.05 or turning or backing:
+			tick=mini(tick,3 if maxf(actual_speed,_nav_speed)<=3.7 else 2)
 	far_logic_divisor = logic * _idle_factor
 	far_tick_divisor = tick * _idle_tick_factor
 
@@ -1741,6 +1877,10 @@ func _far_tick(delta: float, motion_delta: float = -1.0) -> void:
 		_logic_delta = 0.0
 		_logic_steps = 0
 		_clip_logic(dt)
+		# Both native and script logic refresh the floor on this beat.
+		if (_clip_probe_logic==3 and _clip_floor_keep==0) or _clip_blocked:
+			_ground_settling=false
+			CLIP_TIER.check_terrain(self)
 		if prof: lap = _cpu_lap("clip_logic", lap)
 		if sim_tier == SimTier.FAR: _update_rig_rates()
 		if prof: lap = _cpu_lap("clip_rig_rates", lap)
@@ -1982,7 +2122,9 @@ func _make_clip_native() -> bool:
 		"nav_step_turn": NAV_MODE_STEP_TURN, "motion_standing": Motion.STANDING, "motion_moving": Motion.MOVING,
 		"tier_hero": SimTier.HERO, "tier_near": SimTier.NEAR, "tier_far": SimTier.FAR,
 		"stand": BAKED_GAITS.STAND, "handoff": HANDOFF, "clip_floor_keep": CLIP_FLOOR_KEEP, "clip_drop_check": CLIP_DROP_CHECK,
-		"walk_rate_floor": CLIP_TIER.WALK_RATE_FLOOR, "rate": CLIP_TIER.RATE, "slow_split": CLIP_TIER.SLOW_SPLIT,
+		"walk_entry": CLIP_TIER.WALK_ENTRY, "walk_exit": CLIP_TIER.WALK_EXIT,
+		"walk_rate_floor": CLIP_TIER.WALK_RATE_FLOOR, "walk_rate_ceiling": CLIP_TIER.WALK_RATE_CEIL,
+		"rate": CLIP_TIER.RATE, "slow_split": CLIP_TIER.SLOW_SPLIT,
 		"split_margin": CLIP_TIER.SPLIT_MARGIN, "fast_split_drop": CLIP_TIER.FAST_SPLIT_DROP, "fast_margin": CLIP_TIER.FAST_MARGIN,
 		"refusal_none": NAV_REFUSAL_NONE, "refusal_support": NAV_REFUSAL_SUPPORT, "core_fields": core_fields_on})
 	if not _clip_native.is_configured(): _clip_native = null
@@ -2231,7 +2373,7 @@ func _clip_posture_logic(dt: float) -> void:
 	if sim_tier == SimTier.NEAR:
 		secondary.update(dt, phase, 0.0, 1.0, profile.sway_amount, profile.hip_height, Vector3.ZERO, 1.0)
 		clip_head_from = clip_head_to
-		clip_head_to = PackedVector3Array([secondary.head_angles, secondary.gaze_angles, secondary._neck_gaze])
+		clip_head_to = PackedVector3Array([secondary.head_angles, secondary.gaze_angles * posture.seat.look, secondary._neck_gaze * posture.seat.look])
 	# A hold whose clip is already playing: _play_posture_clip would only pick the same clip again.
 	if not (_posture_clip_held and posture.phase == "hold" and posture.kind == _posture_clip_kind \
 			and posture._sleep_style == _posture_clip_sleep and (posture._sleep_blend > 0.0) == _posture_clip_sleeping \
@@ -2373,7 +2515,7 @@ func _affection_resting(modifier: SkeletonModifier3D) -> bool:
 		if _affection == null: return false
 	if _affection.is_processing() or _affection.is_physics_processing(): return false
 	var pose: Variant = _affection.get(&"pose")
-	if not (pose is SkeletonModifier3D) or pose != modifier: return false
+	if not is_instance_valid(pose) or not (pose is SkeletonModifier3D) or pose != modifier: return false
 	for key: StringName in [&"amount", &"buck_amount", &"stretch_amount", &"yawn_amount"]:
 		var value: Variant = modifier.get(key)
 		if not (value is float) or float(value) > .001: return false
@@ -2498,8 +2640,11 @@ func _update_secondary(delta: float) -> void:
 	support *= 1.0 - smoothstep(deg_to_rad(10.0), deg_to_rad(30.0), _slope_angle)
 	support *= 1.0 - smoothstep(0.012, 0.030, reach_error)
 	support *= 1.0 - carry.blend
-	secondary.update(delta, phase, _blend * clampf(actual_speed / profile.nominal_speed, 0.0, 1.0),
-		support, profile.sway_amount, profile.hip_height, _body_offset, attention)
+	# A recorded walk is a full stride even below nominal trot speed.
+	# Avoid blending an idle shift back over the planted hooves.
+	var movement:=_blend
+	if travel.gait.is_empty():movement*=clampf(actual_speed / profile.nominal_speed, 0.0, 1.0)
+	secondary.update(delta, phase, movement, support, profile.sway_amount, profile.hip_height, _body_offset, attention)
 
 
 func _update_give(delta: float, world_acceleration: Vector3) -> void:
@@ -2657,15 +2802,79 @@ func _probe(point: Vector3, rise := 0.0) -> Dictionary:
 func _preserve_wall_slide() -> bool:
 	return false
 
-## Only the player body supplies a step policy; NPC/native motor behavior stays unchanged.
-func _move_player_step(_delta: float) -> bool:
+## Most actors never need a riser check. HouseTravel can ask the motor
+## for a step over the low lip of a civic porch only during its crossing.
+## Keep the four actual foot probes and the gait profile's own limits.
+var _entry_step: RefCounted
+var _entry_ticket := 0
+
+func passage_steps(portal: Node, crossing: bool) -> void:
+	if crossing:
+		if _entry_ticket != portal.get_instance_id():
+			_entry_ticket = portal.get_instance_id()
+			_entry_step = preload("res://world/characters/locomotion/entry_step.gd").new()
+	elif _entry_ticket == portal.get_instance_id():
+		_entry_ticket = 0
+		_entry_step = null
+
+## A kerb of the capital that she meets while walking a route asks for the same checked
+## step as a porch: her own step height, all four feet supported, the whole body swept.
+## The contact itself cuts her command to a few centimetres a second, so the step goes on
+## at the pace she arrived with.
+var _kerb_step: RefCounted
+var _kerb_at := Vector3.INF
+var _kerb_pace := 0.0
+var _open_pace := 0.0
+
+func _at_kerb() -> bool:
+	if not _nav_motion:
+		_kerb_at = Vector3.INF
+		return false
+	if not is_on_wall(): _open_pace = Vector2(velocity.x, velocity.z).length()
+	elif not _kerb_at.is_finite():
+		for index: int in get_slide_collision_count():
+			var edge := get_slide_collision(index).get_collider() as Node
+			if edge == null or not edge.is_in_group(&"street_edges"): continue
+			if _kerb_step == null: _kerb_step = preload("res://world/characters/locomotion/entry_step.gd").new()
+			_kerb_at = global_position
+			_kerb_pace = maxf(_open_pace, .6)
+			break
+	if _kerb_at.is_finite() and global_position.distance_squared_to(_kerb_at) > .3 * .3: _kerb_at = Vector3.INF
+	return _kerb_at.is_finite()
+
+func _take_kerb(delta: float) -> bool:
+	var ahead := Vector3(_desired.x, 0.0, _desired.z).normalized()
+	if ahead.dot(-global_basis.z) < .7: return false
+	var slowed := velocity
+	velocity = ahead * _kerb_pace + Vector3.UP * minf(velocity.y, 0.0)
+	if _kerb_step.cross(self, delta, profile.step_height, _entry_supported): return true
+	velocity = slowed
 	return false
+
+func _move_player_step(delta: float) -> bool:
+	if _entry_step == null:
+		if not _at_kerb() or _held or _blocked or _touch_blocks() or _desired.length_squared() < .0001: return false
+		return _take_kerb(delta)
+	if _held or _blocked or _touch_blocks() or _desired.length_squared() < .0001 or (posture != null and posture.active()):
+		_entry_step.reset()
+		return false
+	return _entry_step.cross(self, delta, profile.step_height, _entry_supported)
+
+func _entry_supported(future: Transform3D) -> bool:
+	for leg in profile.legs:
+		var point: Vector3 = future * ((_model_frame * Vector3(leg.neutral_sole)) * body_scale)
+		var hit := _probe(point, profile.step_height)
+		if hit.is_empty() or absf(float(hit.position.y) - point.y) > profile.step_height or Vector3(hit.normal).angle_to(Vector3.UP) > deg_to_rad(profile.max_slope_degrees):
+			return false
+	return true
 
 
 func _safe_ahead(speed: float) -> bool:
 	if speed < 0.01 or not _initialized:
 		return true
 	var forward := -global_basis.z.normalized()
+	if backing:forward=-forward
+	elif _sideways!=0.:forward=_step_axis
 	var lookahead := speed * speed / (2.0 * profile.braking) + profile.hip_height
 	for fraction in [0.5, 1.0]:
 		var point: Vector3 = global_position + forward * lookahead * fraction
@@ -3246,7 +3455,8 @@ func get_debug_snapshot() -> Dictionary:
 	return {"tick": _tick, "state": Motion.keys()[state], "phase": phase,
 		"speed": actual_speed, "stride_scale": _stride_scale, "body_height": _body_height,
 		"leg_phases": Array(step_timing.phases),
-		"walking": step_timing.walking, "gait": step_timing.gait, "gallop_blend": step_timing.gallop_blend,
+		"walking": step_timing.walking if travel.gait.is_empty() else travel.gait=="walk",
+		"gait": step_timing.gait if travel.gait.is_empty() else travel.gait, "gallop_blend": step_timing.gallop_blend,
 		"gallop_phase": step_timing.gallop_phase, "playback": step_timing.playback,
 		"body_tilt": _body_tilt.get_angle(), "blocked": _blocked,
 		"body_offset": _body_offset, "body_offset_velocity": _body_offset_velocity,

@@ -56,7 +56,7 @@ static func note(her_name: String, mood: String, seed: String) -> String:
 ## from `places` ([{id, label}]); {} otherwise. Day as written ("tomorrow", "in 2 days"), time "HH:MM".
 static func detect_meet(text: String, places: Array) -> Dictionary:
 	var lower := LETTER_TEXT.clean(text).to_lower().replace("’", "'")
-	if _regex(MEET_VERBS).search(lower) == null: return {}
+	if withdrawn(text) or _regex(MEET_VERBS).search(lower) == null: return {}
 	var day := MEET_TIME.find_day(lower)
 	var time := _time(lower, day)
 	if day.is_empty() or time.is_empty(): return {}
@@ -66,11 +66,23 @@ static func detect_meet(text: String, places: Array) -> Dictionary:
 
 ## M-AI-18: the letter asks her to come to him now ("please come", "come see me", "come over",
 ## "come find me", "I need you here"), with no day or time named (that is a meeting).
-const COME_ASK := "\\b(please come|come (see|find|visit|over|here|quick|right away|now|to me|and see)|can you come|could you come|would you come|i need you here|come as soon)\\b"
+const COME_ASK := r"^(?:(?:hey|please|now|just)[ ,]+)*(?:(?:can|could|would|will) you (?:please )?)?(?:come(?: (?:over(?: here)?|(?:and )?(?:see|visit|find|join) me|to me|here|visit))?|join me here|i need you here)(?:[ ,]+(?:please|now|right now|right away|quick(?:ly)?|as soon as (?:you can|possible)|today|if you can|when you get this|i need you here))*$"
+const CALL_STOP := r"\b(?:(?:do not|don't|please don't|never|needn't|no need to|don't need to|not to|cannot|can't) (?:please )?(?:come|visit|join)|don't bother|never ?mind|forget (?:it|that)|on second thought|stay away|scratch that)\b"
+
+static func withdrawn(text: String) -> bool:
+	return _regex(CALL_STOP).search(LETTER_TEXT.clean(text).to_lower().replace("’","'")) != null
+
 static func asks_to_come(text: String) -> bool:
+	if withdrawn(text):return false
 	var lower := LETTER_TEXT.clean(text).to_lower().replace("’", "'")
-	if _regex(COME_ASK).search(lower) == null: return false
-	return MEET_TIME.find_day(lower).is_empty() or _time(lower).is_empty()
+	# Match a whole request. Conversation about the past and the rest
+	# of a friendly letter must not turn tomorrow into an immediate visit.
+	var ask:=_regex(COME_ASK)
+	for line:String in _regex(r"[.!?\n;]+").sub(lower,"\n",true).split("\n",false):
+		line=line.strip_edges().trim_suffix(",")
+		if line.begins_with("dear ") and line.contains(","):line=line.substr(line.find(",")+1).strip_edges()
+		if ask.search(line)!=null:return true
+	return false
 
 ## The listed place a free-form letter names after at/to/by/near ("at town hall at 3"), or "".
 ## "your house" is her home and "my house" Anon's.

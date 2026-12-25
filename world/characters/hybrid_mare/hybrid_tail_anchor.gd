@@ -5,6 +5,25 @@ const VERSION := 1
 const DIRECTORY := "res://world/characters/hybrid_mare/tail_anchors/"
 static var cache:Dictionary={}
 
+## May a shipped copy stand for this hair? Its file time decides while the file has one. Below a mounted
+## pack (every release, and a source run with any mod) all file times read 0: "unknown", not "changed".
+## Not for a filly then: the collar is measured in world units and the shipped copies were made at full
+## size, so hers is built once at her own size, as every release has done.
+static func fresh(candidate:Resource,identity:Resource)->bool:
+	if candidate.get_meta("anchor_version",-1)!=VERSION:return false
+	var stamp:=FileAccess.get_modified_time(identity.hair_scene)
+	if stamp<=0:return not identity.filly
+	return not OS.has_feature("editor") or int(candidate.get_meta("source_mtime",-1))==stamp
+
+## The tail it was made from, by surfaces, corners, triangles and bounds (nothing is read back from the
+## card): with no file time to go by, a hair pack that brings another tail gets its own anchors here.
+static func fits(derived:ArrayMesh,source:Mesh)->bool:
+	if derived==source:return true
+	if not source is ArrayMesh or derived.get_surface_count()!=source.get_surface_count() or derived.get_aabb()!=source.get_aabb():return false
+	for surface in source.get_surface_count():
+		if derived.surface_get_array_len(surface)!=source.surface_get_array_len(surface) or derived.surface_get_array_index_len(surface)!=source.surface_get_array_index_len(surface):return false
+	return true
+
 static func apply(pony:Node)->void:
 	for suffix in ["", "LOD1"]:
 		var mi:MeshInstance3D=pony.hair.find_child(pony.identity.hair_prefix+"DevkitTail"+suffix,true,false)
@@ -21,13 +40,14 @@ static func apply(pony:Node)->void:
 			# In a source run with any mod pack mounted every res:// file time reads 0 (2026-11-23):
 			# 0 is "unknown", not "changed". Counting it as changed rebuilt every Mane 6 tail at run
 			# time and threw away the lighter tails of a hair pack.
-			var stamp:=FileAccess.get_modified_time(pony.identity.hair_scene)
-			var stale:bool=OS.has_feature("editor") and stamp>0 and int(candidate.get_meta("source_mtime",-1))!=stamp
-			if candidate.get_meta("anchor_version",-1)==VERSION and candidate.get_meta("source","")==pony.identity.hair_scene and not stale:derived=candidate
+			if fresh(candidate,pony.identity) and candidate.get_meta("source","")==pony.identity.hair_scene:derived=candidate
+		if derived!=null and not fits(derived,mi.mesh):derived=null
 		if derived==null:derived=build(mi,pony.hair_skeleton,pony.pivot.global_basis*Vector3.BACK)
 		derived.set_meta("anchor_version",VERSION)
 		derived.set_meta("source",pony.identity.hair_scene)
-		derived.set_meta("source_mtime",FileAccess.get_modified_time(pony.identity.hair_scene))
+		# A shipped copy keeps the time it was made from: hybrid_tail_physics.gd matches its contacts by it.
+		var stamp:=FileAccess.get_modified_time(pony.identity.hair_scene)
+		if stamp>0 or not derived.has_meta("source_mtime"):derived.set_meta("source_mtime",stamp)
 		# A saved mesh embeds material copies. Restore the imported shared instances
 		# so mane/tail colours still batch together in the merged distant mesh.
 		for surface in mi.mesh.get_surface_count():

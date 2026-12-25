@@ -1,6 +1,9 @@
 {
   "hayburger": {
     "name": "Hayburger",
+    "request_names": [
+      "burger"
+    ],
     "category": "meals",
     "stack": 8,
     "consume": true,
@@ -215,7 +218,7 @@
     "consume": true,
     "drink": true,
     "container": "Cider Mug",
-    "description": "Sweet Apple Acres cider in a mug you keep. Tilt it to your mouth to drink (VR), or hold left-click (desktop). Refill the empty mug at a cider keg.",
+    "description": "Sweet Apple Acres hard cider (alcoholic) in a mug you keep. Tilt it to your mouth to drink (VR), or hold left-click (desktop). Refill the empty mug at a cider keg.",
     "mass": 0.35,
     "size_m": [
       0.128,
@@ -769,5 +772,85 @@
       0.248
     ],
     "price_bits": 11
+  },
+  "rosehip-tea": {
+    "name": "Rosehip Tea",
+    "category": "drinks",
+    "stack": 4,
+    "consume": true,
+    "drink": true,
+    "container": "Rose teacup",
+    "description": "Tilt the cup at your mouth in VR or hold the left mouse button to drink. Keep the empty cup or set it down.",
+    "mass": 0.245,
+    "size_m": [
+      0.158474,
+      0.073,
+      0.148
+    ],
+    "price_bits": 5
+  },
+  "honey-tea": {
+    "name": "Honey and Lemon Tea",
+    "category": "drinks",
+    "stack": 4,
+    "consume": true,
+    "drink": true,
+    "container": "Cornflower teacup",
+    "description": "Tilt the cup at your mouth in VR or hold the left mouse button to drink. Keep the empty cup or set it down.",
+    "mass": 0.245,
+    "size_m": [
+      0.158474,
+      0.073,
+      0.148
+    ],
+    "price_bits": 5
+  },
+  "diner-coffee": {
+    "name": "Coffee",
+    "category": "drinks",
+    "stack": 4,
+    "consume": true,
+    "drink": true,
+    "container": "Green diner mug",
+    "description": "Tilt the cup at your mouth in VR or hold the left mouse button to drink. Keep the empty cup or set it down.",
+    "mass": 0.276,
+    "size_m": [
+      0.123374,
+      0.088,
+      0.093315
+    ],
+    "price_bits": 4
+  },
+  "still-water": {
+    "name": "Water",
+    "category": "drinks",
+    "stack": 4,
+    "consume": true,
+    "drink": true,
+    "container": "Blue water cup",
+    "description": "Cool water in a blue cup. Tilt the cup to drink in VR or hold left-click on desktop. Keep the empty cup.",
+    "mass": 0.283,
+    "size_m": [
+      0.13836,
+      0.119,
+      0.102
+    ],
+    "price_bits": 1
+  },
+  "fresh-cider": {
+    "name": "Fresh Cider",
+    "category": "drinks",
+    "stack": 4,
+    "consume": true,
+    "drink": true,
+    "container": "Green apple cup",
+    "description": "Freshly pressed apple cider. Alcohol free. Tilt the cup to drink in VR or hold left-click on desktop. Keep the empty cup.",
+    "mass": 0.302,
+    "size_m": [
+      0.13836,
+      0.119,
+      0.102
+    ],
+    "price_bits": 3
   }
 }

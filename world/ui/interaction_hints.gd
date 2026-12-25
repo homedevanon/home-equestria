@@ -10,7 +10,7 @@ const CURRENCY := preload("res://world/ui/currency.gd")
 ## cartoon controller buttons with a word or two ("[Grip] Pick up"), beside the object in VR and
 ## under the crosshair on desktop. In VR each free hand also outlines the item it would pick up
 ## (world/inventory/grab_targets.gd, the same pick the grip makes) with a small haptic tick.
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 const INTERACTOR = preload("res://player/interactor.gd")
 const GRAB := preload("res://world/inventory/grab_targets.gd")
 const OUTLINE := preload("res://world/ui/interact_outline.gd")
@@ -19,6 +19,7 @@ const SHOP_ITEMS := preload("res://world/shop/shop_items.gd")
 const MARKET := preload("res://world/mechanics/market/market.gd")
 const PLAYER_FORM := preload("res://world/life/player_form.gd")
 const DESKTOP_OWNER := preload("res://player/desktop_action_owner.gd")
+const STATION_INPUT := preload("res://world/mechanics/stations/station_input.gd")
 const CONTROL_CARD := preload("res://world/ui/control_card.gd")
 ## Desktop control hints show as the corner card (control_card.gd), the layout of the bridal carry
 ## controls. false = the row under the crosshair and the one-line flight hint, as before 2026-11-20.
@@ -57,6 +58,7 @@ var _shelf_preview: MeshInstance3D
 var _card: CanvasLayer
 var _card_on := false
 var _card_rows: Array = []
+var _carry_rows: Array = []
 var _flight_on := false
 ## Labs only (tools/interaction/hint_shots.gd): show hints without capturing the mouse.
 var force_available := false
@@ -73,6 +75,10 @@ func setup(host: Node, ui: Node) -> void:
 	_prompt3d = Node3D.new(); _prompt3d.name = "Prompt"; add_child(_prompt3d)
 	_layer = CanvasLayer.new(); _layer.layer = 5; add_child(_layer)
 	if not xr:
+		var actions := game.get("desktop_interactions") as Node
+		if is_instance_valid(actions) and actions.has_signal("cradle_controls_changed"):
+			actions.connect("cradle_controls_changed", _on_cradle_controls_changed)
+			actions.tree_exiting.connect(_on_cradle_controls_changed.bind([]))
 		_crosshair = preload("res://world/ui/desktop_crosshair.gd").new()
 		_layer.add_child(_crosshair)
 		_crosshair.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -182,7 +188,11 @@ func _physics_step(delta: float) -> void:
 	_target = target; _point = point
 	var text := str(hint.get("text", ""))
 	if text.is_empty(): _hide_prompt(); return
-	if text != _text: _build_prompt(text)
+	if text != _text:
+		# On a desktop these words stand in the corner card. The two rows of pictures would be made
+		# for nobody at each new thing under the crosshair.
+		if CORNER_CARD and not xr: _text = text; _card_rows = rows(text)
+		else: _build_prompt(text)
 	_place(); show()
 
 ## VR: each free hand outlines what its grip would take right now, with a light tick on change.
@@ -235,14 +245,18 @@ func _clear() -> void:
 	_wanted.clear(); _target = null; _hand_items.clear(); _hide_prompt()
 
 ## Desktop: the prompt and the flight controls as sections of the shared corner card.
+func _on_cradle_controls_changed(rows: Array) -> void:
+	_carry_rows = rows
+
 func _card_step(delta: float) -> void:
 	if not CORNER_CARD: return
 	var counter_rows: Array=_counter.hint() if _counter!=null and not xr else []
 	var prompt := _card_on and not xr
 	var flight := _flight_on and not xr
 	if not is_instance_valid(_card):
-		if not prompt and not flight and counter_rows.is_empty(): return
+		if not prompt and not flight and counter_rows.is_empty() and _carry_rows.is_empty(): return
 		_card = CONTROL_CARD.shared(self)
+	_card.section("carry", not _carry_rows.is_empty(), "BRIDAL CARRY", _carry_rows, delta)
 	_card.section("flight", flight, "FLYING", FLIGHT_ROWS, delta)
 	_card.section("prompt", prompt, "", _card_rows, delta)
 	_card.section("counter",not counter_rows.is_empty(),"",counter_rows,delta)
@@ -298,6 +312,12 @@ func selection() -> Dictionary:
 			var hint: Dictionary = offer.duplicate()
 			hint.visible_pick = true
 			return hint
+	# While a table game wants her hoof, its line comes before petting, "Follow me" and the rest.
+	if not xr and STATION_INPUT.owns_touch(inventory,"desktop"):
+		var play := _table_hint()
+		if not play.is_empty():
+			play.visible_pick = true
+			return play
 	# An adapter may offer a release/place action for its own busy hand.
 	for source: Node in get_tree().get_nodes_in_group("interaction_hint_sources"):
 		if not source.has_method("interaction_hint"): continue
@@ -318,6 +338,9 @@ func selection() -> Dictionary:
 	if is_instance_valid(seated):
 		var rest_hint := _rest_hint(seated)
 		if not rest_hint.is_empty(): return rest_hint
+		# From a chair a click still plays: cards, the arm table, a dish within reach.
+		var table_hint := _table_hint()
+		if not table_hint.is_empty(): return table_hint
 		return {"target":_seat_target(seated), "text":"B · Stand" if xr else "E · Stand", "point":seated.global_position + Vector3.UP * .12}
 	if body.get("flying") == true: return {}
 	# AnonPony sitting or lying on the ground (Z / X): how to get up.
@@ -335,7 +358,7 @@ func selection() -> Dictionary:
 	var cooking_hint: Dictionary = preload("res://world/cooking/cooking_input.gd").hint(inventory)
 	if not cooking_hint.is_empty(): return cooking_hint
 	# Mechanics stations (world/mechanics/stations/station_input.gd): press, plot, stand tap.
-	var station_hint: Dictionary = preload("res://world/mechanics/stations/station_input.gd").hint(inventory)
+	var station_hint: Dictionary = STATION_INPUT.hint(inventory)
 	if not station_hint.is_empty(): return station_hint
 
 
@@ -495,14 +518,18 @@ func _item_hint(item: Node3D, control: String, point: Vector3) -> Dictionary:
 		var shelf: Variant = item.get_meta("shop_display") if item.has_meta("shop_display") else null
 		var good := str(item.get_meta("item_id", ""))
 		var cost := SHOP_ITEMS.price_bits(good)
-		if is_instance_valid(shelf) and (shelf as Node).get("display_id") is String: cost = MARKET.live_price(item, str((shelf as Node).get("display_id")), good, cost)
+		if not SHOP_ITEMS.wardrobe_only(good) and is_instance_valid(shelf) and (shelf as Node).get("display_id") is String:
+			cost = MARKET.live_price(item, str((shelf as Node).get("display_id")), good, cost)
 		word = "Buy · " + CURRENCY.amount(cost) + "\nBalance " + CURRENCY.amount(inventory.inventory.bits)
 	if item.is_in_group("banana_boxes") or item.is_in_group("world_food"):
 		var need := preload("res://world/cooking/pantry.gd").hint(inventory,"food:banana" if item.is_in_group("banana_boxes") else str(item.get_meta("item_id","")))
 		if not need.is_empty():word+="\n"+need
 	var sep := " " if control.begins_with("[") else " · "
 	if not xr and control == "[E]":
-		return {"target": item, "text": "Click · " + word + "   E · Store", "point": point, "collider": item}
+		var stash:="Store"
+		if word.begins_with("Buy ·"):
+			stash="Buy for wardrobe" if SHOP_ITEMS.wardrobe_only(str(item.get_meta("item_id",""))) else "Buy and store"
+		return {"target": item, "text": "Click · " + word + "   E · "+stash, "point": point, "collider": item}
 	return {"target": item, "text": control + sep + word, "point": point, "collider": item}
 
 func _seat_hint(hit: Dictionary, radius: float, text: String) -> Dictionary:
@@ -541,9 +568,34 @@ func _door_hint(door: Node3D, from: Vector3, text: String) -> Dictionary:
 	if nearest == null: return {}
 	return {"target":nearest, "text":text, "point":door.grip_point(from), "collider":door, "outline":door.get_node_or_null("PullHandles")}
 
+## Hint parsing is also used before autoloads are ready. Look up
+## live bindings only when drawing a specific desktop control.
+func _bound_key(action:String,fallback:String)->String:
+	var settings:=get_node_or_null("/root/Settings") if is_inside_tree() else null
+	return settings.key_label(action,fallback) if settings!=null and settings.has_method("key_label") else fallback
+
+
+## What a click does from the chair he sits on, and how he gets up.
+func _table_hint() -> Dictionary:
+	var hint: Dictionary = STATION_INPUT.hint(inventory)
+	if hint.is_empty(): return {}
+	var both := hint.duplicate()
+	both.text = str(hint.get("text","")) + ("   B · Stand" if xr else "   E · Stand")
+	return both
+
+
 func _rest_hint(seat: Node3D) -> Dictionary:
 	if BED_USE.mattress(seat):
-		var prompt := "A · Sleep   B · Get up" if xr else "[%s] Sleep   [%s] Get up" % [Settings.key_label("move_jump", "Space"), Settings.key_label("stand_up", "Q")]
+		var prompt := "A · Sleep   B · Get up" if xr else "[%s] Sleep   [%s] Get up" % [_bound_key("move_jump", "Space"), _bound_key("stand_up", "Q")]
+		var pose:Node=body.get("_couch_rest")
+		if is_instance_valid(pose) and pose.get("spread")!=null and pose.amount>=.99:
+			var what:="Fold quilt" if pose.spread.raised else "Pull up quilt"
+			prompt=("Touch bed + trigger · %s   "%what if xr else "[E] %s   "%what)+prompt
+		var bed:Node=seat.get_meta("couch")
+		if is_instance_valid(bed) and bed.get("_changing")!=null:
+			if bed._changing.waiting:
+				prompt="Slide across with the stick   B · Get up" if xr else "Changing sides   [%s] Get up"%_bound_key("stand_up","Q")
+			else:prompt="Making room at the foot of the bed"
 		return {"target":_seat_target(seat),"text":prompt,"point":seat.global_position + Vector3.UP * .12,"outline":null}
 	var couch: Node3D = seat.get_meta("couch") as Node3D if seat.has_meta("couch") else null
 	if couch == null: return {}

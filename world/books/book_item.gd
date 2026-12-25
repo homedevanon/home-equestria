@@ -7,7 +7,7 @@ const JACKETS := preload("res://world/books/book_jackets.gd")
 
 const SFX := preload("res://world/audio/interaction_sounds.gd")
 const LIBRARY := preload("res://world/books/book_library.gd")
-const SIZE := Vector3(0.28, 0.036, 0.32)
+const SIZE := LIBRARY.BOUND_SIZE
 @export var item_id := ""
 
 var _closed: MeshInstance3D
@@ -15,12 +15,17 @@ var _open: Node3D
 var _typesetter: Node
 var _book_id := -1
 var opened := false
+# A reopened volume never inherits a page turn from a prior reading.
+var opening := 0
 var page := 0                 # left page of the open spread (even); page + 1 on the right
 var _swipe: Array = []        # [time, x] of the other hand's fingertip over the pages
 var _tween: Tween
 var _pending_turn := 0
 var _session := -1
 var _mark := {}
+var _page_owner := ""
+var _personal := true
+var _printed := -1
 const PAPYRUS := preload("res://world/books/papyrus.gd")
 var is_scroll := false
 const OPEN_BOOK := preload("res://world/books/open_book.gd")
@@ -39,8 +44,9 @@ func _ready() -> void:
 
 # --- reading: the book opens in the hand and its pages carry the text ------------------------
 
-func open_book() -> bool:
+func open_book(anchor := {}, personal := true) -> bool:
 	if opened or _book_id < 0: return opened
+	opening += 1
 	_session = LIBRARY.reading_session
 	if is_scroll:
 		if _open==null:
@@ -64,7 +70,8 @@ func open_book() -> bool:
 		add_child(_open)
 		_open.build(_closed.material_override)
 		_open.flipped.connect(_turned)
-	_mark = LIBRARY.progress(_book_id)
+	_personal = personal
+	_mark = LIBRARY.progress(_book_id) if personal and anchor.is_empty() else anchor.duplicate(true)
 	page = _typesetter.resume_page(_book_id, _mark)
 	# Keep the saved passage even when it falls on the right-hand page
 	# in the current font. Only a deliberate turn moves the bookmark.
@@ -83,6 +90,8 @@ func close_book() -> void:
 	if not opened: return
 	SFX.play_at(self, "cover")
 	opened = false
+	_page_owner = ""
+	_printed = -1
 	if is_scroll:
 		_open.finish()
 		_animate_open(0.,func():
@@ -107,7 +116,8 @@ func _animate_open(to: float, done := Callable()) -> void:
 	if done.is_valid(): _tween.tween_callback(done)
 
 ## Turn one leaf: +1 forward, -1 back. False at either end of the book.
-func turn(dir: int) -> bool:
+func turn(dir: int, by := "") -> bool:
+	if by!=_page_owner: return false
 	if _session != LIBRARY.reading_session: return false
 	if is_scroll: return opened and dir!=0 and _open.turn(dir)
 	if not opened or dir == 0 or not _typesetter.use_book(_book_id): return false
@@ -133,7 +143,26 @@ func turn(dir: int) -> bool:
 	_prefetch()
 	_mark = _typesetter.bookmark(_book_id, page)
 	_mark.page = page
-	if not LIBRARY.save_page(_book_id, page, _mark, true): push_warning("Could not save the reading position")
+	if _personal and not LIBRARY.save_page(_book_id, page, _mark, true): push_warning("Could not save the reading position")
+	return true
+
+## Local control only. Never serialize a controller or a partly turned leaf.
+func page_control(by: String) -> void:
+	_pending_turn = 0
+	_swipe.clear()
+	_page_owner = by
+
+func printed() -> bool:
+	return opened and not is_scroll and _session==LIBRARY.reading_session and _printed==page and not _open.flipping() and _open.open_amount>.96
+
+func passage_mark() -> Dictionary:
+	return _mark.duplicate(true) if printed() else {}
+
+func show_passage(anchor: Dictionary) -> bool:
+	if not opened or is_scroll or _session!=LIBRARY.reading_session or _open.flipping(): return false
+	_mark = anchor.duplicate(true)
+	_repaginate()
+	_mark.page = page
 	return true
 
 func inscription() -> bool:
@@ -178,6 +207,7 @@ func _repaginate() -> void:
 	_open.cancel_flip()
 	_pending_turn = 0
 	page = _typesetter.resume_page(_book_id, _mark)
+	_printed = -1
 	_refresh()
 
 func _refresh() -> void:
@@ -186,6 +216,7 @@ func _refresh() -> void:
 	var right: Texture2D = _typesetter.texture(_book_id, page + 1)
 	if left != null and right != null:
 		_open.set_pages(left, right)
+		_printed = page
 	_prefetch()
 
 func _prefetch() -> void:

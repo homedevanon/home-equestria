@@ -27,6 +27,10 @@ var _serial := 0
 ## "parked", only while not empty) and come back to the case in restore_document once the item is
 ## known again, or stay parked while there is no room. Only restore_document changes this list.
 var parked: Array = []
+## Local rails and equipped pieces share this document and commit. Old
+## cases stay unchanged until their owner handles a garment.
+const RAIL := preload("res://world/customization/thread/rail.gd")
+var tailoring: Dictionary = {}
 const MAX_PARKED := 1024
 const MAX_PARKED_COUNT := 1_000_000
 ## Rollback switch (docs/THREAD_FIX_SAVES_2026_11_19.md): false restores the old all-or-nothing read,
@@ -64,6 +68,7 @@ func open(path: String = save_path, starter: bool = false) -> bool:
 		var loaded := SAVE_FILE.read_checked(path, 1 << 20, func(value: Variant) -> String:
 			if value is Dictionary and (value.get("version") is float or value.get("version") is int) and value.version > 1:
 				return SAVE_FILE.NEWER
+			if RAIL.future(value): return SAVE_FILE.NEWER
 			if valid_document(value): return ""
 			if not REPAIR_ON_LOAD: return "invalid inventory"
 			var fixed: Dictionary = repair_document(value)
@@ -101,6 +106,7 @@ func open(path: String = save_path, starter: bool = false) -> bool:
 func document() -> Dictionary:
 	var doc := {"version": 1, "slots": slots.duplicate(true), "checked_out": loans.duplicate(true), "bits": bits}
 	if not parked.is_empty(): doc.parked = parked.duplicate(true)
+	if not tailoring.is_empty(): doc.tailoring = tailoring.duplicate(true)
 	return doc
 
 ## The caller owns served-order deduplication. True means the payment was saved.
@@ -122,6 +128,18 @@ func credit_bits_with_checkpoint(amount: int, persist: Callable) -> bool:
 		last_error = "Reward saved in the world checkpoint; inventory mirror could not be written."
 	changed.emit()
 	return true
+
+## GameSaves already validated and saved this candidate. Keep hand tokens
+## intact. restore_document would recover them as if loading a new world.
+func publish_checkpoint(doc: Dictionary) -> void:
+	slots = doc.slots.duplicate(true)
+	loans = doc.checked_out.duplicate(true)
+	tailoring = doc.get("tailoring",{}).duplicate(true)
+	bits = int(doc.bits)
+	last_error = ""
+	if not save_path.is_empty() and SAVE_FILE.write(ProjectSettings.globalize_path(save_path), doc) != OK:
+		last_error = "Saved with the world. Could not refresh the briefcase copy."
+	changed.emit()
 
 func debit_bits(amount: int) -> bool:
 	if amount <= 0 or amount > bits: return false
@@ -182,7 +200,7 @@ func restore_document(doc: Dictionary) -> bool:
 	var still: Array = _return_parked(held_back, recovered, dropped, next_bits)
 	var before: Array = parked
 	parked = still
-	if not _commit(recovered, dropped, next_bits):
+	if not _save_case(recovered, dropped, next_bits, migrated.get("tailoring",{})):
 		parked = before
 		return false
 	if not still.is_empty() or held_back.size() != still.size():
@@ -395,11 +413,16 @@ func pick_up(token: String) -> bool:
 	return _commit(slots, checked)
 
 func update_drops(poses: Dictionary) -> bool:
-	var checked := loans.duplicate(true)
+	# Asked once a second for as long as the game runs, and nearly always nothing has moved. The list of
+	# all that was ever put down is copied only for a real change.
+	var moved := {}
 	for token in poses:
-		if checked.has(token) and checked[token].has("world_transform"):
-			checked[token].world_transform = encode_pose(poses[token])
-	if checked == loans: return true
+		if not loans.has(token) or not loans[token].has("world_transform"): continue
+		var pose := encode_pose(poses[token])
+		if loans[token].world_transform != pose: moved[token] = pose
+	if moved.is_empty(): return true
+	var checked := loans.duplicate(true)
+	for token in moved: checked[token].world_transform = moved[token]
 	return _commit(slots, checked)
 
 static func valid_document(doc: Variant) -> bool:
@@ -459,7 +482,7 @@ static func valid_document(doc: Variant) -> bool:
 		if loan.has("world_transform") or CATALOG.canonical(str(slot.get("id", ""))) != CATALOG.canonical(str(loan.id)): return false
 		equipped_counts[index] = int(equipped_counts.get(index, 0)) + 1
 		if equipped_counts[index] > int(slot.get("count", 0)): return false
-	return true
+	return RAIL.valid(doc)
 
 ## A slot index (0..SLOT_COUNT-1) from a saved number, or -1.
 static func _index(value: Variant) -> int:
@@ -815,9 +838,29 @@ func put(token: String, index: int = -1) -> bool:
 ## Adds items that come from the world (a book taken off a shelf). Fills matching stacks first,
 ## then the first empty slot. Returns the slot it went into, or -1 when there is no room.
 func grant(id: String, count: int = 1) -> int:
-	id = CATALOG.canonical(id)
-	if not writable or not CATALOG.has(id) or count <= 0: return -1
+	if not writable: return -1
 	var next := slots.duplicate(true)
+	var target := _pack(next,id,count)
+	return target if target >= 0 and _commit(next, loans) else -1
+
+
+## Receive several different objects together, e.g. a letter and an
+## enclosure. Exactly one persisted inventory replacement and notification.
+func grant_together(ids:Array)->int:
+	if not writable or ids.is_empty() or ids.size()>SLOT_COUNT:return -1
+	var next:=slots.duplicate(true)
+	var first:=-1
+	for item:Variant in ids:
+		if not item is String:return -1
+		var at:=_pack(next,item,1)
+		if at<0:return -1
+		if first<0:first=at
+	return first if _commit(next,loans) else -1
+
+
+func _pack(next:Array,id:String,count:int)->int:
+	id = CATALOG.canonical(id)
+	if not CATALOG.has(id) or count <= 0 or count>CATALOG.stack(id):return -1
 	var target := -1
 	for i in SLOT_COUNT:
 		if not next[i].is_empty() and not next[i].has("bites") and CATALOG.canonical(str(next[i].id)) == id and next[i].count + count <= CATALOG.stack(id):
@@ -830,7 +873,7 @@ func grant(id: String, count: int = 1) -> int:
 		return -1
 	if next[target].is_empty(): next[target] = {"id": id, "count": 0}
 	next[target].count += count
-	return target if _commit(next, loans) else -1
+	return target
 
 ## Every briefcase unit of `id` that is not in a hand leaves the case (the spa's hoof file goes
 ## back to its counter, world/minigames/spa/spa_hands.gd). True when nothing was left to remove.
@@ -898,9 +941,14 @@ func move_slot(source: int, target: int) -> bool:
 	return preload("res://world/inventory/bag_order.gd").transfer(self,source,target)
 
 func _commit(next: Array, checked: Dictionary, next_bits: int = bits) -> bool:
+	return _save_case(next, checked, next_bits, tailoring)
+
+
+func _save_case(next: Array, checked: Dictionary, next_bits: int, fits: Dictionary) -> bool:
 	if not writable: return false
 	var doc := {"version": 1, "slots": next, "checked_out": checked, "bits": next_bits}
 	if not parked.is_empty(): doc.parked = parked.duplicate(true)
+	if not fits.is_empty(): doc.tailoring = fits
 	if not valid_document(doc):
 		last_error = "Invalid inventory transaction."
 		return false
@@ -915,6 +963,7 @@ func _commit(next: Array, checked: Dictionary, next_bits: int = bits) -> bool:
 			return false
 	slots = doc.slots
 	loans = doc.checked_out
+	tailoring = doc.get("tailoring",{})
 	bits = next_bits
 	last_error = ""
 	changed.emit()

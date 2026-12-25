@@ -15,12 +15,18 @@ float highland_cap(vec3 p, vec3 n) {
 	float drift = season_drift_noise(p.xz * .05 - 12.0) - .5;
 	float catchment = p.y + 149.0 * wind + 56.0 * drift + 32.0 * n.z;
 	// Deep high drifts join over the upper shoulders. The exposed walls
-	// still shed snow. On Mount Canter only seasonal accumulation remains.
+	// still shed snow. The capital sits well below the summer snowline.
 	float load = smoothstep(730., 1240., catchment);
 	float ledge = n.y + (drift * (.32 - .13 * load) + wind * (.12 + .11 * load)
 			+ n.z * (.095 - .085 * load) - n.x * .055) * (1. - .25 * load);
 	float cling = smoothstep(.58 - .24 * load, .94 - .28 * load, ledge);
-	return smoothstep(601., 876., catchment) * cling * smoothstep(.26, .43, n.y) * highland_outside_canter(p.xz);
+	float ridges = smoothstep(601.,876.,catchment) * cling * smoothstep(.26,.43,n.y);
+	// Bedrock is steep across the entire crown. Change the altitude where
+	// snow settles on an exposed face, instead of breaking it into shelves.
+	float shoulder = p.y + wind*81. + drift*14. + n.z*18.
+			- 128.*(1.-smoothstep(.12,.74,n.y));
+	float crown = smoothstep(1260.,1480.,shoulder)*smoothstep(.024,.18,n.y);
+	return mix(crown,ridges,highland_outside_canter(p.xz));
 }
 
 // Project joints onto a tilted bedding plane. Vertical faces use their
@@ -101,7 +107,7 @@ void highland_ground(vec3 p, vec3 n, vec2 field_uv, float distance_m, float natu
 	float winter = season_snow_cover > .001 ? season_snow_on(n,p) : 0.0;
 	float floor_trail = near_ground && (cap > .0 || winter > .0) ? season_snow_trail(p.xz) : .0;
 	winter = mix(winter,winter/(1.0-floor_trail*.85),close_prints);
-	float snow = max(cap,winter);
+	float snow = max(cap,winter_ground(p.xz,winter));
 	float step_mask = floor_trail * (1.0 - close_prints);
 	vec3 ice = mix(vec3(.445,.594,.776),vec3(.907,.943,.972),smoothstep(.07,1.04,ridge*.56+n.y*.44+drift.r*.14));
 	ice *= .80 + .18*drift.g + .08*cracks.r + .13*ridge;

@@ -16,6 +16,8 @@ var _bites := 0
 ## home with her, not eaten.
 var carry := false
 var carry_seconds := 240.0
+## A currently held tool can keep its working edge in contact with the ground.
+var tool_motion := Callable()
 var _held_scene: PackedScene
 var _lease_nav: WeakRef
 var _lease_owner := ""
@@ -47,9 +49,13 @@ func glide_to(to: Transform3D, seconds: float) -> void:
 
 ## Visual-only carry. The action owns this returned holder and frees it on release.
 ## As with a basket, carry_seconds bounds lifetime even if an action loses its node.
-static func hold(actor: Node3D, scene: PackedScene, local_offset: Transform3D) -> Node3D:
+static func hold(actor: Node3D, scene: PackedScene, local_offset: Transform3D, follow_command := true) -> Node3D:
 	if scene == null: return null
-	return _carry(actor, scene, local_offset, "PonyCarry", 240.0)
+	var holder := _carry(actor, scene, local_offset, "PonyCarry", 240.0)
+	# A multi-step handoff can outlive a single navigator command.
+	# Its activity still owns release and streaming always drops it.
+	if holder!=null and not follow_command: holder._lease_nav=null
+	return holder
 
 static func _carry(actor: Node3D, scene: PackedScene, local_offset: Transform3D, node_name: String, seconds: float) -> Node3D:
 	if not is_instance_valid(actor): return null
@@ -91,14 +97,18 @@ static func carry_basket(actor: Node3D, seconds := 240.0) -> Node3D:
 	return _carry(actor, null, Transform3D.IDENTITY, "PonyBasket", seconds)
 
 static func attach(actor: Node3D, place: String) -> Node3D:
+	return serve(actor,dish_for(place),true)
+
+
+static func serve(actor: Node3D, item: String, decorative := false) -> Node3D:
 	var boop: Node = actor.get("boop_node")
 	if boop == null or not is_instance_valid(boop.get("head_skeleton")): return null
 	var snack: Node3D = load("res://world/life/day/pony_snack.gd").new()
 	snack.name = "PonySnack"
 	snack.mare = actor
-	snack.food_id = dish_for(place)
+	snack.food_id = item
 	# Spike snacks on gems half the time, wherever he is.
-	if actor.has_method("claw_frame") and randf() < 0.5: snack.food_id = "food:edible-gems"
+	if decorative and actor.has_method("claw_frame") and randf() < 0.5: snack.food_id = "food:edible-gems"
 	actor.add_child(snack)
 	return snack
 
@@ -173,6 +183,7 @@ func _place_at_mouth(delta: float) -> void:
 			_glide_left = maxf(_glide_left - delta, 0.0)
 			var t := smoothstep(0.0, 1.0, 1.0 - _glide_left / _glide_total)
 			_visual.transform = _glide_from.interpolate_with(offset, t) * _authored_transform
+		if tool_motion.is_valid(): tool_motion.call(delta)
 		carry_seconds -= delta
 		if carry_seconds <= 0.0: queue_free()
 		return

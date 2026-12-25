@@ -52,9 +52,14 @@ func _hotbar_input(side: String, sample: Dictionary, grip: bool, trigger_edge: V
 	if host.hand_busy(side) and not host.held.has(side): return false
 	var pose: Transform3D = sample.pose
 	var index: int = host.hotbar.slot_at(pose.origin, sample.tip)
-	# A held object touching a slot is preparing a deposit. Do not replace it
-	# with the slot's contents on squeeze; the release path commits the stash.
-	if host.held.has(side) and index>=0 and index<HOTBAR.SLOTS:return false
+	# A loan drawn directly from this strip can switch to another
+	# occupied slot. Books, found items and ordinary grips retain the
+	# release-to-stow gesture. An empty slot is always a deposit.
+	if host.held.has(side) and index>=0 and index<HOTBAR.SLOTS:
+		var item:RigidBody3D=host.held[side]
+		var source:=int(item.get_meta("quick_pick",-1))
+		var loan:Dictionary=host.inventory.loans.get(item.get_meta("token",""),{})
+		if not grip or host._pressed[side] or source<0 or source==index or not loan.get("equipped",false) or host.inventory.slots[index].is_empty():return false
 	var aim: Transform3D = sample.get("aim", pose)
 	if index < 0: index = host.hotbar.ray_slot(aim.origin, -aim.basis.z)
 	if side == "right": host.hotbar.hover(index)
@@ -90,6 +95,7 @@ func _hotbar_input(side: String, sample: Dictionary, grip: bool, trigger_edge: V
 		index = (HOTBAR.SLOTS - 1 if side == "left" else 0) if current_slot < 0 else posmod(current_slot + (-1 if side == "left" else 1), HOTBAR.SLOTS)
 		pose = host.hand_sample(target).get("pose", pose)
 	if _select_slot(target, index, pose):
+		if target==side and host.held.has(side):host.held[side].set_meta("quick_pick",index)
 		host._bar_grip_claim[side] = true
 		host._claim(side, true)
 	host._pressed[side] = grip
@@ -172,6 +178,13 @@ func _banana_entry(side: String, sample: Dictionary) -> bool:
 
 func _update_hand_step(side: String, sample: Dictionary, _delta: float):
 	_book_fingers(side)
+	if not sample.get("active",false) and host._pressed[side]:host._item_use.dressing.cancel(side)
+	if host.has_meta("company_scrub"):
+		var brush: Node=host.get_meta("company_scrub")
+		if is_instance_valid(brush) and brush.side==side:
+			host._ray_pressed[side]=true
+			if host._pointers.has(side):host._pointers[side].hide()
+			return
 	var cooking_pose: Transform3D = sample.get("pose", Transform3D.IDENTITY)
 	if not sample.get("active", false) or not cooking_pose.is_finite() or not COOKING.allowed(host):
 		host._cooking_armed[side] = false
@@ -184,7 +197,13 @@ func _update_hand_step(side: String, sample: Dictionary, _delta: float):
 	# deliberately stashes toggle-held books/equipment without dropping them.
 	if sample.get("active", false) and host.held.has(side) and host._pressed[side] and float(sample.get("grip", 0.0)) <= .25:
 		var destination := _stash_target(side, sample)
-		if not destination.is_empty():
+		# Relaxing the squeeze that just selected this very slot must
+		# not undo the selection. A fresh squeeze can always stow again.
+		var source:=int(host.held[side].get_meta("quick_pick",-1))
+		# The item can still occupy last tick's slot when the hand has
+		# already moved away. Use the grip owner, not that stale pose.
+		var initial:bool=host._bar_grip_claim[side] and source>=0
+		if not initial and not destination.is_empty():
 			if not _store_at_wrist(host.held[side], destination.index, destination.point):
 				# The player intended to store, not drop. Keep holding until the next
 				# deliberate squeeze/release instead of dropping on the following tick.
@@ -218,8 +237,11 @@ func _update_hand_step(side: String, sample: Dictionary, _delta: float):
 		host._pressed[side]=false;host._poke_armed[side]=false;host._last_tip.erase(side);return
 	var pose:Transform3D=sample.pose
 	var tip:Vector3=sample.tip
-	if not tip.is_finite() or not pose.origin.is_finite():return
+	if not tip.is_finite() or not pose.is_finite():
+		host._item_use.dressing.cancel(side)
+		return
 	if host._last_tip.has(side) and tip.distance_to(host._last_tip[side])>.5:
+		host._item_use.dressing.cancel(side)
 		if side=="right":host._wrist_armed=false;host._wrist_tip=null
 		if host.held.has(side):host._return_held(side)
 		if host.holding_case==side:host._release_case()
@@ -234,10 +256,7 @@ func _update_hand_step(side: String, sample: Dictionary, _delta: float):
 		if index>=0 and (not host.held.has(side) or host.inventory.can_put(host.held[side].get_meta("token"),index)):
 			host._next_hover=index
 	if not host.hand_busy(side) and host.customizer.opened:
-		var point:Vector3=host.customizer.panel_point(tip)
-		if point.z>.025:host._poke_armed[side]=true
-		if host._poke_armed[side] and point.z<=.008 and point.z>=-.025 and float(sample.trigger)<.3:
-			host._poke_armed[side]=false;host.customizer.activate(Vector2(point.x,point.y));host._haptic(side)
+		_fitting(side,sample,trigger_edge)
 		return
 	# A glowing world item owns this squeeze before passive hand-flip panels can
 	# consume it (including the hotbar's head-gaze fallback on either hand).
@@ -266,13 +285,28 @@ func _update_hand_step(side: String, sample: Dictionary, _delta: float):
 		var cooking_offer: Dictionary = COOKING.offer(host, side)
 		if cooking_offer.get("role", "") in ["knob", "recipes"] and COOKING.activate(host, side):
 			host._cooking_armed[side] = false; host._pressed[side] = true; return
+	if not host.held.has(side) and (grip or host._pressed[side]) and host._item_use.dressing.pull(host,side,sample,grip):
+		host._pressed[side]=grip
+		return
 	if side=="right" and host.hotbar.visible and host.hotbar.hover(host.hotbar.slot_at(pose.origin,tip)):host._haptic(side)
 	if host.held.has(side):
 		var item:RigidBody3D=host.held[side]
 		item.global_transform=host._held_clear(item,host._held_world(item,pose,sample))
 		host._track_item(side,item)
+		if host.has_meta("hand_offers"):
+			var offers: Node = host.get_meta("hand_offers")
+			if is_instance_valid(offers) and offers.handoff_input(side,item,sample,trigger_edge):
+				host._hud_trigger_claim[side] = true
+				host._pressed[side] = grip
+				return
+		if str(item.get_meta("item_id","")).begins_with("sew:") and host._item_use.dressing.touch(host,side,item,sample,_delta):
+			host._pressed[side]=grip
+			return
 		if host._item_use.wearable(item) and float(sample.trigger) > .7 and not host._pressed.get(side+"_outfit",false):
-			host.wear_outfit(item)
+			if host.wear_outfit(item) and not host.held.has(side):
+				host._pressed[side+"_outfit"]=true
+				host._pressed[side]=grip
+				return
 		host._pressed[side+"_outfit"] = float(sample.trigger) > .7
 		if item.get_meta("item_id", "") == "goods:folded-blanket":
 			var blanket_pull: bool = float(sample.trigger) > .7
@@ -280,6 +314,10 @@ func _update_hand_step(side: String, sample: Dictionary, _delta: float):
 				host._pressed[side + "_blanket"] = true
 				if host._lay_out_blanket(side): host._pressed[side] = grip; return
 			host._pressed[side + "_blanket"] = blanket_pull
+		if item.has_meta("figment_use"):
+			var figment_pull: bool = float(sample.trigger) > .7
+			if figment_pull and not host._pressed.get(side + "_figment", false): (item.get_meta("figment_use") as Callable).call()
+			host._pressed[side + "_figment"] = figment_pull
 		if item.get_meta("item_id", "") == "goods:easel":
 			var easel_pull: bool = float(sample.trigger) > .7
 			if easel_pull and not host._pressed.get(side + "_easel", false):
@@ -370,9 +408,40 @@ func _update_hand_step(side: String, sample: Dictionary, _delta: float):
 
 
 func _over_tray(at: Vector3) -> bool:
-	if host._desktop: return false
+	return not host._desktop and inside_open_tray(at)
+
+func inside_open_tray(at: Vector3) -> bool:
+	if not is_instance_valid(host.case) or not at.is_finite():return false
 	var p: Vector3 = host.case.to_local(at)
 	return absf(p.x)<.46 and absf(p.z)<.34 and p.y>-.10 and p.y<.48 and host.case.visible and host.case.opened
+
+
+## The same targets work at sitting reach. A press and a touch on one
+## tick still buy just one item. A held trigger cannot select the panel
+## that opens underneath it.
+func _fitting(side:String,sample:Dictionary,press:bool)->void:
+	var panel:Node3D=host.customizer
+	var tip:Vector3=sample.tip
+	var touch:Vector3=panel.panel_point(tip)
+	if touch.z>.025:host._poke_armed[side]=true
+	if host._poke_armed[side] and touch.z<=.008 and touch.z>=-.025 and float(sample.trigger)<.3:
+		host._poke_armed[side]=false
+		panel.activate(Vector2(touch.x,touch.y))
+		host._haptic(side)
+		return
+	var aim:Transform3D=sample.get("aim",sample.pose)
+	if not aim.is_finite() or absf(aim.basis.determinant())<.001:return
+	if aim.origin.distance_squared_to(host.camera.global_position)>1.42*1.42:return
+	var hit:Vector3=panel.ray_point(aim.origin,-aim.basis.z.normalized())
+	var pixel:=Vector2(hit.x,hit.y)
+	if not hit.is_finite() or not Rect2(Vector2.ZERO,Vector2(1200,760)).has_point(pixel):return
+	if host._pointers.has(side) and touch.z>.045:host._pointers[side].aim(aim.origin,panel.world_point(pixel))
+	if not press:return
+	host._hud_trigger_claim[side]=true
+	host._ray_pressed[side]=true
+	host._poke_armed[side]=false
+	panel.activate(pixel)
+	host._haptic(side)
 
 
 func _laser_input(side:String,sample:Dictionary) -> bool:

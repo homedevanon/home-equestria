@@ -14,10 +14,14 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_always, cull_back, diffuse_burley, specular_schlick_ggx, shadows_disabled;
 
 #include "res://world/seasons/season.gdshaderinc"
+#include "res://world/cloudsdale/rainbow.gdshaderinc"
 
 // Zero on ordinary inland water. A shallow bowl, a tap and a shower
 // use the same colours and lighting, at centimetre rather than river scale.
 uniform int fixture_kind = 0;
+// 1 only on the lake under Cloudsdale (world/cloudsdale/rainbow.gd). UV2.x is then the distance to the
+// nearest place where a rainbow fall lands. Every other water skips it.
+uniform float rainbow = 0.0;
 uniform bool has_fft = false;
 uniform sampler2D ocean_derivatives[4] : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float cascade_size[4];
@@ -286,6 +290,12 @@ void fragment() {
             ocol = mix(ocol, sky_tint, .22 * shimmer);
         }
         ocol *= mix(0.92, 1.07, mottle);
+        float landing = 0.0;
+        if (rainbow > 0.0) {
+            vec4 pool = rb_pool(lag, UV2.x, TIME);
+            ocol = mix(ocol, pool.rgb * mix(0.86, 1.10, mottle), rainbow * (0.70 + 0.2 * smoothstep(0.0, 4.0, depth_diff)));
+            landing = pool.a;
+        }
         vec3 nv = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
         // A jet is a column with a curved side, not a horizontal pool.
         if (fixture_kind >= 2) {
@@ -315,12 +325,13 @@ void fragment() {
         // Add foam
         // White edges toned down (Anon 2026-11-30: "a bit too prominent"; was the full foam).
         final_color = mix(final_color, vec4(FOAM_COL.rgb, 1.0), min(foam, 1.0) * FOAM_COL.a);
+        final_color = mix(final_color, vec4(0.93, 0.96, 1.0, 1.0), landing);
         
         // Rain rings on open water near the eye
         if (rain_amount > 0.001) {
             float fade = 1.0 - smoothstep(ripple_distance * 0.5, ripple_distance, linear_water_depth);
             if (fade > 0.0) {
-                float rings = rain_ripples(water_world.xz, TIME) * fade * (1.0 - iced) * clamp(rain_amount * 1.5, 0.0, 1.0);
+                float rings = rain_ripples(water_world.xz, TIME) * fade * (1.0 - iced) * clamp(rain_amount * season_climate(water_world.xz, 2) * 1.5, 0.0, 1.0);
                 final_color = mix(final_color, vec4(FOAM_COL.rgb, 1.0), rings * 0.55);
             }
         }
@@ -334,6 +345,7 @@ void fragment() {
     ALPHA = final_color.a;
     ROUGHNESS = mix(1.0, 0.25, iced);
     SPECULAR = 1.0 - iced;
+    if (rainbow > 0.0) EMISSION = ALBEDO * rainbow * mix(0.10, 0.12, rb_day());
 }
 
 // The sea's light: cel bands + a hard sun glint (ocean_surface.gdshader light()).

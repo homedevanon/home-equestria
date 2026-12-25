@@ -8,6 +8,10 @@ static func plan(region: Dictionary, residents: Array) -> Dictionary:
 	if residents.is_empty() or region.is_empty(): return result
 	var region_id := str(region.id)
 	var center := WorldLayout.center(region_id)
+	# Several coastal regions have their middle in the sea and a surveyed dry approach.
+	if region_id != "horseville" and region.has("spawn") and not region.has("spawn_height"):
+		var shore := WorldLayout.spawn(region_id)
+		center.x = shore.x; center.z = shore.y
 	var size := WorldLayout.footprint(region).size
 	var radius := clampf(float(region.get("population_radius", minf(size.x, size.y) * .25)), 12.0, 180.0)
 	var ids := residents.duplicate(); ids.sort()

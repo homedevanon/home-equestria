@@ -10,13 +10,18 @@ var struggle := preload("res://world/characters/locomotion/carry_struggle.gd").n
 func update(actor: Node3D, delta: float) -> void:
 	var wants_down: bool = struggle.update(actor, delta)
 	if not actor.get("_held"):
-		active = false; elapsed = 0.0; sent = false
+		# The actor stops ticking this reaction once active is false. Keep the
+		# existing tick until the landing and step clear have finished.
+		active = struggle.busy()
+		elapsed = 0.0
+		sent = false
 		return
 	# She wants down, so the "enjoy being held" event does not fit her: it is not sent.
 	if wants_down: sent = true
 	var camera: Camera3D = preload("res://world/player_view.gd").camera(actor)
 	var head: Vector3 = camera.global_position if camera != null else actor.global_position
-	if not active:
+	# A new pickup can interrupt the previous landing.
+	if not active or elapsed == 0.0:
 		active = true; start = actor.global_position; head_start = head
 	elapsed += delta
 	if sent: return

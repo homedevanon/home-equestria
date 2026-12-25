@@ -60,11 +60,12 @@ func _ready() -> void:
 
 ## Loads events.json (or `path`) into `rows`. Malformed rows are skipped with a warning.
 func load_rows(path := DATA_PATH) -> void:
-	rows.clear(); _by_id.clear()
+	rows.clear(); _by_id.clear(); _dates.clear()
 	var text := FileAccess.get_file_as_string(path)
 	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else null
 	if not parsed is Dictionary or not (parsed as Dictionary).get("events") is Array:
 		push_warning("town_calendar: no events in %s" % path); return
+	if parsed.get("birthdays") is Dictionary:_dates=parsed.birthdays
 	for value: Variant in (parsed as Dictionary).events:
 		if not value is Dictionary or not (value as Dictionary).get("id") is String or str((value as Dictionary).id).is_empty(): continue
 		var entry: Dictionary = value
@@ -123,11 +124,18 @@ func day_into_season(day := -1) -> int:
 func _first_day(fraction: float) -> int:
 	return floori(fraction * float(season_days()) + EPSILON)
 
+## Exclusive upper day. A single morning stays a single morning even when the player
+## changes the number of days per season.
+func _end_day(event: Dictionary) -> int:
+	if event.get("one_day", false) == true:
+		return _first_day(float(event.get("from", 0.0))) + 1
+	return _first_day(float(event.get("to", 1.0)))
+
 ## Season rows: the day lies in the row's season between from and to.
 func _in_window(event: Dictionary, day: int) -> bool:
 	if not event.has("season") or season_name(day) != str(event.season): return false
 	var into := day_into_season(day)
-	return into >= _first_day(float(event.get("from", 0.0))) and into < _first_day(float(event.get("to", 1.0)))
+	return into >= _first_day(float(event.get("from", 0.0))) and into < _end_day(event)
 
 ## The absolute day this occurrence of a season row began (its started/ended key).
 func _occurrence(event: Dictionary, day: int) -> int:
@@ -315,7 +323,7 @@ func hours_left(event_id: String) -> float:
 	var span := _hours(event)
 	var end_at := float(clock.day) * 24.0 + span.y
 	if not event.has("driver") and not event.has("hours"):
-		end_at = float(_occurrence(event, int(clock.day)) - _first_day(float(event.get("from", 0.0))) + _first_day(float(event.get("to", 1.0)))) * 24.0
+		end_at = float(_occurrence(event, int(clock.day)) - _first_day(float(event.get("from", 0.0))) + _end_day(event)) * 24.0
 	return maxf(1.0, end_at - float(clock.at))
 
 # ------------------------------------------------------------------ state
@@ -453,7 +461,7 @@ func _over(event: Dictionary, occurrence: int, day: int) -> bool:
 	if event.has("driver"): return true   # not live any more (checked by the caller)
 	if not _in_window(event, day) or _occurrence(event, day) != occurrence: return true
 	# Its last day, past its hours.
-	var last_day := occurrence - _first_day(float(event.get("from", 0.0))) + _first_day(float(event.get("to", 1.0))) - 1
+	var last_day := occurrence - _first_day(float(event.get("from", 0.0))) + _end_day(event) - 1
 	return event.has("hours") and day >= last_day and float(_clock().hours) >= _hours(event).y
 
 ## One `attended` fact per event-day while Anon is within the event's radius of its place.
@@ -525,3 +533,55 @@ func prompt_line(ids: Array[String]) -> String:
 	var names: PackedStringArray = []
 	for id: String in ids.slice(0, 3): names.append("%s (%s)" % [describe(id), id])
 	return "- Town events today: %s ([invite: EVENT])." % "; ".join(names)
+
+## Residents have an annual date on the in-world calendar. Dates supplied
+## for individual residents by a town pack override the stable defaults.
+## Keep the same season if the player changes the season length.
+static func date_for(id:String,length:int,custom:Dictionary={})->Vector2i:
+	if id.is_empty() or id in ["player","town"] or length<1:return Vector2i(-1,-1)
+	var date:Variant=custom.get(id)
+	if date is Dictionary and date.get("season") in SEASONS and (date.get("day") is int or date.get("day") is float):
+		var value:=float(date.day)
+		if is_finite(value) and value>=1 and value==floorf(value) and value<=365:
+			return Vector2i(SEASONS.find(date.season),mini(int(value),length)-1)
+	var ordinal:=int(("birthday/"+id).hash())%65536
+	return Vector2i(ordinal%4,floori((ordinal>>2)*float(length)/16384.))
+
+
+var _dates:Dictionary={}
+func birthday(id:String,day:=-1)->Dictionary:
+	var length:=season_days()
+	var date:=date_for(id,length,_dates)
+	if date.x<0:return {}
+	var year:=4*length
+	var at:=season_index(day)*length+day_into_season(day)
+	var wait:=posmod(date.x*length+date.y-at,year)
+	return {"season":SEASONS[date.x],"day":date.y+1,"today":wait==0,"in_days":wait}
+
+
+func birthday_label(id:String)->String:
+	var b:=birthday(id)
+	if b.is_empty():return ""
+	var label:=str(b.season).capitalize()+" "+str(b.day)
+	return label+(" · Today" if b.today else " · Tomorrow" if b.in_days==1 else "")
+
+
+func birthday_note(id:String)->String:
+	var b:=birthday(id)
+	if b.is_empty() or not b.today:return ""
+	var line:="It's your birthday today."
+	if is_instance_valid(context) and context.get("state") is Dictionary:
+		var logbook:Variant=context.state.get("gift_log",{})
+		if logbook is Dictionary:
+			var record:Variant=logbook.get(id,{})
+			if record is Dictionary and record.get("birthday_day",-1)==today():line+=" Anon already gave you a present."
+	return line
+
+
+## Invitation cards can describe a plan. A memory may only name the
+## friends who actually made it to the table.
+func celebrant(ids:Array,day:int)->String:
+	for guest:String in ids:
+		if birthday(guest,day).get("today",false):return guest
+	return ""
+

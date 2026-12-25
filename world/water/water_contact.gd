@@ -1,5 +1,6 @@
 extends WaterContactNative
 ## Shared physical surface queries; rendered waves never become solid floors.
+const TUNNEL := preload("res://world/express/tunnel_cover.gd")
 const MASK := 1 << 15
 ## CPU port 2026-12-07 (unit world_misc): surface_above runs in C++
 ## (native/pony_solver/src/world_misc_native.cpp WaterContactNative), same query, same result.
@@ -7,8 +8,9 @@ const MASK := 1 << 15
 const NATIVE_SURFACE := true
 
 static func surface_above(space: PhysicsDirectSpaceState3D, point: Vector3) -> float:
-	if NATIVE_SURFACE: return WaterContactNative.native_surface_above(space, point)
-	return _script_surface_above(space, point)
+	var level := WaterContactNative.native_surface_above(space, point) if NATIVE_SURFACE else _script_surface_above(space, point)
+	if is_finite(level) and TUNNEL.covered(point, level): return -INF
+	return level
 
 static func _script_surface_above(space: PhysicsDirectSpaceState3D, point: Vector3) -> float:
 	if not point.is_finite(): return -INF

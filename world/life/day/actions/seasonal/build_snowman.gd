@@ -13,7 +13,7 @@ func _init() -> void:
 const BESIDE_ANON := 40.0
 
 func allowed(ctx: Dictionary, at: Vector3) -> bool:
-	if WORLD.wet(ctx.tree) or WORLD.snow_here(ctx.tree, at) < MIN_SNOW: return false
+	if WORLD.wet(ctx.tree, at) or WORLD.snow_here(ctx.tree, at) < MIN_SNOW: return false
 	# Anon's snowman near the place: hers goes up beside it.
 	var his := WORLD.player_snowman(ctx.tree, at, BESIDE_ANON)
 	if his.is_finite(): _point = around(ctx, his, 3.0)

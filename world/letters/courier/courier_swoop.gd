@@ -327,9 +327,9 @@ func _set_phase(next: String) -> void:
 func _at_hand() -> void:
 	if kind == "send":
 		if is_instance_valid(item): _letter_from = item.global_transform
-		grabbed = true
-		if courier != null: courier.call("_grabbed", self)
-		_carry_letter()
+		grabbed = courier != null and bool(courier.call("_grabbed", self))
+		if grabbed:_carry_letter()
+		else:line="I couldn't take it. Keep it for now."
 	else:
 		var handed := courier != null and bool(courier.call("_handed", self))
 		if handed:

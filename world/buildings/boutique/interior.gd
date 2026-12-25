@@ -5,12 +5,13 @@ const KIT := preload("res://world/buildings/golden_oak/furniture_kit.gd")
 const PROPS := preload("res://world/buildings/boutique/props.gd")
 const REST := preload("res://world/relationships/shared_bed.gd")
 const SEAT := preload("res://world/life/seat.gd")
-const SALON := preload("res://world/buildings/boutique/atelier/salon.res")
-const LANDING := preload("res://world/buildings/boutique/atelier/landing.res")
-const CHAISE := preload("res://world/buildings/boutique/atelier/chaise.res")
-const CANOPY := preload("res://world/buildings/boutique/atelier/canopy.res")
-const MINT := preload("res://world/buildings/boutique/atelier/mint.res")
-const CLOCK := preload("res://world/buildings/boutique/atelier/clock.res")
+const FITTING := preload("res://world/buildings/boutique/showcase.gd")
+const SALON := preload("res://world/buildings/boutique/couture/maison.res")
+const LANDING := preload("res://world/buildings/boutique/couture/apartments.res")
+const CHAISE := preload("res://world/buildings/boutique/couture/velvet.res")
+const CANOPY := preload("res://world/buildings/boutique/couture/mulberry.res")
+const MINT := preload("res://world/buildings/boutique/couture/clover.res")
+const CLOCK := preload("res://world/buildings/boutique/couture/timepiece.res")
 var beds: Dictionary = {}
 var stair_path: Array[Vector3] = []
 
@@ -29,13 +30,15 @@ func build(layout: Dictionary) -> void:
 		["ToyChest", Vector3(.76,.431,.53), 2.787, 2.829]]:
 		var size:Vector3 = shape[1]
 		KIT.box_body(self,shape[0],size,Vector3(shape[2],upper+size.y*.5,shape[3]))
-	KIT.box_body(self,"VanityGlass",Vector3(.552,.94,.089),Vector3(-2.78,upper+1.14,3.15))
+	KIT.box_body(self,"SpoolCabinet",Vector3(.663,1.11,.273),Vector3(-2.78,upper+1.237,3.119))
 	KIT.box_body(self,"ChestLid",Vector3(.72,.48,.06),Vector3(2.787,upper+.66,3.059))
 	_fittings(layout.radius)
 	_lights(upper)
 
 	# Stable approach vertices join the central aisle, stair foot/landing and the bedroom doors.
-	var ground: Array[Vector3] = [Vector3(0,0,3.9),Vector3(0,0,2.5),Vector3(0,0,1.2),Vector3(1.5,0,1.1),Vector3(2.1,0,.4),Vector3(1.65,0,-.3),Vector3(.5,0,-1.4),Vector3(-.9,0,-.2),stair_path[0]]
+	var ground: Array[Vector3] = [Vector3(0,0,3.9),Vector3(0,0,2.5),Vector3(0,0,1.2),Vector3(1.5,0,1.1),Vector3(2.1,0,.4),
+		Vector3(1.66,0,.31),Vector3(1.63,0,-.88),Vector3(1.41,0,-1.58),FITTING.POST,
+		Vector3(-1.61,0,.49),Vector3(-2.46,0,.86),Vector3(-2.91,0,1.09),stair_path[0]]
 	var loft: Array[Vector3] = [stair_path[-1],Vector3(-2.65,upper,1.45),Vector3(-1.9,upper,1.4),Vector3(-1.55,upper,.35),Vector3(0,upper,.35),Vector3(1.6,upper,.35),Vector3(-1.45,upper,1.25),Vector3(1.6,upper,1.1)]
 	set_meta("stair_path",stair_path); set_meta("ground_walk_points",ground); set_meta("loft_walk_points",loft)
 	set_meta("review_views",{
@@ -69,17 +72,8 @@ func _bed(id: String, label: String, model: Mesh, at: Vector3, size: Vector3) ->
 	REST.for_bed(bed)
 
 func _fittings(radius: float) -> void:
-	# Stand feet and their inclined wings follow the three frames. Leave the floor rug flat.
-	for i: int in [-1,0,1]:
-		var wing := i!=0
-		var mirror := KIT.box_body(self,"MirrorStand",Vector3(.71 if wing else .96,1.64 if wing else 2.,.186),
-			Vector3(-2.16+i*.801,.82 if wing else 1.,-1.317 if wing else -1.589))
-		mirror.rotation.y = deg_to_rad(-32.*i)
-	KIT.box_body(self,"WorkTable",Vector3(1.65,.766,.65),Vector3(.2,.383,-2.61))
-	KIT.box_body(self,"SpoolRack",Vector3(1.525,.744,.198),Vector3(.2,1.138,-2.812))
-	var form := KIT.box_body(self,"PedestalSolid",Vector3(.49,1.5,.68),Vector3(1.8,.75,-1.55))
-	form.rotation.y = deg_to_rad(-34.)
-	var chaise := _piece("BoutiqueChaise",CHAISE,_wall_spot(radius,270.,CHAISE.get_aabb()),PI*.5)
+	FITTING.install(self)
+	var chaise := _piece("BoutiqueChaise",CHAISE,Vector3(-4.102,0,.74),deg_to_rad(101.))
 	KIT.box_body(chaise,"SeatSupport",Vector3(1.65,.391,.66),Vector3(0,.1955,0))
 	var seat := SEAT.new()
 	seat.position = Vector3(0,.421,0)
@@ -88,7 +82,7 @@ func _fittings(radius: float) -> void:
 	chaise.add_child(seat)
 	preload("res://world/buildings/boutique/shelves.gd").install(self)
 	for shelf: Node3D in get_node("BoutiqueShelves").get_children():
-		var degrees := 315. if shelf.name==&"OutfitShelves" else 45.
+		var degrees := 318. if shelf.name==&"OutfitShelves" else 43.
 		shelf.position = _wall_spot(radius,degrees,shelf.get_node("ShelfVisual").mesh.get_aabb())
 		shelf.rotation.y = deg_to_rad(degrees)+PI
 
@@ -100,11 +94,11 @@ func _wall_spot(radius: float, degrees: float, box: AABB) -> Vector3:
 	return Vector3(sin(angle),0,cos(angle))*reach
 
 func _lights(upper: float) -> void:
-	for at: Vector3 in [Vector3(0,3.04,.4),Vector3(-.685,upper+1.94,.77),Vector3(.685,upper+1.94,.77)]:
+	for at: Vector3 in [Vector3(.09,2.49,.23),Vector3(-.685,upper+1.94,.77),Vector3(.685,upper+1.94,.77)]:
 		var light := OmniLight3D.new()
 		light.position = at
-		light.light_color = Color("ffeddb")
-		light.light_energy = .43
+		light.light_color = Color("ffd9bc") if at.y<upper else Color("ffeddb")
+		light.light_energy = 1.61 if at.y<upper else .6
 		light.omni_range = 5.2 if at.y<upper else 3.1
 		light.shadow_enabled = false
 		light.distance_fade_enabled = true
@@ -113,7 +107,8 @@ func _lights(upper: float) -> void:
 		add_child(light)
 
 func ensure_bed(id:String="")->Node3D:
-	return beds.get("squeaky_belle" if id.to_lower().contains("sweetie") else "charity") as Node3D
+	var key:=preload("res://world/names/id_alias.gd").pony_id(id.to_lower())
+	return beds.get("squeaky_belle" if key=="squeaky_belle" or key.contains("sweetie") else "charity") as Node3D
 func bed_side(id:String="")->Vector3:
 	var bed:=ensure_bed(id)
 	return bed.to_global(bed.get_meta("side_local"))

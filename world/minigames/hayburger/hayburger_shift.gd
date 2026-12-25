@@ -35,9 +35,10 @@ const MENU: Array[Dictionary] = [
 	# base menu (VARIANT_CHANCE, or FAN_CHANCE for a pony in "fans", by customer id or display
 	# name), from their own seeded generator so the base tickets of a seed stay the same.
 	{"title": "Just Hay", "recipe": ["patty"], "variant": true, "fans": ["lyra", "lyra_heartstrings"]},
-	{"title": "Veggie Stack", "recipe": ["bun", "lettuce", "tomato", "lid"], "variant": true, "fans": ["charity"]},
+	{"title": "Veggie Stack", "recipe": ["bun", "lettuce", "tomato", "lid"], "variant": true},
 	{"title": "Triple Hay Stack", "recipe": ["bun", "patty", "patty", "patty", "lid"], "variant": true, "fans": ["big_mcintosh", "blue_fast", "applesack"]},
 	{"title": "Nothingburger", "recipe": ["bun", "lid"], "variant": true, "fans": ["flustershy", "derpy", "derpy_hooves"]},
+	{"title": "Just Vegetables", "recipe": ["lettuce", "tomato"], "variant": true, "fans": ["charity"]},
 ]
 ## The first BASE_MENU rows are the everyday menu the base roll picks from.
 const BASE_MENU: int = 6
@@ -56,8 +57,11 @@ var _served: int = 0
 var _missed: int = 0
 var _combo: int = 0
 var _best_combo: int = 0
-var _grill_state: String = "empty"
-var _grill_started: float = -1.0
+## Slot zero is the original centre bar. A lifted patty holds its
+## own place until placed or discarded, even if both hands are full.
+const GRILL_COUNT := 3
+var _heat: Array[String] = ["empty", "empty", "empty"]
+var _began: Array[float] = [-1.0, -1.0, -1.0]
 var _tray: Array[String] = []
 var _orders: Array[Dictionary] = []
 var _message: String = "Welcome to Hayburger! Work for as long as you like."
@@ -133,20 +137,22 @@ func advance(delta: float) -> void:
 		if _elapsed >= target:
 			break
 		var boundary: float = target if external_customers else minf(target, _next_arrival)
-		if _grill_state == "cooking":
-			boundary = minf(boundary, _grill_started + COOK_SECONDS)
-		elif _grill_state == "ready":
-			boundary = minf(boundary, _grill_started + BURN_SECONDS)
+		for slot: int in GRILL_COUNT:
+			if _heat[slot] == "cooking":
+				boundary = minf(boundary, _began[slot] + COOK_SECONDS)
+			elif _heat[slot] == "ready":
+				boundary = minf(boundary, _began[slot] + BURN_SECONDS)
 		for order: Dictionary in _orders:
 			boundary = minf(boundary, float(order["deadline"]))
 		_elapsed = maxf(_elapsed, boundary)
-		if _grill_state == "cooking" and _elapsed >= _grill_started + COOK_SECONDS:
-			_grill_state = "ready"
-			_notice("ready", "Hay patty is golden! Put a bottom bun down, then take the patty.")
-		elif _grill_state == "ready" and _elapsed >= _grill_started + BURN_SECONDS:
-			_grill_state = "burnt"
-			_combo = 0
-			_notice("burnt", "That patty got a little crispy. Clear it and grill a fresh one!")
+		for slot: int in GRILL_COUNT:
+			if _heat[slot] == "cooking" and _elapsed >= _began[slot] + COOK_SECONDS:
+				_heat[slot] = "ready"
+				_notice("ready", "Golden hay patty ready! Check the next layer on the ticket.")
+			elif _heat[slot] == "ready" and _elapsed >= _began[slot] + BURN_SECONDS:
+				_heat[slot] = "burnt"
+				_combo = 0
+				_notice("burnt", "That patty got a little crispy. Clear it and grill a fresh one!")
 		for index: int in range(_orders.size() - 1, -1, -1):
 			var order: Dictionary = _orders[index]
 			if _elapsed >= float(order["deadline"]):
@@ -163,7 +169,8 @@ func advance(delta: float) -> void:
 	changed.emit()
 
 
-func act(action: String) -> bool:
+func act(action: String, slot: int = 0) -> bool:
+	if slot < 0 or slot >= GRILL_COUNT: return false
 	if action == "start":
 		start_shift(_seed_value)
 		return true
@@ -175,20 +182,20 @@ func act(action: String) -> bool:
 		return _reject("Start a shift to open the counter.")
 	match action:
 		"grill":
-			if _grill_state != "empty":
-				return _reject("Clear the burnt patty first." if _grill_state == "burnt" else "There is already a patty on the grill.")
-			_grill_state = "cooking"
-			_grill_started = _elapsed
+			if _heat[slot] != "empty":
+				return _reject("Clear the burnt patty first." if _heat[slot] == "burnt" else "That spot is in use. Try another spot on the grill.")
+			_heat[slot] = "cooking"
+			_began[slot] = _elapsed
 			_notify("grill", "One hay patty sizzling! It will be ready in five seconds.")
 			return true
 		"lift_patty":
-			if _grill_state != "ready": return _reject("Only a golden patty is ready to lift.")
-			_grill_state = "held"
-			_notify("lifted", "Take the golden patty to the bottom bun.")
+			if _heat[slot] != "ready": return _reject("Only a golden patty is ready to lift.")
+			_heat[slot] = "held"
+			_notify("lifted", "Take the golden patty to the build board.")
 			return true
 		"discard_patty":
-			if _grill_state not in ["held", "burnt"]: return false
-			_empty_grill()
+			if _heat[slot] not in ["held", "burnt"]: return false
+			_empty_grill(slot)
 			_notify("cleared", "Grill ready for a fresh patty.")
 			return true
 		"discard_tray":
@@ -197,21 +204,21 @@ func act(action: String) -> bool:
 			_notify("cleared", "Fresh tray ready.")
 			return true
 		"take_patty":
-			if _grill_state not in ["ready", "held"]:
+			if _heat[slot] not in ["ready", "held"]:
 				return _reject("Only a golden, ready patty can go on a burger.")
 			# A bun then one patty, or wherever the first ticket wants a patty next (just hay,
 			# three patties).
 			if (_tray.size() != 1 or _tray[0] != "bun") and not _fits_front("patty"):
 				return _reject("Put a fresh bottom bun on the tray first.")
 			_tray.append("patty")
-			_empty_grill()
+			_empty_grill(slot)
 			_notify("ingredient", "Golden hay patty added. Follow the ticket in numbered order.")
 			return true
 		"bun":
 			if not _tray.is_empty():
 				return _reject("One burger per tray. Serve it or clear it first.")
 			_tray.append("bun")
-			_notify("ingredient", "Bottom bun ready. Add a golden hay patty next.")
+			_notify("ingredient", "Bottom bun ready. Follow the ticket for the next layer.")
 			return true
 		"lettuce", "tomato", "cheese", "lid":
 			# Toppings need a patty, unless the first ticket is built without one (vegetables only,
@@ -228,11 +235,11 @@ func act(action: String) -> bool:
 		"serve":
 			return _serve()
 		"clear":
-			if _tray.is_empty() and _grill_state != "burnt":
+			if _tray.is_empty() and _heat[slot] != "burnt":
 				return _reject("The tray is already clear.")
 			_tray.clear()
-			if _grill_state == "burnt":
-				_empty_grill()
+			if _heat[slot] == "burnt":
+				_empty_grill(slot)
 			_notify("cleared", "Fresh tray! Check the first ticket and try again.")
 			return true
 		_:
@@ -243,17 +250,24 @@ func snapshot() -> Dictionary:
 	var orders: Array[Dictionary] = []
 	for order: Dictionary in _orders:
 		orders.append(_snapshot_order(order))
-	var grill_age: float = maxf(0.0, _elapsed - _grill_started) if _grill_started >= 0.0 else 0.0
+	var grills: Array[Dictionary] = []
+	for slot: int in GRILL_COUNT:
+		var age := maxf(0.0, _elapsed - _began[slot]) if _began[slot] >= 0.0 else 0.0
+		grills.append({
+			"state": _heat[slot],
+			"progress": clampf(age / COOK_SECONDS, 0.0, 1.0),
+			"ready_in": maxf(0.0, COOK_SECONDS - age) if _heat[slot] == "cooking" else 0.0,
+			"burn_in": maxf(0.0, BURN_SECONDS - age) if _heat[slot] in ["cooking", "ready"] else 0.0,
+		})
 	return {
 		"state": _state, "time_left": -1.0, "elapsed": _elapsed, "untimed": true,
 		"score": _score, "tips": _tips, "earned_bits": _earned_bits,
 		"served": _served, "missed": _missed,
 		"combo": _combo, "best_combo": _best_combo,
-		"grill_state": _grill_state,
-		# Progress is cooking completion (0..1), held at 1 when ready/burnt.
-		"grill_progress": clampf(grill_age / COOK_SECONDS, 0.0, 1.0),
-		"grill_ready_in": maxf(0.0, COOK_SECONDS - grill_age) if _grill_state == "cooking" else 0.0,
-		"grill_burn_in": maxf(0.0, BURN_SECONDS - grill_age) if _grill_state in ["cooking", "ready"] else 0.0,
+		"grills": grills,
+		# Existing single-bar scripts keep addressing the centre.
+		"grill_state": grills[0].state, "grill_progress": grills[0].progress,
+		"grill_ready_in": grills[0].ready_in, "grill_burn_in": grills[0].burn_in,
 		"tray": _tray.duplicate(), "orders": orders, "message": _message,
 	}
 
@@ -380,12 +394,12 @@ func _reset() -> void:
 	_next_arrival = 0.0
 	_orders.clear()
 	_tray.clear()
-	_empty_grill()
+	for slot: int in GRILL_COUNT: _empty_grill(slot)
 
 
-func _empty_grill() -> void:
-	_grill_state = "empty"
-	_grill_started = -1.0
+func _empty_grill(slot: int) -> void:
+	_heat[slot] = "empty"
+	_began[slot] = -1.0
 
 
 func _reject(message: String) -> bool:

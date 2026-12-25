@@ -25,7 +25,7 @@ extends AnonBodyNative
 ##
 ## Assign sources at runtime (game.gd or the rig scene) via setup().
 
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 ## Rollback (2026-11-18): false restores the old frame path. Measured before: 16 µs a frame for
 ## _process on desktop, 13.6 of them in _cache_interaction_hands (script profiler, town street,
 ## ~470 FPS); motion_hand_marker ran twice a frame (once per hand, from desktop_anon.gd).
@@ -115,6 +115,9 @@ const STEP_MAX_SPEED := 1.5
 # (native) couch_rest_frame: Node3D
 var couch_rest_amount := 0.0
 var _couch_company := 0.0
+## A seated guest influences untracked desktop limb targets only.
+var seated_guest:RefCounted
+var bed_pose:RefCounted
 # (native) model_scale := 1.0
 
 # (native) _camera: Node3D
@@ -135,8 +138,9 @@ var _gloves: Array[Node] = []
 # World transforms that replace the physics hands while something (the
 # pony grabber) parks a hand elsewhere; null follows the physics hand.
 # (native) _hand_override: Dictionary = {"left": null, "right": null}
-## Grip closes the hand. Finger bones curl about their local -Z, the axis that
-## moves the fingertips toward the palm on this rig (tools/probe_finger_axis.gd).
+## Prepared on the actual left and right hand separately. The two
+## input axes are independent, with a stable fingertip for pointing.
+const FINGERS:=preload("res://player/anon_fingers.gd")
 # (native, exported) fist_angle := 80.0
 ## Relaxed hand: a little curl and a little spread, so an open hand does not
 ## read as a stiff rig pose. Both fade out as the grip closes.
@@ -183,6 +187,10 @@ func _init() -> void:
 	_sweep_query = PhysicsShapeQueryParameters3D.new()
 
 
+const EXPRESSIONS := preload("res://world/customization/anon_expressions.gd")
+var appearance := EXPRESSIONS.new()
+
+
 func _ready() -> void:
 	_model = get_node_or_null("Model")
 	_leg_hide = find_child("LegHide", true, false) as SkeletonModifier3D
@@ -191,28 +199,13 @@ func _ready() -> void:
 	preload("res://world/customization/anon_garments.gd").assemble(self)
 	_load_calibration()
 	var settings := get_node_or_null("/root/Settings")
-	if settings != null and settings.has_signal("changed"): settings.changed.connect(_on_setting_changed)
+	if settings != null and settings.has_signal("changed"):
+		settings.changed.connect(_on_setting_changed)
+		appearance.select(self,_skeleton,settings)
 	if _skeleton != null:
 		for side: String in ["left", "right"]:
 			var prefix := side.capitalize()
-			var bones: Array = []
-			# Entries: bone, curl weight, splay weight, is_index. Splay about local Y
-			# spreads the index toward the thumb and the ring away; the sign
-			# mirrors between hands (probe_finger_axis.gd).
-			var outward := -1.0 if side == "left" else 1.0
-			var splays := {"Index": outward, "Middle": 0.0, "Ring": -outward, "Little": -1.6 * outward}
-			for finger: String in ["Index", "Middle", "Ring", "Little"]:
-				for seg: String in ["Proximal", "Intermediate", "Distal"]:
-					var b := _skeleton.find_bone(prefix + finger + seg)
-					if b >= 0:
-						bones.append([b, 1.0, splays[finger] if seg == "Proximal" else 0.0, finger == "Index"])
-			for seg: String in ["Metacarpal", "Proximal", "Distal"]:
-				var b := _skeleton.find_bone(prefix + "Thumb" + seg)
-				if b >= 0:
-					# Thumb curls the other way about its local Z (dev: "the
-					# thumb goes OUT instead of in").
-					bones.append([b, -0.45, 0.0, false])
-			_finger_bones[side] = bones
+			_finger_bones[side]=FINGERS.bind_hand(_skeleton,side)
 			var ids:Array[int]=[]
 			for part in ["IndexDistal","Hand","IndexProximal","LittleProximal","MiddleProximal","LowerArm"]:
 				ids.append(_skeleton.find_bone(prefix+part))
@@ -242,6 +235,9 @@ func setup(camera: Node3D, left_hand: Node3D, right_hand: Node3D, gloves: Array[
 	_left_hand = left_hand
 	_right_hand = right_hand
 	_gloves = gloves
+	if not is_instance_valid(desktop_pose_driver):
+		left_hand_offset=FINGERS.controller(_skeleton,"Left",left_hand_offset)
+		right_hand_offset=FINGERS.controller(_skeleton,"Right",right_hand_offset)
 	_apply_mode()
 
 
@@ -369,13 +365,8 @@ func _update_fists(delta: float) -> void:
 		_fist_key[side] = key
 		for entry in fingers:
 			var bone: int = entry[0]
-			var is_index: bool = bool(entry[3])
-			var close := trigger if is_index else maxf(grip, trigger)
-			var curl: float = deg_to_rad(lerpf(rest_curl, fist_angle, close))
-			var splay: float = deg_to_rad(rest_splay) * (1.0 - close)
-			var rest: Basis = _skeleton.get_bone_rest(bone).basis
-			var pose := rest * Basis(Vector3.UP, splay * float(entry[2])) \
-				* Basis(Vector3.BACK, -curl * float(entry[1]))
+			var angles:=FINGERS.angles(entry,grip,trigger,rest_curl,fist_angle,rest_splay)
+			var pose:=_skeleton.get_bone_rest(bone).basis*Basis.from_euler(angles*(PI/180.))
 			_skeleton.set_bone_pose_rotation(bone, pose.get_rotation_quaternion())
 		_fist_first[side] = _skeleton.get_bone_pose_rotation(int(fingers[0][0]))
 
@@ -637,6 +628,7 @@ func _process(delta: float) -> void:
 	_body_delta = 0.0
 	if NATIVE_BODY: native_process_step(step)
 	else: _script_process_step(step)
+	if appearance.linked:appearance.gesture(_grip,_trigger)
 	if started > 0: CPU_PROFILE.record("anon_body", started)
 
 # (native) _ik_serial := 0
@@ -825,10 +817,43 @@ func _apply_desktop_motion(delta: float, hip_flat: Vector3, yaw_angle: float, bo
 	if feet != 0.0 or _motion.get_script() != MOTION or _motion.has_foot_offsets():
 		_left_foot.global_transform = _blend_frame(_left_foot.global_transform, _motion.foot_target(0, _motion_frame, body_scale, delta), feet)
 		_right_foot.global_transform = _blend_frame(_right_foot.global_transform, _motion.foot_target(1, _motion_frame, body_scale, delta), feet)
+	if _motion.get_script()==MOTION:
+		var drop:float=_motion.pelvis_drop(_motion_frame,body_scale,_left_foot.global_position,_right_foot.global_position)
+		if drop!=.0:_hip_target.global_position.y-=drop
+		# Let the authored lean drive the visible shoulders during a
+		# stride. Otherwise the torso can jump up to the fixed camera
+		# height in the one tick when neither leg has a foot down.
+		if _motion._stance>.0:
+			var neck:Vector3=_motion.point("Head",_motion_frame,body_scale)-Vector3.UP*drop
+			_head_target.global_position=_head_target.global_position.lerp(neck,_motion._stance)
 	var animated_legs := feet > .5
 	_body_ik.knee_hints = {"left": _motion.point("LeftLowerLeg", _motion_frame, body_scale),
 		"right": _motion.point("RightLowerLeg", _motion_frame, body_scale)} if animated_legs else {}
 	_body_ik.leg_stretch = not animated_legs
+	if state.get("seat") is Vector3 and _motion.seated>.0:
+		_seated_gaze(state.seat,body_yaw,body_scale,_motion.seated)
+	if seated_guest!=null:seated_guest.place(self)
+
+
+## Desktop only. The seated hips and the shoulders are oriented by
+## the seat. Rotating the standing eye offset down through 70 degrees
+## put the base of his skull behind his collar while his chin turned
+## forwards. Keep the head over the collar, share the look with the
+## torso, and let the camera look past the character's range.
+func _seated_gaze(at:Vector3,heading:float,size:float,amount:float)->void:
+	var root:=Basis(Vector3.UP,heading)
+	var current:Transform3D=_head_target.global_transform
+	var look:=root.inverse()*current.basis*REST_FACING.inverse()
+	if not look.is_finite() or not at.is_finite():return
+	var tilt:=asin(clampf(-look.z.y,-1.,1.))
+	var yaw:=clampf(atan2(-look.x.z,look.x.x),-1.12,1.12)
+	var nod:=clampf(.5*tilt,-.423,.31)
+	var forward:=smoothstep(0.,1.12,-tilt)
+	var side:=sin(yaw)
+	var down:=smoothstep(1.09,1.49,-tilt)
+	var anchor:=Vector3(.042*side*forward,.733+.009*forward,.017+.064*forward+.052*down)
+	var wanted:=Transform3D(root*Basis.from_euler(Vector3(nod,yaw*.81,0.))*REST_FACING,at+root*(anchor*size))
+	_head_target.global_transform=_blend_frame(current,wanted,smoothstep(.08,1.,amount))
 
 static func _blend_frame(from: Transform3D, to: Transform3D, weight: float) -> Transform3D:
 	if weight >= 1.0: return to
@@ -849,6 +874,12 @@ func motion_amount() -> float:
 ## Animated resting hand as a desktop presentation hand marker (the IK target is
 ## marker * hand offset). Null while no animation runs.
 func motion_hand_marker(side: String) -> Variant:
+	var marker:Variant=_ordinary_hand_marker(side)
+	if seated_guest!=null and marker is Transform3D:return seated_guest.resting_hand(side,marker)
+	return marker
+
+
+func _ordinary_hand_marker(side: String) -> Variant:
 	if _motion == null or float(_motion.amount) <= 0.0: return null
 	if FRAME_TRIM:
 		var i := 0 if side == "left" else 1
@@ -899,6 +930,7 @@ func _apply_couch_targets(head: Transform3D, body_scale: float) -> void:
 		# lowering them to the room floor would put the shins through the extended mattress.
 		var sitting: Vector3 = couch_rest_frame.global_position + forward * 0.52 + Vector3.UP * 0.10 + frame.x * side * feet_spread * body_scale
 		foot.global_transform = Transform3D(yaw, sitting.lerp(at, amount))
+	if bed_pose!=null:bed_pose.support(self)
 
 ## Hold both grips for two seconds while standing straight: that eye height
 ## becomes standing, saved for next launch (dev, 2026-09-07: "calibrate
@@ -964,8 +996,10 @@ func save_height_calibration(value: float) -> bool:
 	calibration_message = "Height saved: %.2f m eye level." % value
 	# The player's own rig: the measurement is Anon's height too (Settings, World tab), shown in
 	# feet and inches; the 12 cm crown above the eye matches Settings.anon_eye_height_m.
+	# Preview rigs can calibrate in memory while detached from the player's tree.
+	if calibration_path.is_empty() or not is_inside_tree(): return true
 	var settings := get_node_or_null("/root/Settings")
-	if not calibration_path.is_empty() and settings != null and settings.has_method("anon_eye_height_m"):
+	if settings != null and settings.has_method("anon_eye_height_m"):
 		settings.call("set_value", "player/height_cm", (value + 0.12) * 100.0)
 	return true
 
@@ -989,18 +1023,23 @@ func _follows_chosen_height() -> bool:
 ## First tracked frame: a stored choice wins over a saved headset measurement (which also stores
 ## one since 2026-11-03); with neither, the tallest-steady estimate stays.
 func _first_chosen_height() -> void:
+	if not is_inside_tree(): return
 	_chosen_height_checked = true
+	if not _follows_chosen_height(): return
 	var settings := get_node_or_null("/root/Settings")
-	if _follows_chosen_height() and settings != null and settings.has_method("is_chosen") and bool(settings.call("is_chosen", "player/height_cm")):
+	if settings != null and settings.has_method("is_chosen") and bool(settings.call("is_chosen", "player/height_cm")):
 		_use_chosen_height()
 
 func _use_chosen_height() -> void:
+	if not is_inside_tree(): return
 	var settings := get_node_or_null("/root/Settings")
 	if settings == null or not settings.has_method("anon_eye_height_m"): return
 	standing_eye_height = float(settings.call("anon_eye_height_m"))
 	height_calibrated = true
 
 func _on_setting_changed(key: String) -> void:
+	if is_inside_tree() and key in [EXPRESSIONS.MODEL,EXPRESSIONS.SYMBOL]:
+		appearance.select(self,_skeleton,get_node_or_null("/root/Settings"))
 	if key == "player/height_cm" and _follows_chosen_height(): _use_chosen_height()
 
 

@@ -3,6 +3,8 @@ extends RefCounted
 ## there), labelled landmarks, town buildings, painted hot spots and world regions.
 ## Ids are stable strings the LLM can repeat; `resolve()` turns one into a point.
 const HOUSE_KIND := "house"
+## The streets of Cloudsdale climb about one metre in this many.
+const SKY_GRADE := 3.7
 const TOWN_BUILDINGS := {"town_hall": "Horseville Town Hall", "sugarcube_corner": "Sugarcube Corner"}
 ## The river bridges. Their scenery label is the shared word "bridge", which the build step
 ## leaves out of ai_observable, so they are listed here by node name (tools/rnl_scenery/plan.py).
@@ -12,7 +14,8 @@ const MARKET_STALL := "Town/Market/kiosk_01_02"
 ## the homestead, not to the region's map spawn (Sweet Apple Acres' is ~1 km east of the barn the
 ## Apples live by, so AJ, Apple Bloom and Purple Smart walked the opposite way; player report
 ## 2026-10-28). "alt" adds the words ponies use for it ("the farm", "the orchard").
-const REGION_HOMESTEADS := {"sweet_apple_acres": {"landmark": "landmark:appleacres_barned_01", "alt": "farm orchard apple farm"}}
+const HOMES := preload("res://world/navigation/homesteads.gd")
+const REGION_HOMESTEADS := HOMES.SITES
 ## Scenery that shares one name gets its own (thread 43716663, 2026-11-16: Applesack's "the windmill"
 ## was the Apples' one, both were labelled "Windmill", and every walk went to Carrot Top's). Keyed by
 ## scenery id; the place id ("landmark:windmill_01") stays, so saves, day tables and meetings keep it.
@@ -54,14 +57,26 @@ static func _refresh_index(tree: SceneTree) -> void:
 	for home: Node3D in tree.get_nodes_in_group("house_interiors"):
 		if not home.is_inside_tree(): continue
 		var names: Array = []
+		var residents:=PackedStringArray()
 		if population != null and population.has_method("residents_of"):
-			for id in population.residents_of(home.place_id()): names.append(_pretty(str(id)).split(" ")[0])
+			for id in population.residents_of(home.place_id()):
+				var person:=_pretty(str(id))
+				names.append(person.split(" ")[0])
+				residents.append(person)
 		# The player's own house (arrival_story.gd home, or a partner's he shares) is Anon's.
 		var player_home := str(home.get_meta("reserved_for", "")) == "player" or bool(home.get_meta("shared_player_home", false))
-		if player_home: names.push_front("Anon")
+		var other := bool(home.get_meta("additional_home",false))
+		if other: player_home = false
+		if player_home:
+			names.push_front("Anon")
+			residents.insert(0,"Anon")
 		var label: String = home.label() if names.is_empty() else " and ".join(names) + "'s house"
+		if other: label = "Anon’s " + str(home.label())
 		# "alt" keeps the building's own name (Golden Oak Library) for free-form names.
-		out.append({"id": home.place_id(), "label": label, "alt": home.label() + (" player home" if player_home else ""), "kind": HOUSE_KIND, "position": home.center(), "node": home, "player_home": player_home})
+		# Keep short navigation text. Name resolution also needs the
+		# full resident name to disambiguate one house from another.
+		var lookup:String=label if residents.is_empty() else " and ".join(residents)+"'s house"
+		out.append({"id": home.place_id(), "label": label, "lookup":lookup, "alt": home.label() + (" player home" if player_home else ""), "kind": HOUSE_KIND, "position": home.center(), "node": home, "player_home": player_home})
 	var seen := {}
 	for node: Node in tree.get_nodes_in_group("ai_observable"):
 		if not node is Node3D or not node.is_inside_tree(): continue
@@ -74,9 +89,16 @@ static func _refresh_index(tree: SceneTree) -> void:
 		var at: Vector3 = anchor.global_position if anchor != null and anchor.is_inside_tree() else (node as Node3D).global_position
 		var place := {"id": "landmark:" + id, "label": label, "kind": "landmark", "position": at, "node": node}
 		var own: Dictionary = LANDMARK_NAMES.get(id, {}) if QUALIFY_SHARED_NAMES else {}
+		# Its height is measured on a street in the sky. The land map must not move it.
+		if node.get_meta("exact_place", false):
+			place.exact = true
+			place.town_destination = true
 		if not own.is_empty():
 			place.label = str(own.label); place.alt = str(own.alt); place.shared_label = label
 		out.append(place)
+	# Homes in the sky city that nopony has moved into: reached at the door, at their own height.
+	for home: Dictionary in preload("res://world/cloudsdale/ways.gd").homes(tree):
+		out.append({"id": "landmark:" + home.id, "label": home.label, "kind": "landmark", "position": home.at, "node": home.node, "exact": true})
 	# Generic repeated labels (benches, lamps, fair tents) are not destinations.
 	out = out.filter(func(e): return e.kind != "landmark" or int(seen.get(e.get("shared_label", e.label), 0)) <= 2)
 	if QUALIFY_SHARED_NAMES: _qualify_shared(out)
@@ -97,6 +119,10 @@ static func _refresh_index(tree: SceneTree) -> void:
 				# Meet in the customer aisle, not inside a counter or tent.
 				out.append({"id":"landmark:horseville_market", "label":"Horseville Market", "kind":"landmark",
 					"position":market.to_global(Vector3(0, 0, -4)), "node":market, "open_ground":true})
+			var books:=scenery.get_node_or_null("Town/Market/Bookshop") as Node3D
+			if is_instance_valid(books) and not books.is_queued_for_deletion():
+				out.append({"id":"landmark:bookshop","label":"Bookshop","kind":"landmark",
+					"position":books.to_global(Vector3(0,0,2.03)),"node":books,"open_ground":true,"town_destination":true})
 			for key in BRIDGES:
 				var bridge := scenery.get_node_or_null("Bridges/" + key) as Node3D
 				if bridge != null: out.append({"id": "landmark:" + key, "label": BRIDGES[key], "kind": "landmark", "position": bridge.global_position, "node": bridge})
@@ -105,19 +131,23 @@ static func _refresh_index(tree: SceneTree) -> void:
 	# had no place to walk to).
 	for balloon: Node in tree.get_nodes_in_group("hot_air_balloons"):
 		if balloon is Node3D and balloon.is_inside_tree() and bool(balloon.get("landed")):
+			# Moored at the harbour in the sky city it keeps its height: no meeting point in the valley below.
+			var moored: bool = preload("res://world/cloudsdale/sky_day.gd").aloft((balloon as Node3D).global_position)
 			out.append({"id": "landmark:balloon", "label": "Hot-air balloon", "kind": "landmark",
-				"position": (balloon as Node3D).to_global(Vector3(0, 0, -3.6)), "node": balloon, "open_ground": true})
+				"position": (balloon as Node3D).to_global(Vector3(0, 0, -3.6)), "node": balloon, "open_ground": not moored, "exact": moored})
 			break
+	var approaches:=HOMES.approaches(out)
 	for r: Dictionary in WorldLayout.regions():
 		if int(r.get("phase", 0)) >= 7: continue
-		var spawn := WorldLayout.spawn(str(r.id))
-		var at := Vector3(spawn.x, WorldLayout.center(str(r.id)).y, spawn.y)
+		# WorldLayout.spawn(), center() of this very record; by id they walked the 48 regions four times each.
+		var middle: Array = r.center
+		var spot: Array = r.get("spawn", [])
+		var at := Vector3(float(spot[0]), float(middle[1]), float(spot[1])) if spot.size() >= 2 else Vector3(float(middle[0]), float(middle[1]), float(middle[2]))
 		var entry := {"id": "region:" + str(r.id), "label": str(r.get("name", r.id)), "kind": "region:" + str(r.get("kind", "")), "position": at}
 		var homestead: Dictionary = REGION_HOMESTEADS.get(str(r.id), {})
 		if not homestead.is_empty():
 			entry.alt = str(homestead.alt)
-			for e: Dictionary in out:
-				if e.id == homestead.landmark: entry.position = e.position; break
+			if approaches.has(r.id):entry.position=approaches[r.id]
 		out.append(entry)
 	_cache = out.filter(func(e): return _live_entry(e, tree))
 	_by_id.clear()
@@ -134,6 +164,10 @@ static func _qualify_shared(out: Array) -> void:
 		var key := "".join(name_words(str(e.label)))
 		keys[key] = int(keys.get(key, 0)) + 1
 		if e.kind == "landmark": groups.get_or_add(key, []).append(e)
+	# The places whose name nothing else has. A member of a group below shares its name, so none is in here.
+	var unique: Array = []
+	for e: Dictionary in out:
+		if e.kind in ["landmark", HOUSE_KIND] and int(keys["".join(name_words(str(e.label)))]) == 1: unique.append(e)
 	for key: String in groups:
 		var group: Array = groups[key]
 		if group.size() < 2: continue
@@ -145,8 +179,7 @@ static func _qualify_shared(out: Array) -> void:
 		for e: Dictionary in group:
 			var near := ""
 			var best := INF
-			for other: Dictionary in out:
-				if other in group or other.kind not in ["landmark", HOUSE_KIND] or int(keys.get("".join(name_words(str(other.label))), 0)) != 1: continue
+			for other: Dictionary in unique:
 				var d := Vector3(other.position).distance_to(Vector3(e.position))
 				if d < best: best = d; near = str(other.label)
 			e.shared_label = e.get("shared_label", e.label)
@@ -164,14 +197,70 @@ static func find(tree: SceneTree, id: String) -> Dictionary:
 
 ## Words of a place name, lower case, without punctuation, possessives or filler words.
 const NAME_FILLER := ["the", "a", "an", "to", "at", "of", "in", "on", "by", "near", "my", "your", "our", "her", "his", "s", "place", "landmark", "region"]
+## The answer depends on the text alone. Kept, because the 10 s rebuild and every model tag ask for the
+## same few hundred names again, letter by letter. Callers only read it.
+static var _words: Dictionary = {}
 static func name_words(text: String) -> PackedStringArray:
+	var known: Variant = _words.get(text)
+	if known != null: return known
 	var clean := ""
 	for c: String in text.to_lower().replace("'s", "").replace("’s", ""):
 		clean += c if (c >= "a" and c <= "z") or (c >= "0" and c <= "9") else " "
 	var words := PackedStringArray()
 	for word: String in clean.split(" ", false):
 		if word not in NAME_FILLER: words.append(word)
+	if _words.size() >= 1024: _words.clear()
+	_words[text] = words
 	return words
+
+## A possessive name has two parts. The person alone is never an
+## address. Prefer a matching owner, otherwise allow a single named
+## public landmark such as the town's balloon, never another's property.
+static func _qualified_destination(raw:String)->Dictionary:
+	var text:=raw.to_lower().replace("’","'").replace("_"," ").strip_edges()
+	var pivot:=text.find("'s ")
+	if pivot<=0:return {}
+	var owner:=name_words(text.left(pivot))
+	var tail:=text.substr(pivot+3).strip_edges()
+	var noun:=name_words(tail)
+	if owner.is_empty() or noun.is_empty():return {}
+	return {"owner":owner,"noun":noun,"nested":tail.contains("'s ")}
+
+
+static func _matches_words(words:PackedStringArray,bag:PackedStringArray)->bool:
+	var matches:=true
+	for word:String in words:
+		if not word in bag:
+			matches=false
+			break
+	if matches:return true
+	# Permit split names such as Sugar Cube without matching an
+	# arbitrary substring of a different name.
+	var compact:="".join(words)
+	if compact.length()<5:return false
+	for start in bag.size():
+		if not compact.begins_with(bag[start]):continue
+		var found:=""
+		for i in range(start,bag.size()):
+			found+=bag[i]
+			if found==compact:return true
+			if not compact.begins_with(found):break
+	return false
+
+
+static func _matches_qualified(q:Dictionary,key:String,label:String,bag:PackedStringArray)->bool:
+	if q.nested or not _matches_words(q.noun,bag):return false
+	var named:=_qualified_destination(label)
+	if not named.is_empty():
+		for resident:String in " ".join(named.owner).split(" and ",false):
+			if _matches_words(q.owner,resident.split(" ",false)):return true
+		return false
+	if _matches_words(q.owner,bag):return true
+	if not key.begins_with("landmark:"):return false
+	var slug:="".join(name_words(key.trim_prefix("landmark:")))
+	var noun:="".join(q.noun)
+	return noun==slug or noun=="".join(name_words(label))
+
 
 ## The listed place id a free-form name means, or "" (dev 2026-10-15: models write
 ## [go_to: Sugarcube Corner] or [go_to: balloon] instead of the exact id, and the tag was dropped
@@ -191,6 +280,7 @@ static func match_name(raw: String, ids: Array, labels: Dictionary, refuse_ambig
 	var words := name_words(lowered.trim_prefix("landmark:").trim_prefix("region:").replace("_", " "))
 	if words.is_empty(): return ""
 	var compact := "".join(words)
+	var qualified:=_qualified_destination(wanted)
 	var bags := {}
 	var shared := {}
 	for id: Variant in ids:
@@ -215,8 +305,12 @@ static func match_name(raw: String, ids: Array, labels: Dictionary, refuse_ambig
 		for word: String in words:
 			if bag.has(word):
 				score += 1.0 / float(shared.get(word, 1)); matched += 1
-		var label_compact := "".join(name_words(str(labels.get(key, ""))))
+		var label:=str(labels.get(key,""))
+		var label_compact := "".join(name_words(label))
 		if not label_compact.is_empty() and compact == label_compact: score += 10.0
+		elif not qualified.is_empty():
+			if not _matches_qualified(qualified,key,label,bag):continue
+			score+=.5
 		elif matched * 2 < words.size():
 			if compact.length() < 5 or not (compact in "".join(bag)): continue
 			score += .5
@@ -268,7 +362,11 @@ static func prompt_lines(tree: SceneTree, from: Vector3, local_limit := 30) -> A
 	var regions: Array = []
 	var home_lines: Array = []
 	for e: Dictionary in entries(tree):
+		# A street in the sky is not near anypony on the land straight below it.
+		if not e.kind.begins_with("region") and preload("res://world/cloudsdale/sky_day.gd").aloft(e.position) != preload("res://world/cloudsdale/sky_day.gd").aloft(from): continue
 		var distance := Vector2(e.position.x - from.x, e.position.z - from.z).length()
+		# In the sky city two streets can lie over each other: count the walk up or down as well.
+		if e.get("exact", false) or e.kind == HOUSE_KIND and preload("res://world/cloudsdale/sky_day.gd").aloft(from): distance = maxf(distance, absf(e.position.y - from.y) * SKY_GRADE)
 		var line := "%s = %s (%s, ~%d m)" % [e.id, e.label, e.kind, roundi(distance)]
 		if e.kind.begins_with("region"): regions.append([distance, line])
 		else: local.append([distance, line, bool(e.get("town_destination", false)) and distance <= 500.0])

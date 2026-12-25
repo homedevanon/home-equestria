@@ -12,6 +12,7 @@ const IDENTITY := preload("res://world/inventory/item_identity.gd")
 const TAGS := preload("res://world/inventory/item_tags.gd")
 ## Finished paintings are "art:<id>" (world/painting/painting_registry.gd); their scene and icon
 ## scripts load only where a painting exists.
+const SEWN := preload("res://world/customization/thread/piece.gd")
 const POTTERY := preload("res://world/pottery/vase_code.gd")
 const PAINTINGS := preload("res://world/painting/painting_registry.gd")
 const ART_SCENE := "res://world/painting/art_item.tscn"
@@ -20,6 +21,9 @@ static var _icons: Dictionary = {}
 const BOOK_SCENE := "res://world/books/book_item.tscn"
 const BOOK_STACK := 16
 const ITEMS := {
+	"garden-bluebell": {"name": "Bluebell posy", "description": "A little bunch of bluebells. Picked in the garden at Sweet Apple Acres.", "stack": 4, "scene": "res://world/props/farm/garden-bluebell.tscn"},
+	"garden-poppy": {"name": "Poppy posy", "description": "A few bright scarlet poppies. Picked in the garden at Sweet Apple Acres.", "stack": 4, "scene": "res://world/props/farm/garden-poppy.tscn"},
+	"garden-daisy": {"name": "Daisy posy", "description": "White daisies with golden centres. Picked in the garden at Sweet Apple Acres.", "stack": 4, "scene": "res://world/props/farm/garden-daisy.tscn"},
 	"spray-bottle": {"name": "Water spray bottle", "description": "Aim and squeeze trigger / click to spray plain water.", "stack": 1},
 	"notebook": {"name": "Notebook", "description": "A small notebook for a day in Equestria.", "stack": 1},
 	"photo-journal": {"name": "Photo journal", "description": "Every photo you take lands here. Open it to look through them; hold the click or trigger on one to print it for 1 bit.", "stack": 1},
@@ -29,6 +33,7 @@ const ITEMS := {
 	# their own scene outside world/inventory/assets/.
 	"coal": {"name": "Lump of coal", "description": "Hold it to a snowman's face for an eye, or to its middle for a button.", "stack": 16, "scene": "res://world/props/seasons/coal.tscn"},
 	"stick": {"name": "Stick", "description": "A bare twig. Hold it to a snowman's side for an arm.", "stack": 8, "scene": "res://world/props/seasons/stick.tscn"},
+	"snow-shovel": {"name": "Snow shovel", "description": "Clear a strip of snow. Hold left click and move, or push the blade in VR. New snow will fill the path.", "stack": 1, "scene": "res://world/inventory/assets/snow-shovel.tscn"},
 	"rake": {"name": "Leaf rake", "description": "Drag it through scattered leaves to rake them back into a pile. Desktop: hold click and sweep.", "stack": 1, "scene": "res://world/props/seasons/rake.tscn"},
 	# Every world's way to throw things away (world/inventory/assets/rubbish_bucket_item.gd).
 	"rubbish-bucket": {"name": "Rubbish bucket", "description": "Set it down; at home it stands where you place it. Drop or throw a thing into it to throw it away for good.", "stack": 1},
@@ -75,13 +80,19 @@ static func is_book(id: String) -> bool:
 	return id.begins_with("book:") and id.substr(5).is_valid_int()
 static func canonical(id: String) -> String:
 	return IDENTITY.canonical(id)
+## Something the player drew ("figment:<id>", world/figments/shelf.gd). The id format only.
+const FIGMENTS := "res://world/figments/shelf.gd"
+static func is_figment(id: String) -> bool:
+	return id.begins_with("figment:") and id.length() <= 56 and id.substr(8).is_valid_identifier()
 ## The id format only; a painting whose file is missing is still a painting.
 static func is_art(id: String) -> bool:
 	return PAINTINGS.is_art(id)
 static func has(id: String) -> bool:
 	id = canonical(id)
-	return ITEMS.has(id) or is_book(id) or FOOD.has(id) or SHOP.has(id) or is_art(id) or is_letter(id) or POTTERY.valid(id)
+	return ITEMS.has(id) or is_book(id) or FOOD.has(id) or SHOP.has(id) or is_art(id) or is_letter(id) or POTTERY.valid(id) or SEWN.valid(id) or is_figment(id)
 static func stack(id: String) -> int:
+	# A drawn thing is always one of a kind. A save is checked on a worker, which must not open drawings.
+	if is_figment(id): return 1
 	return int(definition(id).get("stack", 1))
 static func definition(id: String) -> Dictionary:
 	id = canonical(id)
@@ -89,7 +100,9 @@ static func definition(id: String) -> Dictionary:
 	if ITEMS.has(id): return ITEMS[id]
 	if SHOP.has(id): return SHOP.definition(id)
 	if is_letter(id): return _letter_definition(id)
+	if is_figment(id): return (load(FIGMENTS) as Script).definition(id)
 	if POTTERY.valid(id): return POTTERY.description(id)
+	if SEWN.valid(id): return SEWN.definition(id)
 	if is_art(id):
 		if PAINTINGS.is_photo(PAINTINGS.art_id(id)):
 			return {"name": "Photo", "description": "A photo you took. Click to look at it. Hang it at home, give it to a pony or show it to one.", "stack": 1, "art": true}
@@ -105,7 +118,9 @@ static func scene(id: String) -> PackedScene:
 	if is_book(id): return load(BOOK_SCENE)
 	if is_letter(id): return load(LETTER_SCENE) as PackedScene
 	if is_art(id): return load(ART_SCENE) as PackedScene
+	if is_figment(id): return load("res://world/figments/figment_item.tscn") as PackedScene
 	if POTTERY.valid(id): return load("res://world/pottery/vase.tscn") as PackedScene
+	if SEWN.valid(id): return load("res://world/customization/thread/parcel.tscn") as PackedScene
 	if FOOD.has(id): return FOOD.scene(id)
 	if SHOP.has(id): return SHOP.scene(id)
 	if ITEMS.has(id) and (ITEMS[id] as Dictionary).has("scene"): return load(str(ITEMS[id].scene)) as PackedScene
@@ -117,6 +132,7 @@ static func icon(id: String) -> Texture2D:
 	id = canonical(id)
 	if is_book(id): return LIBRARY.icon(id)
 	if is_letter(id): return _letter_icon()
+	if is_figment(id): return (load(FIGMENTS) as Script).icon(id)
 	if is_art(id):
 		var art: Script = load(ART_SCRIPT) as Script
 		return art.call("icon", PAINTINGS.art_id(id)) as Texture2D if art != null else null

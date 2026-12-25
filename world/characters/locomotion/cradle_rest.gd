@@ -309,7 +309,7 @@ func _awake_spot(bed: Node3D, own: bool, spot: Transform3D) -> Dictionary:
 	var house: Node3D = bed.get_meta("house") if bed.has_meta("house") and is_instance_valid(bed.get_meta("house")) else null
 	if house == null: house = load("res://world/buildings/house_interior.gd").at(pony.get_tree(), bed.global_position)
 	if house == null or not house.has_method("bed_rest"): return {}
-	var key: String = load("res://world/life/night_rest.gd").bed_key_for(house, bed)
+	var key: String = BED_SLOT.bed_key_for(house, bed)
 	if key == "\n": return {}
 	if not own: spot = BED_FIT.fit_actor(bed, house.bed_rest(key), pony)
 	return {"bed": bed, "own": own, "spot": spot, "owner": "", "awake": true, "house": house, "key": key}

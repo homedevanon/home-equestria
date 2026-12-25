@@ -28,9 +28,8 @@ var reason := ""
 
 ## The dish for a step: its table item ("carrot pancakes") by recipe name, else one per pony and day.
 static func dish(step: Dictionary, pony: String, day: int) -> String:
-	var wanted := str(step.get("item", "")).to_lower()
-	for recipe: Dictionary in RECIPES.RECIPES:
-		if str(recipe.name).to_lower() == wanted: return str(recipe.output)
+	var wanted:=str(step.get("item","")).strip_edges()
+	if not wanted.is_empty():return str(RECIPES.for_plan(wanted).get("output",""))
 	var pick := absi(hash("cook:%s:%d" % [pony, day])) % RECIPES.RECIPES.size()
 	return str(RECIPES.RECIPES[pick].output)
 
@@ -55,6 +54,9 @@ static func stove_front(stove: Node3D) -> Vector3:
 	return at
 
 func start(ctx: Dictionary) -> bool:
+	if dish(ctx.step,str(ctx.id),int(ctx.get("day",0))).is_empty():
+		reason="Unknown dish"
+		return false
 	var population: Node = ctx.get("population")
 	_house = population.call("home_house", str(ctx.id)) if is_instance_valid(population) and population.has_method("home_house") else null
 	if not is_instance_valid(_house): reason = "No home"; return false
@@ -98,6 +100,7 @@ func tick(ctx: Dictionary, delta: float) -> String:
 			if seconds < _stay: return "running"
 			_stop_sizzle(ctx)
 			meal = dish(ctx.step, str(ctx.id), int(ctx.get("day", 0)))
+			if meal.is_empty():return "failed"
 			var stations: Node = STATIONS.of(ctx.tree)
 			if stations != null: stations.note_made("home_cooker", str(ctx.id), [meal], "", "made")
 			return "done"
@@ -130,4 +133,6 @@ func release(ctx: Dictionary) -> void:
 static func offscreen(ctx: Dictionary) -> void:
 	var stations: Node = STATIONS.of(ctx.get("tree"))
 	if stations == null: return
-	stations.note_made("home_cooker", str(ctx.get("id", "")), [dish(ctx.get("step", {}), str(ctx.get("id", "")), int(ctx.get("day", 0)))], "", "made")
+	var who:=str(ctx.get("id",""))
+	var food:=dish(ctx.get("step",{}),who,int(ctx.get("day",0)))
+	if not food.is_empty():stations.note_made("home_cooker",who,[food],"","made")

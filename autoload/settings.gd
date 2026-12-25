@@ -9,7 +9,7 @@ signal changed(key: String)
 
 const PATH := "user://settings.cfg"
 const INPUT_PATH := "user://input.cfg"
-const PACKS := "res://tools/build/packs.gd"
+const PACKS := "res://world/update/resource_packs.gd"
 ## "Start in VR" lives in user://launch.cfg (world/launch_config.gd), which project.godot
 ## reads before any script runs; it is not stored in settings.cfg.
 const LAUNCH := "res://world/launch_config.gd"
@@ -127,7 +127,9 @@ const DEFAULTS := {
 	"access/caption_opacity": 65,
 	"access/ui_scale": 100,
 	"access/reduced_motion": false,
-	"ai/freeze_while_talking": true,
+	"appearance/anon_body": "expressions",
+	"appearance/anon_expression": "neutral",
+	"ai/freeze_while_talking": false,
 	"ai/freeze_while_thinking": false,
 	"ai/freeze_effect": false,
 	# Second look (bond_rules.gd SECOND_LOOK_KEY, design section 9): "off" or "on". Only the player
@@ -135,6 +137,10 @@ const DEFAULTS := {
 	"ai/second_look": "off",
 	# Plain speech (world/ai/slop_check.gd, after stop-slop; dev 2026-12-06). Off by default.
 	"ai/stop_slop": false,
+	# When a pony's HoofScript (or a figment's) cannot run: "off" does nothing, "ask" shows a small
+	# message with Try again (world/ui/retry_notice.gd), "auto" asks the AI again by itself, five
+	# tries at most (world/companions/program_retry.gd, dev 2026-12-24).
+	"ai/hoofscript_retry": "ask",
 	"reading/paper": "cream",
 	"reading/font": "literata",
 	"reading/size": 26,
@@ -237,6 +243,9 @@ const SPECS := {
 	"access/reduced_motion": {"type": "bool", "labels": ["Off", "On"]},
 	# Time stops while Anon talks (world/ai/talk_freeze.gd, dev 2026-10-29).
 	"ai/stop_slop": {"type": "bool", "labels": ["Off", "On"], "note": "a hit costs one rewrite"},
+	"ai/hoofscript_retry": {"type": "choice", "options": [["off", "Do nothing"], ["ask", "Ask me"], ["auto", "Retry automatically"]], "note": "every retry is one more AI request"},
+	"appearance/anon_body": {"type":"choice", "options":[["expressions","New Anon"],["classic","Old Anon"]]},
+	"appearance/anon_expression": {"type":"choice", "options":[["neutral","Question mark"],["skeptical","Skeptical"],["angry","Angry"],["sad","Sad"],["surprised","Surprised"],["none","No picture"],["hands","Hand gestures"]], "note":"Anon Expressions in mirrors"},
 	"ai/freeze_while_talking": {"type": "bool", "labels": ["Off", "On"]},
 	"ai/freeze_while_thinking": {"type": "bool", "labels": ["Off", "On"], "note": "slow local models"},
 	"ai/freeze_effect": {"type": "bool", "labels": ["Off", "On"]},
@@ -255,13 +264,16 @@ const SPECS := {
 const BINDABLE := [["Move forward", "move_forward"], ["Move back", "move_back"], ["Move left", "move_left"],
 	["Move right", "move_right"], ["Sprint", "move_sprint"], ["Jump / fly up", "move_jump"], ["Push to talk", "voice_talk"],
 	["Walk (tap to toggle)", "move_walk"], ["Turn carried pony", "carry_turn"], ["Get up / stay awake", "stand_up"],
-	["Auto-run (tap to toggle)", "auto_run"], ["Type to a pony", "chat_open"]]
+	["Auto-run (tap to toggle)", "auto_run"], ["Type to a pony", "chat_open"],
+	["Try a failed action again / stop", "ai_retry"], ["Show why it failed", "ai_why"]]
 ## Actions the game creates itself with these default keys (not in project.godot's [input]): the
 ## playtester's walk toggle and carry turn, and getting up (2026-10-24, made rebindable). Auto-run
 ## (M-INP-07) sits on NumLock, the usual auto-run key, which nothing else in the game uses.
 ## Typing to a pony (world/ui/chat_box.gd): Enter by default again, rebindable (dev 2026-12-04, after
-## 0.3.3 moved it to Y unannounced and a player found typing "broken").
-const CODE_ACTIONS := {"move_walk": KEY_ALT, "carry_turn": KEY_B, "stand_up": KEY_Q, "auto_run": KEY_NUMLOCK, "chat_open": KEY_ENTER}
+## 0.3.3 moved it to Y unannounced and a player found typing "broken"). The keys of the message after
+## a failed HoofScript (world/ui/retry_notice.gd) lie beside the five quick slots.
+const CODE_ACTIONS := {"move_walk": KEY_ALT, "carry_turn": KEY_B, "stand_up": KEY_Q, "auto_run": KEY_NUMLOCK, "chat_open": KEY_ENTER,
+	"ai_retry": KEY_6, "ai_why": KEY_7}
 ## Page rows: [label, key]. "bind:<action>" is a key capture, "action:<id>" a button.
 const TABS := [
 	["AI Settings", []],
@@ -277,13 +289,13 @@ const TABS := [
 		["Move forward", "bind:move_forward"], ["Move back", "bind:move_back"], ["Move left", "bind:move_left"], ["Move right", "bind:move_right"],
 		["Sprint", "bind:move_sprint"], ["Sprint key", "controls/sprint_toggle"], ["Jump / fly up", "bind:move_jump"], ["Push to talk", "bind:voice_talk"],
 		["Walk (tap to toggle)", "bind:move_walk"], ["Auto-run (tap to toggle)", "bind:auto_run"], ["Turn carried pony", "bind:carry_turn"], ["Get up / stay awake", "bind:stand_up"],
-		["Type to a pony", "bind:chat_open"], ["Reset keys to defaults", "action:reset_bindings"], ["Controls map", "action:controls_map"]]],
+		["Type to a pony", "bind:chat_open"], ["Try a failed action again / stop", "bind:ai_retry"], ["Show why it failed", "bind:ai_why"], ["Reset keys to defaults", "action:reset_bindings"], ["Controls map", "action:controls_map"]]],
 	["Controls map", []],
 	["VR comfort", [["Start in VR", "vr/start_mode"], ["Play style", "vr/seated"], ["Turning", "vr/turn_mode"], ["Snap angle", "vr/snap_angle"], ["Smooth turn speed", "vr/turn_speed"], ["Movement stick", "vr/move_hand"],
 		["Measure my height now", "action:measure_height"], ["Forget measured height", "action:forget_height"]]],
 	["Audio", [["Master volume", "audio/master"], ["Voice volume", "audio/voice"], ["Effects volume", "audio/sfx"], ["Ambience volume", "audio/ambience"], ["Flight wind volume", "audio/wind"], ["Music volume", "audio/music"], ["Pony voices", "voice/tts"], ["Ponese syllables", "voice/ponese_syllables"]]],
 	["World", [["Day length (time speed)", "world/day_length_minutes"], ["Season length", "world/season_days"], ["Title screen view", "title/view"], ["Rain & snow frequency", "world/weather_frequency"], ["Opening", "world/opening"], ["Anon's height (your real height)", "player/height_cm"], ["Pony size", "ponies/size"],
-		["Relationship pace", "relationship/pace"], ["Second look", "ai/second_look"], ["Plain speech (stop-slop)", "ai/stop_slop"], ["Boop Makes Mares Horny", "ponies/boop_makes_mares_horny"],
+		["Relationship pace", "relationship/pace"], ["Second look", "ai/second_look"], ["Plain speech (stop-slop)", "ai/stop_slop"], ["When a HoofScript fails", "ai/hoofscript_retry"], ["Boop Makes Mares Horny", "ponies/boop_makes_mares_horny"],
 		["Ponies freeze while I talk or type", "ai/freeze_while_talking"], ["A pony freezes while she thinks", "ai/freeze_while_thinking"], ["Time-stop look (vignette, slow sound)", "ai/freeze_effect"], ["Summon the Great Evil", "action:spawn_barbiepone"]]],
 	# The population manager (world/ui/population/population_window.gd); its tab button opens the window.
 	["Who lives where", [["Choose who lives where", "action:population_manager"]]],
@@ -293,6 +305,8 @@ const TABS := [
 	["Updates", [["Check for new versions", "updates/check"], ["Builds", "updates/channel"]]],
 	# Hidden until unlocked (world/ui/settings_page.gd _build_debug).
 	["Debug", []],
+	["Lorebooks", []],
+	["Appearance", [["Anon model","appearance/anon_body"], ["New Anon's expression","appearance/anon_expression"]]],
 ]
 ## Shadow tiers the "Shadows" row selects on top of the quality preset (Quality.user_overrides).
 const SHADOW_TIERS := {
@@ -348,8 +362,23 @@ var debug_console: Node
 ## patch pack's copy of it would never run: Quality, created next, hands the node the mounted
 ## copy when it carries REVISION (autoload/quality.gd _adopt_patched_settings). That copy's
 ## _init must not mount the packs or boot the mods again (PACKS_MOUNTED).
-const REVISION := 6
+const REVISION := 7
 const PACKS_MOUNTED := &"home_equestria_packs_mounted"
+
+
+## Respect a player who already switched the preview off. Remove the
+## obsolete preference only after its new home has persisted that choice.
+func _migrate_figments() -> void:
+	const BUNDLES := preload("res://world/modding/bundled_mods.gd")
+	var old := ConfigFile.new()
+	if old.load(PATH) != OK or not old.has_section_key("story", "figments"): return
+	if old.get_value("story", "figments") == false:
+		var saved := ConfigFile.new()
+		if FileAccess.file_exists(BUNDLES.SETTINGS) and saved.load(BUNDLES.SETTINGS) != OK: return
+		BUNDLES.set_on("figments", true, false)
+		if BUNDLES.is_on("figments", true): return
+	old.erase_section_key("story", "figments")
+	old.save(PATH)
 
 
 func _init() -> void:
@@ -357,8 +386,9 @@ func _init() -> void:
 	preload("res://world/update/nightly_folder.gd").copy_once()
 	if Engine.has_meta(PACKS_MOUNTED): return
 	# Exported builds: data packs beside the executable, before anything reads res:// from
-	# them (tools/build/packs.gd; a no-op in source runs).
+	# them (world/update/resource_packs.gd; a no-op in source runs).
 	if ResourceLoader.exists(PACKS): (load(PACKS) as Script).call("load_extra_packs")
+	_migrate_figments()
 	# Mods load after the game's packs and before any other game script (world/modding/mod_loader.gd).
 	preload("res://world/modding/mod_loader.gd").boot()
 	_register_mip_loader()
@@ -384,21 +414,28 @@ func _register_mip_loader() -> void:
 	if quest != null and bool(quest.call("cut", &"mip_drop_always")):
 		base = "Quest"
 		drop = maxi(drop, 1)
+	# Per-process option for a desktop sharing VRAM with local speech
+	# or inference. Never writes a different saved quality preset.
+	var shared_gpu := "--shared-vram" in OS.get_cmdline_user_args()
+	if shared_gpu:
+		drop = maxi(drop,1)
+		base = "Shared GPU"
 	if drop <= 0: return
 	var loader: ResourceFormatLoader = load("res://autoload/texture_mip_loader.gd").new()
 	loader.drop = drop
-	if quest != null and bool(quest.call("cut", &"mip_keep_readable")): loader.keep_full = loader.QUEST_KEEP_FULL
+	if shared_gpu or (quest != null and bool(quest.call("cut", &"mip_keep_readable"))): loader.keep_full = loader.QUEST_KEEP_FULL
 	ResourceLoader.add_resource_format_loader(loader, true)
 	print("[settings] %s tier: imported textures load %d mip level(s) down" % [base, drop])
 
 
-## Takes gameplay keys out of the InputMap while a text field has focus (world/ui/typing_guard.gd).
+var _tree_crowns := preload("res://world/performance/tree_crowns.gd").new()
+## Takes gameplay keys out of the InputMap while a text field has focus (autoload/typing_guard.gd).
 var typing_guard: Node
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	typing_guard = preload("res://world/ui/typing_guard.gd").new(); typing_guard.name = "TypingGuard"
+	typing_guard = preload("res://autoload/typing_guard.gd").new(); typing_guard.name = "TypingGuard"
 	add_child(typing_guard)
 	# A patch pack's adopted copy of this script (REVISION) on a base without copy_once() in _init.
 	preload("res://world/update/nightly_folder.gd").copy_once()
@@ -503,6 +540,7 @@ static func validate(key: String, value: Variant) -> Variant:
 			var names: Array = []
 			for item: Variant in value:
 				var text := str(item)
+				if key == "voice/old_voices": text = preload("res://world/names/id_alias.gd").pony_id(text)
 				if not text.is_empty() and not names.has(text): names.append(text)
 			names.sort()
 			return names
@@ -843,36 +881,10 @@ func frames_ahead_on() -> bool:
 ## Standard writes the engine default back. Desktop only for the pre-pass: Quest's renderer has none.
 func apply_tree_crowns() -> void:
 	var mode := str(get_value("video/tree_crowns"))
-	RenderingServer.global_shader_parameter_set(&"vegetation_classic_crowns", mode in ["classic", "safe"])
-	_swap_leaf_shader(mode in ["classic", "safe"])
+	_tree_crowns.apply(mode in ["classic", "safe"])
 	if DisplayServer.get_name() == "headless" or OS.has_feature("editor") or OS.has_feature("android"): return
 	var err := write_tree_crowns_launch(mode)
 	if err != OK: push_warning("[settings] could not write the depth pre-pass to launch.cfg: %s" % error_string(err))
-
-## [72] The global above only changes spring, so in summer "classic" and "safe" drew exactly what
-## Standard drew (board card 72: "the tree-crown settings seemingly do nothing"). They now also put
-## the 0.3.0 leaf shader (leaves_classic.gdshader, the source players confirmed draws on AMD Windows)
-## into the shared leaves.gdshader resource. Every leaf material shares that one Shader, and this
-## autoload keeps it loaded, so later-loaded trees get the same code. The copies made from the leaf
-## code (impostor fade band, town tree shadows) sit in static caches keyed by this Shader, so they
-## follow only at the next game start: hence "(restart)" on the label.
-const LEAF_SHADER_PATH := "res://world/terrain/kits/grassy_fields/leaves.gdshader"
-const CLASSIC_LEAF_SHADER_PATH := "res://world/terrain/kits/grassy_fields/leaves_classic.gdshader"
-var _leaf_shader: Shader
-var _leaf_shader_standard_code := ""
-
-func _swap_leaf_shader(classic: bool) -> void:
-	if _leaf_shader == null:
-		if not classic: return
-		_leaf_shader = load(LEAF_SHADER_PATH) as Shader
-		if _leaf_shader == null: return
-		_leaf_shader_standard_code = _leaf_shader.code
-	var want := _leaf_shader_standard_code
-	if classic:
-		var source := load(CLASSIC_LEAF_SHADER_PATH) as Shader
-		if source == null: return
-		want = source.code
-	if _leaf_shader.code != want: _leaf_shader.code = want
 
 ## The launch.cfg half of "Tree crowns" (static so tools/seasons/test_tree_crowns_setting.gd can run it
 ## on a scratch file). A player who never chose Safe keeps a launch.cfg without the key (the engine

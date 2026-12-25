@@ -9,7 +9,7 @@ extends SkeletonModifier3D
 ##
 ## Targets are plain Node3D markers, driven every frame by anon_body.gd.
 
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 ## Rollback (2026-11-18): false records every bone write of a solve for the replay, as before.
 ## Measured before: 11 µs a frame for _process_modification -> _modification_step (script profiler,
 ## town street, ~470 FPS), mostly the replay's set_bone_pose calls on frames between physics ticks.
@@ -277,8 +277,12 @@ func _script_modification_step() -> void:
 		var pole_dir: Vector3 = (hip_t.basis * (limb[4] as Vector3)).normalized()
 		if is_arm:
 			var shoulder: Vector3 = skel.get_bone_global_pose(upper).origin
+			var support := Vector3.ZERO
+			if not knee_hints.is_empty():
+				var hint: Variant = knee_hints.get("left_elbow" if upper == _limbs[0][0] else "right_elbow")
+				if hint is Vector3 and (hint as Vector3).is_finite(): support = to_skel * hint - shoulder
 			pole_dir = _arm_pole(upper, shoulder, target_t, hip_t.basis,
-				signf((limb[4] as Vector3).x), delta)
+				signf((limb[4] as Vector3).x), delta, support)
 		else:
 			var hint: Variant = knee_hints.get("left" if upper == _limbs[2][0] else "right")
 			if hint is Vector3 and (hint as Vector3).is_finite():
@@ -371,7 +375,7 @@ func _solve_tracked_arm(skel:Skeleton3D,upper:int,lower:int,leaf:int,
 ## back-of-hand contribution lets pronation influence the elbow without letting
 ## a controller twist flip the whole arm. Targets already include hand offsets.
 func _arm_pole(key: int, shoulder: Vector3, target: Transform3D,
-		hip_basis: Basis, outward_sign: float, delta: float) -> Vector3:
+		hip_basis: Basis, outward_sign: float, delta: float, support := Vector3.ZERO) -> Vector3:
 	var axis: Vector3 = target.origin - shoulder
 	if axis.length_squared() < 0.000001:
 		axis = _arm_axes.get(key, hip_basis.z)
@@ -380,6 +384,9 @@ func _arm_pole(key: int, shoulder: Vector3, target: Transform3D,
 	var outward := hip_basis.x * outward_sign
 	var back := -hip_basis.z
 	var preferred := down + outward * 0.30 + back * 0.18 + target.basis.y * 0.08
+	# A mattress supports the elbow. Keep the continuous pole transport
+	# and the native arm lengths even with a supported bend direction.
+	if support.length_squared() > .000001: preferred = support.normalized()
 	var desired := preferred - axis * preferred.dot(axis)
 	var previous: Vector3 = _poles.get(key, Vector3.ZERO)
 	if previous.length_squared() > 0.0:

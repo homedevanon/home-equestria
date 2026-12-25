@@ -1,4 +1,4 @@
-extends Node
+extends Timer
 ## One rig per furnished home. Window reveals own a small number of spots
 ## while the sconces, table lamps and pendants keep their physical switches.
 const VIEW:=preload("res://world/player_view.gd")
@@ -20,7 +20,7 @@ var enclosed:=false
 var sun_angle:=Vector3.INF
 var clock:Node
 var quality:Node
-var delay:=.0
+const REFRESH_SECONDS:=.138
 var tier:=-1
 var last:=Vector3.INF
 var day:=-1.
@@ -112,14 +112,19 @@ func install(home:Node3D,room:Node,residence:Node3D)->void:
 			fire.distance_fade_length=2.8
 			piece.node.add_child(fire)
 			break
-	_physics_process(.0)
+	process_callback=Timer.TIMER_PROCESS_PHYSICS
+	timeout.connect(refresh)
+	start(REFRESH_SECONDS)
+	refresh()
 
-func _changed()->void:dirty=true
+func _changed()->void:
+	if dirty:return
+	dirty=true
+	# Combine switches changed together without waiting for the next camera sample.
+	refresh.call_deferred()
 
-func _physics_process(dt:float)->void:
-	delay-=dt
-	if delay>.0 and not dirty:return
-	delay=.138
+func refresh()->void:
+	if not is_inside_tree() or is_queued_for_deletion():return
 	var camera:=VIEW.camera(self)
 	if not camera:return
 	var next:=clampi(int(quality.preset),0,4) if quality else 2

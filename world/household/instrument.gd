@@ -15,6 +15,8 @@ var samples := {}
 var held := {}
 var touches := {}
 var pressed := {}
+var practice:RefCounted
+var ensemble:RefCounted
 var music_mode := false
 var octave:=1
 var which:=0
@@ -69,6 +71,8 @@ func play(note:int, speed:=1.) -> bool:
 	voice.pitch_scale=pow(2.,(note-sample)/12.)
 	voice.position=Vector3.ZERO
 	voice.play()
+	if is_instance_valid(frame) and frame.is_inside_tree() and p.node.is_inside_tree():
+		preload("res://world/ai/awareness_events/audible.gd").publish(frame,"music",p.node.global_position+Vector3.UP*.09)
 	press(p,note)
 	strikes+=1
 	return true
@@ -137,6 +141,13 @@ func _physics_process(delta:float) -> void:
 	elif not is_instance_valid(ui.camera) or not is_instance_valid(frame) or frame.global_position.distance_squared_to(ui.camera.global_position)>10.24 or OWNER.current(ui)!=self:
 		cancel_desktop_activity()
 
+func _strike(note:int,velocity:=1.)->bool:
+	if is_instance_valid(ensemble) and keys.has(note):ensemble.stop()
+	if not play(note,velocity):return false
+	if is_instance_valid(practice):practice.answer(note)
+	return true
+
+
 func touch(side:String,pos:Vector3)->bool:
 	if not pos.is_finite():
 		touches.erase(side)
@@ -159,19 +170,26 @@ func touch(side:String,pos:Vector3)->bool:
 			var t:float=(p.x-start.x)/(pos.x-start.x)
 			if t<0. or t>1.:continue
 			var q:=start.lerp(pos,t)
-			if q.y>=p.y-.01 and q.y<=p.y+float(part.length) and absf(q.z-p.z)<.051:used=play(n,.78) or used
+			if q.y>=p.y-.01 and q.y<=p.y+float(part.length) and absf(q.z-p.z)<.051:used=_strike(n,.78) or used
 		return used
 	if note<0 or note==old:return false
 	if not harp and start.y<pos.y and old==-1:return false
-	return play(note,clampf(.58+pos.distance_to(start)*6.,.52,1.))
+	return _strike(note,clampf(.58+pos.distance_to(start)*6.,.52,1.))
 
 func use(controller:Node,side:String,point:Vector3)->bool:
 	if ui != controller: bind_inventory(controller)
 	var n:=note_at(frame.to_local(point),false)
-	if n>=0:play(n,.84)
+	if n>=0:
+		# Choosing desktop focus may land on a key. Start scoring
+		# only when actually playing. VR grips are direct strikes.
+		if side=="desktop" and not music_mode:
+			if is_instance_valid(ensemble):ensemble.stop()
+			play(n,.84)
+		else:_strike(n,.84)
 	if side!="desktop":return n>=0
 	if music_mode:return true
 	if not is_instance_valid(ui) or not is_instance_valid(ui.player_body) or not OWNER.claim(ui,self):return false
+	if is_instance_valid(ensemble):ensemble.stop()
 	music_mode=true
 	unlock=not ui.player_body.controls_locked
 	ui.player_body.controls_locked=true
@@ -182,13 +200,19 @@ func use(controller:Node,side:String,point:Vector3)->bool:
 	add_child(overlay)
 	overlay.add_child(label)
 	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	label.offset_top=-98
-	label.offset_bottom=-40
+	# The hotbar occupies the last 86 px and its feedback uses
+	# another 40. Grow upward when a small window wraps a phrase.
+	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	label.offset_left=12
+	label.offset_right=-12
+	label.offset_top=-211
+	label.offset_bottom=-138
+	label.grow_vertical=Control.GROW_DIRECTION_BEGIN
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size",18)
-	label.add_theme_constant_override("outline_size",6)
+	label.add_theme_constant_override("outline_size",4)
 	label.add_theme_color_override("font_outline_color",Color("36264b"))
 	label.add_theme_color_override("font_color",Color("ffeabd"))
 	_guide()
@@ -200,6 +224,7 @@ func _guide() -> void:
 	if not is_instance_valid(label):return
 	var scale:="A S D F G H J K" if harp else "A S D F G H J K    •    W E T Y U   sharps"
 	label.text=scale+"       Z / X   octave "+str(3+octave)+"       Esc   leave"
+	if is_instance_valid(practice):label.text=practice.guide(true)+"\n"+label.text
 
 func key(code:int,down:bool) -> bool:
 	if code==KEY_ESCAPE:
@@ -218,7 +243,7 @@ func key(code:int,down:bool) -> bool:
 	if held.has(code):return true
 	var note:=48+12*octave+index
 	held[code]=note
-	play(note)
+	_strike(note)
 	return true
 
 func _input(event:InputEvent) -> void:
@@ -234,6 +259,7 @@ func _input(event:InputEvent) -> void:
 func cancel_desktop_activity()->void:
 	if not music_mode:return
 	music_mode=false
+	if is_instance_valid(practice):practice.finish()
 	held.clear()
 	OWNER.release(ui,self)
 	if unlock and is_instance_valid(ui) and is_instance_valid(ui.player_body):ui.player_body.controls_locked=false
@@ -243,5 +269,7 @@ func cancel_desktop_activity()->void:
 	set_process_input(false)
 
 func _exit_tree() -> void:
+	if is_instance_valid(ensemble):ensemble.stop()
+	if is_instance_valid(practice):practice.finish()
 	cancel_desktop_activity()
 

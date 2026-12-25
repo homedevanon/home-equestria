@@ -243,8 +243,8 @@
 			"id": "house:zecora_hut",
 			"kind": "house",
 			"name": "Zecora's home",
-			"x": -34.1549987792969,
-			"z": 990.528015136719
+			"x": -55.124,
+			"z": 1030.139
 		},
 		{
 			"id": "landmark:sugarcube_corner",

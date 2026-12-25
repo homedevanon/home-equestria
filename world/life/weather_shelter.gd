@@ -78,7 +78,7 @@ func decide() -> void:
 		var nav: Node = actor.get_node_or_null("Navigator")
 		if nav == null: continue
 		var entry: Dictionary = entries.get(id, {})
-		if wet:
+		if wet and (not is_instance_valid(weather) or not weather.has_method("is_wet_at") or weather.is_wet_at(actor.global_position)):
 			if entry.is_empty(): _maybe_go(id, actor, nav, population, {})
 			else: _keep(id, actor, nav, population, entry)
 		elif not entry.is_empty():
@@ -108,7 +108,8 @@ static func _free_owner(owner: String) -> bool:
 func _maybe_go(id: String, actor: Node3D, nav: Node, population: Node, entry: Dictionary) -> void:
 	# Most go home; a few (and pegasi, who run the weather) carry on.
 	if entry.is_empty() and absi(hash(id + ":" + str(spell))) % 100 >= GO_HOME_SHARE: return
-	if actor.get("identity") != null and actor.identity.has_method("has_wings") and actor.identity.has_wings(): return
+	if actor.get("identity") != null and actor.identity.has_method("has_wings") and actor.identity.has_wings() \
+		and not preload("res://world/cloudsdale/sky_day.gd").aloft(actor.global_position): return   # up there they all live next door
 	if not _free_owner(str(nav.command_owner)): return
 	if _held(actor) or actor.get("sleeping") or _talking(id): return
 	var house: Node3D = population.home_house(id) if population.has_method("home_house") else null
@@ -178,6 +179,7 @@ func send_out_to_play() -> int:
 		if cards is Dictionary and (cards as Dictionary).get(id, {}).get("action") != null: continue
 		var actor: Node3D = population.live[id].get("actor")
 		if not is_instance_valid(actor) or _talking(id): continue
+		if is_instance_valid(weather) and weather.has_method("is_snowing_at") and not weather.is_snowing_at(actor.global_position): continue
 		if runner.has_method("can_inject") and not bool(runner.call("can_inject", id, true)): continue
 		if bool(runner.call("inject_now", id, SNOW_PLAY_STEP.duplicate(true))):
 			_played[id] = _snow_spell

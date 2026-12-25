@@ -187,15 +187,19 @@ func _clear(a: Vector3, b: Vector3) -> bool:
 	return ROUTE_GRAPH.sweep(space, query)
 
 func _flat_waypoint(from: Vector3, to: Vector3) -> Vector3:
-	# Reuse routes while walking a clear leg rather than rebuilding per physics tick.
-	var now := Time.get_ticks_msec()
-	for item in _route_cache:
-		if now - int(item.time) < 2000 and to.distance_squared_to(item.goal) < .01 and from.distance_squared_to(item.start) < .36 and from.distance_squared_to(item.next) > .04:
-			return item.next
+	# A doorway has moved in the world even when the remaining leg inside
+	# this room is unchanged. Only the live frame supplies world coordinates.
+	var now:=Time.get_ticks_msec()
+	var start:=to_local(from)
+	var goal:=to_local(to)
+	for item:Dictionary in _route_cache:
+		if now-int(item.time)<2000 and goal.distance_squared_to(item.goal)<.01 and start.distance_squared_to(item.start)<.36 and start.distance_squared_to(item.next)>.04:
+			return to_global(item.next)
 	var next := _find_flat_waypoint(from, to)
 	# Replace the completed leg. Keeping older entries can reactivate one after
 	# walking 20 cm beyond it, repeatedly reversing the moving character.
-	_route_cache.assign([{"time": now, "goal": to, "start": from, "next": next}])
+	_route_cache.clear()
+	if next.is_finite():_route_cache.append({"time":now,"goal":goal,"start":start,"next":to_local(next)})
 	return next
 
 func _find_flat_waypoint(from: Vector3, to: Vector3) -> Vector3:

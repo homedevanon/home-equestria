@@ -72,7 +72,7 @@ static func season_surface(tree: SceneTree, at: Vector3, normal: Vector3, kind: 
 	if SNOW.cover_at(tree, at, normal) >= SNOW_STEP: return "snow"
 	if leaves_at(tree, at) >= LEAF_STEP: return "leaves"
 	var wet := wetness_at(tree, at)
-	if puddle_at(at, normal, wet) >= PUDDLE_STEP and puddles_shown(tree): return "puddle"
+	if wet >= .35 and puddles_shown(tree) and puddle_at(at, normal, wet) >= PUDDLE_STEP: return "puddle"
 	var rain := 0.0
 	if is_instance_valid(weather):
 		var params: Variant = weather.get("params")
@@ -104,16 +104,32 @@ static func wetness_at(tree: SceneTree, at: Vector3) -> float:
 	return clampf(wet * float(state.call("climate", Vector2(at.x, at.z), 2)), 0.0, 1.0)
 
 
-## Puddles stand on flat ground where it is wet enough; more of the ground floods as it gets
-## wetter. Soft blobs a few metres across. The terrain shader's puddle mask (W2-SEAS-B) must use
-## the same formula so a splash is heard where a puddle is seen.
-static func puddle_at(at: Vector3, normal: Vector3, wet: float) -> float:
+## Sample the four shoulders of a shallow depression at the same radius
+## used in the terrain shader. Missing terrain cannot trap water.
+static func shoulders(at: Vector3) -> Vector4:
+	var land := WorldTerrain.instance
+	if not is_instance_valid(land): return Vector4.ZERO
+	var height := land.height_at(at)
+	if not is_finite(height): return Vector4.ZERO
+	var rim := Vector4(land.height_at(at + Vector3.RIGHT * 3.), land.height_at(at + Vector3.LEFT * 3.),
+		land.height_at(at + Vector3.BACK * 3.), land.height_at(at + Vector3.FORWARD * 3.))
+	return rim - Vector4.ONE * height if rim.is_finite() else Vector4.ZERO
+
+## The same depression dries from its edge. A lower outlet drains a shelf.
+## Shared with season_puddle in world/terrain/gaea_surface.gdshaderinc.
+static func puddle_at(at: Vector3, normal: Vector3, wet: float, rim := Vector4.INF) -> float:
 	if wet < .35: return 0.0
 	var flat := smoothstep(.975, .995, normal.y)
 	if flat <= 0.0: return 0.0
+	if not rim.is_finite(): rim = shoulders(at)
+	var outlet := minf(minf(rim.x, rim.y), minf(rim.z, rim.w))
+	var bowl := smoothstep(.015, .135, (rim.x + rim.y + rim.z + rim.w) * .11 + outlet * .56)
+	var drain := smoothstep(.035, .16, -outlet)
 	var blobs := .5 + .25 * (sin(at.x * .43 + sin(at.z * .29) * 1.7) + sin(at.z * .37 + at.x * .19))
+	blobs += .049 * sin(at.z * 2.62 + at.x * 1.73) + .031 * sin(at.x * 5.08 - at.z * 2.57)
+	blobs = lerpf(blobs, .975, bowl * .89) - drain * .56
 	var level := 1.05 - wet * .45
-	return flat * smoothstep(level, level + .1, blobs)
+	return flat * smoothstep(.35, .49, wet) * smoothstep(level, level + .1, blobs)
 
 
 ## Puddles follow the quality key that shows them (default on until the key exists).

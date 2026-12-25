@@ -3,7 +3,7 @@ extends Node3D
 ## Attach once to the EXISTING town node spa_01, the way zecora_hut.gd swaps its hut: the original
 ## mesh is hidden and its eight filled collision boxes and the town's spa_01_ramp are switched off.
 ## In their place, under one identity transform in spa_01's own space (door faces +Z, shop floor
-## y 0.36, street y -1.74): the Blender-edited shell (world/props/spa/spa_shell.glb) with its
+## y 0.36, street y -1.74): the Blender-edited shell (world/props/spa/day_spa.scn) with its
 ## doorway, steps and inner walls, and the interior model (spa_interior.glb) with the 20 contract
 ## markers. Nothing visible is built here; the only code-made things are collision, lights and
 ## the hinged door, whose leaf is the original door artwork (spa_door_leaf.glb). The two waiting
@@ -16,10 +16,11 @@ extends Node3D
 ## marker(name) (global). Every marker's -Z is the way the pony or player faces.
 const DOOR := preload("res://world/minigames/spa/spa_door.gd")
 const SOURCE_ID := "spa_01"
-const SHELL_PATH := "res://world/props/spa/spa_shell.glb"
-const INTERIOR_PATH := "res://world/props/spa/spa_interior.glb"
+const SHELL_PATH := "res://world/props/spa/day_spa.scn"
+const INTERIOR_PATH := "res://world/props/spa/staff_aisle.scn"
 const LEAF_PATH := "res://world/props/spa/spa_door_leaf.glb"
 const BENCH_PATH := "res://world/props/household/wooden-bench.glb"
+const TEAM := preload("res://world/life/day/actions/spa_duty.gd")
 const GUIDE := preload("res://world/minigames/spa/spa_guide.gd")
 const SEAT := preload("res://world/life/seat.gd")
 ## Waiting benches (dev 2026-10-29: waiting clients sit on a bench). The prop is 1.0 x 0.32 x 0.25;
@@ -72,11 +73,20 @@ var door: DOOR
 var business_open := false
 var game: Node
 var customers: Node
+## Per-visit observations, separate from the customer roster and payment.
+var staff := {}
+var departing: WeakRef
+var _grid_open := false
+var _grid_resampled_ms := -5000
+var _next_duty := 0
+var _next_offer := {}
 var hands: Node
 ## First-visit tips while the player is inside (spa_guide.gd).
 var guide: Node
 ## Built once in _ready: venue-local marker transforms by name.
 var _markers: Dictionary = {}
+var _street_anchor: Node3D
+var _street_aligned := false
 var _lights: Array[Light3D] = []
 var _environment_timer := 0.0
 var report: Dictionary = {}
@@ -144,6 +154,7 @@ static func load_scene(path: String) -> Node3D:
 
 func _ready() -> void:
 	add_to_group("spa_venue")
+	add_to_group("walk_in_interiors")
 	add_to_group("interaction_hint_sources")
 	if _shell_scene == null: _shell_scene = load_scene(SHELL_PATH)
 	if _leaf_scene == null: _leaf_scene = load_scene(LEAF_PATH)
@@ -226,6 +237,7 @@ func _build_ramp() -> void:
 		points.append(Vector3(x, RAMP_BASE_Y, RAMP_TOP.x))
 		points.append(Vector3(x, RAMP_BASE_Y, RAMP_FOOT.x))
 	var body := StaticBody3D.new(); body.name = "StepRamp"; body.collision_mask = 0
+	body.set_meta(&"house_entrance_support", true)
 	var shape := ConvexPolygonShape3D.new(); shape.points = points
 	var holder := CollisionShape3D.new(); holder.name = "Ramp"; holder.shape = shape; body.add_child(holder)
 	body.transform = Transform3D.IDENTITY
@@ -286,6 +298,25 @@ func _place_navigation_anchor() -> void:
 	var anchor := Node3D.new(); anchor.name = "NavigationAnchor"
 	anchor.transform = transform * (_markers["SPA_DOOR_OUT"] as Transform3D)
 	host.add_child(anchor)
+	_street_anchor = anchor
+
+
+## The original shell has tall stairs. In a town with higher road grading,
+## its bottom step and the authored exit marker can be underground.
+## Keep the same approach and facing. Only lift the meeting point to real
+## street level once this terrain region has streamed in.
+func _align_street() -> void:
+	if _street_aligned or not _markers.has("SPA_DOOR_OUT") or not is_instance_valid(WorldTerrain.instance): return
+	var outside := marker("SPA_DOOR_OUT")
+	var ground := WorldTerrain.instance.height_at(outside.origin)
+	if not is_finite(ground): return
+	_street_aligned = true
+	if ground <= outside.origin.y + .1 or ground > to_global(Vector3.UP * FLOOR_Y).y: return
+	outside.origin.y = ground
+	var local := global_transform.affine_inverse() * outside
+	_markers["SPA_DOOR_OUT"] = local
+	if is_instance_valid(_street_anchor): _street_anchor.transform = transform * local
+	if is_instance_valid(customers): customers.align_street(local)
 
 
 ## Simple boxes from MARKERS.md; tiles, deck, trays, rugs and cushion stay visual so the walking
@@ -296,13 +327,15 @@ func _build_furniture_collision() -> void:
 		# The massage table (spa_interior.glb, build_interior.py TABLE): 1.20 along her (x) by 0.80
 		# across, pad top 0.62 over the floor (y 0.98), where she lies for the back-hoof rub.
 		["MassageTable", Vector3(-6.825, 0.67, -0.40), Vector3(1.55, 0.62, 0.80), 0.0],
-		["CounterLeft", Vector3(2.47, 0.86, -0.52), Vector3(0.97, 1.0, 0.70), -23.2],
-		["CounterMiddle", Vector3(3.30, 0.86, -0.35), Vector3(0.97, 1.0, 0.70), 0.0],
-		["CounterRight", Vector3(4.13, 0.86, -0.52), Vector3(0.97, 1.0, 0.70), 23.2],
+		# The left corner and screen left under half a metre. Follow the
+		# surveyed staff aisle, with the bell and waiting posts in the same asset.
+		["CounterLeft", Vector3(2.47, 0.70, -0.18), Vector3(0.97, 0.68, 0.70), -23.2],
+		["CounterMiddle", Vector3(3.30, 0.70, -0.01), Vector3(0.97, 0.68, 0.70), 0.0],
+		["CounterRight", Vector3(4.13, 0.70, -0.18), Vector3(0.97, 0.68, 0.70), 23.2],
 		["PartitionA", Vector3(-1.20, 1.46, -2.10), Vector3(0.12, 2.20, 4.00), 0.0],
 		["PartitionAPost", Vector3(-1.20, 1.46, -0.10), Vector3(0.24, 2.20, 0.24), 0.0],
-		["PartitionB", Vector3(4.745, 1.135, -1.65), Vector3(5.49, 1.55, 0.12), 0.0],
-		["PartitionBPost", Vector3(2.00, 1.135, -1.65), Vector3(0.24, 1.55, 0.24), 0.0],
+		["PartitionB", Vector3(4.72, 1.135, -1.90), Vector3(5.44, 1.55, 0.12), 0.0],
+		["PartitionBPost", Vector3(2.00, 1.135, -1.90), Vector3(0.24, 1.55, 0.24), 0.0],
 	]
 	for spec: Array in boxes:
 		var holder := CollisionShape3D.new(); holder.name = spec[0]
@@ -387,6 +420,22 @@ func contains(point: Vector3) -> bool:
 	return is_inside(point)
 
 
+func follow_passage() -> Dictionary:
+	if not is_instance_valid(door):return {}
+	return {"latch":door,"open":business_open,"sill":to_global(Vector3(DOOR_X,FLOOR_Y,DOOR_PLANE_Z)),
+		"out":global_basis.z.normalized(),"half_width":1.13}
+
+
+## This single-storey venue can distinguish its floor from a tabletop below the player’s view.
+func follow_floor_y() -> float:
+	return to_global(Vector3.UP * FLOOR_Y).y
+
+
+func follow_slot(point: Vector3, _leader: Vector3) -> bool:
+	var at := to_local(point)
+	return absf(at.x - DOOR_X) > 1.4 or at.z < DOOR_PLANE_Z - 1.2
+
+
 func is_open_at(hours: float) -> bool:
 	return hours >= OPEN_HOUR and hours < CLOSE_HOUR
 
@@ -395,6 +444,7 @@ func is_open_at(hours: float) -> bool:
 ## and the player's hands if their scripts load, and refreshes the walk grid now.
 func setup(host: Node) -> void:
 	game = host
+	_align_street()
 	for service: Node in get_tree().get_nodes_in_group("pony_navigation"): refresh_navigation(service)
 	if _markers.is_empty(): return
 	var customers_script: Script = load(CUSTOMERS_PATH) as Script
@@ -418,13 +468,36 @@ func refresh_navigation(service: Node) -> void:
 	service.set_meta("spa_geometry_applied", true)
 
 
+func serving(id: String) -> Node3D:
+	if not business_open: return null
+	var entry: Dictionary = staff.get(id,{})
+	if entry.is_empty(): return null
+	var actor: Node3D = entry.actor.get_ref()
+	if not is_instance_valid(actor) or not actor.is_inside_tree() or not contains(actor.global_position): return null
+	var nav := actor.get_node_or_null("Navigator")
+	if nav==null or nav.get("command_owner")!="day:"+id or actor.get_meta("spa_job","")!="work:spa:"+id: return null
+	if not is_instance_valid(game) or not is_instance_valid(game.get("population")) or game.population.live.get(id,{}).get("actor")!=actor: return null
+	return actor
+
+
 func set_open(value: bool) -> void:
 	business_open = value
 	if door == null: return
 	door.locked = not value
 	door._close_after_passage = not value
 	door._close_delay = 2.0 if not value else 0.0
-	if not value: door._visitors.clear()
+	if not value:
+		door._visitors.clear()
+		door._passage_owner = 0
+		door._passage_crossing = false
+		# Last staff and customers must still be able to get off the
+		# floor. The outside latch remains locked during the final exit.
+		for row:Dictionary in staff.values():
+			var employee:Node3D=row.actor.get_ref()
+			if is_instance_valid(employee) and contains(employee.global_position) and not is_instance_valid(door.holder):
+				door.target=door.open_limit()
+				door._close_delay=6.
+				return
 	if not is_instance_valid(door.holder): door.target = door.open_limit() if value else 0.0
 
 
@@ -445,8 +518,14 @@ func offer_passage(actor: Node3D) -> void:
 	if door == null or not is_instance_valid(actor): return
 	var at: Vector3 = to_local(actor.global_position)
 	if absf(at.x - DOOR_X) > 2.5 or absf(at.z - DOOR_PLANE_Z) > 3.0 or at.y < FLOOR_Y - 3.0 or at.y > FLOOR_Y + 3.0: return
+	if actor.has_meta(&"group_passage"):return
+	if actor.has_meta("spa_job") and at.z < .5:
+		door.release_passage(actor)
+		return
 	if not business_open and is_inside(actor.global_position) and not is_instance_valid(door.holder):
-		door.target = door.open_limit(); door._close_delay = 1.0
+		if is_instance_valid(departing) and is_instance_valid(departing.get_ref()) and departing.get_ref()!=actor and actor.has_meta("spa_departure"):return
+		door.target = door.open_limit()
+		door._close_delay = maxf(door._close_delay, 3.)
 	door.request_passage(actor)
 
 
@@ -460,12 +539,33 @@ func _process(delta: float) -> void:
 ## Opening hours, lights, the distance hide, walk grid refresh and door passage offers.
 func _update_environment() -> void:
 	if door == null: return
+	if not _street_aligned: _align_street()
 	var clock: Node = get_node_or_null("/root/TimeOfDay")
 	var hours: float = float(clock.get("hours")) if clock != null else 12.0
 	var open_now := is_open_at(hours)
 	if open_now != business_open or not report.has("hours_applied"):
+		_next_duty = 0
+		_next_offer.clear()
 		report["hours_applied"] = true
 		set_open(open_now)
+	# This doorway is crossed on the grid. The house door invalidates
+	# open chunks when closing, but the grid can retain the closed leaf
+	# through opening hours or after someone opens the latch to leave.
+	var limit:float = door.open_limit()
+	if is_instance_valid(door.holder) or absf(door.opening_angle()-limit)>.01 or absf(door.target-limit)>.01:
+		_grid_open=false
+	elif not _grid_open and Time.get_ticks_msec()-_grid_resampled_ms>=5000:
+		_grid_open=true
+		_grid_resampled_ms=Time.get_ticks_msec()
+		var leaf:AABB=door.navigation_world_box().grow(.5)
+		for service:Node in get_tree().get_nodes_in_group("pony_navigation"):
+			if service.has_method("notify_geometry_changed"):service.notify_geometry_changed(leaf)
+	# The existing day runner owns scheduling, streaming, travel and release.
+	# Never create, move or pin a duplicate resident for an empty post.
+	if hours>=OPEN_HOUR-.5 and hours<CLOSE_HOUR and is_instance_valid(game) and Time.get_ticks_msec()>=_next_duty:
+		_next_duty=Time.get_ticks_msec()+2500
+		var runner:=get_tree().get_first_node_in_group("day_runner")
+		if runner!=null: TEAM.assign(self,runner,_next_offer,hours)
 	for service: Node in get_tree().get_nodes_in_group("pony_navigation"): refresh_navigation(service)
 	if interior != null:
 		var camera: Camera3D = preload("res://world/player_view.gd").camera(self)

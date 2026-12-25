@@ -9,6 +9,7 @@ extends RefCounted
 
 const SPOTS := preload("res://world/props/horseville_kit/kit_spots.gd")
 const PLACES := preload("res://world/navigation/place_directory.gd")
+const SKY_PLACES := preload("res://world/cloudsdale/sky_day.gd")
 var seconds := 0.0        # time spent in this step (real seconds)
 
 ## Begin the step; false if it cannot be done now (the runner drops it).
@@ -48,12 +49,14 @@ func place_point(ctx: Dictionary, target: String) -> Vector3:
 	if target == "home":
 		var house: Node3D = ctx.population.home_house(ctx.id) if ctx.population.has_method("home_house") else null
 		return house.center() if house != null else ctx.population.home_position(ctx.id, true) if ctx.population.has_method("home_position") else Vector3.INF
+	if SKY_PLACES.mine(target): return SKY_PLACES.point(target)
 	return PLACES.resolve(ctx.tree, target)
 
 ## A label for talk and debug: "Sugarcube Corner", "home", "Flustershy".
 static func label(tree: SceneTree, target: String) -> String:
 	if target.begins_with("spot:"): return target.trim_prefix("spot:").replace("_", " ")
 	if target == "home": return "home"
+	if SKY_PLACES.mine(target): return SKY_PLACES.label(target)
 	if target.begins_with("station:") or target.begins_with("job:"):
 		# Mechanics stations and jobs (P7 day tables): their names ("cider press", "cider stand").
 		var owner: Node = tree.get_first_node_in_group("mechanics_stations" if target.begins_with("station:") else "mechanics_jobs") if tree != null else null

@@ -494,6 +494,7 @@ func show_profile(id: String, identity: Resource, info: Dictionary) -> void:
 	love_label = {"Soulmate":"In love", "Strong Romantic Interest":"Strong interest"}.get(love_label, love_label)
 	var standing := str(impression.get("standing", "Neutral"))
 	var lines := PackedStringArray()
+	if not str(info.get("birthday","")).is_empty():lines.append("[b]Birthday[/b]  "+_plain(info.birthday))
 	var thought := str(info.get("thought", "")).strip_edges()
 	lines.append("[b]Trust[/b]  %d / 100    [b]Familiarity[/b]  %d / 100" % [roundi(float(bond.get("trust", 0))), roundi(float(bond.get("familiarity", 0)))])
 	if romance_visible and str(bond.stage) in ["acquaintance", "friend", "close_friend"]:
@@ -554,6 +555,7 @@ func _show_page(id: String, identity: Resource, info: Dictionary, page: Dictiona
 	var title: String = identity.display_name if identity else id.replace("_", " ").capitalize()
 	var memories: Array = info.get("memories", []) if info.get("memories") is Array else []
 	var body := page_text(page, title, memories)
+	if not str(info.get("birthday","")).is_empty():body="[b]Birthday[/b]  "+_plain(info.birthday)+"\n"+body
 	var purse_bits := int(info.get("purse", 0)); var player_bits := int(info.get("player_bits", 0))
 	var show_price := int(info.get("show_price", 0)); var show_ready := bool(info.get("show_ready", false))
 	var next_text := JSON.stringify(["page", id, title, body, page, purse_bits, player_bits, show_price, show_ready, info.get("discoveries",[])])

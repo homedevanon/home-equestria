@@ -94,6 +94,7 @@ func logic(pony: Node3D, near: bool) -> void:
 		_bound = library
 		_table = table(String(library.get_meta(&"layout_key", ""))) if library != null else {}
 		_clip = &""
+		_previous=-1.
 	var was := audible
 	audible = false
 	if near and not _table.is_empty():
@@ -107,7 +108,31 @@ func logic(pony: Node3D, near: bool) -> void:
 func step(pony: Node3D, animation: AnimationPlayer, skeleton: Skeleton3D) -> void:
 	if not audible:
 		return
-	var current := animation.current_animation
+	var length := animation.current_animation_length
+	if length <= 0.0:
+		return
+	var now := fposmod(animation.current_animation_position / length, 1.0)
+	_crossings(pony,skeleton,animation.current_animation,now,animation.get_playing_speed()>=0.)
+
+
+## HERO can sample the travel animation without an AnimationPlayer.
+## It has exactly the same timed soles as the clip tier. Never sound a
+## landing from stale IK locks or count the same step on a handoff.
+func recorded(pony:Node3D,skeleton:Skeleton3D,gait:String,phase:float,backward:bool)->bool:
+	logic(pony,true)
+	if _table.is_empty():return false
+	if not audible:return true
+	var track:=StringName(String(BAKED_GAITS.LIBRARY)+"/"+gait)
+	if not _table.has(track):return false
+	_crossings(pony,skeleton,track,phase,not backward)
+	return true
+
+
+func reset_cursor()->void:
+	_previous=-1.
+
+
+func _crossings(pony:Node3D,skeleton:Skeleton3D,current:StringName,now:float,forward:bool)->void:
 	if current != _clip:
 		# A gait change keeps the stride's normalised phase (pony_locomotion.gd _clip_logic), so
 		# the previous phase carries over; the stand and the hand-off have no footfalls.
@@ -123,15 +148,10 @@ func step(pony: Node3D, animation: AnimationPlayer, skeleton: Skeleton3D) -> voi
 		_lift_soles = entry[3]
 	if _plants.is_empty():
 		return
-	var length := animation.current_animation_length
-	if length <= 0.0:
-		return
-	var now := fposmod(animation.current_animation_position / length, 1.0)
 	var before := _previous
 	_previous = now
 	if before < 0.0:
 		return
-	var forward := animation.get_playing_speed() >= 0.0
 	var from := before if forward else now
 	var to := now if forward else before
 	var span := fposmod(to - from, 1.0)

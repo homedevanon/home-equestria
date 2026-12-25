@@ -19,6 +19,8 @@ static var _native_on: bool = (NATIVE_STEP and not ("--native-body=off" in OS.ge
 ## Physics frame whose pass the native body batch took over (rig_batch.gd); this script's pass
 ## returns at once in that frame. 0: never.
 var rig_batch_step := 0
+var expression_motion: RefCounted
+var _skull := Basis.IDENTITY
 
 func _ready() -> void:
 	var sk := get_skeleton()
@@ -27,6 +29,7 @@ func _ready() -> void:
 	_head = sk.find_bone("pony_head")
 	if _head >= 0:
 		var rest_basis := sk.get_bone_global_rest(_head).basis.orthonormalized()
+		_skull = rest_basis
 		_local_width_basis = rest_basis.inverse() * Basis.from_scale(Vector3(head_width, 1.0, 1.0)) * rest_basis
 	# Built here and handed over whole (the array lives in the native base).
 	var wings := PackedInt32Array()
@@ -36,8 +39,24 @@ func _ready() -> void:
 
 func _process_modification() -> void:
 	if rig_batch_step > 0 and rig_batch_step == Engine.get_physics_frames() and Engine.is_in_physics_frame(): return
-	if _native_on and native_step(): return
-	_script_step()
+	if not (_native_on and native_step()): _script_step()
+	if expression_motion != null and expression_motion.pose != Vector2.ZERO and not expression_motion.locked:
+		_accent(expression_motion.pose)
+
+
+## On the posed skull, before the shared neck, head and mane links.
+## Reciprocal root factors preserve volume. No changes to the rest
+## transforms, the collision bodies or the first-person camera.
+func _accent(beat: Vector2) -> void:
+	var sk := get_skeleton()
+	if sk == null or _head < 0: return
+	var height := 1.0 + clampf(beat.x,-expression_motion.HEIGHT_LIMIT,expression_motion.HEIGHT_LIMIT)
+	var width := 1.0 / sqrt(height)
+	var scale_by := Basis.from_scale(Vector3(width,height,width))
+	var accent := Basis(Vector3.BACK,clampf(beat.y,-.09,.09)) * scale_by
+	var head := sk.get_bone_global_pose(_head)
+	head.basis = head.basis * (_skull.inverse() * accent * _skull)
+	sk.set_bone_global_pose(_head,head)
 
 ## The pass in GDScript: the fallback of native_step() and the rollback path.
 func _script_step() -> void:

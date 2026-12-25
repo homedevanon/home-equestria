@@ -128,8 +128,6 @@ struct Names {
 	StringName gait_blend_seconds = "gait_blend_seconds";
 	StringName gallop_entry = "gallop_entry";
 	StringName gallop_exit = "gallop_exit";
-	StringName trot_entry = "trot_entry";
-	StringName trot_exit = "trot_exit";
 	StringName trot_speed = "trot_speed";
 	StringName baked = "_baked";
 	StringName speeds = "speeds";
@@ -195,6 +193,9 @@ void PonyClipStepNative::configure(const Dictionary &c) {
 	clip_floor_keep = int64_t(c.get("clip_floor_keep", 12));
 	clip_drop_check = double(c.get("clip_drop_check", 0.5));
 	walk_rate_floor = double(c.get("walk_rate_floor", 0.5));
+	walk_rate_ceiling = double(c.get("walk_rate_ceiling", 2.2));
+	walk_entry = double(c.get("walk_entry", 0.65));
+	walk_exit = double(c.get("walk_exit", 0.55));
 	const Vector2 rate = c.get("rate", Vector2(0.72, 1.35));
 	rate_min = rate.x;
 	rate_max = rate.y;
@@ -453,25 +454,29 @@ String PonyClipStepNative::trot_band(Object *profile, const String &gait, double
 // pony_clip_tier.gd choose_gait().
 String PonyClipStepNative::choose_gait(Object *profile, const String &gait, double wanted, double speed) const {
 	const Names &n = names();
+	// Followers accelerate and brake around one requested pace. Keep their
+	// four-beat walk through those fluctuations, at every distance.
+	const double body = double(profile->get(n.body_scale));
+	const bool walking = wanted > 0.0 && wanted < walk_exit * body;
 	const double gallop_entry = double(profile->get(n.gallop_entry));
 	const bool gallop_ready = wanted >= gallop_entry && speed >= gallop_entry - 0.8;
 	if (gait == "gallop") {
 		const double gallop_exit = double(profile->get(n.gallop_exit));
 		if (wanted < gallop_exit || speed < gallop_exit - 0.8) {
-			return trot_band(profile, "", speed);
+			return walking ? String("walk") : trot_band(profile, "", speed);
 		}
 	} else if (gait == "walk") {
 		if (gallop_ready) {
 			return "gallop";
 		}
-		if (wanted >= double(profile->get(n.trot_entry))) {
+		if (wanted >= walk_entry * body) {
 			return trot_band(profile, "", speed);
 		}
 	} else {
 		if (gallop_ready) {
 			return "gallop";
 		}
-		if (wanted > 0.0 && wanted < double(profile->get(n.trot_exit)) && speed < double(profile->get(n.trot_entry))) {
+		if (walking) {
 			return "walk";
 		}
 		return trot_band(profile, gait, speed);
@@ -679,7 +684,8 @@ bool PonyClipStepNative::logic(Object *object, double dt) {
 	const double clip_speed = baked_speed * double(profile->get(n.body_scale));
 	double speed_scale = 1.0;
 	if (moving && clip_speed > 0.0) {
-		speed_scale = pony::clamp_double(actual_speed / clip_speed, clip_gait == "walk" ? walk_rate_floor : rate_min, rate_max);
+		const bool walk = clip_gait == "walk";
+		speed_scale = pony::clamp_double(actual_speed / clip_speed, walk ? walk_rate_floor : rate_min, walk ? walk_rate_ceiling : rate_max);
 	}
 	animation->set_speed_scale(speed_scale);
 	if (stepping && actual_speed < 0.05) {

@@ -119,7 +119,7 @@ func use_control(id:String,ui:Node,_side:String,_point:Vector3,_handle:="")->boo
 		swing=create_tween().set_trans(Tween.TRANS_SINE)
 		swing.tween_property(rope,"position",at+Vector3.DOWN*.241,.203)
 		swing.parallel().tween_property(bell,"rotation:x",-.403,.203)
-		swing.tween_callback(toll.play)
+		swing.tween_callback(_ring)
 		swing.tween_property(rope,"position",at,.36)
 		swing.parallel().tween_property(bell,"rotation:x",.299,.397)
 		for angle:float in [-.185,.122,-.061,.0]:
@@ -141,4 +141,9 @@ func use_control(id:String,ui:Node,_side:String,_point:Vector3,_handle:="")->boo
 	court.focus(ui.camera.global_position,court.tier,ui)
 	AUDIO.play_at(body,"select")
 	return true
+
+func _ring()->void:
+	if not is_instance_valid(toll) or not toll.is_inside_tree():return
+	toll.play()
+	preload("res://world/ai/awareness_events/audible.gd").publish(toll,"tower_bell",toll.global_position)
 

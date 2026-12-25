@@ -7,6 +7,7 @@ extends RefCounted
 ## Sitting, lying or sleeping on furniture is her choice and stays.
 const PLACEMENT := preload("res://world/navigation/roster_placement.gd")
 const THROW := preload("res://world/characters/locomotion/pony_throw.gd")
+const EDGES := preload("res://world/cloudsdale/edges.gd")
 const WAIT_SECONDS := 4.0
 ## Furniture is low: a short look over the edge, then the hop.
 const HOP_WAIT_SECONDS := 1.5
@@ -188,6 +189,7 @@ func update(pony: CharacterBody3D, delta: float) -> void:
 		_watch_timer=2.0
 		var observed:Dictionary=_floor(pony)
 		var rescue_hover:bool=pony.flight!=null and pony.flight.state=="rescue_hover"
+		if not rescue_hover and observed.is_empty() and EDGES.adrift(pony):pony._recover_support()
 		if not rescue_hover and (observed.is_empty() or not _roof(pony,observed)):return
 		pending=true;stranded=0.0;timer=0.0;search_index=0
 	timer -= delta
@@ -195,7 +197,9 @@ func update(pony: CharacterBody3D, delta: float) -> void:
 	timer = .5
 	var hit: Dictionary = _floor(pony)
 	var hovering: bool = pony.flight != null and pony.flight.state == "rescue_hover"
-	if hit.is_empty() and not hovering: return # falling/streaming is normal support recovery's job
+	if hit.is_empty() and not hovering:
+		if EDGES.adrift(pony): pony._recover_support()
+		return # falling/streaming is normal support recovery's job
 	if not hovering and _entrance_support(hit):
 		pending = false; stranded = 0.0; return
 	var furniture := false
@@ -226,11 +230,14 @@ func update(pony: CharacterBody3D, delta: float) -> void:
 		var angle: float = (search_index % 8) * TAU / 8.0
 		search_index = (search_index + 1) % 64
 		var at: Vector3 = pony.global_position + Vector3(cos(angle),0,sin(angle))*radius
-		var ray := PhysicsRayQueryParameters3D.create(at+Vector3.UP,at-Vector3.UP*160.0,1,[pony.get_rid()])
+		var ray := PhysicsRayQueryParameters3D.create(at+Vector3.UP,at-Vector3.UP*160.0,pony.floor_mask & EDGES.ground_mask(pony),[pony.get_rid()])
 		var ground: Dictionary = space.intersect_ray(ray)
 		if ground.is_empty() or PLACEMENT.building(ground.collider): continue
 		var spot := PLACEMENT.support(space,ground.position,pony.profile)
 		if spot.is_finite(): spots.append(spot)
+	if spots.is_empty():
+		var street := EDGES.street(pony)
+		if street.is_finite(): spots.append(street)
 	var destination: Vector3 = spots[0] if not spots.is_empty() else Vector3.INF
 	# A pegasus should use a certified flight corridor down when one exists (outdoors only).
 	if destination.is_finite() and pony.has_method("request_flight") and (pony.flight==null or not pony.flight.active()) and pony.request_flight(destination):

@@ -1,6 +1,6 @@
 extends Node
 ## Feeding a pony from the hand (dev 2026-09-29: "feeding mares food like oats from hand"). Hold
-## any food at a pony's mouth for a moment: if she welcomes it she takes it, a crunch, a happy
+## any food at a pony’s mouth and confirm on the named offer. If she welcomes it she takes it, a crunch, a happy
 ## fluster, and she remembers that Anon fed her (a gift in her bond with him, a world event). A
 ## pony who is cross with him, or asked for space, turns her head away instead.
 ## Drinks and meals work too; a container (the oat pouch) stays in the hand, empty.
@@ -15,9 +15,13 @@ const PLAYER_FORM := preload("res://world/life/player_form.gd")
 const ITEM_CATALOG := preload("res://world/inventory/item_catalog.gd")
 const MECHANICS := preload("res://world/mechanics/mechanics.gd")
 const MEMORY := preload("res://world/mechanics/gifts/gift_memory.gd")
+const POT := preload("res://world/pottery/vase_code.gd")
+## Helping a pony, or being helped, into and out of clothes.
+const DRESSING := preload("res://world/customization/thread/dressing_help.gd")
 const REACH := 0.2
 const HOLD_SECONDS := 0.8
 var game: Node
+var dressing: Node
 var _held_at: Dictionary = {}   # side -> recipient, object, item ID, elapsed time
 var _notice_script: Script
 var _notice: Control
@@ -31,8 +35,13 @@ var _tick := 0.0
 func setup(host: Node, notice_script: Script = null) -> void:
 	game = host
 	_notice_script = notice_script
+	if is_instance_valid(game.get("inventory")): game.inventory.set_meta("hand_offers",self)
 	add_to_group("hand_feeding")
 	add_to_group("interaction_hint_sources")
+	dressing=DRESSING.new()
+	dressing.name="DressingHelp"
+	add_child(dressing)
+	dressing.setup(host,self)
 
 ## Desktop: holding food or a gift and looking at a pony's face within arm's reach. Kept tight
 ## so eating across a table from her (click) still eats instead of feeding her.
@@ -83,6 +92,11 @@ func desktop_offer() -> bool:
 
 func _busy(inventory: Node) -> bool:
 	var body: Variant=inventory.get("player_body")
+	if get_tree().paused or game.get("title_active")==true or game.get("player_sleeping")==true: return true
+	for row in [["case","visible"],["inspector","active"],["customizer","opened"]]:
+		var panel: Variant = inventory.get(row[0])
+		if is_instance_valid(panel) and panel.get(row[1])==true: return true
+	if is_instance_valid(body) and body.has_meta("vr_action_wheel_open"): return true
 	return inventory.get("_quick_open")==true or inventory.get("hud_hidden")==true \
 		or (is_instance_valid(body) and body.get("controls_locked")==true)
 
@@ -139,6 +153,7 @@ func interaction_hint() -> Dictionary:
 	if action in ["Feed","Give to"]:
 		var detail:=_familiar(who,id)
 		if detail!="" and (detail.length()+text.length())<43:text+="  ·  "+detail
+	text+=dressing.garment_hint(pony)
 	return {"target":pony,"text":"Click · "+text,"point":pony.get_node("Affection").mouth_point(),"outline":null}
 
 func _cancel(side:String) -> void:
@@ -161,7 +176,6 @@ func _physics_process(delta: float) -> void:
 	var dt:=minf(.12,_tick)
 	_tick=0.
 	var busy:=_busy(inventory)
-	var completed:=false
 	for side:String in ["left","right"]:
 		var held:Variant=inventory.held.get(side)
 		var item:RigidBody3D=held as RigidBody3D if is_instance_valid(held) else null
@@ -179,7 +193,7 @@ func _physics_process(delta: float) -> void:
 		if _turned_down.get(side,[])==turn:continue
 		_turned_down.erase(side)
 		# One deliberate offer at a time. A second item cannot finish with the first.
-		if completed or (_active_hand!="" and _active_hand!=side):
+		if _active_hand!="" and _active_hand!=side:
 			_turned_down[side]=turn
 			continue
 		var row:Dictionary=_held_at.get(side,{})
@@ -198,16 +212,37 @@ func _physics_process(delta: float) -> void:
 			if pony.has_method("set_action_gaze"):pony.set_action_gaze(item)
 		else:
 			row.seconds+=dt
-		if row.seconds<HOLD_SECONDS-.0001:
-			_message(row.title,row.item+" · Pull back to cancel","gift",side,float(row.seconds)/HOLD_SECONDS)
-			continue
-		_held_at.erase(side)
-		_active_hand=""
-		if _notice!=null:_notice.stop(true)
-		completed=true
-		_offer(side,item,pony,id)
-		if is_instance_valid(item) and inventory.held.get(side)==item and str(item.get_meta("item_id",""))==id:
-			_turned_down[side]=turn
+		var progress := minf(1.,float(row.seconds)/HOLD_SECONDS)
+		var next := " · Pull back to cancel" if progress<1. else " · Squeeze trigger"
+		row.shown = _message(row.title,row.item+next,"gift",side,progress)
+		row.ready = progress>=1.
+
+## Called by the held-item input owner before a book, outfit, food or tool
+## can also use the same trigger. A held or reconnected trigger never arms.
+func handoff_input(side: String, item: RigidBody3D, sample: Dictionary, edge: bool) -> bool:
+	var row: Dictionary = _held_at.get(side,{})
+	if row.is_empty(): return false
+	var pose: Transform3D = sample.get("pose",Transform3D.IDENTITY)
+	if not sample.get("active",false) or not pose.is_finite() or _busy(game.inventory) or not is_instance_valid(item) or game.inventory.held.get(side)!=item or _reading(item):
+		_cancel(side)
+		return false
+	var id := str(item.get_meta("item_id",""))
+	var pony: Node3D = row.pony if is_instance_valid(row.pony) else null
+	if pony==null or row.key!=[pony.get_instance_id(),item.get_instance_id(),id] or _pony_at(item.global_position)!=pony:
+		_cancel(side)
+		return false
+	var down := float(sample.get("trigger",0.))
+	if down<=.3:
+		row.armed = row.get("ready",false) and row.get("shown",false)
+		return false
+	if down<=.65: return false
+	var ready: bool = edge and row.get("armed",false) and row.get("shown",false) and is_instance_valid(_notice) and _notice.visible
+	row.armed = false
+	if not ready: return true
+	_cancel(side)
+	_turned_down[side] = row.key
+	_offer(side,item,pony,id)
+	return true
 
 func _pony_at(point: Vector3) -> Node3D:
 	if not point.is_finite():return null
@@ -325,7 +360,31 @@ func _give_item(side: String, item: RigidBody3D, pony: Node3D, id: String) -> vo
 	var inventory: Node = game.inventory
 	var token := str(item.get_meta("token", ""))
 	var store: RefCounted = inventory.inventory
-	if not store.loans.has(token) or not store.consume(token): return
+	var mech := _mechanics()
+	if mech!=null and is_instance_valid(mech.get("belongings")) and mech.belongings.has_method("can_add") and not mech.belongings.can_add(pony_id):
+		_message("No room with "+_name_of(pony),"You kept "+MEMORY.label(id)+".","info")
+		return
+	var receipt := ""
+	var service: Node = game.get("companions")
+	if ITEM_CATALOG.SEWN.valid(id):
+		if not is_instance_valid(service) or sale!=0:
+			_message("You kept the garment","Try again when the handoff is clear.","info")
+			return
+		receipt=service.transfers.key()
+		var issue:String=service.transfers.give_piece(pony_id,side,item,receipt)
+		if not issue.is_empty():
+			_message("You kept the garment",issue.replace("_"," ").capitalize()+".","info")
+			return
+	elif POT.valid(id):
+		if not is_instance_valid(service) or not service.adapters.has("keepsakes") or sale!=0:
+			_message("You kept the vase","Can't transfer this piece right now.","info")
+			return
+		receipt = service.transfers.key()
+		var problem: String = service.adapters.keepsakes.inventory.transfer(pony_id,side,item,true,receipt)
+		if not problem.is_empty():
+			_message("You kept the vase",problem.replace("_"," ").capitalize()+".","info")
+			return
+	elif not store.loans.has(token) or not store.consume(token): return
 	inventory.held.erase(side); inventory.loose.erase(token); inventory._track.erase(side); inventory._claim(side, false)
 	inventory._refresh_holding(); inventory._haptic(side)
 	# The visible "she takes it": the thing glides to her mouth, then is gone.
@@ -345,15 +404,25 @@ func _give_item(side: String, item: RigidBody3D, pony: Node3D, id: String) -> vo
 	var expressions: Variant = pony.get("expressions")
 	if expressions != null and expressions.has_method("fluster"): expressions.fluster(1.0)
 	if pony.has_method("set_action_gaze"): pony.set_action_gaze(game._find_camera(game.player) if game.has_method("_find_camera") else null)
+	if receipt.is_empty():
+		if mech != null and mech.get("belongings") != null: mech.belongings.add(pony_id, id, "player")
+	else:
+		service.transfers.records.get("gift_reactions",{}).erase(receipt)
+	_received_item(pony,pony_id,id,sale,receipt)
+	print("[gift] %s took %s from Anon" % [pony_id, id])
+
+## A crash after the world checkpoint but before presentation leaves a
+## single pending receipt. Recover its facts silently, without another gift.
+func _received_item(pony: Node3D, pony_id: String, id: String, sale: int, receipt: String, recovered := false) -> void:
 	var mech := _mechanics()
-	if mech != null and mech.get("belongings") != null: mech.belongings.add(pony_id, id, "player")
 	var name := str(ITEM_CATALOG.definition(id).get("name", "a gift"))
 	var bonds: Node = game.world_context.get("player_bonds") if game.world_context != null else null
 	var like: int = int(mech.gifts.liking(pony_id, id)) if mech != null and mech.get("gifts") != null else 0
-	if bonds != null and like >= 0 and sale == 0: bonds.experience(pony_id, "gift", "gift_%d" % Time.get_ticks_usec())
-	if sale == 0: game.world_context.record("gift", "Anon gave you %s." % (mech.gifts.phrase(id) if mech != null and mech.get("gifts") != null else name.to_lower()), [pony_id, "player"], [pony_id, "player"])
-	_after_gift(pony, pony_id, id, "gift", sale)
-	print("[gift] %s took %s from Anon" % [pony_id, id])
+	var event := "gift_"+receipt if not receipt.is_empty() else ""
+	if bonds != null and like >= 0 and sale == 0: bonds.experience(pony_id,"gift","gift_%d"%Time.get_ticks_usec() if event.is_empty() else event)
+	if sale == 0: game.world_context.record("gift", "Anon gave you %s." % (mech.gifts.phrase(id) if mech != null and mech.get("gifts") != null else name.to_lower()), [pony_id, "player"], [pony_id, "player"],event)
+	if not recovered: _after_gift(pony, pony_id, id, "gift", sale)
+	elif mech!=null and is_instance_valid(mech.get("gifts")): mech.gifts.received(pony,pony_id,id,"gift",true)
 
 func _mechanics() -> Node:
 	return MECHANICS.of(get_tree()) if is_inside_tree() else null

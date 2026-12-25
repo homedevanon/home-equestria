@@ -3,6 +3,7 @@ const CROUCH := preload("res://world/minigames/apple_bucking/gather_crouch.gd")
 ## Gather through existing neck rotations/limits before ordinary foot IK. Navigation
 ## owns approach, and the body solver preserves planted hoof support afterward.
 var actor: Node3D
+var tray: Node3D
 var owner := ""
 var target := Vector3.INF
 var amount := 0.0
@@ -72,6 +73,7 @@ func _relinquish_pose() -> void:
 
 func release(lease_owner: String) -> void:
 	if owner != lease_owner: return
+	tray = null
 	_request_time = 0.0
 	_support_time = 0.0
 	target = Vector3.INF
@@ -201,7 +203,23 @@ func apply_body_pivot(body_pivot: Node3D) -> void:
 	if _body_owner_changed():
 		_relinquish_pose()
 		return
+	if is_instance_valid(tray) and tray.is_inside_tree() and actor.is_on_floor() and not actor.HOOF_SOLVER:
+		var local := actor.to_local(tray.global_position)
+		if local.z < -.31 and local.z > -.78 and absf(local.x) < .41 and absf(local.y) < .20:
+			_stand_beside_tray(body_pivot)
 	if _crouch == null or crouch_amount <= .0001 or not _crouch.fit_ready: return
 	var model: Transform3D = actor._model_frame
 	body_pivot.transform *= model * _crouch.pivot_at(smoothstep(0.0, 1.0, crouch_amount)) * model.affine_inverse()
 
+## Near the rim, the body's forward terrain samples can land on a slat
+## even though all four hooves stand on the actual path. Preserve sway
+## and the animated stance, but use the capsule's ground plane here.
+func _stand_beside_tray(body_pivot: Node3D) -> void:
+	var normal: Vector3 = actor.global_basis.inverse() * actor.get_floor_normal()
+	if not normal.is_finite() or normal.y < .80: return
+	var center := Vector3(0.,actor.profile.hip_height,.2927)
+	var tilt: Quaternion = actor._body_tilt
+	var sampled := Transform3D(Basis(tilt),center-tilt*center)
+	sampled.origin.y += actor._body_height
+	var supported := Transform3D(Basis(Quaternion(Vector3.UP,normal.normalized())),Vector3.ZERO)
+	body_pivot.transform = supported * sampled.affine_inverse() * body_pivot.transform

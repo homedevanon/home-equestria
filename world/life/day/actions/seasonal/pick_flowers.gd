@@ -8,8 +8,8 @@ func _init() -> void:
 	play_kind = "flowers"
 	beat_seconds = Vector2(5.0, 8.0)
 
-func allowed(ctx: Dictionary, _at: Vector3) -> bool:
-	return not WORLD.wet(ctx.tree)
+func allowed(ctx: Dictionary, at: Vector3) -> bool:
+	return not WORLD.wet(ctx.tree, at)
 
 func beat(ctx: Dictionary) -> void:
 	if randf() < 0.5:

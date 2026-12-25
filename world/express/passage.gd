@@ -59,26 +59,30 @@ func book(upper:bool) -> bool:
 	return board(id,2)
 
 func board(id:int,coach:int) -> bool:
-	if not sheet.open() or not _available():return false
 	var train:Node3D=line.trains[id]
+	if not sheet.boarding(train.road.up) or not _available():return false
 	if not train.close or rider.body.get("flying")==true:return false
 	var car:Node3D=train.cars[coach]
 	var landing:Vector3=car.free_spot()
 	if rider.feet().distance_to(landing)>67.:return false
 	var origin:=rider.feet()
+	var party:Dictionary=line.party.prepare(train,origin,landing)
+	if not party.get("ok",false):return false
 	if not rider.place(landing,-car.global_basis.z):return false
 	rider.board(id,car,rider.feet())
-	line.party.meet(origin)
+	line.party.meet(origin,party)
 	line.effect(id,"ticket",car)
-	sheet.seconds=minf(sheet.seconds,-12.)
+	sheet.hold(12.)
 	line.probe=.0
 	return true
 
 func step_off(id:int,coach:int=-1) -> bool:
-	if not sheet.open() or not _available():return false
 	var train:Node3D=line.trains[id]
+	if not sheet.boarding(train.road.up) or not _available():return false
 	var car:Node3D=train.cars[coach] if coach>=2 else train.nearest_door(rider.feet())
-	if not rider.place(car.platform(2.969),car.global_basis.x):return false
+	var step:Vector3=car.platform(2.969)
+	if sheet.halted(train.road.up):step=line.halt.ground(step)
+	if not rider.place(step,car.global_basis.x):return false
 	if line.party.which==id:line.party.at_stop()
 	line.effect(id,"ticket",car)
 	return true
@@ -87,26 +91,36 @@ func hint(id:int,coach:int,kind:String) -> String:
 	if not _available():return ""
 	var aboard:=rider.train==id
 	var road:WAY=line.trains[id].road
-	if kind=="Door" and sheet.open():
-		return "Step onto the platform" if aboard else "Board for "+KIT.station(road.up)
+	var ready:=sheet.boarding(road.up)
+	var halted:=sheet.halted(road.up)
+	var here:=line.HALT.TITLE as String if halted else KIT.station(not road.up)
+	if kind=="Door" and ready:
+		if not aboard:return "Board for "+KIT.station(road.up)
+		return "Step down at "+here if halted else "Step onto the platform"
 	if not aboard:return ""
 	var destination:=KIT.station(road.up)
-	if sheet.seconds<.0 and not sheet.open():
-		if kind in ["Arrive","Door"]:return "Step off at "+KIT.station(not road.up)
+	if (sheet.seconds<.0 or halted) and not ready:
+		if kind in ["Arrive","Door"]:return "Step off at "+here
 		if kind in ["Next","Route","Regulator"]:return "Hold the doors"
+	if kind=="Door" and line.halt.askable(road.up):
+		return ("Stay on past " if sheet.called(road.up) else "Ask to get off at ")+str(line.HALT.TITLE)
+	# A requested stop is the next destination for a skip or a nap as well.
+	if sheet.called(road.up):
+		destination=line.HALT.TITLE
+		if kind in ["Arrive","Door","Berth","Next","Route"] and not sheet.brake and sheet.until(road.up,WAY.RUN)<=sheet.seconds:return ""
 	match kind:
 		"Whistle":return "Sound the whistle"
-		"Bell":return "Ring bell and depart" if sheet.open() else "Ring the bell"
+		"Bell":return "Ring bell and depart" if ready else "Ring the bell"
 		"Regulator":
-			if sheet.open():return "Depart for "+destination
+			if ready:return "Depart for "+destination
 			return "Resume cruising speed" if sheet.brake or sheet.slow else "Take it slowly"
 		"Brake":return "Release brake" if sheet.brake else "Apply brake"
 		"Berth":return "Sleep until "+destination
 		"Arrive","Door":
-			if sheet.open():return "Step off at "+KIT.station(not road.up)
+			if ready:return "Step off at "+here
 			return "Ride through to "+destination
 		"Route","Next":
-			if sheet.open():return "Signal departure"
+			if ready:return "Signal departure"
 			if sheet.brake:return "Release brake"
 			var stop:=road.next_view(sheet.seconds)
 			return "Approach "+destination if stop.id=="dock" else "Skip to "+str(stop.title)
@@ -116,10 +130,12 @@ func interact(id:int,coach:int,kind:String,at:Vector3) -> bool:
 	if not _available() or id<0 or id>1 or coach<0 or coach>=WAY.UNITS or not at.is_finite():return false
 	rider.hitch(line.trains)
 	if hint(id,coach,kind).is_empty():return false
-	if kind=="Door" and sheet.open() and rider.train<0:return board(id,coach)
+	var up:bool=line.trains[id].road.up
+	var ready:=sheet.boarding(up)
+	if kind=="Door" and ready and rider.train<0:return board(id,coach)
 	if rider.train!=id:return false
-	if sheet.seconds<.0 and not sheet.open() and kind in ["Arrive","Door","Next","Route","Regulator"]:
-		sheet.seconds=-12.
+	if (sheet.seconds<.0 or sheet.halted(up)) and not ready and kind in ["Arrive","Door","Next","Route","Regulator"]:
+		sheet.hold(12.)
 		line.refresh(rider.feet(),true,.0)
 		line.ring(id)
 		if kind in ["Arrive","Door"]:return step_off(id,coach)
@@ -127,10 +143,10 @@ func interact(id:int,coach:int,kind:String,at:Vector3) -> bool:
 	match kind:
 		"Whistle":line.blow(id)
 		"Bell":
-			if sheet.open():sheet.leave()
+			if ready:sheet.leave()
 			line.ring(id)
 		"Regulator":
-			if sheet.open():sheet.leave()
+			if ready:sheet.leave()
 			elif sheet.brake:sheet.regulate(false,false)
 			else:sheet.regulate(not sheet.slow,false)
 			line.effect(id,"lever")
@@ -138,11 +154,14 @@ func interact(id:int,coach:int,kind:String,at:Vector3) -> bool:
 			sheet.brake=not sheet.brake
 			line.effect(id,"brake" if sheet.brake else "lever")
 		"Arrive","Door":
-			if sheet.open():return step_off(id,coach)
-			change_view(id,WAY.RUN,false)
-		"Berth":change_view(id,WAY.RUN,true)
+			if ready:return step_off(id,coach)
+			if kind=="Door" and line.halt.askable(up):
+				line.halt.ask(up)
+				line.effect(id,"ticket",line.trains[id].cars[coach])
+			else:change_view(id,sheet.until(up,WAY.RUN),false)
+		"Berth":change_view(id,sheet.until(up,WAY.RUN),true)
 		"Next","Route":
-			if sheet.open():
+			if ready:
 				if sheet.leave():line.ring(id)
 			elif sheet.brake:
 				sheet.regulate(false,false)
@@ -150,7 +169,7 @@ func interact(id:int,coach:int,kind:String,at:Vector3) -> bool:
 			else:
 				var road:WAY=line.trains[id].road
 				var next:=road.next_view(sheet.seconds)
-				change_view(id,WAY.RUN-8. if next.id=="dock" and sheet.seconds<WAY.RUN-9. else next.time,false)
+				change_view(id,sheet.until(up,WAY.RUN-8. if next.id=="dock" and sheet.seconds<WAY.RUN-9. else next.time),false)
 		_: return false
 	line.probe=.0
 	return true
@@ -177,7 +196,7 @@ func change_view(id:int,target:float,nap:bool) -> void:
 	curtain.name="RailwayFade"
 	add_child(curtain)
 	curtain.setup(game)
-	if nap:curtain.show_text("Wake me in "+destination)
+	if nap:curtain.show_text("Wake me in "+(destination if target>=WAY.RUN else str(line.HALT.TITLE)))
 	await curtain._fade(1.,1.063 if nap else .29)
 	if not _alive():_finish();return
 	rider.hitch(line.trains)

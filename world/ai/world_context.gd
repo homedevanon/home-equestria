@@ -12,6 +12,7 @@ const SAVE_FILE:=preload("res://world/save_file.gd")
 static var MIGRATIONS:Dictionary={}
 const MAX_EVENTS:=4096
 const MAX_LORE:=512
+const LOREBOOKS:=preload("res://world/ai/lorebooks/library.gd")
 const MAX_BYTES:=8*1024*1024
 var impressions:Node
 ## The story journal and prompt memory (world/ai/memory/story_memory.gd); open while a world is.
@@ -36,10 +37,7 @@ var _saving_revision:=0
 var _read_only:=false
 
 static func valid_id(id:String)->bool:
-	if id.is_empty() or id.length()>64:return false
-	for c in id:
-		if not c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-":return false
-	return true
+	return preload("res://world/ai/world_id.gd").valid_id(id)
 
 func open_world(id:String,base:="user://worlds")->bool:
 	if not valid_id(id):error="Invalid world ID";return false
@@ -291,7 +289,7 @@ static func _word(c:String)->bool:return c in "abcdefghijklmnopqrstuvwxyz0123456
 ## journal supplies events and feelings in its own plain sections.
 func lore_for(observer:String,topics:String,visible_ids:Array=[],place:="",budget:=1200,audience:Array=[])->String:
 	var query:=topics+" "+" ".join(visible_ids)+" "+place+" "+observer
-	var ranked:Array=[]
+	var ranked:Array=LOREBOOKS.rows(world_id,observer,query,audience,budget)
 	for e:Dictionary in lore.values():
 		if not e.viewers.is_empty() and observer not in e.viewers:continue
 		if not audience.is_empty() and not e.viewers.is_empty() and not audience.all(func(id):return id in e.viewers):continue
@@ -305,7 +303,7 @@ func lore_for(observer:String,topics:String,visible_ids:Array=[],place:="",budge
 
 func context_for(observer:String,topics:String,visible_ids:Array=[],place:="",budget:=3200,audience:Array=[])->String:
 	var query:=topics+" "+" ".join(visible_ids)+" "+place+" "+observer
-	var ranked:Array=[]
+	var ranked:Array=LOREBOOKS.rows(world_id,observer,query,audience,budget)
 	for e:Dictionary in lore.values():
 		if not e.viewers.is_empty() and observer not in e.viewers:continue
 		if not audience.is_empty() and not e.viewers.is_empty() and not audience.all(func(id):return id in e.viewers):continue
@@ -346,11 +344,18 @@ func _process(delta:float)->void:
 ## state.duplicate(true), sharing the event records: those are only appended or dropped (a
 ## correction replaces the record), so the save worker may read them while play goes on.
 ## Deep-copying 4096 events stalled a frame at every save.
+## The same holds for three more tables (5 to 8 ms every ten seconds in an old world): a relationship
+## row is always a new record (set_relationship), and player_bonds and pony_impressions put a whole
+## new copy of theirs here at each change and never touch the one they put.
 func snapshot_state()->Dictionary:
 	var result:={}
 	for key in state:
 		var item:Variant=state[key]
-		if key=="events" and item is Array:result[key]=item.duplicate()
+		if (key=="events" and item is Array) or (key in ["player_bonds","player_impressions"] and item is Dictionary):result[key]=item.duplicate()
+		elif key=="relationships" and item is Dictionary:
+			var pairs:={}
+			for observer in item:pairs[observer]=item[observer].duplicate() if item[observer] is Dictionary else item[observer]
+			result[key]=pairs
 		elif item is Dictionary or item is Array:result[key]=item.duplicate(true)
 		else:result[key]=item
 	return result

@@ -19,8 +19,21 @@ static func home(tree: SceneTree, id: String = "") -> Node3D:
 		if not candidate is Node3D or not candidate.has_method("place_id"): continue
 		if not id.is_empty():
 			if str(candidate.place_id()) == id: return candidate
-		elif str(candidate.get_meta("reserved_for", "")) == "player": return candidate
+		elif str(candidate.get_meta("reserved_for", "")) == "player" and not candidate.get_meta("additional_home",false): return candidate
 	return null
+
+static func nearest_home(tree: SceneTree, point: Vector3) -> Node3D:
+	var best: Node3D
+	var gap := INF
+	for house: Node3D in tree.get_nodes_in_group("house_interiors"):
+		if house.is_queued_for_deletion() or not house.has_method("place_id"): continue
+		if str(house.get_meta("reserved_for","")) != "player" and not house.get_meta("shared_player_home",false): continue
+		var at: Vector3 = house.inside() if house.has_method("inside") else house.global_position
+		var distance := at.distance_squared_to(point)
+		if distance < gap:
+			gap = distance
+			best = house
+	return best
 
 static func shape(item: Node) -> CollisionShape3D:
 	for child: Node in item.get_children():
@@ -38,7 +51,7 @@ static func plan(ui: Node3D, side: String) -> Dictionary:
 	var item: RigidBody3D = ui.held.get(side)
 	if not eligible(item) or ui.get_tree().paused: return {}
 	if not is_instance_valid(ui.camera) or not ui.camera.global_transform.is_finite(): return {}
-	var owned_home := home(ui.get_tree())
+	var owned_home := nearest_home(ui.get_tree(),item.global_position)
 	if owned_home == null or item.global_position.distance_to(owned_home.global_position) > 35.0: return {}
 	var holder := shape(item)
 	if holder == null: return {}
@@ -88,6 +101,11 @@ static func surface_offer(ui: Node3D, item: RigidBody3D, owned_home: Node3D, hit
 		pose.basis = Basis(Vector3.UP, heading.get_euler().y + deg_to_rad(float(item.get_meta("furnishing_turn", 0.0))))
 		var turned: AABB = Transform3D(pose.basis, Vector3.ZERO) * local_box
 		pose.origin = point + Vector3.UP * (-turned.position.y + .008)
+	# A saved furnishing has a room pose. Only fixed shelves can support it
+	# once a moving door or tray has returned to its resting position.
+	var support := hit.get("collider") as Node
+	if is_instance_valid(support) and support.has_meta("cottage_control") and support.has_meta("handle"):
+		why = "Choose a fixed shelf or tabletop"
 	if why.is_empty() and not fits_home(owned_home, pose, local_box): why = "Doesn't fit here"
 	if why.is_empty():
 		var query := PhysicsShapeQueryParameters3D.new()
@@ -198,6 +216,30 @@ static func place(ui: Node3D, side: String) -> bool:
 	SFX.play_event(item, "prop_place", {"material": "wood"})
 	return true
 
+static func can_lift(item: RigidBody3D) -> bool:
+	var frame := item.get_node_or_null("Seating")
+	if not is_instance_valid(frame): return true
+	for seat in frame.get_children():
+		if seat.has_method("free_for") and not seat.free_for(): return false
+	return true
+
+static func _seating(item: RigidBody3D, placed: bool) -> void:
+	var id := str(item.get_meta("item_id","")).trim_prefix("goods:")
+	if id not in ["sofa","armchair","wooden-bench"]: return
+	var frame := item.get_node_or_null("Seating")
+	if not placed:
+		if is_instance_valid(frame):
+			item.remove_child(frame)
+			frame.queue_free()
+		return
+	# The item remains the pickup target. The interior kit owns the lower
+	# support, upper backrest and seat markers in the same metre scale.
+	item.collision_layer = ITEM_LAYER
+	if is_instance_valid(frame): return
+	var kit := preload("res://world/interiors/furniture_assets.gd")
+	kit.load_kit()
+	kit._add_seating(item,kit._kit.props[id].seating,AABB(),1.0)
+
 static func configure(item: RigidBody3D, placed: bool) -> void:
 	if not eligible(item): return
 	if not placed and item.has_meta("furnishing_size"): item.remove_meta("furnishing_size")
@@ -205,6 +247,10 @@ static func configure(item: RigidBody3D, placed: bool) -> void:
 	item.collision_layer = (1 | ITEM_LAYER) if placed else ITEM_LAYER
 	if placed:
 		item.freeze = true; item.linear_velocity = Vector3.ZERO; item.angular_velocity = Vector3.ZERO
+	_seating(item,placed)
+	if item.get_meta("item_id","")=="goods:gramophone":
+		preload("res://world/household/gramophone.gd").configure(item,placed)
+		return
 	# Lamps use the existing switch/night-light owner and the existing authored model.
 	if str(item.get_meta("item_id", "")) != "goods:table-lamp": return
 	for visual: Node in item.get_children():

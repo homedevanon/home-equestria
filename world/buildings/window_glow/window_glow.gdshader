@@ -7,7 +7,9 @@ shader_type spatial;
 render_mode unshaded, cull_back, shadows_disabled, depth_draw_opaque;
 
 global uniform vec4 interior_light;
-uniform float begin_distance = 55.0;
+// The card is whole at begin_distance + fade_width. Coming closer, the room behind it first draws
+// at 54 m (mare_home_lining.gd LINING_RANGE less its margin): the card must not thin out before.
+uniform float begin_distance = 46.0;
 uniform float fade_width = 4.0;
 uniform vec3 day_sky : source_color = vec3(0.66, 0.80, 0.92);
 uniform vec3 day_warm : source_color = vec3(0.90, 0.80, 0.64);

@@ -2,7 +2,7 @@ extends PonyNavigatorNative
 ## Plans routes; the locomotion controller remains the sole writer of physics
 ## movement, gait, hoof contacts, and interruption/holding responses.
 
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 ## Bounded diagnostic ring (navigation_trace.gd); `trace` stays null unless a lab enables tracing.
 const NAV_TRACE := preload("res://world/characters/navigation/navigation_trace.gd")
 var trace: NAV_TRACE
@@ -60,6 +60,8 @@ var _native_authored := false
 var _native_sent_authored := false
 var _native_speed_cap := INF
 var _contact_approach := Vector3.INF
+var _small_step:RefCounted
+var _detour:RefCounted
 var _native_inputs := PackedFloat32Array()
 var _native_row_frame := -1
 var _native_mode := 0
@@ -93,6 +95,9 @@ enum Gait { TROT, WALK }
 const HOUSE := preload("res://world/buildings/house_interior.gd")
 const PLACES := preload("res://world/navigation/place_directory.gd")
 const RIVER := preload("res://world/navigation/river_crossings.gd")
+const STREETS := preload("res://world/cantertown/street_ways.gd")
+## The streets of the sky city: its own grid, its corners and who may walk them.
+const SKY_WAYS := preload("res://world/cloudsdale/ways.gd")
 ## Destinations farther than this are walked in legs, each planned when the last is nearly done.
 ## Pegasi fly any trip longer than this instead of walking it.
 const LONG_WALK_M := 35.0
@@ -158,6 +163,7 @@ var _home := Vector3.ZERO
 var _initialized := false
 var _idle_time := 1.0
 var _map_revision := 0
+var _map_service := 0      # the grid whose revision that is
 var _desired_velocity := Vector3.ZERO
 var _stuck_time := 0.0
 var _progress_position := Vector3.ZERO
@@ -312,6 +318,13 @@ func _movement_refused(kind: String) -> bool:
 
 func go_to(destination: Vector3, route_gait: int = -1, flight_shortcuts := true) -> void:
 	if _movement_refused("go_to"): return
+	# A replacement command owns a new goal. Retaining the last walk's
+	# final corridor makes a pony turn back to it while the new query
+	# waits. Tracking updates use command_destination(refresh = true).
+	if destination != _live_goal:
+		path.clear()
+	_small_step=null
+	_detour=null
 	_cancel_day_bridge()
 	_flight_shortcuts = flight_shortcuts
 	house_travel.clear(pony)
@@ -373,6 +386,11 @@ func go_to(destination: Vector3, route_gait: int = -1, flight_shortcuts := true)
 	_finish_travel_start(destination)
 
 func _finish_travel_start(destination: Vector3) -> void:
+	if SKY_WAYS.here != null and SKY_WAYS.start(self, destination): return
+	if pony != null and not _journey_via.is_empty():
+		preload("res://world/navigation/bridge_passage.gd").trim(pony.get_world_3d().direct_space_state, pony.global_position, destination, _journey_via)
+	# Across the capital, by its streets and stairs: a straight leg there ends on a cliff or a roof.
+	elif pony != null: _journey_via = STREETS.route(self, destination)
 	if pony != null and (not _journey_via.is_empty() or _flat_distance(pony.global_position, destination) > JOURNEY_LEG * 1.2):
 		_journey_goal = destination
 		_next_leg()
@@ -394,6 +412,8 @@ func _flight_landing(destination: Vector3) -> Vector3:
 	return ROUTES.flight_landing(self, destination)
 
 func stay() -> void:
+	_small_step=null
+	_detour=null
 	_cancel_day_bridge()
 	indoor_yield.clear()
 	peer_passage.clear()
@@ -423,6 +443,8 @@ func stay() -> void:
 
 func follow(who: Node3D) -> void:
 	if _movement_refused("follow"): return
+	_small_step=null
+	_detour=null
 	_cancel_day_bridge(true)
 	house_travel.clear(pony)
 	_native_intent += 1
@@ -626,8 +648,16 @@ func _navigator_tick(delta: float) -> void:
 		_halt()
 		_reset_lookahead()
 		return
+	if _small_step!=null:
+		if _small_step.owner==command_owner:
+			_small_step.advance(self,delta)
+			return
+		_small_step=null
 	if indoor_yield.tick(self): return
 	if peer_passage.tick(self, delta): return
+	if _detour!=null:
+		_detour.tick(self,delta)
+		return
 	if face_point.is_finite() and not _has_target:
 		_halt()
 		var toward := face_point - pony.global_position; toward.y = 0.0
@@ -666,9 +696,10 @@ func _navigator_tick(delta: float) -> void:
 	# Neither _plan() nor the wander picker reads the map any more (walk grid routes); the agent
 	# creates the world's map itself. 0.1.0 perf: no World3D lookup every logic tick.
 	var map := RID()
+	if SKY_WAYS.here != null: SKY_WAYS.adopt(self)
 	if not is_instance_valid(_service):
 		for node in get_tree().get_nodes_in_group("pony_navigation"):
-			if node is WalkGridService and (not is_instance_valid(_service) or node.bounds.get_center().distance_to(pony.global_position) < _service.bounds.get_center().distance_to(pony.global_position)):
+			if node is WalkGridService and node.serves(pony.global_position) and (not is_instance_valid(_service) or node.bounds.get_center().distance_to(pony.global_position) < _service.bounds.get_center().distance_to(pony.global_position)):
 				_service = node
 		if is_instance_valid(_service):
 			_service.ensure_near(pony.global_position, 2.0)
@@ -681,7 +712,10 @@ func _navigator_tick(delta: float) -> void:
 	if _moving_goal and _has_target:
 		_service.ensure_near(pony.global_position, 4.0)
 	var iteration := _service.revision
-	if iteration != _map_revision:
+	if iteration != _map_revision and _route_untouched():
+		_map_revision = iteration
+	elif iteration != _map_revision:
+		_map_service = _service.get_instance_id()
 		_cancel_queries()
 		_map_revision = iteration
 		_needs_path = _has_target
@@ -751,6 +785,7 @@ func _navigator_tick(delta: float) -> void:
 				_live_goal = destination
 				_has_target = true
 				_needs_path = true
+				if SKY_WAYS.here != null: SKY_WAYS.trail(self, destination)
 				# Refreshing a moving target must not erase the stuck timer.
 				# Only real movement below counts as progress toward recovery.
 	if prof: lap = _cpu_lap("nav_follow", lap)
@@ -840,10 +875,22 @@ func _navigator_tick(delta: float) -> void:
 	if prof: _cpu_lap("nav_legacy_steer", lap)
 
 
-## Callers waiting for travel must let terrain sampling/path search finish rather
-## than cancelling its request with another identical movement command.
+## The ground of the zone changed since _map_revision. True when that was away from her route: it stays, and a
+## search under way keeps its place in the queue (the service judges its answer, WalkGridService._deliver).
+## A door walk, a refused trip and a goal without a route start again as before.
+func _route_untouched() -> bool:
+	if _map_revision < 0 or _map_service != _service.get_instance_id() or house_travel.active(): return false
+	if path.is_empty(): return _request >= 0 or _wander_request >= 0 or not _has_target
+	return not _service.line_changed(path, _map_revision)
+
+
+## Reissuing go_to cancels both a route query and a queued door reservation.
+## Give either the same bounded wait in the day actions. Closed, cancelled
+## and cleared trips immediately return control to the ordinary retry path.
 func route_pending() -> bool:
-	return _has_target and (_day_bridge_task >= 0 or _request >= 0)
+	if not _has_target: return false
+	if _day_bridge_task >= 0 or _request >= 0: return true
+	return house_travel.active() and (house_travel.waiting_for_ticket or state == State.WAITING)
 
 
 func _plan(map: RID) -> bool:
@@ -861,7 +908,17 @@ func _plan(map: RID) -> bool:
 		_request = _service.request_path(pony.global_position,target,pony.profile,_path_ready,_spot_goal,_wandering or autonomous_command(),extra)
 	# Moving-target refreshes retain the previously certified route while the new
 	# query builds. The normal per-step clearance guard still validates each step.
-	if not path.is_empty() and _waypoint < path.size(): return true
+	if not path.is_empty() and _waypoint < path.size():
+		# At the end of a short corridor the native follower brakes for
+		# the outstanding query. A free, sampled continuation can carry an
+		# ordinary outing forward with the same certification as its first
+		# leg. Never replace a detour, guessed ground or a contact approach.
+		if native_follow and _native_active and _native_reason in [4, 15] \
+				and not _moving_goal and _detour == null and not house_travel.active() \
+				and not _contact_approach.is_finite() and not indoor_yield.goal.is_finite() \
+				and not peer_passage.active() and _flat_distance(pony.global_position, path[-1]) < 1.2:
+			_pending_leg()
+		return true
 	# A moving goal with no route yet is pursued over certified ground meanwhile.
 	if _pending_leg():
 		return true
@@ -919,6 +976,24 @@ var _direct_refused_profile := 0
 var _direct_refused_trails := false
 var _direct_refused_snapshot: Dictionary = {}
 
+## The published ground a short leg goes over: chunk -> its view, four at most. The checks of the leg read nothing
+## else, so their answer holds while these views are the same objects. It was the list of the whole zone: each chunk
+## loaded anywhere sent every waiting mare over her leg again (215 us each, 112 times in 3 s at the plaza, 24 December).
+static func _leg_ground(data: Dictionary, from: Vector3, to: Vector3, body: float) -> Dictionary:
+	var out := {}
+	var room := Vector3(1.0, 0.0, 1.0) * (body + .5)
+	var low := WalkGrid.chunk_of(WalkGrid.column(from.min(to) - room))
+	var high := WalkGrid.chunk_of(WalkGrid.column(from.max(to) + room))
+	for z in range(low.y, high.y + 1):
+		for x in range(low.x, high.x + 1):
+			out[Vector2i(x, z)] = data.get(Vector2i(x, z))
+	return out
+
+static func _same_ground(data: Dictionary, known: Dictionary) -> bool:
+	for c: Vector2i in known:
+		if not is_same(data.get(c), known[c]): return false
+	return not known.is_empty()
+
 func _direct_leg(allow_unknown := true) -> bool:
 	var destination:Vector3=house_travel.goal if house_travel.active() else _live_goal
 	var toward := destination - pony.global_position; toward.y = 0.0
@@ -932,14 +1007,14 @@ func _direct_leg(allow_unknown := true) -> bool:
 			and trails == _direct_trails \
 			and (allow_unknown or not _unknown_pursuit) \
 			and pony.global_position.distance_to(Geometry3D.get_closest_point_to_segment(pony.global_position, path[0], path[1])) < .2 \
-			and is_same(snapshot, _direct_snapshot):
+			and _same_ground(snapshot, _direct_snapshot):
 		return true
 	# A certified-only leg refused from this very spot, toward this goal, on this same published
 	# ground is refused again (the check reads nothing else): an outing waiting for its route
 	# re-ran it on every logic beat while standing still.
 	if not allow_unknown and DIRECT_REFUSAL_CACHE and pony.global_position == _direct_refused_at \
 			and destination == _direct_refused_goal and profile_hash == _direct_refused_profile \
-			and trails == _direct_refused_trails and is_same(snapshot, _direct_refused_snapshot):
+			and trails == _direct_refused_trails and _same_ground(snapshot, _direct_refused_snapshot):
 		return false
 	var direct := pony.global_position + toward.limit_length(2.4)
 	direct.y = lerpf(pony.global_position.y, destination.y, minf(2.4 / toward.length(), 1.0))
@@ -953,13 +1028,13 @@ func _direct_leg(allow_unknown := true) -> bool:
 			_direct_refused_goal = destination
 			_direct_refused_profile = profile_hash
 			_direct_refused_trails = trails
-			_direct_refused_snapshot = snapshot
+			_direct_refused_snapshot = _leg_ground(snapshot, pony.global_position, direct, pony.profile.radius)
 		return false
 	path = PackedVector3Array([pony.global_position, direct]); _waypoint = 1; _reset_lookahead()
 	_path_serial += 1
 	_direct_serial = _path_serial
 	_direct_goal = destination
-	_direct_snapshot = snapshot
+	_direct_snapshot = _leg_ground(snapshot, pony.global_position, direct, pony.profile.radius)
 	_direct_profile = profile_hash
 	_direct_trails = trails
 	return true
@@ -1003,6 +1078,21 @@ func command_target_visible(who: Node3D) -> bool:
 func command_target_floor(at: Vector3) -> Vector3:
 	return COMMANDS.command_target_floor(self, at)
 
+## Back or sidestep without losing the current facing on a clear, level path.
+func command_short_step(destination: Vector3, last_step:=false) -> bool:
+	if _movement_refused("command_short_step") or command_owner.is_empty():return false
+	var stride:=preload("res://world/characters/navigation/short_step.gd").new()
+	if not stride.plan(self,destination,last_step):return false
+	stay()
+	_small_step=stride
+	_has_target=true
+	_needs_path=false
+	target=stride.end
+	_live_goal=target
+	state=State.MOVING
+	return true
+
+
 ## Final sub-half-metre step after a supported activity route has arrived.
 func command_contact_approach(destination: Vector3) -> bool:
 	return COMMANDS.command_contact_approach(self, destination)
@@ -1012,6 +1102,10 @@ func command_support(at: Vector3) -> Vector3:
 
 
 ## A travelling group narrows to single file when side slots leave the road.
+func command_floor_slot(at:Vector3,leader:Vector3)->Vector3:
+	return COMMANDS.command_floor_slot(self,at,leader)
+
+
 func command_formation_support(at: Vector3, leader: Vector3) -> Vector3:
 	return COMMANDS.command_formation_support(self, at, leader)
 
@@ -1117,12 +1211,21 @@ func _pick_pace(restart: bool = true) -> void:
 		var indoors: bool = house_travel.here(pony) != null
 		var body: float = pony.profile.trot_speed.x / 2.2
 		var activity: float = daytime_activity()
-		if not indoors and _dawdle_seconds <= 0.0 and randf() < lerpf(DAWDLE_CHANCE.x, DAWDLE_CHANCE.y, activity):
+		var energy:=0.
+		var identity:Resource=pony.get("identity")
+		if not indoors and identity!=null and "stroll_energy" in identity:
+			energy=clampf(float(identity.stroll_energy),-1.,1.)
+		var chance:=lerpf(DAWDLE_CHANCE.x,DAWDLE_CHANCE.y,activity)*(1.-.67*energy)
+		if not indoors and _dawdle_seconds <= 0.0 and randf() < chance:
 			_dawdle_seconds = randf_range(DAWDLE_SECONDS.x, DAWDLE_SECONDS.y)
-		# Each pony keeps her own natural pace, a few percent brisker or easier than the next.
-		var temper := 1.0 + (float(absi(hash(String(pony.name))) % 1000) / 1000.0 - 0.5) * 0.12
+		# A different natural cadence, including after a name change.
+		# This changes the speed the motor requests. Clip timing,
+		# braking, boarding, indoor precision and carrying stay physical.
+		var who:=str(identity.id) if identity!=null and "id" in identity else str(pony.name)
+		var temper:=1.+(float(absi(hash(who))%1000)/1000.-.5)*.12+energy*.19
 		_pace_band = pony.profile.walk_speed if indoors else (DAWDLE_TROT * body * temper if _dawdle_seconds > 0.0 \
 			else DAILY.walk_band(STROLL_TROT * body * temper, activity))
+	if pony.has_meta(&"companion_pace"): _pace_band *= float(pony.get_meta(&"companion_pace"))
 	var band := _pace_band
 	pace_target = randf_range(band.x, band.y)
 	_pace_timer = randf_range(3.0, 7.0)
@@ -1159,6 +1262,8 @@ func _halt() -> void:
 
 
 func _fail(message: String, failure_state: State = State.UNREACHABLE) -> void:
+	_small_step=null
+	_detour=null
 	_cancel_day_bridge()
 	_contact_approach = Vector3.INF
 	house_travel.abandon(pony)
@@ -1280,7 +1385,7 @@ func _configure_native_limits() -> void:
 ## Corridors end at the destination (arrive there) unless they are a journey leg, a direct leg
 ## toward a far moving slot, a house approach, or a goal still on the move.
 func _native_terminal_route() -> bool:
-	if indoor_yield.goal.is_finite() or peer_passage.active(): return false
+	if _detour!=null or indoor_yield.goal.is_finite() or peer_passage.active(): return false
 	if house_travel.active() or not _live_goal.is_finite() or path.is_empty(): return false
 	if _moving_goal and command_target_speed > 0.3: return false
 	if _journey_goal.is_finite() and _flat_distance(_live_goal, _journey_goal) > 1.0: return false
@@ -1300,6 +1405,19 @@ func native_follow_state() -> Dictionary:
 ## part of the sample: replanning must not count a new corridor's offset as movement.
 func command_follow_progress() -> Vector2:
 	return Vector2(_native_route, _native_progress) if _native_active else Vector2(-1, 0)
+
+
+## Called by the existing staggered watchdog, at most twice per stall.
+func avoid_obstruction(destination:Vector3,attempt:int)->bool:
+	if _detour!=null or not preload("res://world/characters/navigation/stall_detour.gd").free_to_move(self):return false
+	if attempt>=2:
+		_halt()
+		_cancel_queries()
+		_fail("I can't get past this obstruction",State.BLOCKED)
+		return true
+	var next:=preload("res://world/characters/navigation/stall_detour.gd").new()
+	if next.choose(self,destination,attempt):_detour=next
+	return true
 
 
 func _forget_steering_row() -> void:

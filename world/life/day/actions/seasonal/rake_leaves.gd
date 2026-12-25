@@ -10,8 +10,8 @@ func _init() -> void:
 	play_kind = "rake"
 	beat_seconds = Vector2(4.0, 6.0)
 
-func allowed(ctx: Dictionary, _at: Vector3) -> bool:
-	return not WORLD.wet(ctx.tree) and WORLD.amount(ctx.tree, "leaf_litter") >= MIN_LITTER
+func allowed(ctx: Dictionary, at: Vector3) -> bool:
+	return not WORLD.wet(ctx.tree, at) and WORLD.amount(ctx.tree, "leaf_litter") >= MIN_LITTER
 
 func beat(ctx: Dictionary) -> void:
 	var stroke := around(ctx, _point, 2.0)

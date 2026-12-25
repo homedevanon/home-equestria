@@ -7,6 +7,13 @@ var director: Node
 var player: Node
 var inventory: Node
 var field: LineEdit
+# Only a player typing in this field can make a private direction. A microphone
+# transcript, a model response or a note in the world never enters this branch.
+var _direction := false
+var _recipient := {}
+var _channel: Label
+var _inspector: CanvasLayer
+const SAY := "Say something…   ·   /ooc to direct the next reply"
 var _mouse_before := Input.MOUSE_MODE_CAPTURED
 var _lock_owned := false
 ## Player meta while the field is open: the movement lock is the chat's, so a carried pony and
@@ -16,6 +23,13 @@ const TYPING_META := "chat_typing"
 func setup(conversation: Node, body: Node, items: Node = null) -> void:
 	director = conversation; player = body; inventory = items
 	layer = 20
+	if is_instance_valid(director) and "program_debug" in director:
+		_inspector = preload("res://world/ui/hoofscript_inspector.gd").new()
+		add_child(_inspector)
+		_inspector.attach(director.program_debug)
+		# "Try again" and "Show why" after a HoofScript that failed. Loaded late: it names Settings,
+		# which a --script test does not know yet when it preloads this file.
+		load("res://world/ui/retry_notice.gd").mount(self, director, inventory, _inspector)
 	var panel := PanelContainer.new()
 	panel.anchor_left = 0.5; panel.anchor_right = 0.5; panel.anchor_top = 1.0; panel.anchor_bottom = 1.0
 	panel.offset_left = -330; panel.offset_right = 330; panel.offset_top = -150; panel.offset_bottom = -104
@@ -25,10 +39,17 @@ func setup(conversation: Node, body: Node, items: Node = null) -> void:
 	add_child(panel)
 	# Pony speech captions sit above the field while it is open (world/ui/speech_caption.gd).
 	panel.add_to_group("caption_clearance")
-	field = LineEdit.new(); field.placeholder_text = "Say something…  (Enter to say, Esc to cancel)"
+	var column := VBoxContainer.new()
+	panel.add_child(column)
+	_channel = Label.new()
+	_channel.add_theme_font_size_override("font_size", 15)
+	_channel.add_theme_color_override("font_color", Color("96e2d1"))
+	column.add_child(_channel)
+	field = LineEdit.new(); field.placeholder_text = SAY
+	field.text_changed.connect(_show_channel)
 	field.max_length = 400; field.add_theme_font_size_override("font_size", 20)
 	field.text_submitted.connect(_submit)
-	panel.add_child(field)
+	column.add_child(field)
 	visible = false
 
 const ACTION := "chat_open"
@@ -44,7 +65,11 @@ static func opens(key: int) -> bool:
 	return key == bound or (bound == KEY_ENTER and key == KEY_KP_ENTER)
 
 func _input(event: InputEvent) -> void:
-	if not (event is InputEventKey) or not event.pressed or event.echo: return
+	if not (event is InputEventKey) or not event.pressed: return
+	if not visible and is_instance_valid(_inspector):
+		_inspector.handle_key(event)
+		if get_viewport().is_input_handled(): return
+	if event.echo: return
 	var key: int = event.physical_keycode
 	if visible:
 		if key == KEY_ESCAPE: _close(); get_viewport().set_input_as_handled()
@@ -54,9 +79,9 @@ func _input(event: InputEvent) -> void:
 	# Only from ordinary play: no menu, map, briefcase or other text field open.
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: return
 	if get_viewport().gui_get_focus_owner() is LineEdit or get_viewport().gui_get_focus_owner() is TextEdit: return
-	if _open(): get_viewport().set_input_as_handled()
+	if _open(event.shift_pressed): get_viewport().set_input_as_handled()
 
-func _open() -> bool:
+func _open(direct := false) -> bool:
 	if visible or not is_instance_valid(player): return false
 	if "controls_locked" in player and player.controls_locked:
 		var activity := OWNER.current(inventory)
@@ -70,18 +95,58 @@ func _open() -> bool:
 		_lock_owned = not player.controls_locked
 		player.controls_locked = true
 	player.set_meta(TYPING_META, true)
+	_direction = direct
+	_recipient = {}
+	if is_instance_valid(director) and director.has_method("direction_target"):
+		_recipient = director.direction_target()
 	field.text = ""
+	field.placeholder_text = "Direct their reply…  (Enter to send, Esc to cancel)" if direct else SAY
+	_show_channel("")
 	field.grab_focus()
 	return true
 
+static func _prefix(text: String) -> bool:
+	var word := text.strip_edges().to_lower()
+	return word == "/ooc" or word.begins_with("/ooc ") or word.begins_with("/ooc\t") or word.begins_with("/ooc:")
+
+
+func _show_channel(value: String) -> void:
+	var direct := _direction or _prefix(value)
+	_channel.visible = direct
+	if direct:
+		_channel.text = "OOC  ·  " + str(_recipient.get("label", "Look at one pony and reopen chat")) + "  ·  Direct one reply in character"
+	var panel := field.get_parent().get_parent() as Control
+	panel.offset_top = -176 if direct else -150
+
+
 func _submit(text: String) -> void:
+	var target := _recipient
+	var command := _prefix(text)
+	var direct := _direction or command
+	var note := text.strip_edges().substr(4).trim_prefix(":").strip_edges() if command else text.strip_edges()
+	if direct and note.is_empty():
+		_direction = true
+		field.clear()
+		_show_channel("")
+		return
 	_close()
-	if text.strip_edges() != "" and is_instance_valid(director): director.handle_text(text)
+	if note.is_empty() or not is_instance_valid(director): return
+	if not direct and note.to_lower() == "/hsdebug" and is_instance_valid(_inspector):
+		_inspector.toggle()
+		return
+	if direct:
+		if director.has_method("handle_direction"): director.handle_direction(target, note)
+		return
+	if preload("res://world/characters/magic/spell_words.gd").route(director,note,false):return
+	director.handle_text(text)
 
 func _close() -> void:
 	if not visible: return
 	if is_instance_valid(field) and field.is_inside_tree(): field.release_focus()
 	visible = false
+	_recipient = {}
+	_direction = false
+	if is_instance_valid(field): field.clear()
 	if is_instance_valid(player) and player.has_meta(TYPING_META): player.remove_meta(TYPING_META)
 	if _lock_owned and is_instance_valid(player): player.controls_locked = false
 	_lock_owned = false

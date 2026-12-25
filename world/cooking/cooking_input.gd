@@ -99,7 +99,8 @@ static func hint(ui: Node) -> Dictionary:
 				var token := str(item.get_meta("token", ""))
 				action = "Grip · Add ingredient" if ui.inventory.loans.get(token, {}).get("equipped", false) else "Release grip · Add ingredient"
 		else:
-			action = "Heat off" if bool(STATE.mark(ui.inventory, pick.station.station_id).get("heat", false)) else "Heat on"
+			var lit: bool=pick.station.get_meta("shared_heat",false) if pick.station.has_meta("shared_knob") else bool(STATE.mark(ui.inventory, pick.station.station_id).get("heat", false))
+			action = "Heat off" if lit else "Heat on"
 			if side != "desktop": action = "Grip · " + action
 		return {"target": pick.target, "point": pick.point, "text": "[LMB/E] " + action if side == "desktop" else action, "visible_pick": true}
 	return {}

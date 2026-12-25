@@ -32,7 +32,7 @@ const SPORTY_WEAR := ["goggles", "aviators", "sunhat", "cowpony-hat"]
 const MAGIC_WEAR := ["wizard_hat", "cape"]
 const COZY_WEAR := ["scarf", "4cc-scarf", "socks", "plain-socks", "beanie"]
 ## Values for families without a price (architecture 2.3).
-const BOOK_VALUE := 12
+const BOOK_VALUE := preload("res://world/books/book_library.gd").COPY_VALUE
 const PAINTING_VALUE := 40
 const PHOTO_VALUE := 8
 const KEG_SERVING_VALUE := 5
@@ -107,7 +107,7 @@ static func _is_letter(id: String) -> bool:
 
 ## Books, paintings and letters are made at runtime; their tags are never cached or enumerated.
 static func _dynamic(id: String) -> bool:
-	return _is_book(id) or PAINTINGS.is_art(id) or _is_letter(id) or id.begins_with("vase:")
+	return _is_book(id) or PAINTINGS.is_art(id) or _is_letter(id) or id.begins_with("vase:") or id.begins_with("sew:") or id.begins_with("figment:")
 
 ## Canonical id's tags (derived plus explicit); empty when the catalogue does not know the id.
 static func tags(id: String) -> PackedStringArray:
@@ -144,9 +144,14 @@ static func tags(id: String) -> PackedStringArray:
 		if kind in SPORTY_WEAR: found["sporty"] = true
 		if kind in MAGIC_WEAR: found["magic"] = true
 		if kind in COZY_WEAR: found["cozy"] = true
+	if id.begins_with("sew:"):
+		var sewn:=preload("res://world/customization/thread/piece.gd")
+		found["fabric"]=true
+		found["fashion"]=true
+		if id in sewn.STOCK: found["wardrobe"]=true
 	if SHOP.wardrobe_only(id): found["wardrobe"] = true
 	if _is_book(id): found["book"] = true
-	if id.begins_with("vase:"): found["collectible"] = true
+	if id.begins_with("vase:") or id.begins_with("figment:"): found["collectible"] = true
 	if PAINTINGS.is_art(id) or id == "goods:picture": found["art"] = true
 	if PAINTINGS.is_art(id):
 		found["photo" if PAINTINGS.is_photo(PAINTINGS.art_id(id)) else "painting"] = true
@@ -156,7 +161,7 @@ static func tags(id: String) -> PackedStringArray:
 	var giftable := not (found.has("tool") or found.has("letter") or found.has("wardrobe") or found.has("container")) and not id in NEVER_GIFT
 	if giftable:
 		found["giftable"] = true
-		if value(id) > 0: found["sellable"] = true
+		if value(id) > 0 and not id.begins_with("sew:"): found["sellable"] = true
 	var result := PackedStringArray()
 	for tag: String in found: result.append(tag)
 	if not dynamic: _cache[id] = result

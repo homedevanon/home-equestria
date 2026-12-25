@@ -32,6 +32,7 @@ func build(cluster: Node3D, station: Node3D) -> void:
 		art.mount(self,key,370. if key in ["Deck","Frame"] else 188.,key not in ["Frame","Stops"])
 	var structure:=KIT.FURNITURE.shell(self,art.spec)
 	structure.set_meta("audio_material","wood")
+	preload("res://world/buildings/house_nav_ceiling.gd").above(self, to_global(Vector3.UP*FLOOR).y)
 	var count:=0
 	for line: Array in art.spec.benches:
 		KIT.bench(self,"Waiting"+str(count),Vector3(line[0],FLOOR,-line[1]),.0,.558,2.911,.608,3,true)
@@ -63,6 +64,13 @@ func build(cluster: Node3D, station: Node3D) -> void:
 	var height:= -.274 if GRADE.valley()=="mill" else -.122
 	entry.global_position=to_global(Vector3(-12.043,height,3.454))
 	entry.add_to_group("express_village_entry")
+	# The blue ticket-office door is part of the fixed station mesh. A
+	# meeting point outside it is useful, but it has no passage to open.
+	var threshold := Marker3D.new()
+	threshold.name = "OfficeThreshold"
+	threshold.position = Vector3(-2.42,FLOOR,-2.69)
+	add_child(threshold)
+	threshold.add_to_group("companion_thresholds")
 	var registry:=get_node_or_null("/root/Names")
 	if registry:registry.changed.connect(_rename)
 	_rename("")

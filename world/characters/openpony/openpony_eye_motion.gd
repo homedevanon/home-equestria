@@ -3,7 +3,7 @@ extends PonyEyeMotionNative
 ## for pupils (Copy Location + normal-tracking Shrinkwrap onto IKEye), not mEye*.
 ## Keep that curved surface, original weights, facial topology and textures.
 
-const CROWD_PROFILE := preload("res://tools/crowd_cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
+const CROWD_PROFILE := preload("res://world/performance/cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
 const FK := preload("res://world/characters/locomotion/limb_solver.gd")
 const NATIVE := preload("res://world/characters/locomotion/native_solver.gd")
 ## Native pony step (lane face, 2026-11-21, captures/perf_2026-11-21/port_face.md): the state
@@ -73,7 +73,7 @@ const GAZE_MOODS := {
 const FACE_GAZE_MOODS := {"angry": "focused", "ponyrage": "focused", "annoyed": "focused",
 	"suspicious": "focused", "anticipation": "focused", "angersmug": "focused",
 	"happy": "happy", "delighted": "happy", "silly": "happy", "amused": "happy", "crookedsmile": "happy",
-	"relaxed": "relaxed", "affectionate": "relaxed", "shy": "shy", "disgusted": "shy",
+	"relaxed": "relaxed", "affectionate": "happy", "shy": "shy", "disgusted": "shy",
 	"fearful": "fearful", "surprised": "surprised", "gasp": "surprised", "ooo": "surprised", "confused": "confused",
 	"sad": "sad", "pain": "sad"}
 ## The viewer's face in half-eye-spacings: left eye, right eye, between them, mouth; and how often

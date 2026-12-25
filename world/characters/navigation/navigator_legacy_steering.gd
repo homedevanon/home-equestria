@@ -25,6 +25,22 @@ static func steer(nav: Node, delta: float) -> void:
 		if not close and not passed: break
 		if not close and not service.steering_segment_clear(pony.global_position, path[waypoint + 1], profile): break
 		waypoint += 1
+	# A rounded turn can pass the next segment without crossing the old
+	# waypoint plane. Project on a short forward-only span of this route.
+	# Retain the current leg through hairpins, walls and stacked floors.
+	if waypoint>0 and waypoint+1<path.size():
+		var at:=pony.global_position
+		var best:=_flat(at,Geometry3D.get_closest_point_to_segment(at,path[waypoint-1],path[waypoint]))
+		var horizon:=0.
+		for i in range(waypoint+1,mini(waypoint+12,path.size())):
+			var p:=Geometry3D.get_closest_point_to_segment(at,path[i-1],path[i])
+			if horizon+_flat(path[i-1],p)>2.4:break
+			horizon+=_flat(path[i-1],path[i])
+			var gap:=_flat(at,p)
+			if gap+.015>=best or absf(at.y-p.y)>.4:continue
+			if not service.steering_segment_clear(at,p,profile,true):break
+			waypoint=i
+			best=gap
 	nav._waypoint = waypoint
 	var arrival: float = nav.arrival_distance
 	# Long trips plan the next leg while this one is still being walked.
@@ -47,7 +63,8 @@ static func steer(nav: Node, delta: float) -> void:
 		nav._journey_via = []
 		nav._approaching_player = false
 		nav.state = nav.State.ARRIVED
-		nav.reason = "Arrived"
+		nav.arrival_alternative=nav._live_goal.is_finite() and _flat(pony.global_position,nav._live_goal)>arrival
+		nav.reason = "Arrived near the destination" if nav.arrival_alternative else "Arrived"
 		if nav._wandering:
 			nav._begin_rest()
 		nav.arrived.emit()
@@ -120,7 +137,8 @@ static func steer(nav: Node, delta: float) -> void:
 			nav._off_mesh_time += delta
 	else:
 		nav._off_mesh_time = 0.0
-	pony.set_desired_velocity(command)
+	if not _curving_step(pony,service,command,delta):
+		pony.set_desired_velocity(command)
 	nav.state = nav.State.MOVING
 	nav.reason = "Following route"
 	if pony.global_position.distance_to(nav._progress_position) >= 0.2:
@@ -159,6 +177,22 @@ static func steer(nav: Node, delta: float) -> void:
 			nav._fail("Blocked after two replans", nav.State.BLOCKED)
 
 
+# For a reversal on open ground use the same travelling turn as the
+# main follower. Avoidance must allow motion and the *executed* heading
+# needs its own clearance, including the current stopping distance.
+static func _curving_step(pony:CharacterBody3D,service:WalkGridService,command:Vector3,delta:float)->bool:
+	if command.length_squared()<.01 or not pony.has_method("accept_navigation_motion") or pony.get("steer_turn_rate")==null:return false
+	var turn:=angle_difference(pony.rotation.y,atan2(-command.x,-command.z))
+	if absf(turn)<1.04:return false
+	var rate:=clampf(turn/maxf(delta,.01),-pony.steer_turn_rate,pony.steer_turn_rate)
+	var heading:=pony.rotation.y+rate*delta*.5
+	var distance:=maxf(.35,pony.actual_speed*.35)
+	var to:=pony.global_position+Vector3(-sin(heading),0.,-cos(heading))*distance
+	if not service.steering_segment_clear(pony.global_position,to,pony.profile,true):return false
+	pony.accept_navigation_motion(minf(command.length(),pony.profile.walk_speed.y),rate,1)
+	return true
+
+
 static func recover_cramped_start(nav: Node, delta: float) -> bool:
 	var pony: CharacterBody3D = nav.pony
 	var service: WalkGridService = nav._service
@@ -168,7 +202,7 @@ static func recover_cramped_start(nav: Node, delta: float) -> bool:
 	nav._escape_timer -= delta
 	if nav._escape_timer <= 0.0:
 		nav._escape_timer = .5
-		nav._escape_goal = service.escape_point(pony.global_position, pony.profile)
+		nav._escape_goal = service.escape_point(pony.global_position, pony.profile, 1.9)
 	var goal: Vector3 = nav._escape_goal
 	if not goal.is_finite(): return false
 	var motion := goal - pony.global_position
@@ -217,7 +251,15 @@ static func lookahead_point(nav: Node, position: Vector3, distance: float) -> Ve
 		var length := _flat(position, path[-1])
 		var candidate := position.lerp(path[-1], minf(distance / maxf(length, .001), 1.0))
 		if service.segment_unknown_or_clear(position, candidate, pony.profile, nav.autonomous_command()): return candidate
-	var cursor := position; var remaining := distance; var best := position
+	# Start the lookahead on the route. Subtracting the full lateral
+	# offset every tick can aim a pony back at a corner she already cut.
+	var cursor:=position
+	var first:int=nav._waypoint
+	if first>0 and first<path.size():
+		var nearest:=Geometry3D.get_closest_point_to_segment(position,path[first-1],path[first])
+		if absf(nearest.y-position.y)<.4 and _flat(nearest,position)<distance:cursor=nearest
+	var remaining:=distance
+	var best:=position
 	for i in range(nav._waypoint, path.size()):
 		var candidate: Vector3 = path[i]
 		var segment := candidate - cursor

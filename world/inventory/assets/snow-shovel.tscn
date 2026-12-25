@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://world/seasons/snow_play/shovel.gd" id="1_script"]
+[ext_resource type="ArrayMesh" path="res://world/props/seasons/shovel.res" id="2_mesh"]
+
+[node name="SnowShovel" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="BlueSteel" type="MeshInstance3D" parent="."]
+mesh = ExtResource("2_mesh")
+visibility_range_end = 52.0

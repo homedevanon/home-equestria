@@ -26,6 +26,10 @@ static func meeting_for(state: Dictionary, speaker: String) -> Dictionary:
 		var spoken: bool = bool(arrival.get("speech_found", false)) or bool(arrival.get("teleported", false)) or bool(arrival.get("shelter_explained", false)) or bool(arrival.get("celeste_briefed", false)) or _welcomed(arrival)
 		if bool(arrival.get("forest_met", false)) or spoken:
 			return {"met": true, "spoken": spoken, "evidence": "arrival receipts"}
+	elif speaker == "celeste" and not _welcomed(arrival):
+		var walk:Variant=state.get("first_walk")
+		var met:Variant=walk.get("welcome") if walk is Dictionary else null
+		if met is Dictionary and met.get("by")=="celeste":return {"met":true,"spoken":false,"evidence":"met at Town Hall"}
 	elif speaker == "celeste" and _welcomed(arrival):
 		return {"met": true, "spoken": true, "evidence": "arrival receipts"}
 	return {}
@@ -35,6 +39,13 @@ static func frame_for(state: Dictionary, speaker: String) -> String:
 	if arrival.is_empty() or speaker not in [TWILIGHT, "celeste"]: return ""
 	var facts: Array[String] = []
 	var welcomed := _welcomed(arrival)
+	var page:Variant=state.get("first_walk",{})
+	if page is Dictionary:
+		if speaker=="celeste" and page.get("welcome") is Dictionary and page.welcome.get("by")=="celeste":
+			facts.append("You met at Town Hall for a requested welcome. Do not infer what was said.")
+			if not arrival.has("home") and not arrival.has("home_permit"):facts.append("No house has been granted. If asked, you can offer a free permit.")
+		var trip:Variant=page.get("tour")
+		if trip is Dictionary and trip.get("by")==speaker:facts.append("You walked with Anon to Town Hall.")
 	if speaker == TWILIGHT:
 		if not meeting_for(state, speaker).is_empty():
 			facts.append("Purple Smart: you found the confused newcomer alone in the Everfree Forest, not knowing where they came from. That only establishes a first meeting, not a friendship or knowing their name.")

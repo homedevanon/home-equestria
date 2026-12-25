@@ -19,9 +19,20 @@ const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const RT := preload("res://world/perf/render_thread.gd")
 const NAME := "PonyImpostors"
 
+## Disk copies of finished atlases, beside the far meshes they were photographed from. In memory only,
+## every session photographed every identity again: 32 to 60 frames each, one pony at a time, for the
+## first minutes of play and after each new face. A copy is used while the far mesh file, the two
+## poses, her size and this script are the ones it was made with. Rollback: DISK_CACHE = false, or
+## `--impostor-disk=off`.
+const DISK_CACHE := true
+static var _disk_on := DISK_CACHE and "--impostor-disk=off" not in OS.get_cmdline_user_args()
+static var _script_stamp := ""
+static var baked := 0       # photographed this session (labs)
+static var from_disk := 0   # taken from disk this session (labs)
+
 static var atlases: Dictionary = {}   # identity id -> {"material": ShaderMaterial, "size": Vector2, "foot": float}
 static var _quad: ArrayMesh
-var _queue: Array = []                # weakrefs to ponies waiting for their identity's atlas
+var _queue: Array = []                # geometry key and weak actor per waiting request
 var _queued: Dictionary = {}          # identity id -> true while queued or baking
 var _busy := false
 
@@ -35,7 +46,18 @@ static func bank(tree: SceneTree) -> Node:
 	return found
 
 ## Impostor hand-over distance in metres; 0 when impostors are off ("Unlimited").
+## Asked by every far pony; read once a frame.
 static func distance() -> float:
+	var frame := Engine.get_process_frames()
+	if frame != _distance_frame:
+		_distance_frame = frame
+		_distance = _read_distance()
+	return _distance
+
+static var _distance := 0.0
+static var _distance_frame := -1
+
+static func _read_distance() -> float:
 	var settings: Node = Engine.get_main_loop().root.get_node_or_null("Settings") if Engine.get_main_loop() is SceneTree else null
 	var chosen: Variant = settings.get_value("video/pony_impostors") if settings != null else "preset"
 	if str(chosen) == "preset" or chosen == null:
@@ -61,17 +83,26 @@ func atlas_for(pony: Node3D) -> Dictionary:
 	if atlases.has(id): return atlases[id]
 	if not _queued.has(id) and FAR_MESH.cached(pony) != null:
 		_queued[id] = true
-		_queue.append(weakref(pony))
+		_queue.append([id,weakref(pony)])
 		if not _busy: _bake_next()
 	return {}
 
 func _bake_next() -> void:
 	_busy = true
 	while not _queue.is_empty():
-		var pony: Node3D = (_queue.pop_front() as WeakRef).get_ref()
-		if not is_instance_valid(pony) or not pony.is_inside_tree(): continue
-		var id := FAR_MESH._id(pony)
-		var entry := await _bake(pony)
+		var queued: Array = _queue.pop_front()
+		var id: String = queued[0]
+		var pony: Node3D = queued[1].get_ref()
+		if not is_instance_valid(pony) or not pony.is_inside_tree() or FAR_MESH._id(pony)!=id:
+			_queued.erase(id)
+			continue
+		var made_of := _made_of(pony, id)
+		# The first identity of a session is always photographed: that builds the studio and its
+		# pipelines behind the loading cover (game_loading.gd counts on it), not at the first new face in play.
+		var entry := {}
+		if not atlases.is_empty(): entry = await _read_disk(id, made_of)
+		if entry.is_empty() and is_inside_tree() and is_instance_valid(pony) and pony.is_inside_tree():
+			entry = await _bake(pony, _disk_path(id) if not made_of.is_empty() else "", made_of)
 		# A cancelled frame resumes inside tree_exiting. The parent can still
 		# report true after its studio camera has already left the tree.
 		if SHUTDOWN.active or not is_inside_tree() or (not _rig.is_empty() and (not is_instance_valid(_rig.camera) or not _rig.camera.is_inside_tree())):
@@ -83,7 +114,104 @@ func _bake_next() -> void:
 		_queued.erase(id)
 	_busy = false
 
-func _bake(pony: Node3D) -> Dictionary:
+static func _disk_path(id: String) -> String:
+	if _script_stamp.is_empty():
+		_script_stamp = FileAccess.get_md5("res://world/characters/hybrid_mare/pony_impostors.gd").substr(0, 8)
+		if _script_stamp.is_empty(): _script_stamp = "game"   # an exported game changes it with its version, in the far stamp
+	return FAR_MESH._disk_path(id, "atlas_" + _script_stamp).get_basename() + ".bin"
+
+## The two poses that are photographed, as a sum: a new bake of the clips makes new pictures.
+static var _pose_sums := {}   # library instance -> sum
+static func _pose_sum(library: AnimationLibrary) -> String:
+	var known := library.get_instance_id()
+	if _pose_sums.has(known): return _pose_sums[known]
+	var sum := HashingContext.new()
+	sum.start(HashingContext.HASH_MD5)
+	for p: Array in [["stand", 0.0], ["walk" if library.has_animation("walk") else "stand", 0.25]]:
+		var clip := library.get_animation(p[0])
+		var time: float = clip.length * float(p[1])
+		for track in clip.get_track_count():
+			var value: Variant = null
+			match clip.track_get_type(track):
+				Animation.TYPE_ROTATION_3D: value = clip.rotation_track_interpolate(track, time)
+				Animation.TYPE_POSITION_3D: value = clip.position_track_interpolate(track, time)
+				Animation.TYPE_SCALE_3D: value = clip.scale_track_interpolate(track, time)
+			sum.update(var_to_bytes([String(clip.track_get_path(track)), value]))
+	_pose_sums[known] = sum.finish().hex_encode().substr(0, 12)
+	return _pose_sums[known]
+
+## What this identity's pictures are made of: her far mesh file, those two poses and her size.
+## "" = keep no copy.
+static func _made_of(pony: Node3D, id: String) -> String:
+	if not _disk_on: return ""
+	var far := FAR_MESH._disk_path(id, "far")
+	var library: AnimationLibrary = pony.get("_baked")
+	var skeleton: Skeleton3D = pony.get("skeleton")
+	if library == null or skeleton == null or not library.has_animation("stand") or not FileAccess.file_exists(far): return ""
+	var size: Vector3 = (pony.global_transform.affine_inverse() * skeleton.global_transform).basis.get_scale().snappedf(0.01)
+	return "%d:%d:%s:%s" % [FileAccess.get_modified_time(far), FileAccess.get_size(far), _pose_sum(library), size]
+
+## The saved atlas, read and unpacked on a worker; {} when there is none that fits.
+func _read_disk(id: String, made_of: String) -> Dictionary:
+	if made_of.is_empty() or not FileAccess.file_exists(_disk_path(id)): return {}
+	var box := {}
+	var task := WorkerThreadPool.add_task(_unpack.bind(_disk_path(id), made_of, box), false, "Impostor atlas read")
+	while not WorkerThreadPool.is_task_completed(task):
+		if not await SHUTDOWN.frame(self): break
+	WorkerThreadPool.wait_for_task_completion(task)
+	if not box.has("image") or SHUTDOWN.active or not is_inside_tree(): return {}
+	from_disk += 1
+	return _entry(box.image, box.side, box.foot)
+
+static func _unpack(path: String, made_of: String, box: Dictionary) -> void:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null: return
+	var saved: Variant = file.get_var()
+	if not saved is Dictionary or saved.get("made_of") != made_of or not saved.get("pixels") is PackedByteArray: return
+	var bytes := CELL * FRAMES * CELL * 2 * 4
+	var pixels: PackedByteArray = (saved.pixels as PackedByteArray).decompress(bytes, FileAccess.COMPRESSION_ZSTD)
+	if pixels.size() != bytes or not saved.get("side") is float or not saved.get("foot") is float: return
+	var image := Image.create_from_data(CELL * FRAMES, CELL * 2, false, Image.FORMAT_RGBA8, pixels)
+	image.generate_mipmaps()
+	box.side = saved.side
+	box.foot = saved.foot
+	box.image = image
+
+## Worker: the shots on one sheet with clean edges and mipmaps, and its copy on disk.
+static func _compose(shots: Array, side: float, foot: float, path: String, made_of: String, box: Dictionary) -> void:
+	var image := Image.create(CELL * FRAMES, CELL * 2, false, Image.FORMAT_RGBA8)
+	var whole := true
+	for entry: Array in shots:
+		var shot: Image = entry[1]
+		if shot == null or shot.is_empty():
+			whole = false
+			continue
+		shot.convert(Image.FORMAT_RGBA8)
+		image.blit_rect(shot, Rect2i(Vector2i.ZERO, Vector2i(CELL, CELL)), entry[0])
+	image.fix_alpha_edges()
+	# Only a sheet with all its shots is worth keeping for the next session.
+	if whole and not path.is_empty():
+		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+		var file := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+		if file != null:
+			file.store_var({"made_of": made_of, "side": side, "foot": foot, "pixels": image.get_data().compress(FileAccess.COMPRESSION_ZSTD)})
+			var written := file.get_error() == OK
+			file.close()
+			if written: DirAccess.rename_absolute(path + ".tmp", path)
+	image.generate_mipmaps()
+	box.image = image
+
+static func _entry(image: Image, side: float, foot: float) -> Dictionary:
+	var material := ShaderMaterial.new()
+	material.shader = SHADER
+	material.set_shader_parameter("atlas", ImageTexture.create_from_image(image))
+	material.set_shader_parameter("frames", float(FRAMES))
+	# The camera frames a side x side square around the box centre; the quad matches it.
+	material.set_shader_parameter("size", Vector2(side, side))
+	material.set_shader_parameter("foot", foot)
+	return {"material": material, "size": Vector2(side, side), "foot": foot}
+
+func _bake(pony: Node3D, disk_path := "", made_of := "") -> Dictionary:
 	var mesh: ArrayMesh = FAR_MESH.cached(pony)
 	var source: Skeleton3D = pony.get("skeleton")
 	var model: Node3D = pony.get("_model")
@@ -126,7 +254,6 @@ func _bake(pony: Node3D) -> Dictionary:
 	var side := maxf(height, width)
 	camera.size = side
 	var centre := bounds.get_center()
-	var image := Image.create(CELL * FRAMES, CELL * 2, false, Image.FORMAT_RGBA8)
 	# Shots read back asynchronously (thread 43671981 D1): a synchronous get_image() waits for the
 	# GPU to finish every frame in flight, and 16 of them per identity were the ~10 s of 70-200 ms
 	# frames after loading (tools/profile/play_bench.gd --post-load). Each shot's pixels arrive a
@@ -161,23 +288,19 @@ func _bake(pony: Node3D) -> Dictionary:
 			_clear_set(skeleton)
 			return {}
 		waited += 1
-	for entry: Array in shots:
-		var shot: Image = entry[1]
-		if shot == null or shot.is_empty(): continue
-		shot.convert(Image.FORMAT_RGBA8)
-		image.blit_rect(shot, Rect2i(Vector2i.ZERO, Vector2i(CELL, CELL)), entry[0])
 	_clear_set(skeleton)
-	image.fix_alpha_edges()
-	image.generate_mipmaps()
-	var material := ShaderMaterial.new()
-	material.shader = SHADER
-	material.set_shader_parameter("atlas", ImageTexture.create_from_image(image))
-	material.set_shader_parameter("frames", float(FRAMES))
-	# The camera frames a side x side square around the box centre; the quad matches it.
 	var foot := centre.y - side * 0.5
-	material.set_shader_parameter("size", Vector2(side, side))
-	material.set_shader_parameter("foot", foot)
-	return {"material": material, "size": Vector2(side, side), "foot": foot}
+	# Edges, mipmaps and packing are 6 ms of picture work: off the main thread.
+	var box := {}
+	# A shot that never came back may still arrive: the worker gets its own list.
+	var sheet := shots.map(func(entry: Array) -> Array: return entry.duplicate())
+	var task := WorkerThreadPool.add_task(_compose.bind(sheet, side, foot, disk_path, made_of, box), false, "Impostor atlas")
+	while not WorkerThreadPool.is_task_completed(task):
+		if not await SHUTDOWN.frame(self): break
+	WorkerThreadPool.wait_for_task_completion(task)
+	if not box.has("image") or SHUTDOWN.active or not is_inside_tree(): return {}
+	baked += 1
+	return _entry(box.image, side, foot)
 
 ## The bake studio: an isolated world with its clear background, flat front light and orthographic
 ## camera, built on the first bake and kept (idle: UPDATE_DISABLED renders nothing). Building a

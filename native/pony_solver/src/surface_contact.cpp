@@ -6,6 +6,9 @@
 #include <godot_cpp/core/error_macros.hpp>
 #include <godot_cpp/templates/sort_array.hpp>
 #include <limits>
+#include <algorithm>
+#include <cmath>
+#include <array>
 
 using namespace godot;
 
@@ -194,4 +197,85 @@ Dictionary PonySolverNative::surface_query(const Ref<TriangleMesh> &p_mesh, cons
 	output["queries"] = queries;
 	output["refined"] = refined;
 	return output;
+}
+
+// Vertical coat-to-fabric rays on a seated partner. Rebuilding a mesh
+// BVH for moving knees was several milliseconds per sample. Bucket the
+// small set of ray origins, then rasterise each projected garment triangle
+// against just the rays in its bounds. No persistent mesh or scene access.
+Dictionary PonySolverNative::surface_support(const PackedVector3Array &p_points,
+		const PackedVector3Array &p_cloth, const PackedInt32Array &p_indices,
+		const Transform3D &p_seat, double p_scale) {
+	Dictionary result;
+	if (p_points.is_empty() || p_indices.is_empty() || p_indices.size() % 3 ||
+			p_points.size() > 65536 || !std::isfinite(p_scale) || p_scale < .01 ||
+			p_scale > 100. || !p_seat.is_finite()) {
+		return result;
+	}
+	const Vector3 *skin = p_points.ptr(), *cloth = p_cloth.ptr();
+	const int32_t *idx = p_indices.ptr();
+	const real_t min_height = p_seat.origin.y + real_t(.047 * p_scale);
+	const real_t reach = real_t(.14 * p_scale);
+	const real_t bin = real_t(9. / p_scale);
+	const auto cell = [bin](real_t x) {
+		return int(std::clamp(x * bin + real_t(6.), real_t(0.), real_t(11.)));
+	};
+	std::array<int, 144> first;
+	first.fill(-1);
+	struct Ray {
+		real_t x, z;
+		int next, side;
+	};
+	std::vector<Ray> rays(size_t(p_points.size()));
+	const Vector3 axis = p_seat.basis.get_column(0);
+	for (int i = 0; i < p_points.size(); ++i) {
+		const Vector3 pt = skin[i];
+		if (!pt.is_finite() || pt.y < min_height) continue;
+		const Vector3 diff = pt - p_seat.origin;
+		const real_t x = axis.dot(diff);
+		if (std::abs(x) < .045 * p_scale || std::abs(x) > .235 * p_scale) continue;
+		const int key = cell(diff.x) + cell(diff.z) * 12;
+		rays[size_t(i)] = {pt.x, pt.z, first[key], x < 0 ? 0 : 1};
+		first[key] = i;
+	}
+	Vector3 contact[2], support[2];
+	real_t gap[2] = {reach + 1, reach + 1};
+	for (int64_t j = 0; j < p_indices.size(); j += 3) {
+		const int32_t i0 = idx[j], i1 = idx[j + 1], i2 = idx[j + 2];
+		if (std::min({i0,i1,i2}) < 0 || std::max({i0,i1,i2}) >= p_cloth.size()) return result;
+		const Vector3 &a = cloth[i0], &b = cloth[i1], &c = cloth[i2];
+		if (!a.is_finite() || !b.is_finite() || !c.is_finite()) continue;
+		if (std::max({a.y,b.y,c.y}) < min_height) continue;
+		const Vector3 e = b - a, f = c - a;
+		const double det = double(e.x) * f.z - double(f.x) * e.z;
+		if (std::abs(det) < 1.e-12) continue;
+		const real_t x0 = std::min({a.x,b.x,c.x}), x1 = std::max({a.x,b.x,c.x});
+		const real_t z0 = std::min({a.z,b.z,c.z}), z1 = std::max({a.z,b.z,c.z});
+		const int left = cell(x0 - p_seat.origin.x), right = cell(x1 - p_seat.origin.x);
+		const int top = cell(z0 - p_seat.origin.z), bottom = cell(z1 - p_seat.origin.z);
+		for (int z = top; z <= bottom; ++z) {
+			for (int x = left; x <= right; ++x) {
+				for (int i = first[x + z * 12]; i >= 0; i = rays[size_t(i)].next) {
+					const Ray &q = rays[size_t(i)];
+					if (q.x < x0 || q.x > x1 || q.z < z0 || q.z > z1) continue;
+					const double u = q.x - a.x, v = q.z - a.z;
+					const double s = (u * f.z - v * f.x) / det;
+					const double t = (v * e.x - u * e.z) / det;
+					if (s < -1.e-6 || t < -1.e-6 || s + t > 1.000001) continue;
+					const real_t y = real_t(a.y + s * e.y + t * f.y);
+					const real_t separation = skin[i].y - y;
+					if (y < min_height || std::abs(separation) > reach || separation >= gap[q.side]) continue;
+					gap[q.side] = separation;
+					contact[q.side] = skin[i];
+					support[q.side] = Vector3(q.x, y, q.z);
+				}
+			}
+		}
+	}
+	if (gap[0] <= reach && gap[1] <= reach) {
+		result["skin"] = Array::make(contact[0], contact[1]);
+		result["cloth"] = Array::make(support[0], support[1]);
+		result["gaps"] = Vector2(gap[0], gap[1]);
+	}
+	return result;
 }

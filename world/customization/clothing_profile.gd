@@ -16,6 +16,8 @@ const SAVE_FILE := preload("res://world/save_file.gd")
 const GARMENTS := preload("res://world/customization/anon_garments.gd")
 const SHADER := preload("res://world/customization/anon_clothing.gdshader")
 const MASK_PATH := "res://world/customization/clothing_mask.png"
+const SEWN := preload("res://world/customization/thread/weave.gd")
+const FIT := preload("res://world/customization/anon_expressions.gd")
 const EXPRESSIONS_VARIANT := "expressions_2026_10_04"
 const EXPRESSIONS_SHADER := preload("res://world/customization/anon_expressions_clothing.gdshader")
 const EXPRESSIONS_MASK_PATH := "res://world/customization/anon_expressions_clothing_mask.res"
@@ -45,6 +47,34 @@ var _materials: Array[ShaderMaterial] = []
 var _actors: Array[WeakRef] = []
 var _pony_actors: Array[WeakRef] = []
 var flight_model: RefCounted
+var _case:WeakRef
+var _wear:Dictionary={}
+var _managed:=false
+
+
+func bind_case(store:RefCounted)->void:
+	var old:RefCounted=_case.get_ref() if _case else null
+	if old and old.changed.is_connected(_look_changed):old.changed.disconnect(_look_changed)
+	_case=weakref(store)
+	store.changed.connect(_look_changed)
+	_look_changed()
+
+
+func _look_changed()->void:
+	var bag:RefCounted=_case.get_ref() if _case else null
+	var managed:bool=bag!=null and not bag.tailoring.is_empty()
+	var wear:Dictionary=bag.tailoring.get("wear",{}) if bag else {}
+	if _managed==managed and _wear==wear:return
+	_managed=managed
+	_wear=wear.duplicate()
+	apply_garments()
+	changed.emit()
+
+
+func _base_layers()->Dictionary:
+	if not _managed:return data.get("worn",dressed()).duplicate()
+	return {"top":_wear.get("shirt","")=="sew:suit","trousers":_wear.has("trousers"),"shoes":_wear.has("shoes")}
+
 # A bath uses the existing wardrobe visuals for a short time. Keep bought items and the
 # player's chosen outfit in the profile, including when saving in a washroom.
 var bathing := false
@@ -215,7 +245,9 @@ func reset(part: String):
 func revert():data=saved.duplicate(true);apply_materials();apply_garments();changed.emit()
 ## A world save's clothes (world/game_saves.gd); legacy saves without worn stay dressed.
 func restore(value: Dictionary):data=normalized(value);apply_materials();apply_garments();changed.emit()
-func is_worn(garment: String) -> bool:return bool(data.get("worn",{}).get(garment,true))
+func is_worn(garment: String) -> bool:
+	if _managed and garment=="top":return _wear.has("shirt")
+	return bool(_base_layers().get(garment,true))
 func set_worn(garment: String, value: bool) -> bool:
 	if not can_remove_garments(): return false
 	if garment not in GARMENTS.GARMENTS:return false
@@ -418,7 +450,13 @@ func save() -> bool:
 ## the original colours are left unnamed.
 func outfit_text() -> String:
 	var pieces: PackedStringArray = []
-	if is_worn("top"):
+	if bathing:return "bathing, clothes set aside"
+	if _wear.has("hat"):pieces.append("a propeller cap")
+	if _wear.has("coat"):pieces.append("a quilted vest")
+	if _wear.has("shirt") and _wear.shirt!="sew:suit":
+		var style:=SEWN.PIECE.design(_wear.shirt)
+		pieces.append("a day shirt" if style.print==0 else "a day shirt with "+str(SEWN.PIECE.PATTERNS[style.print]).to_lower() if style.print!=4 else "a day shirt with a custom print")
+	elif is_worn("top"):
 		pieces.append("%s over %s with %s" % [_piece("suit", "suit jacket"), _piece("shirt", "shirt"), _piece("tie", "tie")])
 	else: pieces.append("no jacket, shirt or tie (bare chest)")
 	pieces.append(_piece("pants", "trousers", false) if is_worn("trousers") else "no trousers")
@@ -461,15 +499,25 @@ static func dress_like_player(body: Node, actor: Node) -> void:
 func attach(actor: Node):
 	if actor==null:return
 	if "wing_flight" in actor: actor.wing_flight = flight_model
-	var expressions := _expressions_actor(actor)
-	if not expressions: GARMENTS.assemble(actor)
+	var one_piece := _expressions_actor(actor)
+	var tailored := FIT.uses_fit(actor)
+	var expressions := tailored or one_piece
+	if not one_piece: GARMENTS.assemble(actor)
+	# A model preference can change while a hand is occupied. Rebind
+	# only this actor. Leave the mirror and every other rig intact.
+	actor.set_meta(FIT.PROFILE,weakref(self))
+	for ref:WeakRef in _actors.duplicate():
+		var saved_actor:Node=ref.get_ref()
+		if saved_actor==null or saved_actor==actor:_actors.erase(ref)
 	_actors.append(weakref(actor))
 	# Stand-ins (dress_like_player) come and go with every rest and knockdown; their materials
 	# leave the list with them instead of piling up for the whole session.
-	_materials.assign(_materials.filter(func(mat:ShaderMaterial)->bool:return not mat.has_meta("clothing_actor") or (mat.get_meta("clothing_actor") as WeakRef).get_ref()!=null))
+	_materials.assign(_materials.filter(func(mat:ShaderMaterial)->bool:return not mat.has_meta("clothing_actor") or (mat.get_meta("clothing_actor") as WeakRef).get_ref() not in [null,actor]))
 	for mesh in actor.find_children("*","MeshInstance3D",true,false):
-		if expressions:
+		if one_piece:
 			if String(mesh.name) != "AnonBody": continue
+		elif tailored:
+			if String(mesh.name) not in FIT.DRAW: continue
 		elif String(mesh.name) not in ["torso0_smd","head_smd","Trousers"]:continue
 		for surface in mesh.mesh.get_surface_count():
 			var original:Material=mesh.get_active_material(surface)
@@ -494,7 +542,7 @@ static func _expressions_actor(actor: Node) -> bool:
 func can_color_shoes() -> bool:
 	for ref:WeakRef in _actors:
 		var actor:Node=ref.get_ref()
-		if is_instance_valid(actor) and _expressions_actor(actor):return true
+		if is_instance_valid(actor) and (FIT.uses_fit(actor) or _expressions_actor(actor)):return true
 	return false
 
 func can_remove_garments() -> bool:
@@ -510,11 +558,15 @@ func apply_garments():
 		var actor:Node=ref.get_ref()
 		if actor==null:_actors.erase(ref);continue
 		if _expressions_actor(actor): continue
-		var worn: Dictionary = data.get("worn",dressed()).duplicate()
+		var worn:=_base_layers()
 		if data.get("wing_sandals", false): worn["shoes"] = false
 		if bathing:
 			for garment: String in worn: worn[garment]=false
 		GARMENTS.apply(actor,worn)
+		if _managed or actor.has_meta("had_tailoring"):
+			actor.set_meta("had_tailoring",true)
+			var sk:=actor.find_child("Skeleton3D",true,false) as Skeleton3D
+			SEWN.apply(sk,{} if bathing else _wear)
 		preload("res://world/customization/wing_sandals.gd").apply(actor, not bathing and data.get("wing_sandals", false), flight_model)
 		# The cup scarf is one worn piece for both of Anon's forms (pony_items).
 		preload("res://world/customization/club_scarf.gd").apply(actor, not bathing and pony_items(data).has(preload("res://world/customization/club_scarf.gd").ITEM))

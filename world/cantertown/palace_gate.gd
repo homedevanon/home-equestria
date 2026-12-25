@@ -42,11 +42,7 @@ func install(parent:Node3D,row:Dictionary,saved:Dictionary)->void:
 			grip.set_meta("fixture_id","leaf")
 			SURFACE.box(grip,Vector3(side*(width-.033),1.19,0.),Vector3(.154,1.486,.613))
 			jambs.append(grip)
-	opened=not automatic and bool(state.get(_mark(),false))
-	direction=-1. if int(state.get(_mark()+"/sign",1))<0 else 1.
-	fraction=1. if opened else .0
-	_pose()
-	set_physics_process(false)
+	restore()
 
 func bind(model:Node3D)->void:
 	art.clear()
@@ -55,6 +51,22 @@ func bind(model:Node3D)->void:
 	_pose()
 
 func _mark()->String:return "portal/"+str(data.id)
+
+func restore()->void:
+	# A passage or a partly completed swing belonged to the old scene.
+	# The only saved door state is an intentionally opened manual leaf.
+	var key:=_mark()
+	if automatic:
+		state.erase(key)
+		state.erase(key+"/sign")
+	hold=0.
+	notice_until=0
+	opened=not automatic and bool(state.get(key,false))
+	direction=-1. if int(state.get(key+"/sign",1))<0 else 1.
+	fraction=1. if opened else 0.
+	set_physics_process(false)
+	_pose()
+
 
 func _pose()->void:
 	var t:=smoothstep(.0,1.,fraction)
@@ -102,9 +114,18 @@ func drive(value:bool,side:=1.,quiet:=false)->bool:
 	set_physics_process(not quiet)
 	return true
 
-func approach(eye:Vector3,dt:float)->void:
+func _at_door(local:Vector3)->bool:
+	return absf(local.z)<3.66 and absf(local.x)<width+.57 and local.y>-.52 and local.y<height+.14
+
+
+func approach(eye:Vector3,dt:float,guests:Dictionary={})->void:
 	var local:=to_local(eye)
-	if absf(local.z)<3.66 and absf(local.x)<width+.57 and local.y>-.52 and local.y<height+.14:
+	if not guests.is_empty() and not _at_door(local):
+		for actor:Variant in guests.values():
+			if not is_instance_valid(actor) or not actor.is_inside_tree():continue
+			local=to_local(actor.global_position)
+			if _at_door(local):break
+	if _at_door(local):
 		hold=1.61
 		drive(true,local.z)
 	elif opened:

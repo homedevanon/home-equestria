@@ -78,7 +78,8 @@ static func take_nearby(inventory: Node, side: String, pose: Transform3D) -> boo
 	return take_world(inventory, side, nearest, pose) if nearest != null else false
 
 static func take_world(inventory: Node, side: String, item: RigidBody3D, pose: Transform3D) -> bool:
-	if not is_instance_valid(item) or not item.is_in_group("world_food") or bool(item.get_meta("food_claiming", false)):
+	if not is_instance_valid(item) or not item.is_inside_tree() or item.is_queued_for_deletion() or not item.is_visible_in_tree() \
+			or not item.is_in_group("world_food") or bool(item.get_meta("food_claiming", false)):
 		return false
 	if not pose.is_finite() or inventory.hand_busy(side) or inventory.held.has(side):
 		return false

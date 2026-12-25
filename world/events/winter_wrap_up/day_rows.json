@@ -1,7 +1,7 @@
 {
  "_what": "Winter Wrap Up day-plan rows (W2-SEAS-I 2026-11-08), in the world/life/day/day_tables.json format. They roll only while the town calendar's winter_wrap_up row is in its window (when.event), use existing handlers and poses only (go_to standing, tend's watering, joyride's flight), and belong in the seasonal table (world/life/day/tables/seasonal.json, W2-SEAS-H) once the planner loads extra tables. Earth ponies get their gardens ready, pegasi clear the winter clouds, everypony clears snow around town, Flustershy wakes the animals.",
  "actions": {
-  "wrap_up_snow": {"weight": 4.0, "handler": "go_to", "hours": [7, 18], "target": "wrap_up_spots", "posture": ["stand"], "minutes": [20, 40],
+  "wrap_up_snow": {"weight": 4.0, "handler": "seasonal/snow_clear", "hours": [7, 18], "target": "wrap_up_spots", "posture": ["stand"], "minutes": [20, 40],
    "when": {"event": "winter_wrap_up"}, "phrase": "clear the snow at {target}", "reasons": "wrap_up"},
   "wrap_up_gardens": {"weight": 3.0, "handler": "tend", "hours": [7.5, 17], "target": "garden", "minutes": [10, 20],
    "when": {"spot": "garden", "event": "winter_wrap_up"}, "phrase": "get her {target} ready for spring", "reasons": "wrap_up"},

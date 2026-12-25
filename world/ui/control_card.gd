@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## Desktop control card: the stack of controls in the bottom right corner. First made for the bridal
 ## carry (the row under the crosshair sat where her subtitles go); since 2026-11-20 every desktop
-## control hint uses it (interaction_hints.gd, desktop_interactions.gd).
+## control hint uses it through interaction_hints.gd.
 ## One card per game, found with shared(). Each user owns a named section: an optional small title
 ## and rows [keys, "tap" | "hold" | "release" | "", action]. keys is one key name ("G"), several
 ## (["Shift", "Q"]) or "" for a line of plain words.

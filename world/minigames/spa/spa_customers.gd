@@ -175,6 +175,11 @@ func setup(game: Node, venue: Node3D, markers: Dictionary = {}) -> void:
 	set_physics_process(true)
 
 
+## Called only by our own venue if terrain arrived after setup.
+func align_street(local: Transform3D) -> void:
+	_markers["SPA_DOOR_OUT"] = local
+
+
 func has_marker(marker_name: String) -> bool:
 	return _markers.has(marker_name)
 
@@ -427,6 +432,32 @@ func request_service(pony_id: String, service: String) -> bool:
 	return _visits.has(pony_id)
 
 
+## One invited hooficure, already through the front door. The spa still
+## validates body, queue and availability, pays only for finished work and
+## owns every treatment pose. The outing owns the walk afterwards.
+func companion_visit(id: String, actor: Node3D, token: String) -> String:
+	if not is_open_now() or not _stations_ready(): return "The spa is closed."
+	if not is_instance_valid(_population()) or _population().live.get(id,{}).get("actor") != actor: return "We lost each other."
+	if not is_instance_valid(_venue) or not _venue.is_inside(actor.global_position): return "Let’s meet inside the spa."
+	if not _eligibility_reason(id,actor,"",true).is_empty(): return "I’ll pass on a hooficure today."
+	var slot := _free_slot()
+	if token.is_empty() or _visits.size() >= MAX_CLIENTS or slot < 0: return "The footbaths are full."
+	var services: Array[String] = ["file"]
+	if not _claim(id,actor,services,slot,"entering"): return "I can’t get to a footbath."
+	_visits[id].companion = token
+	client_arrived.emit(id, _visits[id].display_name)
+	if has_companion_visit(id,token): _next_station(_visits[id])
+	return "" if has_companion_visit(id,token) else "I can’t reach the footbath."
+
+
+func has_companion_visit(id: String, token: String) -> bool:
+	return not token.is_empty() and _visits.get(id,{}).get("companion") == token
+
+
+func end_companion_visit(id: String, token: String, reason: String) -> void:
+	if has_companion_visit(id,token): _release(id,reason)
+
+
 func _full_services(actor: Node3D) -> Array[String]:
 	var services: Array[String] = ["file", "rub"]
 	if _pegasus(actor): services.append("wings")
@@ -486,7 +517,7 @@ func _soft_busy(actor: Node3D, talking := true) -> bool:
 
 ## Hayburger's eligibility, copied: free, loaded, awake, not held/following/talking/in a group.
 ## `day_owner`: her own day step's owner ("day:<id>", request_walk_in) counts as free.
-func _eligibility_reason(id: String, actor: Node3D, day_owner := "") -> String:
+func _eligibility_reason(id: String, actor: Node3D, day_owner := "", invited := false) -> String:
 	if _visits.has(id): return "already visiting"
 	if id in STAFF: return "spa staff"
 	if float(_cooldowns.get(id, 0.0)) > _clock: return "cooldown"
@@ -498,7 +529,7 @@ func _eligibility_reason(id: String, actor: Node3D, day_owner := "") -> String:
 	var hold: Object = actor.get("hoof_hold") as Object
 	var feet: Variant = actor.get("feet")
 	if hold == null or not ("grab_count" in hold) or not ("gesture_left" in hold) or not (feet is Array and (feet as Array).size() == 4): return "unsupported body"
-	if not _hard_interrupt(actor).is_empty() or _soft_busy(actor): return "interaction, sleep or unsupported"
+	if not _hard_interrupt(actor).is_empty() or _soft_busy(actor,not invited): return "interaction, sleep or unsupported"
 	if actor.has_method("action_interruption_reason") and not str(actor.action_interruption_reason()).is_empty(): return "interaction"
 	if actor.get_meta("seating", false) or actor.get_meta("hayburger_customer", "") != "": return "busy elsewhere"
 	if not actor.global_position.is_finite(): return "unsupported body"
@@ -512,7 +543,14 @@ func _eligibility_reason(id: String, actor: Node3D, day_owner := "") -> String:
 	var life: Node = _game.get("life") as Node
 	if is_instance_valid(life) and life.get("core") != null:
 		var resident: Dictionary = life.core.state.residents.get(id, {})
-		if resident.get("paused", false): return "living world paused"
+		# The life observer last saw the companion's own follow command.
+		# The checks above already rejected current foreign control, grabs,
+		# sleep and other interruptions. An agreed handover can precede the
+		# next observer tick. A routine walk-in cannot use this exception.
+		if resident.get("paused", false):
+			var company:Node=_game.get("companions")
+			if not invited or not is_instance_valid(company) or not company.company.handed_over(id,actor):
+				return "living world paused"
 		var activity: Dictionary = life.core.state.activities.get(resident.get("activity", ""), {})
 		if activity.get("members", []).size() > 1: return "group activity"
 	if not nav.has_method("command_destination") or not is_instance_valid(nav.get("_service")): return "navigation unavailable"
@@ -1116,7 +1154,7 @@ func _leave(visit: Dictionary, reason: String) -> void:
 	_last_reason = reason
 	if not _visits.has(visit.id): return
 	# Still on her way in (request_service): she never entered, so no walk to SPA_DOOR_IN.
-	if visit.phase == "arriving":
+	if visit.phase == "arriving" or visit.has("companion"):
 		_release(visit.id, reason)
 		return
 	_rub_queue.erase(visit.id)

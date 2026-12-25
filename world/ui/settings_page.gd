@@ -18,8 +18,8 @@ const CAPTION := preload("res://world/ui/speech_caption.gd")
 const CHATTER := preload("res://world/ai/chatter_voice.gd")
 ## Sidebar order, captions and pictures; a tab missing here is listed at the end.
 const GROUPS := [
-	["Story & AI", [["AI Settings", "chat"], ["Prompts", "quill"], ["Names", "tag"], ["Saved notes", "note"]]],
-	["Look & sound", [["Graphics", "sun"], ["Audio", "music"], ["Reading", "book"], ["World", "globe"], ["Who lives where", "pony"]]],
+	["Story & AI", [["AI Settings", "chat"], ["Prompts", "quill"], ["Lorebooks", "book"], ["Names", "tag"], ["Saved notes", "note"]]],
+	["Look & sound", [["Graphics", "sun"], ["Appearance", "sparkle"], ["Audio", "music"], ["Reading", "book"], ["World", "globe"], ["Who lives where", "pony"]]],
 	["Play", [["Controls", "keyboard"], ["Controls map", "map"], ["VR comfort", "headset"], ["Accessibility", "access"], ["Mods", "gem"]]],
 ]
 ## Choices side by side at most; more go in a list.
@@ -63,6 +63,7 @@ var prompts: Control
 ## Settings → Names (world/ui/names_settings.gd), shown in place of the rows like Prompts.
 var names_page: Control
 var feedback_notes: Control
+var lorebooks: Control
 ## Settings → Controls map (world/ui/controls_map/controls_map.gd): photos with callout wires.
 var controls_map: Control
 var footer: HBoxContainer
@@ -134,6 +135,11 @@ func setup(page_size: Vector2, text_size: int, back_text: String, in_xr := false
 	_content.add_child(names_page); names_page.setup(self)
 	names_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	names_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lorebooks = preload("res://world/ui/lorebook_settings.gd").new()
+	_content.add_child(lorebooks)
+	lorebooks.setup(self)
+	lorebooks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lorebooks.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	feedback_notes = preload("res://world/ui/feedback_notes.gd").new()
 	_content.add_child(feedback_notes); feedback_notes.setup(self, true)
 	feedback_notes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -150,6 +156,7 @@ func setup(page_size: Vector2, text_size: int, back_text: String, in_xr := false
 		var back := _button(footer, back_text, func(): back_requested.emit())
 		back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		back.icon = ICON.texture("back", font_size)
+	_scroll.visibility_changed.connect(_rows_visibility_changed)
 	Settings.changed.connect(_on_changed)
 	show_tab("Graphics")
 
@@ -877,6 +884,7 @@ func _show_tab(index: int) -> void:
 	feedback_notes.hide()
 	controls_map.hide()
 	names_page.hide()
+	lorebooks.hide()
 	var shown: Control = _scroll
 	if current_tab() == "Controls map":
 		_scroll.hide(); provider.hide(); prompts.hide(); controls_map.open(); shown = controls_map
@@ -884,6 +892,8 @@ func _show_tab(index: int) -> void:
 		_scroll.hide(); prompts.hide(); provider.open(); shown = provider
 	elif current_tab() == "Prompts":
 		_scroll.hide(); provider.hide(); prompts.open(); shown = prompts
+	elif current_tab() == "Lorebooks":
+		_scroll.hide(); provider.hide(); prompts.hide(); lorebooks.open(); shown = lorebooks
 	elif current_tab() == "Saved notes":
 		_scroll.hide(); provider.hide(); prompts.hide(); feedback_notes.open(); shown = feedback_notes
 	elif current_tab() == "Names":
@@ -909,8 +919,10 @@ func _appear(node: Control) -> void:
 ## The ponies' homes window (world/ui/population/population_window.gd), over the page that asked.
 func _open_population() -> void:
 	var window: Variant = load("res://world/ui/population/population_window.gd")
-	var host: Node = window.settings_host(get_tree())
-	window.open(host if host != null else get_tree().root)
+	# The button belongs to this settings instance. A mod may extend the
+	# page with an anonymous script and a title SubViewport still owns input.
+	# Binding the modal to the real opener silences and restores its ancestors.
+	window.open(self)
 
 
 func show_tab(title: String) -> void:
@@ -918,7 +930,27 @@ func show_tab(title: String) -> void:
 		if str(Settings.TABS[i][0]) == title: _show_tab(i)
 
 
+## Bundled tabs place their rows next to the built-in lists and hide all of those
+## lists. The last built-in index is then only a return position.
+func _mod_list() -> Control:
+	if _lists.is_empty() or _lists[_tab].visible: return null
+	for child in _lists[0].get_parent().get_children():
+		if child is Control and child.visible and child.is_in_group("mod_settings_tab") \
+				and child.has_meta("tab_button") and child.get_meta("tab_button") is Button:
+			return child
+	return null
+
+
+func _rows_visibility_changed() -> void:
+	if not _scroll.visible: return
+	# An extension can open the scroll directly, bypassing _show_tab.
+	for panel: Control in [provider, prompts, feedback_notes, controls_map, names_page, lorebooks]:
+		panel.hide()
+
+
 func current_tab() -> String:
+	var list := _mod_list()
+	if list != null: return (list.get_meta("tab_button") as Button).text
 	return str(Settings.TABS[_tab][0])
 
 
@@ -976,6 +1008,8 @@ func _quality_description() -> String:
 
 ## Where keyboard and stick focus starts: the open tab's own button.
 func first_focus() -> Control:
+	var list := _mod_list()
+	if list != null: return list.get_meta("tab_button") as Button
 	return _tabs[_tab] if _tabs[_tab] != null else _tab_order[0]
 
 
@@ -983,12 +1017,24 @@ func first_focus() -> Control:
 func focusables() -> Array:
 	var out: Array = []
 	out.append_array(_tab_order)
+	var list := _mod_list()
+	if list != null:
+		for node in list.find_children("*", "Control", true, false):
+			if not (node as Control).is_visible_in_tree(): continue
+			if node is HSlider or (node is LineEdit and node.editable) or (node is Button and not node.disabled):
+				out.append(node)
+		out.append_array(footer.get_children())
+		return out
 	if current_tab() == "AI Settings":
 		out.append_array(provider.controls)
 		out.append_array(footer.get_children())
 		return out
 	if current_tab() == "Prompts":
 		out.append_array(prompts.controls)
+		out.append_array(footer.get_children())
+		return out
+	if current_tab() == "Lorebooks":
+		out.append_array(lorebooks.controls)
 		out.append_array(footer.get_children())
 		return out
 	if current_tab() == "Saved notes":

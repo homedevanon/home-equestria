@@ -1,4 +1,4 @@
-extends Node
+extends Timer
 ## Princess Celeste answers letters (player thread report 2026-10-29: Purple Smart talked about her
 ## unanswered letter to Celeste for ten in-game days, a goal that could never complete). A letter
 ## Spike sends with his green fire (spike.gd send_letter calls letter_sent through the group) books
@@ -20,11 +20,13 @@ const TWILIGHT := "purple_smart"
 const POLL := 2.0
 const TEXT := "Princess Celeste's reply to the letter %s sent arrived%s. She thanks you for writing and is glad Anon is safe and welcome in Horseville. She will look into how %s got here herself, so there is no need to write to her about it again for now."
 var game: Node
-var _poll := 0.0
 
 func setup(host: Node) -> void:
 	game = host
 	add_to_group(GROUP)
+	timeout.connect(_check_mail)
+	start(POLL)
+	get_tree().process_frame.connect(_check_mail, CONNECT_ONE_SHOT)
 
 ## Called through the group the moment a letter goes up in green fire.
 func letter_sent(sender: String) -> void:
@@ -39,10 +41,8 @@ func schedule(sender: String, day: int, hours: float) -> bool:
 	game.world_context._changed()
 	return true
 
-func _process(delta: float) -> void:
-	_poll -= delta
-	if _poll > 0.0: return
-	_poll = POLL
+func _check_mail() -> void:
+	if not is_inside_tree() or is_stopped() or not can_process(): return
 	var clock := _clock()
 	if clock != null: tick(int(clock.day), float(clock.hours))
 

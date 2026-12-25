@@ -16,7 +16,7 @@ static var _protected: Dictionary = {}
 static var _aliases: RegEx
 static var _redirects: Dictionary = {}
 static var _old_ids: RegEx
-static var _files: RegEx
+static var _literals: RegEx
 static var _special: Dictionary = {}
 static var _lookup: Dictionary = {}
 static var _new_paths: Dictionary = {}
@@ -53,7 +53,10 @@ static func load_index() -> void:
 	_aliases = RegEx.create_from_string("(?i)(?:" + "|".join(forward) + ")")
 	_old_ids = RegEx.create_from_string("(?i)(?:" + "|".join(back) + ")")
 	_redirects = previous.redirect
-	_files = RegEx.create_from_string("https?://[^\\s\"'<>]+|(?:res|user)://[A-Za-z0-9_./%+@-]+")
+	# Keep voice keys opaque when translating JSON profiles and literal assignments
+	# in older mods. A provider may use an old id as part of a longer custom key.
+	var provider_value := "\\b(?:tts_character_id|openai_voice)\\b[\"']?\\s*\\]?\\s*[:=]\\s*(?:\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*')"
+	_literals = RegEx.create_from_string("https?://[^\\s\"'<>]+|(?:res|user)://[A-Za-z0-9_./%+@-]+" + "|" + provider_value)
 	_loaded = true
 
 
@@ -115,6 +118,12 @@ static func legacy_id(id: String) -> String:
 static func pony_ids() -> Dictionary:
 	if not _loaded: load_index()
 	return _roles.duplicate()
+
+
+## Only whole character ids belong here. Mod ids and server keys can contain a pony's name.
+static func pony_id(id: String) -> String:
+	if not _loaded: load_index()
+	return str(_roles.get(id, id))
 
 
 ## Only the external speech protocol uses the older identifiers.
@@ -229,10 +238,10 @@ static func canon_text(text: String) -> String:
 	if _aliases == null or _aliases.search(text) == null: return text
 	var result := PackedStringArray()
 	var start := 0
-	for m: RegExMatch in _files.search_all(text):
+	for m: RegExMatch in _literals.search_all(text):
 		result.append(_convert(text.substr(start, m.get_start()-start), false, true))
-		var path := m.get_string()
-		result.append(canon_path(path) if path.begins_with("res://") else path)
+		var literal := m.get_string()
+		result.append(canon_path(literal) if literal.begins_with("res://") else literal)
 		start = m.get_end()
 	result.append(_convert(text.substr(start), false, true))
 	return "".join(result)
@@ -249,7 +258,8 @@ static func _deep(value: Variant, field: String) -> Variant:
 	if value is String:
 		var word: String = value
 		if field in ["text", "body", "note", "description", "prompt", "prompt_text", "content", "message",
-				"display_name", "title", "nickname", "world_id", "save_name", "player_name", "author", "name", "label"]: return value
+				"display_name", "title", "nickname", "world_id", "save_name", "player_name", "author", "name", "label",
+				"tts_character_id", "openai_voice"]: return value
 		if word.length() > 1024 or word.contains(" ") or word.contains("\n"): return word
 		if "://" in word and not word.begins_with("res://"): return word
 		return canon_id(word)

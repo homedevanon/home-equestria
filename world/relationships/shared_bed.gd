@@ -87,6 +87,73 @@ var _join_in := 1.0
 var _away := 0.0
 var _upright := 0.0
 var _body_support: Node3D
+const CHANGE:=preload("res://world/relationships/bed_sides.gd")
+var _changing:RefCounted
+var _asked_this_rest:=false
+
+
+func assign_lane(at:float,side:float)->void:
+	_lane=at
+	_side=side
+	_laid_for=[]
+	_exit=_frame*Vector3(-_side*(_half.x+.5),.02,_sit_z())
+
+
+func shifted(body:Node3D,assist:bool)->void:
+	if _changing!=null:
+		if not assist:_changing._manual=true
+		return
+	if not _guest.is_empty() or is_instance_valid(_sleeper):return
+	var pose:=CHANGE.rest(body)
+	if pose==null or pose.couch!=self:return
+	var local:Vector3=_frame.affine_inverse()*pose.camera.global_position
+	var sign_side:float=-signf(local.x) if absf(local.x)>.055 else _side
+	assign_lane(local.x,sign_side)
+
+
+func permits_shift(body:Node3D,where:Vector3)->bool:
+	if _changing!=null:return _changing.waiting
+	var other:Node3D=_guest.get("actor") if not _guest.is_empty() else _sleeper
+	if not is_instance_valid(other):return true
+	var pose:=CHANGE.rest(body)
+	if pose==null:return false
+	var relative:=_frame.affine_inverse()
+	var future:Vector3=relative*where
+	var here:Vector3=relative*pose.camera.global_position
+	var next:Vector3=relative*(other.global_position if _guest.is_empty() or _guest.get("state")!="joining" else _mare_rest.origin)
+	# Keep a floor under the head. The closer shoulder/snuggle poses
+	# can already be closer than this. Let the player move away.
+	return (future.x-next.x)*_side<=maxf(-.137*_anon,(here.x-next.x)*_side)+.00001
+
+
+func request_beside(actor:CharacterBody3D,body:CharacterBody3D,action:String,apply:bool)->bool:
+	var pose:=CHANGE.rest(body)
+	if pose==null or pose.couch!=self or not is_instance_valid(_bed):return false
+	if body.get_meta("shared_rest_sleeping",false) or body.has_meta("sleep_picking"):return false
+	if action=="switch_sides":
+		var change:=CHANGE.new()
+		if not change.plan(self,actor,body):return false
+		if apply:change.begin(self)
+		return true
+	if action!="lie_beside" or not _guest.is_empty() or is_instance_valid(_sleeper) or not _mare_fits:return false
+	_accepting=true
+	var ready:=eligible(actor)
+	_accepting=false
+	if not ready:return false
+	if not apply:return true
+	shifted(body,false)
+	return accept(actor)
+
+
+func leave_beside(actor:Node3D)->bool:
+	if _guest.get("actor")!=actor:return false
+	if _changing!=null:
+		_changing=null
+		return true
+	if str(_guest.state)=="resting":_leave()
+	elif str(_guest.state)=="joining":_guest.willing=false;_guest.called_off=true
+	return true
+
 
 func _ready() -> void:
 	autonomous = false
@@ -118,6 +185,7 @@ func _physics_process(delta: float) -> void:
 	if not can_open() or seats.size() < 2 or not is_instance_valid(seats[1]): return
 	if SHARED_BED_IDLE_SKIP and _guest.is_empty() and _marked.is_empty() and seats[0].free_for() and seats[1].free_for():
 		# Nobody on it, no guest, nobody marked: _tend would only advance these timers.
+		_asked_this_rest=false
 		_away += delta; _upright += delta; _join_in = 1.5
 		opened = false
 		return
@@ -498,17 +566,19 @@ func _tend(delta: float) -> void:
 	var reclined: bool = present and bool((who as Node).get_meta("couch_sleeping", false))
 	_away = 0.0 if present else _away + delta
 	_upright = 0.0 if reclined else _upright + delta
+	if not reclined:_asked_this_rest=false
 	_mark_company(reclined)
 	if _guest.is_empty():
 		# Settle in first; then the nearest willing mare (your partner, or whoever follows you, first).
 		_join_in = _join_in - delta if reclined else 1.5
-		if _join_in <= 0.0:
+		if _join_in <= 0.0 and not _asked_this_rest:
 			_join_in = 1.5
 			if _mare_fits and not is_instance_valid(_sleeper):
 				var chosen := _pick_companion()
 				if chosen != null: ask_company(chosen)
 		return
 	if not is_instance_valid(_guest.actor):
+		_changing=null
 		_clear_body_support(null)
 		_guest = {}
 		return
@@ -521,8 +591,11 @@ func _tend(delta: float) -> void:
 	var seating := get_tree().get_first_node_in_group("pony_seating")
 	var phase: String = seating.phase(actor) if seating != null else ""
 	_guest.clock = float(_guest.clock) + delta
-	var done: bool = _away > 1.5 or _upright > 10.0 or not bool(_guest.willing)
+	var done: bool = _away > 1.5 or _upright > 10.0 or not bool(_guest.willing) or _guest.get("called_off",false)
 	if is_instance_valid(_body_support) and not _body_support.is_physics_processing():done=true
+	if _changing!=null:
+		if not done and _changing.tick(self,actor,seating,phase,delta):return
+		_changing=null
 	match str(_guest.state):
 		"joining":
 			if phase == "": _finish_guest()
@@ -537,6 +610,14 @@ func _tend(delta: float) -> void:
 		"leaving":
 			if phase == "" or float(_guest.clock) > 12.0: _finish_guest()
 			elif phase == "seated" and actor.posture_status().requested != "stand": actor.request_posture("stand")
+
+## Lying quietly is one opportunity to respond. A different
+## passer-by or the expiry of a cooldown cannot start another.
+func ask_company(actor:Node3D)->void:
+	if _asked_this_rest:return
+	_asked_this_rest=true
+	super.ask_company(actor)
+
 
 func _pick_companion() -> Node3D:
 	var best: Node3D = null
@@ -611,6 +692,7 @@ func _invite(actor: Node3D, placed := false) -> bool:
 		return false
 	_mare_front = front
 	actor.set_meta("bed_fit_bed", _bed)   # bed_fit.gd lying_words, while she is his bed company
+	_asked_this_rest=true
 	_guest = {"actor": actor, "token": token, "previous": previous, "follow": follow, "state": "joining", "clock": 0.0, "willing": true}
 	return true
 
@@ -696,6 +778,7 @@ func _leave() -> void:
 
 ## Hand her back: her previous owner and wander, then a paused spoken follow or her follow target.
 func _finish_guest() -> void:
+	_changing=null
 	var entry := _guest
 	_guest = {}
 	_fallback_front = Vector3.INF
@@ -774,7 +857,7 @@ func _mark_company(reclined: bool) -> void:
 			_marked.append(actor)
 			(actor as Node).set_meta("couch_cuddle", true)
 			(actor as Node).add_to_group(&"couch_cuddle")  # cuddle/player_input.gd READY_GROUP
-		if actor == _guest.get("actor"): actor.expressions.touch("couch", .15, .85)
+		if actor == _guest.get("actor"): actor.expressions.touch("couch", .15, 1.)
 		var player: Variant = seats[0].get_meta("occupant") if seats[0].has_meta("occupant") else null
 		if is_instance_valid(player): NAP_COMPANY.attach(actor, player, self)
 

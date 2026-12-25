@@ -79,9 +79,13 @@ func lay_out_blanket() -> bool:
 
 
 ## A refused deposit stays held. No fall-through from a full/failed destination to dropping.
+func _can_stow() -> bool:
+	if bag.has_method("magic_over_tray"):return bag.magic_over_tray(side(),item)
+	return is_instance_valid(bag.case) and bag.case.visible and bag.case.opened and bag._over_tray(item.global_position)
+
 func release(deposit: bool) -> bool:
 	if not current(): forget(); return true
-	if deposit and is_instance_valid(bag.case) and bag.case.visible and bag.case.opened and bag._over_tray(item.global_position):
+	if deposit and _can_stow():
 		if not bag._store_held(side()): return false
 	elif deposit and bag.shelf_offer(side()) != null:
 		if not bag._shelve_held(side()) or bag.held.get(side()) == item: return false

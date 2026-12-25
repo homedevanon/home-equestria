@@ -48,4 +48,7 @@ static func revision() -> String:
 	# Pack timestamps can be shared. Every imported landmark carries its own
 	# collision fingerprint in this short index, including the maze walls.
 	version += FileAccess.get_md5("res://world/cantertown/civic/index.json")
+	# The indoor survey is stamped with the baked wall and fixture hashes.
+	if FileAccess.file_exists("res://world/cantertown/venues/index.json"):
+		version += FileAccess.get_md5("res://world/cantertown/venues/index.json")
 	return ":mount-canter:"+version.sha256_text()

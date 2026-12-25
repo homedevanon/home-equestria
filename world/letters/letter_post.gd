@@ -270,7 +270,13 @@ func tick() -> void:
 		appointments.appointment_resolved.connect(_on_appointment_resolved)
 	var now := _now()
 	var rows := STORE.rows(context)
-	var ids: Array = rows.keys()
+	# Rows are never deleted: put in order only those that may still need something, not every letter ever written.
+	var ids: Array = []
+	for id: String in rows:
+		var r: Dictionary = rows[id]
+		if r.kind == "reply":
+			if not str(r.get("offer", "")).is_empty() and str(r.get("offer_state", "")).is_empty(): ids.append(id)
+		elif r.kind == "letter" and (bool(r.pinned) or (r.status == "delivered" and (r.ai == "pending" or str(r.ai).begins_with("retry:")))): ids.append(id)
 	ids.sort_custom(func(a: String, b: String) -> bool: return STORE.serial_of(a) < STORE.serial_of(b))
 	var next := ""
 	for id: String in ids:
@@ -423,7 +429,7 @@ func _apply(id: String, parsed: Dictionary, mode: String) -> void:
 	# M-AI-18 (board #14): he asked her to come and she agreed ([come]; without AI a fair letter that
 	# asks it). Her day plan walks her to where he is now (appointments.gd come); no telepathy.
 	var coming := false
-	if appointment.is_empty() and appointments != null and appointments.has_method("come") \
+	if appointment.is_empty() and appointments != null and appointments.has_method("come") and not FALLBACK.withdrawn(str(r.text)) \
 			and (bool(parsed.get("come", false)) if ai else (asked.is_empty() and FALLBACK.asks_to_come(str(r.text)) and score >= COME_SCORE)):
 		var called: Dictionary = appointments.call("come", pony, "letter:" + id, ("he asked you to come: " + gist).left(120))
 		if bool(called.get("ok", false)):
@@ -437,7 +443,9 @@ func _apply(id: String, parsed: Dictionary, mode: String) -> void:
 		var meet_at := float(booked.get("day", 0)) + float(booked.get("hour", 12.0)) / 24.0
 		known = _same_meeting(asked, booked, float(r.sent_at) if float(r.sent_at) >= 0.0 else float(r.delivered_at)) or meet_at - MEET_LEAD_HOURS / 24.0 >= due
 		if not known: due = maxf(_now(), float(r.delivered_at))
-		if not ai and coming: confirm = "I'm on my way to you now!"
+		if not ai and coming:
+			var destination:="where you were when I got your letter" if str(booked.place).begins_with("anon_at:") else "at "+str(booked.place_label)
+			confirm = "I'm on my way! I'll meet you %s around %s." % [destination, FALLBACK.spoken_time(float(booked.hour))]
 		elif not ai:
 			# Worded for when he reads it: "today" is the day the reply arrives.
 			var read_day := int(floorf(due))

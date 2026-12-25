@@ -43,6 +43,28 @@ func _on_reopened(_world: String) -> void:
 		var nav: Node = (_reserved[slot] as WeakRef).get_ref()
 		if is_instance_valid(nav): nav.release_reservation(slot.get_slice("|", 0))
 	_reserved.clear()
+	_retire_interrupted_rides()
+
+
+## The scooter controller starts idle on world load. It saves the day she rode,
+## but no vehicle, route or rider. A restored hold would outlive its owner, even
+## if that add-on is disabled. Leave live rides and story encounters alone.
+func _retire_interrupted_rides() -> void:
+	var store := _store()
+	if store.is_empty(): return
+	var previous := preload("res://world/names/id_alias.gd").legacy_id("skataloo")
+	var changed := false
+	for key: String in store:
+		if key.get_slice(":", 0) not in [previous + "_scooter", "skataloo_scooter"]: continue
+		if key.count(":") != 1 or not key.get_slice(":", 1).is_valid_int(): continue
+		var row: Dictionary = store[key]
+		if row.get("status") != "active" or not row.get("hold", false) or row.get("beats", []) != []: continue
+		if row.get("participants") not in [["skataloo"], [previous]]: continue
+		row.status = "cancelled"
+		row.reason = "The scooter ride ended when the world closed."
+		changed = true
+	if changed: _changed()
+
 
 func _store() -> Dictionary:
 	var context: Node = game.get("world_context") if is_instance_valid(game) else null

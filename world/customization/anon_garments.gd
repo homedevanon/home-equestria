@@ -67,3 +67,4 @@ static func apply(actor: Node, worn: Dictionary) -> void:
 			if node != null: node.visible = not on
 	var feet := skeleton.get_node_or_null("BodyFeet") as Node3D
 	if feet != null: feet.visible = true
+	if actor.get_meta(&"fitted_expressions",false):actor.appearance.finish(skeleton)

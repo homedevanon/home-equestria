@@ -2,7 +2,7 @@ extends Node
 ## What a pony owns (docs/MECHANICS_ARCHITECTURE_2026_11_01.md 4.4): gifts from Anon that she keeps
 ## (not food she ate, not wear: the wardrobe owns that), and later things she buys or makes. Saved in
 ## world_context.state.pony_belongings = {pony_id: [{"id", "from", "value", "day", "n", "home",
-## "pose"?}]}, at most MAX_PER_PONY each (the oldest goes). Dev 2026-11-01: a gifted home good or
+## "pose"?}]}. New gifts need a free place. Dev 2026-11-01: a gifted home good or
 ## painting appears placed in her house where she can take it; when no spot is found it stays a
 ## belonging only (a fact, no visual). Her belongings are also what she can hand back with [give].
 ## The visuals are frozen display bodies under her house, never in Anon's inventory.loose, so grab
@@ -18,6 +18,7 @@ const FACTS := preload("res://world/mechanics/facts.gd")
 const STORE := preload("res://world/inventory/inventory_store.gd")
 const YOUNG := preload("res://world/population/pony_population_config.gd").FILLIES
 const CRIB := preload("res://world/items/crib.gd")
+const POT := preload("res://world/pottery/vase_code.gd")
 const STATE_KEY := "pony_belongings"
 const MAX_PER_PONY := 24
 const SHOW_EVERY := 1.5     # s, Timer
@@ -76,11 +77,44 @@ func _rows(pony_id: String) -> Array:
 		(block as Dictionary)[pony_id] = rows
 	return rows
 
+static func protected(row: Variant) -> bool:
+	if not row is Dictionary: return false
+	var item := str(row.get("id",""))
+	return row.get("from")=="player" or POT.valid(item) or ITEM_CATALOG.is_art(item)
+
+## Capacity for a whole production batch without evicting something
+## the resident already owns. Unlike a cosmetic refresh, a work action
+## must conserve both the inputs and every output.
+func can_store_batch(pony_id:String, count:int)->bool:
+	if not _writable() or pony_id.is_empty() or count<1:return false
+	var block:Variant=context.state.get(STATE_KEY,{})
+	if not block is Dictionary or not block.get(pony_id,[]) is Array:return false
+	return block.get(pony_id,[]).size()+count<=MAX_PER_PONY
+
+
+func can_add(pony_id: String, giver := "player") -> bool:
+	if not _writable() or pony_id.is_empty(): return false
+	var block: Variant = context.state.get(STATE_KEY,{})
+	if not block is Dictionary or not block.get(pony_id,[]) is Array: return false
+	var rows: Array = block.get(pony_id,[])
+	if rows.size()<MAX_PER_PONY: return true
+	return giver!="player" and rows.size()==MAX_PER_PONY and rows.any(func(row: Variant) -> bool: return not protected(row))
+
+func _room_for(owner: String, rows: Array) -> bool:
+	if rows.size()<MAX_PER_PONY: return true
+	for i in rows.size():
+		if protected(rows[i]): continue
+		var dropped: Variant = rows.pop_at(i)
+		if dropped is Dictionary: _free_node(owner,dropped)
+		return true
+	return false
+
 ## She now owns one `item_id`, given by `from` ("player", a pony id or "self").
-func add(pony_id: String, item_id: String, from: String, delivery: Dictionary = {}) -> void:
+func add(pony_id: String, item_id: String, from: String, delivery: Dictionary = {}) -> bool:
 	item_id = ITEM_CATALOG.canonical(item_id)
-	if pony_id.is_empty() or not ITEM_CATALOG.has(item_id) or not _writable(): return
+	if not ITEM_CATALOG.has(item_id) or not can_add(pony_id,from): return false
 	var rows := _rows(pony_id)
+	if not _room_for(pony_id,rows): return false
 	var serial := 0
 	for row: Variant in rows:
 		if row is Dictionary: serial = maxi(serial, int(FACTS._number((row as Dictionary).get("n"), 0)))
@@ -89,10 +123,8 @@ func add(pony_id: String, item_id: String, from: String, delivery: Dictionary = 
 	if item_id == "goods:crib" and not delivery.is_empty():
 		rows[-1].home = delivery.home
 		rows[-1].pose = delivery.pose
-	while rows.size() > MAX_PER_PONY:
-		var dropped: Variant = rows.pop_front()
-		if dropped is Dictionary: _free_node(pony_id, dropped)
 	context._changed()
+	return true
 
 ## Removes the first entry of `item_id` (frees its display); the removed entry, or {}.
 func take_entry(pony_id: String, item_id: String) -> Dictionary:
@@ -117,8 +149,11 @@ func take(pony_id: String, item_id: String) -> bool:
 func restore(pony_id: String, entry: Dictionary) -> void:
 	if entry.is_empty() or not _writable(): return
 	var rows := _rows(pony_id)
+	if rows.has(entry): return
+	# Rollback owns the slot just vacated by take_entry. Preserve any
+	# older handmade rows even if a mod filled that slot mid-transfer.
+	if not _room_for(pony_id,rows) and not protected(entry): return
 	rows.append(entry)
-	while rows.size() > MAX_PER_PONY: rows.pop_front()
 	context._changed()
 
 func _key(owner: String, row: Dictionary) -> String:
@@ -176,6 +211,7 @@ func _show() -> void:
 		if house.global_position.distance_to(camera.global_position) > SHOW_RANGE: continue
 		var home_id := str(house.call("place_id")) if house.has_method("place_id") else ""
 		for row: Dictionary in items(owner):
+			if row.get("managed_display",false): continue
 			if built >= MAX_PLACE: return
 			var key := _key(owner, row)
 			if is_instance_valid(_nodes.get(key)): continue

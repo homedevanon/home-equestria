@@ -62,6 +62,21 @@ static func named(key: String) -> Dictionary:
 		if r.id==key or r.output==key: return r
 	return {}
 
+## Old day plans and mods can carry the previous display title.
+## Reuse the same stable recipe ID as the cookbook and both kitchens.
+const EARLIER_TITLES:={"vegetable noodle soup":"vegetable_noodles"}
+
+
+static func for_plan(value:String)->Dictionary:
+	var title_key:=value.strip_edges().to_lower()
+	if title_key.is_empty():return {}
+	var row:=named(EARLIER_TITLES.get(title_key,title_key))
+	if not row.is_empty():return row
+	for recipe:Dictionary in RECIPES:
+		if str(recipe.name).to_lower()==title_key:return recipe
+	return {}
+
+
 static func title(id: String) -> String:
 	var slug:=id.trim_prefix("food:")
 	return str(NAMES.get(slug,slug.capitalize()))

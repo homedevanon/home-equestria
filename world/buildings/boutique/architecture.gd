@@ -62,7 +62,7 @@ static func build(parent:Node3D,layout:Dictionary)->Array[Vector3]:
 	for x: float in [-1.65,1.65]:
 		for side: float in [-.88,.88]:
 			KIT.box_body(parent,"BedroomDoorPost",Vector3(.15,1.96,.15),Vector3(x+side,upper+.98,.92))
-	KIT.box_body(parent,"ChangingCurtain",Vector3(1.44,2.28,.107),Vector3(-2.16,1.14,-2.25))
+	# The new fitting cabinet supplies its own solids at the measured rail.
 
 	var path:Array[Vector3]=[];path.assign(built.path)
 	parent.set_meta("stair_path",path)

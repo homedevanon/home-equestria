@@ -12,7 +12,7 @@ extends CharacterBody3D
 ## moves the XROrigin under them.
 
 const BED_USE := preload("res://world/life/bed_use.gd")
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 var companion_pace := preload("res://player/companion_pace.gd").new()
 @export var walk_speed := 4.0
 ## Run (dev 2026-09-28): flick the move stick forward twice quickly. Running lasts until the
@@ -440,6 +440,7 @@ func toggle_couch_sleep() -> bool:
 func stand_up() -> void:
 	var old: Variant = seat
 	if not is_instance_valid(old): old = null
+	SEAT_EXIT.part(old,true)
 	var floor_at := SEAT_EXIT.find_exit(self, old, _seat_return, _capsule.height, _capsule.radius)
 	if not floor_at.is_finite(): return
 	_finish_couch_rest()
@@ -461,7 +462,7 @@ func _seated_tick() -> void:
 		stand_up()
 		return
 	var bed := BED_USE.mattress(seat)
-	if not bed: _couch_by_touch()
+	_couch_by_touch()
 	var settled := is_instance_valid(_couch_rest) and float(_couch_rest.amount) >= 0.99
 	var b_pressed: bool = %XRControllerRight.is_button_pressed("by_button")
 	var a_pressed: bool = %XRControllerRight.is_button_pressed(jump_action)
@@ -503,7 +504,8 @@ func _couch_by_touch() -> void:
 	if not is_instance_valid(couch): return
 	# Each furniture knows its own cushions: a sofa's seat band, a bed's whole mattress.
 	if not couch.touch_zone(controller.global_position): return
-	toggle_couch_sleep()
+	if BED_USE.mattress(seat):BED_USE.quilt(self)
+	else:toggle_couch_sleep()
 
 func _seat_by_trigger() -> void:
 	var pull: float = %XRControllerRight.get_float("trigger")

@@ -166,7 +166,7 @@ func _top_behind_edge(hit: Dictionary) -> Dictionary:
 	aim = aim.normalized()
 	var spot: Vector3 = edge + aim * EDGE_REACH
 	var gap := EDGE_SIDE
-	for local: Vector3 in [BENCH_SCRIPT.PREP, BENCH_SCRIPT.GRILL, BENCH_SCRIPT.PASS, BENCH_SCRIPT.BIN]:
+	for local: Vector3 in [BENCH_SCRIPT.PREP, BENCH_SCRIPT.GRILL, BENCH_SCRIPT.GRILL_LEFT, BENCH_SCRIPT.GRILL_RIGHT, BENCH_SCRIPT.PASS, BENCH_SCRIPT.BIN]:
 		var centre: Vector3 = bench.to_global(local)
 		var along := (centre - edge).dot(aim)
 		var side := absf((centre - edge).dot(Vector3(-aim.z, 0.0, aim.x)))
@@ -274,7 +274,7 @@ func _behind_edge(hit: Dictionary) -> Node3D:
 	return best
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and preload("res://world/ui/typing_guard.gd").active(): return  # typing never drives the game
+	if event is InputEventKey and preload("res://autoload/typing_guard.gd").active(): return  # typing never drives the game
 	if not is_instance_valid(inventory) or not inventory._desktop or not available(): return
 	if bench.held.has("desktop"):
 		var place: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT

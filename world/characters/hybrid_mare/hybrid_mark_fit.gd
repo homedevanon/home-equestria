@@ -11,6 +11,32 @@ const MIRRORED := ["flustershy"]
 static var cache := {}
 static var dash_right_cache := {}
 static var sheet_cache := {}
+## The two patches of each body shape, read back from the card once for the first mark, not for every one.
+## Holding the patch itself matters too: with no pony left wearing it, it was loaded from disk again for
+## the next one under a new instance id, and `cache` above never found a mark it had already fitted.
+static var patch_cache := {}
+static func _patch(mesh: Mesh, surface: int) -> Array:
+	var key := "%d:%d" % [mesh.get_instance_id(), surface]
+	if not patch_cache.has(key): patch_cache[key] = [mesh, mesh.surface_get_arrays(surface)]
+	return (patch_cache[key][1] as Array).duplicate()
+
+## The sheet's pixels from its imported file. texture.get_image() gives the same ones, but asks the card and
+## waits until it has finished every frame in flight. Any other kind of texture is still asked for them.
+static func _sheet(texture: Texture2D) -> Image:
+	var path: String = texture.load_path if texture is CompressedTexture2D else ""
+	var file := FileAccess.open(path, FileAccess.READ) if path != "" else null
+	# Godot's .ctex: 36 bytes about the texture, then kind (0 = plain), width, height, copies, pixel format.
+	if file != null and file.get_buffer(4) == "GST2".to_ascii_buffer() and file.get_32() == 1:
+		file.seek(36)
+		if file.get_32() == 0:
+			var width := file.get_16()
+			var height := file.get_16()
+			file.get_32()
+			var format := file.get_32()
+			if format in [Image.FORMAT_DXT5, Image.FORMAT_BPTC_RGBA, Image.FORMAT_ETC2_RGBA8] and width % 4 == 0 and height % 4 == 0:
+				var data := file.get_buffer(width * height)   # one byte a pixel; the smaller copies are not needed
+				if data.size() == width * height: return Image.create_from_data(width, height, false, format as Image.Format, data)
+	return texture.get_image()
 
 static func apply(mi: MeshInstance3D, texture: Texture2D, id: String) -> void:
 	if id == "blue_fast":
@@ -23,7 +49,7 @@ static func apply(mi: MeshInstance3D, texture: Texture2D, id: String) -> void:
 	# the body mesh, fit against the same sheet. Keyed by the texture's file, else the object.
 	var sheet_key:Variant=texture.resource_path if texture.resource_path!="" else texture.get_instance_id()
 	if not sheet_cache.has(sheet_key):
-		var image := texture.get_image()
+		var image := _sheet(texture)
 		if image == null: return
 		if image.is_compressed(): image.decompress()
 		sheet_cache[sheet_key]=[image.get_used_rect(),image.get_size()]
@@ -44,7 +70,7 @@ static func apply(mi: MeshInstance3D, texture: Texture2D, id: String) -> void:
 	var across := (-1.0 if left else 1.0) * (-1.0 if id in MIRRORED else 1.0)
 	var mesh := ArrayMesh.new()
 	for surface in mi.mesh.get_surface_count():
-		var arrays := mi.mesh.surface_get_arrays(surface)
+		var arrays := _patch(mi.mesh, surface)
 		var original: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 		var fitted := original.duplicate()
 		for i in fitted.size():

@@ -1,7 +1,7 @@
 extends SkeletonModifier3D
 ## The controller prepares immutable local poses once per physics tick.
 
-const CROWD_PROFILE := preload("res://tools/crowd_cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
+const CROWD_PROFILE := preload("res://world/performance/cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
 const NATIVE := preload("res://world/characters/locomotion/native_solver.gd")
 var prepared: Array[Transform3D] = []
 ## PonySolverNative (docs/NATIVE_SOLVER_2026_09_25.md) writes the same poses; null keeps the loop.

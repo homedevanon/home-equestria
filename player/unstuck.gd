@@ -3,6 +3,7 @@ extends RefCounted
 ## window left a player inside the tree, and the save could not go on until he got out). Puts the
 ## player outside the front door of the nearest house, else on the ground where he stands.
 const REACH := 40.0
+const EDGES := preload("res://world/cloudsdale/edges.gd")
 
 ## What happened, for the Support page's status line.
 static func run(game: Node) -> String:
@@ -13,6 +14,8 @@ static func run(game: Node) -> String:
 	if body != null and bool(game.get("xr_active")): body = body.get_node_or_null("Body") as Node3D
 	if body == null or not body.is_inside_tree(): return "Nothing to move right now."
 	var here := body.global_position
+	var city := EDGES.town(body)
+	if city != null and EDGES.aloft(city, here): return _in_city(city.part("edges"), body as CharacterBody3D)
 	var nearest: Node3D = null
 	var best := REACH
 	for house: Node in body.get_tree().get_nodes_in_group("house_interiors"):
@@ -34,3 +37,17 @@ static func run(game: Node) -> String:
 	if is_instance_valid(WorldTerrain.instance): WorldTerrain.instance.focus(target)
 	print("[unstuck] %s -> %s" % [here.round(), target.round()])
 	return "Moved you outside the nearest front door." if nearest != null else "Moved you onto the ground."
+
+## Up in Cloudsdale the land is no help, and a front door may be a storey away from him.
+static func _in_city(edges: Node, body: CharacterBody3D) -> String:
+	if edges == null: return "Cloudsdale is still loading. Try again in a moment."
+	var here := body.global_position
+	if is_instance_valid(body.get("seat")):
+		if body.has_method("force_stand_up"): body.force_stand_up()
+		else: body.stand_up()
+	var target: Vector3 = edges.way_out(body)
+	if not target.is_finite(): return "No safe ground found nearby. Try the map to travel instead."
+	if "flying" in body: body.flying = false
+	EDGES.set_down(body, target)
+	print("[unstuck] %s -> %s" % [here.round(), target.round()])
+	return "Moved you onto the nearest street."

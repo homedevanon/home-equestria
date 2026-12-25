@@ -18,6 +18,7 @@ static var _pool := {}
 static var _packs := {}
 static var _next := {}
 static var _painted := 0
+static var _reading := 0   # prints on their way back from the card
 
 static func _paper(size: Vector2i, color: Color) -> Image:
 	var img := Image.create(size.x,size.y,false,Image.FORMAT_RGBA8)
@@ -84,7 +85,7 @@ static func binding(which: Variant, shelf: bool, tree: SceneTree, upright := fal
 	return material
 
 static func pending() -> bool:
-	return _running or not _queue.is_empty()
+	return _running or not _queue.is_empty() or _reading > 0
 
 static func _print_next(tree: SceneTree) -> void:
 	while not _queue.is_empty():
@@ -96,6 +97,13 @@ static func _print_next(tree: SceneTree) -> void:
 		while job.strip and jobs.size() < PRINT_RUN and not _queue.is_empty() and _queue[0].strip:
 			var other: Dictionary = _queue.pop_front()
 			if other.target.get_ref() != null: jobs.append(other)
+		if not job.strip:
+			if not await LIBRARY.fetch_cover(job.id, job.shelf, tree.root):
+				_running = false
+				_queue.clear()
+				return
+			if job.target.get_ref() == null: continue
+		preload("res://world/debug/hitch_monitor.gd").mark("book print")
 		var vp := SubViewport.new()
 		vp.name = "BookPress"
 		var pitch: Vector2i = job.pitch
@@ -121,23 +129,44 @@ static func _print_next(tree: SceneTree) -> void:
 			_queue.clear()
 			if is_instance_valid(vp): vp.queue_free()
 			return
-		var image := vp.get_texture().get_image()
-		vp.queue_free()
-		if image != null and not image.is_empty():
-			if image.get_format() != Image.FORMAT_RGBA8: image.convert(Image.FORMAT_RGBA8)
-			for index in jobs.size():
-				var piece: Dictionary = jobs[index]
-				var material := piece.target.get_ref() as ShaderMaterial
-				if material == null: continue
-				var layer := image if jobs.size() == 1 else image.get_region(Rect2i(Vector2i(index * pitch.x,0),pitch))
-				layer.generate_mipmaps()
-				var sheets: Texture2DArray = material.get_shader_parameter("sheets")
-				sheets.update_layer(layer,piece.index)
-				material.set_meta("printed",true)
-				_painted += 1
+		_bind(vp, jobs, pitch)   # not awaited: the next print starts while the card hands this one back
 
 		if not _queue.is_empty():
 			tree.process_frame.connect(_print_next.bind(tree), CONNECT_ONE_SHOT)
 			return
 		break
 	_running = false
+
+## Takes one finished print off the card and puts each piece in its place on the sheet. Asking for the picture and
+## waiting for it stopped the frame until the card had finished all its work.
+static func _bind(vp: SubViewport, jobs: Array[Dictionary], pitch: Vector2i) -> void:
+	# The reader of the far ponies' pictures: false where the card cannot do it, then the old way.
+	var reader: Variant = load("res://world/characters/hybrid_mare/pony_impostors.gd")
+	var shot := [null, null]
+	var left := [0]
+	if reader._read_async(vp, shot, left):
+		_reading += 1
+		var frames := 0
+		var here := true
+		while here and int(left[0]) > 0 and frames < 30:
+			frames += 1
+			here = await SHUTDOWN.frame(vp)
+		_reading -= 1
+		if not here:
+			if is_instance_valid(vp): vp.queue_free()
+			return
+	var image: Image = shot[1]
+	if image == null: image = vp.get_texture().get_image()
+	vp.queue_free()
+	if image == null or image.is_empty(): return
+	if image.get_format() != Image.FORMAT_RGBA8: image.convert(Image.FORMAT_RGBA8)
+	for index in jobs.size():
+		var piece: Dictionary = jobs[index]
+		var material := piece.target.get_ref() as ShaderMaterial
+		if material == null: continue
+		var layer := image if jobs.size() == 1 else image.get_region(Rect2i(Vector2i(index * pitch.x,0),pitch))
+		layer.generate_mipmaps()
+		var sheets: Texture2DArray = material.get_shader_parameter("sheets")
+		sheets.update_layer(layer,piece.index)
+		material.set_meta("printed",true)
+		_painted += 1

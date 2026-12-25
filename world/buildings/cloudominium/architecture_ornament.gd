@@ -258,6 +258,11 @@ static func _window(mesh: MESH, body: StaticBody3D, window: Dictionary, radius: 
 	shape.size = Vector3(reach * 2.0, 0.09, 0.17)
 	var basis := Basis(-tangent, Vector3.UP, -STAIR.outward(angle))
 	STAIR.add_shape(body, shape, Transform3D(basis, STAIR.polar(radius - 0.085, angle, bottom - 0.045)))
+	# Each sill is a different observable surface, even when the whole
+	# room shares one physics body.
+	var sill:=body.get_child(-1)
+	sill.set_meta("furniture","window_sill")
+	sill.add_to_group("companion_surfaces")
 
 ## Curved block standing off the wall: s range, y range, depth range (x = back, y = front).
 static func _wall_slab(mesh: MESH, angle: float, radius: float, span: Vector2, rise: Vector2, depth: Vector2) -> void:

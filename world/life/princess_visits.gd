@@ -8,6 +8,7 @@ extends Node
 ## She is spawned only for the visit; pony_population skips her meanwhile (`visiting`).
 ## F12 starts a visit now (Celeste by day, Luna by night), for testing.
 
+signal welcome_arrival(actor:Node3D,hall:Node3D)
 const CONFIG := preload("res://world/population/pony_population_config.gd")
 const HOUSE := preload("res://world/buildings/house_interior.gd")
 const OWNER := "visit:"
@@ -167,7 +168,72 @@ func start(id: String, greeting := "", min_stay := MIN_WITH_PLAYER, fly_in := fa
 	print("[visit] %s is coming (%s)" % [id, "flying in" if visit.fly else "on hoof"])
 	return true
 
+## An optional town introduction uses the existing visit. The caller has
+## already verified an agreed and completed trip. Never reclaim an actor
+## belonging to the population, a different encounter or another visit.
+func request_welcome(room:Node3D, guide:String)->String:
+	var message:="Try another day, or ask the Mayor."
+	if not is_instance_valid(game) or not is_instance_valid(room) or not room.is_inside_tree() or room.place_id()!="civic:town_hall":return message
+	var clock:=get_node_or_null("/root/TimeOfDay")
+	if clock==null or float(clock.hours)<DAY_WINDOW.x or float(clock.hours)>=DAY_WINDOW.y:return "Welcome hours are 9 am to 5 pm."
+	var pop:Node=game.get("population")
+	if not is_instance_valid(pop) or not visit.is_empty() or pop.visiting.has("celeste") or pop.live.has("celeste"):return message
+	if not pop.config.assignments.has("celeste") or guide=="celeste" or not _player_awake():return message
+	var context:Node=game.get("world_context")
+	if not is_instance_valid(context) or context._read_only or context.state.get("first_walk",{}).has("welcome"):return message
+	var encounters:Node=game.get("encounters")
+	if is_instance_valid(encounters) and encounters.claimed("celeste"):return message
+	if not _near_hall(room):return "Wait at Town Hall or on the steps."
+	var greeting:="You have just reached Town Hall for a requested welcome. Greet the visitor in your own words. If they need a home, they can ask you or the Mayor about a permit. No house or permit has been issued by this meeting."
+	if not _start_welcome(greeting):return message
+	visit.welcome=weakref(room)
+	visit.escort=guide
+	visit.epoch=context.epoch
+	visit.limit=0.
+	return ""
+
+func _start_welcome(greeting:String)->bool:
+	return start("celeste",greeting,MIN_WITH_PLAYER,false,true)
+
+
+func _near_hall(room:Node3D)->bool:
+	var cam:=_camera()
+	if not is_instance_valid(room) or not room.is_inside_tree() or not is_instance_valid(cam):return false
+	return room.contains(cam.global_position) or room.outside().distance_to(cam.global_position)<7.4
+
+func _keep_welcome(delta:float)->bool:
+	var room:Node3D=visit.welcome.get_ref()
+	var context:Node=game.get("world_context")
+	visit.limit+=delta
+	if not is_instance_valid(context) or context.epoch!=visit.epoch or not is_instance_valid(game.get("companions")):return false
+	var company:Node=game.companions
+	if not company.paired(visit.escort) or not _player_awake() or not _near_hall(room):return false
+	var clock:=get_node_or_null("/root/TimeOfDay")
+	return float(visit.limit)<90. and clock!=null and clock.hours>=DAY_WINDOW.x and clock.hours<DAY_WINDOW.y
+
+func _close_welcome()->void:
+	visit.ending=true
+	visit.erase("welcome")
+	visit.story=false
+	if is_instance_valid(visit.get("actor")):
+		_set_phase("leaving")
+	else:
+		_finish()
+
+func _met_guest(actor:Node3D)->void:
+	if not visit.has("welcome"):return
+	if not _keep_welcome(0.):_close_welcome();return
+	var room:Node3D=visit.welcome.get_ref()
+	visit.erase("welcome")
+	visit.story=false
+	_mark_done("day:%d"%int(get_node("/root/TimeOfDay").day))
+	if actor.has_method("gesture"):actor.gesture("hoofraise")
+	welcome_arrival.emit(actor,room)
+
 func _advance(dt: float) -> void:
+	if visit.has("welcome") and visit.phase!="spawning" and not _keep_welcome(dt):
+		_close_welcome()
+		return
 	visit.time += dt
 	var id: String = visit.id
 	var actor: Node3D = visit.get("actor")
@@ -370,6 +436,7 @@ func _approach(actor: Node3D) -> void:
 			# when it is spoken to its end (world/ai/encounters/encounter_runtime.gd).
 			visit.greeted = true; visit.greeting_turn = int(game.director._turn_id) if game.director != null else -1
 			_set_phase("with_player")
+			_met_guest(actor)
 		elif required: visit.greeting_retry_at = visit.time + GREETING_RETRY_SECONDS
 		elif visit.time > 70.0: _set_phase("with_player")
 		return

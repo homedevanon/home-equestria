@@ -2,6 +2,7 @@ extends RefCounted
 ## Restore gameplay to the individual pieces, then batch the static painted
 ## surfaces with their second UV channel intact. Use the shared kit and souvenir resources.
 const ROOMS := preload("res://world/interiors/horseville/room_layout.gd")
+const CABINETS := preload("res://world/interiors/horseville/cabinets.gd")
 const PAINT := preload("res://world/interiors/horseville/palette.gd")
 const LIGHT := preload("res://world/props/lamps/kit_lamp.gd")
 const INKWELL := preload("res://world/interiors/horseville/inkwell.res")
@@ -76,6 +77,10 @@ static func _solid(root: Node3D, id: String, bounds: AABB) -> void:
 	body.name = "Collision"
 	body.collision_layer = 1
 	body.collision_mask = 0
+	if CABINETS.models.has(id):
+		_shape(body,CABINETS.shape(CABINETS.models[id].closed),Vector3.ZERO)
+		root.add_child(body)
+		return
 	match id:
 		"bookshelf":
 			# Keep hands and book spines free, including the return slots.
@@ -176,7 +181,9 @@ func place(p: Dictionary) -> void:
 	elif ROOMS.TOP.has(p.id): model.set_meta("candle_pin",Vector3(0,ROOMS.TOP[p.id],.023))
 	if p.has("support"): model.set_meta("standing_on",p.support)
 	var body := MeshInstance3D.new()
+	var cabinet := CABINETS.models.has(p.id)
 	body.mesh = INKWELL if p.id=="journal" else item.body
+	if cabinet: body.mesh = CABINETS.models[p.id].closed
 	body.name = "Painted"
 	body.material_override = material
 	var casts: bool = p.size[p.size.max_axis_index()]>=1.6 and not rug
@@ -197,6 +204,8 @@ func place(p: Dictionary) -> void:
 	elif not lamp and not cooking and not rug:
 		_solid(model,p.id,item.bounds)
 	home.add_child(model)
+	if p.id=="wardrobe" and model.has_node("Collision"):
+		preload("res://world/customization/thread/station.gd").install(model.get_node("Collision"),plan.key+".wardrobe."+str(p.index),"",model)
 	if lamp:
 		LIGHT.attach(model,LAMPS[p.id])
 	elif cooking:
@@ -205,9 +214,11 @@ func place(p: Dictionary) -> void:
 		_shelf(model,p)
 	elif p.id=="journal":
 		_reading_desk(model,plan.key)
+	if cabinet:
+		CABINETS.attach(model,p.id,"%s|%s|%d" % [plan.key,p.id,p.index],body)
 	_activity(p)
 	# Arrival, mail and the candle system inspect the table it stands on.
-	if not lamp and not cooking and not ROOMS.TOP.has(p.id):
+	if not lamp and not cooking and not cabinet and not ROOMS.TOP.has(p.id):
 		static_parts.get_or_add(casts,[]).append(body)
 
 ## Keep the original kit, desk footprint, feather and inkwell. The stack and
@@ -252,6 +263,8 @@ func merge() -> void:
 			tool.append_from(body.mesh,0,anchor.transform)
 			body.set_meta("merged_into_cottage",true)
 			body.hide()
+			# The blue outline shows the one piece again while he looks at it (world/ui/interact_outline.gd).
+			body.set_meta(&"batched_hidden",true)
 		var batch := MeshInstance3D.new()
 		batch.name = "Cabinetry" if casts else "Furnishings"
 		batch.mesh = tool.commit()

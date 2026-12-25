@@ -36,7 +36,7 @@ func tick(ctx: Dictionary, delta: float) -> String:
 	var nav: Node = ctx.nav
 	match _phase:
 		"travel":
-			if arrived(ctx, _point, 3.0) or nav.state == nav.State.ARRIVED:
+			if arrived(ctx, _point, 3.0):
 				_phase = "stay"; seconds = 0.0
 				nav.stay()
 				appointments.mark_waiting(id)
@@ -52,7 +52,7 @@ func tick(ctx: Dictionary, delta: float) -> String:
 			if seconds > TRAVEL_LIMIT_S: return "failed"
 		"stay":
 			var player := _player(ctx)
-			if player.is_finite() and ctx.actor.global_position.distance_to(player) < 12.0: nav.face_point = player
+			nav.face_point = player if appointments.together(ctx.actor,player,12.) else Vector3.INF
 	return "running"
 
 func _moved(ctx: Dictionary, row: Dictionary) -> bool:

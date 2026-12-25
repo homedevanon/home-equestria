@@ -180,6 +180,10 @@ season_spring={
 "type": "float",
 "value": 0.0
 }
+cottage_weather={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
 season_wetness={
 "type": "float",
 "value": 0.0
@@ -199,6 +203,14 @@ season_climate_rect={
 snow_trail_map={
 "type": "sampler2D",
 "value": "res://world/seasons/baked/black_1x1.tres"
+}
+winter_paths_map={
+"type": "sampler2D",
+"value": "res://world/seasons/baked/black_1x1.tres"
+}
+winter_paths_rect={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
 }
 snow_trail_rect={
 "type": "vec4",

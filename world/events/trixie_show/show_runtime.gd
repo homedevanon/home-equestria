@@ -273,6 +273,13 @@ func paid_show(paid: int, asked: bool) -> String:
 	_save()
 	return "[Paid! Your stage show at the schoolhouse stage starts in about three minutes; your magic is already calling Horseville over. Tell Anon to come watch, then head for the stage.]"
 
+## A program may announce only a free performance. Credit belongs to
+## the existing paid conversation. Recheck here, even if it arrived after
+## the caller inspected the stage. No lost credit or second weekly show.
+func call_public_show(check_only := false) -> bool:
+	if not ai_start(true) or int(_state().get("paid_bits",0))>=SHOW_PRICE: return false
+	return true if check_only else start()
+
 ## Trixie's own [magic_show] tag (pony_action_executor.gd, dev 2026-10-28): a show Anon paid for
 ## spends SHOW_PRICE of her credit; without one she may still call a show once the week's cooldown
 ## has passed. check_only answers whether she could, starting nothing.

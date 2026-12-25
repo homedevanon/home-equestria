@@ -2,15 +2,15 @@ extends Node
 ## Blue Fast's Cloudominium floats (dev 2026-11-04: "float around in the wind and turn VERY VERY
 ## GENTLY and VERY VERY SLOWLY"). Its pose is a pure function of TimeOfDay.active_seconds, which the
 ## save keeps, so anything saved inside comes back inside and nothing else is stored.
-## Bodies in the home move in steps of about a millimetre at STEP_SECONDS: fast enough to look
-## continuous at this speed, and it spares the physics a transform for every piece of furniture
-## each tick. Ponies ride as on the balloon (set_moving_support), the player as balloon.gd moves
-## them. Loose props ride too (2026-11-08, M-NAV-06): items on the loose-item layer inside ABOARD
-## are listed with the riders once a second (one box query) and carried by each step. Their saved
-## pose is their world pose at checkpoint time, and the home's pose is a function of the saved
-## clock, so a reload puts them back inside. Placed furnishing is only possible in the player's own
-## home (home_furnishing.gd), never this one; if it ever is, it rides like any loose item but its
-## saved pose is the placement pose (see hazards.md). Rollback: CARRY_LOOSE = false.
+## The bounds only provide a short list. Test actual floor contact before
+## carrying a rider. Follow each physics tick for an occupied deck, taking
+## fewer steps while observed from a distance. Each pose is based on the
+## same saved time and original placement, even after a long absence.
+const RIDER:=preload("res://world/vehicles/platform_rider.gd")
+const CONTACT:=preload("res://world/vehicles/platform_contact.gd")
+var _player_ride:=RIDER.new()
+var _loose_local:Dictionary={}
+var _has_pose:=false
 const CLOCK := "/root/TimeOfDay"
 const STEP_SECONDS := 0.1
 const RIDERS_SECONDS := 1.0
@@ -46,6 +46,7 @@ var on_moved: Callable
 var game: Node
 
 func bind(existing: Node3D, runtime: Node3D) -> void:
+	process_physics_priority=-81
 	shell = existing
 	frame = runtime
 	_shell_rest = existing.global_transform
@@ -75,10 +76,10 @@ var _body_cached: Node3D
 var _had_body := false
 var _body_recheck := 0.0
 
-func _player() -> Node3D:
+func _player(elapsed:=STEP_SECONDS) -> Node3D:
 	var rig: Node3D = game.get("player") as Node3D if is_instance_valid(game) else null
 	if rig == null: return null
-	_body_recheck -= STEP_SECONDS
+	_body_recheck -= elapsed
 	var lost := _had_body and not (is_instance_valid(_body_cached) and rig.is_ancestor_of(_body_cached))
 	if rig.get_instance_id() != _rig_id or lost or (not _had_body and _body_recheck <= 0.0):
 		_rig_id = rig.get_instance_id()
@@ -91,42 +92,85 @@ func holds(point: Vector3) -> bool:
 	return ABOARD.has_point(frame.to_local(point))
 
 func _physics_process(delta: float) -> void:
-	if not is_instance_valid(shell) or not is_instance_valid(frame): return
-	_step_left -= delta
-	if _step_left > 0.0: return
-	_step_left = STEP_SECONDS
-	var player := _player()
-	if player != null and player.global_position.distance_squared_to(frame.global_position) > FAR_METRES * FAR_METRES: return
-	_riders_left -= STEP_SECONDS
-	if _riders_left <= 0.0:
-		_riders_left = RIDERS_SECONDS
+	if not is_instance_valid(shell) or not is_instance_valid(frame):return
+	var riding:=is_instance_valid(_player_ride.mount)
+	_step_left-=delta
+	_riders_left-=delta
+	if _step_left>0. and not riding:return
+	_step_left=STEP_SECONDS
+	var player:=_player(delta if riding else STEP_SECONDS)
+	if player!=null and player.global_position.distance_squared_to(frame.global_position)>FAR_METRES*FAR_METRES:
+		if riding:_player_ride.let_go()
+		if _riders.is_empty() and _loose.is_empty():return
+	if _riders_left<=0.:
+		_riders_left=RIDERS_SECONDS
 		_update_riders()
-	_move(_clock(), player)
+	_move(_clock(),player)
 
-func _move(t: float, player: Node3D) -> void:
-	var next := motion(t, pivot)
-	var step := next * _applied.affine_inverse()
-	var aboard := player != null and holds(_feet(player))
-	_applied = next
-	shell.global_transform = next * _shell_rest
-	frame.global_transform = next * _frame_rest
-	if aboard: player.global_position = step * player.global_position
-	if not _loose.is_empty(): _carry_loose(step)
-	if on_moved.is_valid(): on_moved.call(frame.global_transform)
 
-## Loose items aboard move with the floor under them. A sleeping item stays asleep (a 1 mm step
-## must not wake every cup on the shelf into a physics simulation ten times a second); a held one
-## is the hand's.
-func _carry_loose(step: Transform3D) -> void:
-	var held: Array = _held_items()
-	for item: RigidBody3D in _loose:
-		if not is_instance_valid(item) or not item.is_inside_tree() or item in held: continue
-		# Through the server: setting the node's transform wakes the body, and its sleeping flag
-		# only follows the server on the next sync.
-		var rid := item.get_rid()
-		var asleep := bool(PhysicsServer3D.body_get_state(rid, PhysicsServer3D.BODY_STATE_SLEEPING))
-		PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM, step * item.global_transform)
-		if asleep: PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_SLEEPING, true)
+func _claim_player(player:Node3D)->void:
+	if not (player is CharacterBody3D and player.is_inside_tree()):
+		if is_instance_valid(_player_ride.mount):_player_ride.let_go()
+		return
+	var at:=_feet(player)
+	if not holds(at) or not CONTACT.supported(shell,player,at,.22,1,_player_ride):
+		if is_instance_valid(_player_ride.mount):_player_ride.let_go()
+		return
+	var view:=get_viewport().get_camera_3d()
+	var tracked:=view is XRCamera3D and player.is_ancestor_of(view)
+	_player_ride.setup(player,view,tracked)
+	if not _player_ride.capture(frame,at,_player_ride.current_seat()):_player_ride.let_go()
+
+
+func _move(t:float,player:Node3D)->void:
+	if not is_finite(t):return
+	var next:Transform3D=motion(t, pivot)
+	if not next.is_finite():return
+	_claim_player(player)
+	_release_departed()
+	if _has_pose and next==_applied:return
+	var from_frame:=frame.global_transform
+	var grounded:Array[RigidBody3D]=[]
+	if not _loose.is_empty():
+		var held:=_held_items()
+		for i:int in range(_loose.size()-1,-1,-1):
+			if not is_instance_valid(_loose[i]):
+				_loose.remove_at(i)
+				continue
+			var item:=_loose[i]
+			if item in held or not item.is_inside_tree() or not holds(item.global_position):continue
+			if CONTACT.supported(shell,item,item.global_position,.44):grounded.append(item)
+	_has_pose=true
+	_applied=next
+	shell.global_transform=next*_shell_rest
+	frame.global_transform=next*_frame_rest
+	if is_instance_valid(_player_ride.mount):_player_ride.carry()
+	for item:RigidBody3D in grounded:
+		CONTACT.transfer_prop(item,from_frame,frame.global_transform,_loose_local)
+	if on_moved.is_valid():on_moved.call(frame.global_transform)
+
+
+func _release_departed()->void:
+	for index:int in range(_riders.size()-1,-1,-1):
+		if not is_instance_valid(_riders[index]):
+			_riders.remove_at(index)
+			continue
+		var pony:Node3D=_riders[index]
+		if pony.moving_support!=frame:
+			_riders.remove_at(index)
+		elif not pony.is_inside_tree() or not holds(pony.global_position) or not CONTACT.supported(shell,pony,pony.global_position):
+			pony.set_moving_support(null)
+			_riders.remove_at(index)
+
+
+func _exit_tree()->void:
+	_player_ride.let_go()
+	for i:int in _riders.size():
+		if is_instance_valid(_riders[i]) and _riders[i].moving_support==frame:_riders[i].set_moving_support(null)
+	_riders.clear()
+	_loose.clear()
+	_loose_local.clear()
+
 
 func _held_items() -> Array:
 	var inventory: Node = game.get("inventory") as Node if is_instance_valid(game) else null
@@ -147,6 +191,10 @@ func _update_loose() -> void:
 	for hit: Dictionary in frame.get_world_3d().direct_space_state.intersect_shape(_loose_query, LOOSE_MAX):
 		var item := hit.get("collider") as RigidBody3D
 		if item != null and item not in _loose: _loose.append(item)
+	var active:Dictionary={}
+	for obj:RigidBody3D in _loose:active[obj.get_rid()]=true
+	for id:RID in _loose_local.keys():
+		if not active.has(id):_loose_local.erase(id)
 
 ## The VR Body node is the room-scale origin, often a metre from where the player stands.
 func _feet(player: Node3D) -> Vector3:
@@ -157,18 +205,10 @@ func _feet(player: Node3D) -> Vector3:
 
 func _update_riders() -> void:
 	_update_loose()
-	# A typed loop variable cannot take a freed pony: the loop stopped there with an error on every
-	# pass and the dead entry stayed for good (2754 errors in one session, 2026-11-13). Drop freed
-	# entries by index first.
-	for index: int in range(_riders.size() - 1, -1, -1):
-		if not is_instance_valid(_riders[index]): _riders.remove_at(index)
-	for pony: Node in _riders.duplicate():
-		if pony.moving_support != frame or not holds(pony.global_position):
-			if pony.moving_support == frame: pony.set_moving_support(null)
-			_riders.erase(pony)
+	_release_departed()
 	for navigator: Node in get_tree().get_nodes_in_group("pony_navigators"):
 		var pony: Node3D = navigator.get("pony") as Node3D
 		if pony == null or not pony.has_method("set_moving_support") or pony.moving_support != null: continue
-		if holds(pony.global_position):
+		if holds(pony.global_position) and CONTACT.supported(shell,pony,pony.global_position):
 			pony.set_moving_support(frame)
 			_riders.append(pony)

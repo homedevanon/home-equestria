@@ -120,6 +120,9 @@ const LOOK_HAZE := true
 const LOOK_HAZE_BEGIN := 120.0
 const LOOK_HAZE_CURVE := 0.45
 const LOOK_HAZE_AERIAL := 0.55
+# A long terrain clip keeps the skyline loaded. Its optical range levels off
+# earlier so distant lowlands recede while a town across the valley stays clear.
+const CLEAR_AIR_LIMIT := 12600.0
 
 ## Snow in the air: at weather_snow 1 the haze reaches full strength this many metres out and
 ## begins at arm's length; its colour is the fill light on white snow. Rollback: LOOK_SNOW_AIR = false.
@@ -282,12 +285,12 @@ func begin_luna_dream() -> void:
 	dream.background_mode = Environment.BG_COLOR; dream.background_color = Color.BLACK
 	dream.fog_enabled = false; dream.volumetric_fog_enabled = false
 	dream.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	dream.ambient_light_color = Color("8491ac"); dream.ambient_light_energy = 0.22
+	dream.ambient_light_color = Color("bec8f1"); dream.ambient_light_energy = 0.70
 	dream.ambient_light_sky_contribution = 0.0
 	dream.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	dream.sdfgi_enabled = false
 	dream.adjustment_color_correction = null
-	dream.adjustment_saturation = 1.0; dream.adjustment_contrast = 1.04
+	dream.adjustment_saturation = 1.0; dream.adjustment_contrast = 1.0
 	dream.tonemap_exposure = 1.0
 	environment = dream
 	process_mode = Node.PROCESS_MODE_DISABLED
@@ -600,6 +603,8 @@ func _load_profiles() -> void:
 
 func _process(delta: float) -> void:
 	_update_volume_clouds(delta)
+	var eye := PLAYER_VIEW.camera(self)
+	if eye != null and eye.is_inside_tree() and _dream_state.is_empty() and _cloud_air.advance(self, eye.global_position, delta): _write_cloud_air()
 	_profile_timer -= delta
 	if _profile_timer > 0.0:
 		return
@@ -712,6 +717,11 @@ func _update_profile() -> void:
 		influences["default"] = float(influences.get("default", 0.0)) + 1.0 - ground_weight
 	else:
 		influences["default"] = 1.0
+	# High above the land the air belongs to the city that stands there (world/sky_place.gd).
+	var aloft: float = preload("res://world/sky_place.gd").weight(self, pos)
+	if aloft > 0.0:
+		for profile_name: String in influences: influences[profile_name] = float(influences[profile_name]) * (1.0 - aloft)
+		influences["sky"] = float(influences.get("sky", 0.0)) + aloft
 	var blend: Dictionary = {}
 	var total := 0.0
 	var nearest := "default"
@@ -924,13 +934,18 @@ func _apply_time() -> void:
 	var density_mul: float = Quality.get_value("fog_density_mul", 1.0)
 	# Haze over the whole visible land (far landscape), not just the object draw distance.
 	var draw: float = preload("res://world/terrain/far_landscape.gd").view_distance(Quality)
+	var clear_view := minf(draw, CLEAR_AIR_LIMIT) if LOOK_HAZE else draw
 	var haze_begin: float = (LOOK_HAZE_BEGIN if LOOK_HAZE else draw * FOG_CLEAR) * _pmul("fog_clear_mul")
 	env.fog_depth_begin = lerpf(haze_begin, minf(haze_begin, FOG_DAWN_BEGIN), dawn_mist)
 	var local_fog := clampf(float(_profile.get("local_fog", 0.0)), 0.0, 1.0)
 	# Blend extinction distances reciprocally. Linear kilometre/metre interpolation
 	# leaves a 70% forest biome almost clear out to four kilometres.
 	env.fog_depth_begin = 1.0 / lerpf(1.0 / maxf(env.fog_depth_begin, 1.0), 1.0 / float(_profile.get("fog_near", 30.0)), local_fog)
-	env.fog_depth_end = 1.0 / lerpf(1.0 / (draw * FOG_END_FRACTION), 1.0 / float(_profile.get("fog_far", 260.0)), local_fog)
+	# Retain the shorter fog profile in forests, storms, and on short draw presets.
+	var long_view := smoothstep(CLEAR_AIR_LIMIT, 30000., draw) * (1. - local_fog)
+	var clear_weather := 1. - clampf(maxf(dawn_mist,maxf(weather_fog,maxf(weather_overcast,weather_snow))),0.,1.)
+	env.fog_depth_curve = LOOK_HAZE_CURVE + .25 * long_view * clear_weather if LOOK_HAZE else FOG_CURVE
+	env.fog_depth_end = 1.0 / lerpf(1.0 / (clear_view * FOG_END_FRACTION), 1.0 / float(_profile.get("fog_far", 260.0)), local_fog)
 	env.fog_density = clampf(FOG_MAX * density_mul * _pmul("fog_density_mul"), 0.0, 1.0)
 	# The horizon above the tree line is clearer than the valley below.
 	# Use the active eye (also works for XR), the weather still has final say.
@@ -1012,6 +1027,10 @@ func _apply_time() -> void:
 		var lit := env.ambient_light_color * clampf(env.ambient_light_energy * 1.25, 0.1, 1.0)
 		var snow_air := lit.lerp(Color(0.86, 0.90, 0.97), daylight * 0.55)
 		env.fog_light_color = env.fog_light_color.lerp(snow_air, clampf(weather_snow * 1.3, 0.0, 1.0))
+	# White air lit by the fill light, as the snow above; darker in a rain cloud.
+	var cloud_white := (env.ambient_light_color * clampf(env.ambient_light_energy * 1.25, 0.1, 1.0)).lerp(Color(0.86, 0.90, 0.97), daylight * 0.55) * lerpf(1.0, 0.6, _cloud_now.z)
+	_clear_air = [env.fog_depth_begin, env.fog_depth_end, env.fog_density, env.fog_light_color, env.fog_sky_affect, Color(cloud_white, 1.0)]
+	_write_cloud_air()
 	ambient_color = legacy_ambient
 	var legacy_energy := base_energy * lerpf(1.0, 0.72, weather_overcast)
 	# Room shells bypass GI to avoid the thin-roof leak. Match the exterior's linear
@@ -1022,6 +1041,32 @@ func _apply_time() -> void:
 	_apply_grade(daylight, golden)
 	if is_instance_valid(debug_lighting): debug_lighting.apply_time(environment, daylight)
 
+
+## Inside a cloud (world/look/cloud_air.gd) the land is gone within CLOUD_AIR_RANGE metres and only
+## the cloud itself colours the view. _clear_air is the fog as _apply_time left it, and it comes
+## back exactly when the eye is out in the open again.
+const CLOUD_AIR_RANGE := 220.0
+var _cloud_air := preload("res://world/look/cloud_air.gd").new()
+var _clear_air: Array = []
+var _cloud_air_shown := false
+
+func _write_cloud_air() -> void:
+	var env := environment
+	var k: float = _cloud_air.depth
+	if env == null or _clear_air.is_empty() or (k <= 0.0 and not _cloud_air_shown): return
+	_cloud_air_shown = k > 0.0
+	# Distances blend by their reciprocals, like the forest fog. A blizzard stays the nearer of the two.
+	var open_begin := 1.0 / maxf(float(_clear_air[0]), 1.0)
+	var open_end := 1.0 / maxf(float(_clear_air[1]), 1.0)
+	env.fog_depth_begin = 1.0 / maxf(open_begin, lerpf(open_begin, 1.0 / 4.0, k)) if k > 0.0 else float(_clear_air[0])
+	env.fog_depth_end = 1.0 / maxf(open_end, lerpf(open_end, 1.0 / CLOUD_AIR_RANGE, k)) if k > 0.0 else float(_clear_air[1])
+	env.fog_density = lerpf(float(_clear_air[2]), 1.0, k)
+	env.fog_light_color = (_clear_air[3] as Color).lerp(_clear_air[5] as Color, k)
+	env.fog_aerial_perspective = lerpf(LOOK_HAZE_AERIAL if LOOK_HAZE else 0.30, 0.0, k)
+	# With Better Clouds the sky and the land wear the same cloud: no haze over either. The stock
+	# clouds are in the sky alone: there the fog covers both.
+	env.fog_sky_affect = lerpf(float(_clear_air[4]), 0.0 if _cloud_air.overlaid else 1.0, k)
+	env.volumetric_fog_sky_affect = 0.08 * (1.0 - k)
 
 ## Ground bounce (look_ground_bounce): a weak light from below the horizon on the side away from
 ## the sun, in the ground's colour times the sun's, at a share of the sun's energy.
@@ -1129,5 +1174,9 @@ func _apply_twilight_shadow_budget() -> void:
 	_shadow_budget_applied = step
 	var quality := base_quality if step == 0 else mini(base_quality, 3 - step)
 	var atlas := base_atlas if step == 0 else mini(base_atlas, 4096)
-	RenderingServer.directional_soft_shadow_filter_set_quality(quality as RenderingServer.ShadowQuality)
-	RenderingServer.directional_shadow_atlas_set_size(atlas, true)
+	if Quality.has_method("apply_sun_shadows"):
+		Quality.call("apply_sun_shadows", quality, atlas)
+	else:
+		# Older custom quality modules keep their own preset logic.
+		RenderingServer.directional_soft_shadow_filter_set_quality(quality as RenderingServer.ShadowQuality)
+		RenderingServer.directional_shadow_atlas_set_size(atlas, true)

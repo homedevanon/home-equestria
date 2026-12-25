@@ -180,6 +180,7 @@
 				float s_road_clear = mix(.85, .42, smoothstep(.5, .9, season_snow_cover));
 				s_cover *= 1.0 - max(s_trodden * s_road_clear, max(s_forest, s_canopy * .85));
 			}
+			s_cover = winter_ground(v_vertex.xz, s_cover);
 			if (s_cover > .001) {
 				// Deep drifts: bright, a cold blue on their sloped flanks, softer bumps; trodden
 				// snow a little greyer.
@@ -240,11 +241,21 @@
 			float w_amount = w_ground * (1.0 - s_cover) * (1.0 - .6 * max(s_forest, s_canopy));
 			season_wet(ALBEDO, roughness, w_amount);
 			if (season_puddles && w_ground >= .35) {
-				float p_mask = season_puddle(v_vertex, s_n, w_ground) * (1.0 - s_rock) * (1.0 - s_cover);
+				float p_mask = season_puddle(v_vertex, s_n, w_ground, v_vertex_xz_dist) * (1.0 - s_rock) * (1.0 - s_cover);
 				if (p_mask > .001) {
-					ALBEDO = mix(ALBEDO, ALBEDO * .45 + vec3(.015, .02, .025), p_mask);
-					roughness = mix(roughness, .04, p_mask);
+					// Keep the bottom visible. The reflected sky grows toward the
+					// horizon and breaks up on the lit side of a passing ring.
 					vec2 p_ripple = season_rain > .01 ? season_ripples(v_vertex.xz, TIME) * season_rain : vec2(0.0);
+					vec3 p_view = normalize(INV_VIEW_MATRIX[3].xyz - v_vertex);
+					float p_dot = clamp(p_view.y + dot(p_ripple, p_view.xz), 0., 1.);
+					float glancing = (1. - p_dot) * (1. - p_dot);
+					float crest = max(dot(p_ripple, vec2(.68, -.73)), 0.);
+					float edge = 4. * p_mask * (1. - p_mask);
+					ALBEDO = mix(ALBEDO, ALBEDO * .44 + vec3(.01, .017, .026), p_mask);
+					vec3 sky_tint = mix(vec3(.20, .36, .54), vec3(.28, .36, .44), season_rain);
+					EMISSION += (sky_tint * (.034 + .43 * glancing) + crest * .34 + edge * .018)
+							* p_mask * (.045 + .955 * sky_daylight);
+					roughness = mix(roughness, .055, p_mask);
 					mat.normal_rough.xz = mix(mat.normal_rough.xz, p_ripple, p_mask);
 					mat.normal_rough.y = mix(mat.normal_rough.y, 1.0, p_mask);
 				}
@@ -283,6 +294,29 @@
 		vec2 h_rg = mat.normal_rough.xz;
 		highland_press(h_print,h_dust,ALBEDO,h_rg,mat.normal_map_depth,roughness);
 		mat.normal_rough.xz = h_rg;
+	}
+	// Break up the lip of moved powder at walking distance. The blue cut
+	// shades the cold inside of the trench and the outer bank catches light.
+	if (winter_paths_rect.z > 0. && season_snow_cover > .01 && v_vertex_xz_dist < 26.) {
+		vec2 uv_path = (v_vertex.xz - winter_paths_rect.xy) / winter_paths_rect.zw;
+		vec2 work = textureLod(winter_paths_map, uv_path, .0).rg;
+		if (max(work.r,work.g) > .008) {
+			vec2 dx = vec2(.14 / winter_paths_rect.z, .0);
+			vec2 dz = dx.yx;
+			vec2 along = textureLod(winter_paths_map, uv_path+dx,.0).rg - textureLod(winter_paths_map, uv_path-dx,.0).rg;
+			vec2 across = textureLod(winter_paths_map, uv_path+dz,.0).rg - textureLod(winter_paths_map, uv_path-dz,.0).rg;
+			vec2 tilt = vec2(along.r-along.g, across.r-across.g);
+			float fade = (1. - smoothstep(16., 26., v_vertex_xz_dist)) * smoothstep(.03, .42, season_snow_cover);
+			float slope = min(1., length(tilt));
+			float lip = clamp(work.g * 3.8, .0, 1.);
+			float inside = slope * smoothstep(.03,.31,work.r);
+			float ice_wash = min(.9, work.r) * smoothstep(.64, .94, work.r);
+			ALBEDO *= mix(vec3(1.), vec3(1.) - vec3(.37,.29,.17)*inside + vec3(.15,.135,.096)*lip -
+				vec3(.15,.148,.09)*ice_wash, fade);
+			mat.normal_rough.xz += tilt * (.51 * fade);
+			mat.normal_map_depth = mix(mat.normal_map_depth,.96,slope * fade);
+			roughness = mix(roughness,.535,fade*ice_wash);
+		}
 	}
 	// The grass probe reads the ground from 1.5 km overhead. Baking its
 	// line-of-sight mist into local blade colour turns the meadow blue.

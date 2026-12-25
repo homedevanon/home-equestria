@@ -134,6 +134,16 @@ static func resolve(population: Node, resident_id: String, target: String) -> Di
 	if chosen.is_empty(): return {}
 	return _record(_by_id[chosen], origin, population.get_tree() if population.is_inside_tree() else null)
 
+## A bundled or modded day action may be loaded after the base kit
+## script was preloaded. Use the current pack's actual placement data
+## and return independent records, including for unloaded residents.
+static func of_kind(kind:String)->Array:
+	_index()
+	var out:=[]
+	for key:String in _by_kind.get(kind,[]):out.append(_record(_by_id[key],Vector3.INF,null))
+	return out
+
+
 ## Copy of an exact authored instance for the state/visual owner; no resident selection.
 static func by_id(id: String) -> Dictionary:
 	_index()

@@ -84,11 +84,14 @@ static func _get_mixer(source: Node) -> Node3D:
 	var tree: SceneTree = source.get_tree()
 	var mixer: Node3D = _cached_mixer.get_ref() if _cached_mixer != null else null
 	if is_instance_valid(mixer) and mixer.get_parent() == tree.root and mixer.name == &"InteractionSounds":
-		return mixer
+		# On shutdown the root still owns its children in the old
+		# order. Equipment can be returned after the mixer has left.
+		return mixer if mixer.is_inside_tree() else null
 	mixer = tree.root.get_node_or_null("InteractionSounds")
 	if mixer == null:
 		mixer = (load("res://world/audio/interaction_sounds.gd") as Script).new()
 		mixer.name = "InteractionSounds"; tree.root.add_child(mixer)
+	if not mixer.is_inside_tree(): return null
 	_cached_mixer = weakref(mixer)
 	return mixer
 

@@ -24,6 +24,8 @@ var _summary_usec := 0
 var _previous_process_usec := -1
 
 var _last_compiles: Dictionary = {}
+var _compile_window_usec: int = -1
+var _compile_frames: int = 0
 var _last_confidence := -99
 var _confidence_changed_usec := 0
 var _session_state := "unknown"
@@ -51,6 +53,8 @@ static func mark(what: String) -> void:
 func _ready() -> void:
 	process_priority = 1000  # after everything else this frame
 	_last_compiles = _compiles()
+	_compile_window_usec = _clock_usec()
+	_page_ins = _pages_from_disk()
 	var xr := XRServer.primary_interface
 	if xr != null:
 		for sig in ["session_focussed", "session_visible", "session_loss_pending", "session_stopping", "pose_recentered"]:
@@ -85,8 +89,12 @@ func _process(_delta: float) -> void:
 		_last_confidence = confidence
 		_confidence_changed_usec = now
 	if previous < 0:
+		if _compile_window_usec < 0:
+			_last_compiles = _compiles()
+			_compile_window_usec = now
 		_flush_summary(now)
 		return
+	_compile_frames += 1
 	var wall_ms := maxf(0.0, float(now - previous) / 1000.0)
 	if wall_ms < THRESHOLD_MS:
 		_flush_summary(now)
@@ -104,28 +112,71 @@ func _process(_delta: float) -> void:
 	for key in compiles:
 		var d: int = int(compiles[key]) - int(_last_compiles.get(key, 0))
 		if d > 0: grew.append("%s+%d" % [key, d])
+		elif d < 0: grew.append("%s reset" % key)
+	# Only a spike reads these renderer counters. Keep the true window
+	# visible without adding shader locks to the frames in between.
+	var window := "%s over %.0f ms / %d frame%s" % [
+		"none" if grew.is_empty() else ",".join(grew),
+		maxf(0.,(now-_compile_window_usec)/1000.), _compile_frames,
+		"" if _compile_frames==1 else "s"]
 	_last_compiles = compiles
+	_compile_window_usec = now
+	_compile_frames = 0
 	var event := "none"
 	var tree := get_tree()
 	if tree.has_meta(META):
 		var stamp: Array = tree.get_meta(META)
 		event = "%s %.0f ms ago" % [stamp[0], (now - int(stamp[1])) / 1000.0]
+		if int(stamp[1])<previous or int(stamp[1])>now:event+=" (outside interval)"
 	# Other stamps made inside this interval (older than the last one).
 	if tree.has_meta(RECENT):
 		var also: Array[String] = []
 		for stamp: Array in tree.get_meta(RECENT):
 			var age := (now - int(stamp[1])) / 1000.0
-			if age <= wall_ms and not event.begins_with(str(stamp[0]) + " "): also.append("%s %.0f ms ago" % [stamp[0], age])
+			if age >= 0. and age <= wall_ms and not event.begins_with(str(stamp[0]) + " "): also.append("%s %.0f ms ago" % [stamp[0], age])
 		if not also.is_empty(): event += " (also in this interval: " + ", ".join(also) + ")"
-	_log_line("[hitch] %.0f ms wall interval | sampled process %.1f ms sampled physics %.1f ms | compiles %s | head %s (changed %.0f ms ago) | session %s (%.0f ms ago) | last event: %s" % [
+	_log_line("[hitch] %.0f ms wall interval | sampled process %.1f ms sampled physics %.1f ms | compiles %s | head %s (changed %.0f ms ago) | session %s (%.0f ms ago) | last event: %s%s" % [
 		wall_ms,
 		_sample_ms(Performance.TIME_PROCESS),
 		_sample_ms(Performance.TIME_PHYSICS_PROCESS),
-		"none" if grew.is_empty() else ",".join(grew),
+		window,
 		_name(confidence), (now - _confidence_changed_usec) / 1000.0,
 		_session_state, (now - _session_changed_usec) / 1000.0,
-		event])
+		event, _engine_notes(wall_ms)])
 	_flush_summary(now)
+
+
+## What the engine did meanwhile, from outside: it stored a new shader (the main thread had waited for
+## its GLSL), it stored its pipeline cache (world/perf/pipeline_saves.gd), or memory came back from the
+## disk since the last such line. Some file times and one line of /proc, only after a stall.
+const SCENE_SHADERS := ["user://shader_cache/SceneForwardClusteredShaderRD", "user://shader_cache/SceneForwardMobileShaderRD"]
+const PIPELINES := "user://vulkan"
+var _page_ins := -1
+
+func _engine_notes(wall_ms: float) -> String:
+	var since := int(Time.get_unix_time_from_system() - wall_ms / 1000.0) - 1
+	var notes := PackedStringArray()
+	for folder: String in SCENE_SHADERS:
+		if not DirAccess.dir_exists_absolute(folder): continue
+		for group: String in DirAccess.get_directories_at(folder):
+			if FileAccess.get_modified_time(folder.path_join(group)) >= since and not "new shader" in notes: notes.append("new shader")
+	if DirAccess.dir_exists_absolute(PIPELINES):
+		for file: String in DirAccess.get_files_at(PIPELINES):
+			if FileAccess.get_modified_time(PIPELINES.path_join(file)) >= since: notes.append("pipeline cache written")
+	var pages := _pages_from_disk()
+	if pages >= 0 and _page_ins >= 0 and pages > _page_ins: notes.append("%d pages from the disk" % (pages - _page_ins))
+	_page_ins = pages
+	return "" if notes.is_empty() else " | engine: " + ", ".join(notes)
+
+
+## Major page faults of this process so far; -1 where the system does not tell.
+static func _pages_from_disk() -> int:
+	if OS.get_name() != "Linux": return -1
+	var file := FileAccess.open("/proc/self/stat", FileAccess.READ)
+	if file == null: return -1
+	var line := file.get_line()
+	var fields := line.substr(line.rfind(")") + 2).split(" ")
+	return int(fields[9]) if fields.size() > 9 else -1
 
 
 func _flush_summary(now: int) -> void:

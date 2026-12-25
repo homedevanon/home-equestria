@@ -15,6 +15,7 @@ var wander:=false
 var loss:=.0
 var best:=INF
 var return_trip:=false
+var waiting:=false
 var elapsed:=.0
 var upper_stop:=false
 var platform_axis:=Vector3.RIGHT
@@ -105,7 +106,7 @@ func release()->void:
 
 ## Returns false at the street, on interruption, or if physically blocked.
 ## Conversation, carrying and ordinary player commands always take priority.
-func step(pop:Node,id:String,r:Dictionary,dt:float)->bool:
+func step(pop:Node,id:String,r:Dictionary,dt:float,hold_gate:=false)->bool:
 	if at>=path.size():return false
 	var body:=pop.live.get(id,{}).get("actor") as Node3D
 	if body!=null:
@@ -124,10 +125,18 @@ func step(pop:Node,id:String,r:Dictionary,dt:float)->bool:
 	offset.y=.0
 	var gap:=offset.length()
 	if gap<.43 and absf(height)<.84:
+		# The incoming train can still be a minute away. Remain on the
+		# last verified point until its door opens. Every tick above still
+		# honours conversation, carrying, flight and other interruptions.
+		if return_trip and hold_gate and at==path.size()-1:
+			if body!=null:body.stop()
+			waiting=true
+			return true
 		at+=1
 		best=INF
 		loss=.0
 		return at<path.size()
+	if waiting:return false
 	if gap+.09<best:
 		best=gap
 		loss=.0

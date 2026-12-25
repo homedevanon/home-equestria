@@ -39,6 +39,13 @@ func bind(profile: Resource, skeleton: Skeleton3D) -> void:
 	names.clear()
 	# A rebind holds new limits the native copy does not have until bind_native() again.
 	_native_constrain = false
+	# Same rig, same authored frames, same limits: found once per body shape (two passes over 64 poses
+	# for every joint). Her own deep copy, because pony_posture.gd widens hers while she lies down.
+	var shared: Dictionary = profile.limit_facts() if profile.has_method("limit_facts") else {}
+	if shared.has("joints"):
+		joints = shared.joints.duplicate(true)
+		names = shared.names.duplicate()
+		return
 	var fk := SOLVER.forward_kinematics(profile.parents, profile.rest)
 	var poses: Array = profile.calibration_samples() if profile.has_method("calibration_samples") else profile.samples
 	for index in profile.parents.size():
@@ -90,6 +97,8 @@ func bind(profile: Resource, skeleton: Skeleton3D) -> void:
 		joints[index] = {"name": name, "parent": parent, "rest": rest,
 			"axis": axis, "lower": lower, "upper": upper, "swing": swing}
 		names[name] = index
+	shared.joints = joints.duplicate(true)
+	shared.names = names.duplicate()
 
 
 func constrain(index: int, basis: Basis) -> Basis:

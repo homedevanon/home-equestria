@@ -32,6 +32,7 @@ func _collect() -> void:
 		elif branch.name.begins_with("MergedFlowerbeds") and branch is MeshInstance3D:
 			# One bounds centre serves the entire town's boxes.
 			_limit(branch, 160.0 + branch.get_aabb().size.length() * 0.5)
+	_reach_kit(town)
 	# Only follow the branches which rebuild after setup. In particular, never
 	# walk houses, residents, or a new scene-wide list on a camera update.
 	var school := town.get_node_or_null(SCHOOL)
@@ -47,6 +48,28 @@ func _collect() -> void:
 	else:
 		_farm_ranges()
 	_process(0.0)
+
+## The garden kit draws each kind of flower, fence or barrel in squares of 48 m, and the engine measures a draw's range to
+## the middle of its square. So a daisy meant to stay until 45 m went 14 m from the player, and mailboxes at 60 instead of
+## 90. Count from the farthest piece, and let the square fade instead of cutting it off. Only the kit's plain groups have
+## this margin; the leaf bushes hand over from one level to the next and already count their reach.
+static func _reach_kit(town: Node) -> void:
+	for kit: Node in town.get_children():
+		var code := kit.get_script() as Script
+		if code == null or code.resource_path.get_file() != "kit_dressing.gd": continue
+		for child: Node in kit.get_children():
+			var group := child as MultiMeshInstance3D
+			if group == null or group.multimesh == null or group.multimesh.mesh == null or group.has_meta(&"kit_reach"): continue
+			if group.visibility_range_begin > 0.0 or group.visibility_range_end <= 0.0 or not is_equal_approx(group.visibility_range_end_margin, 8.0): continue
+			var middle := group.get_aabb().get_center()
+			var piece := group.multimesh.mesh.get_aabb().get_center()
+			var reach := 0.0
+			for i in group.multimesh.instance_count:
+				reach = maxf(reach, (group.multimesh.get_instance_transform(i) * piece).distance_to(middle))
+			group.set_meta(&"kit_reach", reach)
+			group.visibility_range_end += reach
+			group.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			if group.has_meta(OWN_END) and float(group.get_meta(OWN_END)) > 0.0: group.set_meta(OWN_END, group.visibility_range_end)
 
 ## The initial board is only a display. Starting or resuming a game calls
 ## show_position(), which replaces every child of Pieces, including these

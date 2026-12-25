@@ -219,8 +219,17 @@ func come(pony: String, source: String, note := "") -> Dictionary:
 	var there := place_point(place)
 	var from := _pony_point(pony)
 	var hours := COME_MIN_HOURS
-	if from.is_finite() and there.is_finite():
-		hours = maxf(hours, _flat(from, there) / COME_SPEED / 60.0 * (24.0 / maxf(_day_length_minutes(), 1.0)))
+	if not from.is_finite() or not there.is_finite():
+		return {"ok":false,"id":"","error":"No known route to the meeting place","row":{}}
+	# A distant walk outside the loaded town takes the same time as the
+	# day runner's coarse movement, including its detour allowance.
+	var speed:=COME_SPEED
+	if _actor(pony)==null:
+		var runner:=get_tree().get_first_node_in_group("day_runner")
+		speed=ESSENCE.WALK_SPEED / ESSENCE.CORE.DETOUR
+		if runner!=null and runner.has_method("travel_speed"):
+			speed=float(runner.travel_speed(pony,from,there))/ESSENCE.CORE.DETOUR
+	hours = maxf(hours, _flat(from, there) / speed / 60.0 * (24.0 / maxf(_day_length_minutes(), 1.0)))
 	# Meetings keep meet_time.gd's hours: before 06:00 she comes at 06:00; after 21:00 not today.
 	var at := maxf(ceilf((_hours() + hours) * 12.0) / 12.0, MEET_TIME.EARLIEST)
 	if at > MEET_TIME.LATEST: return {"ok": false, "id": "", "error": "Too late in the day to come now", "row": {}}
@@ -311,8 +320,8 @@ func tick() -> void:
 		# Met is what happened: both of them at the place, together. Her day step marking her "waiting"
 		# is not needed (THREAD_FIX_RELATIONSHIP 2026-11-19: he found her there, or they walked over
 		# together, and it lapsed as "missed each other"). Rollback: MEET_BY_FACTS = false.
-		var at_place: bool = str(r.status) == "waiting" or (MEET_BY_FACTS and actor != null and there.is_finite() and _flat(actor.global_position, there) < SEEN_M)
-		if at_place and actor != null and player.is_finite() and _flat(player, actor.global_position) < MEET_M:
+		var at_place: bool = (str(r.status)=="waiting" or MEET_BY_FACTS) and actor != null and there.is_finite() and _flat(actor.global_position, there)<SEEN_M
+		if at_place and together(actor,player,MEET_M):
 			_met(r)
 			continue
 		if now <= float(r.wait_until): continue
@@ -338,10 +347,11 @@ func _met(r: Dictionary) -> void:
 	# M-AI-16 (player board #49: Blue Fast came "but said she never got the letter"): a meeting made by
 	# letter says so, with what it was about; the letter itself stays pinned through the meeting.
 	var by_letter := str(r.source).begins_with("letter:")
-	var letter_note := ""
 	if why.is_empty(): why = "you agreed by letter" if by_letter else "you agreed when you talked"
-	elif by_letter: letter_note = "; you arranged it in your letters, so you got his letter"
-	var text := "[Observed situation, not player speech] Anon is here at %s to meet you, like you agreed (%s)%s. Say hello and get started on your plans in a short sentence or two." % [r.place_label, why, letter_note]
+	var arrival:="Anon is here at %s to meet you, like you agreed (%s)." % [r.place_label,why]
+	if by_letter:
+		arrival+=" You arranged this by mail, so you got his letter."
+	var text := "[Observed situation, not player speech] "+arrival+" Say hello and get started on your plans in a short sentence or two."
 	_greet[pony] = {"text": text, "until": Time.get_ticks_msec() * .001 + GREET_RETRY_S}
 	var bonds := _bonds()
 	if bonds != null and bonds.has_method("kept_appointment"): bonds.kept_appointment(pony, str(r.id))
@@ -357,7 +367,7 @@ func _greet_pending() -> void:
 	for pony: String in _greet.keys():
 		var entry: Dictionary = _greet[pony]
 		var actor := _actor(pony)
-		var near: bool = actor != null and player.is_finite() and _flat(player, actor.global_position) < MEET_M + 2.0
+		var near:=together(actor,player,MEET_M+2.0)
 		if Time.get_ticks_msec() * .001 > float(entry.until) or not near or not is_instance_valid(director):
 			_greet.erase(pony); continue
 		if director.has_method("begin_player_greeting") and bool(director.call("begin_player_greeting", pony, str(entry.text))): _greet.erase(pony)
@@ -458,6 +468,19 @@ func _player_position() -> Vector3:
 	if not is_instance_valid(player) or not (player as Node3D).is_inside_tree(): return Vector3.INF
 	var camera: Variant = game.call("_find_camera", player) if game.has_method("_find_camera") else null
 	return (camera as Node3D).global_position if is_instance_valid(camera) else (player as Node3D).global_position
+
+## The waiting flag is schedule history. Recheck the two live bodies at
+## the meeting and on a delayed greeting, including intervening doors.
+static func together(actor: Node3D, eye: Vector3, radius: float) -> bool:
+	if not is_instance_valid(actor) or not actor.is_inside_tree() or not eye.is_finite():return false
+	var here:=actor.global_position
+	if _flat(eye,here)>=radius:return false
+	var origin:Vector3=actor.listen_point() if actor.has_method("listen_point") else here+Vector3.UP
+	if absf(eye.y-origin.y)>2.25:return false
+	var ray:=PhysicsRayQueryParameters3D.create(origin,eye,1)
+	if actor is CollisionObject3D:ray.exclude=[actor.get_rid()]
+	var contact:=actor.get_world_3d().direct_space_state.intersect_ray(ray)
+	return contact.is_empty() or (contact.position as Vector3).distance_squared_to(eye)<.01
 
 static func _flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()

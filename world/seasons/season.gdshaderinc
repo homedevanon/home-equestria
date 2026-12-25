@@ -38,6 +38,21 @@ global uniform vec4 season_climate_rect;
 // Trodden snow near the camera (world/seasons/snow_trail.gd): R 1 = fully trodden.
 global uniform sampler2D snow_trail_map : filter_linear, repeat_disable;
 global uniform vec4 snow_trail_rect;
+global uniform sampler2D winter_paths_map : filter_linear, repeat_disable;
+global uniform vec4 winter_paths_rect;
+
+// A cleared patch belongs to terrain. Do not remove snow on a roof above it.
+float winter_ground(vec2 xz, float depth) {
+	if (winter_paths_rect.z <= .0) return depth;
+	vec2 uv = (xz - winter_paths_rect.xy) / winter_paths_rect.zw;
+	if (any(lessThan(uv, vec2(.0))) || any(greaterThan(uv, vec2(1.)))) return depth;
+	vec2 bank = textureLod(winter_paths_map, uv, 0.0).rg;
+	// Use the more distinct profile only on a full cut. Preserve the
+	// shallower depression of a well-travelled path.
+	float cut = mix(bank.r, smoothstep(.52, .87, bank.r), smoothstep(.38, .77, bank.r));
+	return clamp(depth * (1.0 - cut) + bank.g, .0, 1.0);
+}
+
 
 float season_climate(vec2 xz, int channel) {
 	if (season_climate_rect.z <= 0.0) return 1.0;

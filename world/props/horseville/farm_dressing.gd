@@ -160,8 +160,31 @@ func _multimesh(node_name: String, mesh: Mesh, material: Material, xforms: Array
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mesh
 	if node_name == "FarmApples": mm.use_custom_data = true
 	mm.instance_count = xforms.size()
-	for i in xforms.size(): mm.set_instance_transform(i, xforms[i])
+	# Godot tests visibility range at the render instance origin. A whole
+	# batch at town zero disappeared while standing against its collision
+	# in the outlying farm. Preserve actual world locations and range limits.
+	var bounds := AABB(xforms.front().origin,Vector3.ZERO)
+	for t: Transform3D in xforms: bounds = bounds.expand(t.origin)
+	var center := bounds.get_center()
+	mm.set_meta("farm_center",center)
+	# The workyard needs the same fence transforms as the collision,
+	# including in a streamed world without rendering readback. Keep
+	# only the compact rail batch and no tree or apple transforms.
+	var rails:Array[Transform3D]=[]
+	for i in xforms.size():
+		var local := xforms[i]
+		local.origin -= center
+		mm.set_instance_transform(i,local)
+		if node_name=="FarmFenceRails":rails.append(local)
+	if not rails.is_empty():
+		rails.make_read_only()
+		mm.set_meta("farm_rails",rails)
 	var mi := MultiMeshInstance3D.new(); mi.name = node_name; mi.multimesh = mm
+	# These batches are static apart from the render-time tree sway.
+	# Interpolating a whole orchard from physics frames smears the apple
+	# drops and interpolates twice while the render tween is active.
+	mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	mi.position = center
 	if material != null: mi.material_override = material
 	var quality := get_node_or_null("/root/Quality")
 	_set_range(mi, int(quality.get("preset")) if quality != null else 2)
@@ -295,10 +318,12 @@ func _update_fruit_instances(id: String, shake: Transform3D = Transform3D.IDENTI
 	if batch_of_apples == null: return
 	var amount: float = float(_fruit_growth.get(id, 1.0))
 	var released: Array = _fruit_released.get(id, [])
+	var center: Vector3 = batch_of_apples.get_meta("farm_center",Vector3.ZERO)
 	for index: int in tree.apples.size():
 		var original: Transform3D = tree.apples[index]
 		var visible_amount: float = .00001 if index in released else maxf(.00001, amount)
 		var scaled: Transform3D = shake * Transform3D(original.basis.scaled(Vector3.ONE * visible_amount), original.origin)
+		scaled.origin -= center
 		batch_of_apples.set_instance_transform(int(tree.first) + index, scaled)
 		batch_of_apples.set_instance_custom_data(int(tree.first) + index, Color(amount, 0, 0, 1))
 
@@ -320,7 +345,10 @@ func _process(delta: float) -> void:
 		var pivot: Vector3 = tree.position
 		var basis: Basis = Basis(Vector3.RIGHT, angle) * Basis(Vector3.BACK, angle * .6)
 		var shake: Transform3D = Transform3D(basis, pivot - basis * pivot)
-		if batch != null: batch.multimesh.set_instance_transform(int(tree.instance), shake * Transform3D(tree.render_transform))
+		if batch != null:
+			var local := shake * Transform3D(tree.render_transform)
+			local.origin -= batch.position
+			batch.multimesh.set_instance_transform(int(tree.instance),local)
 		if _apples_of(tree) != null: _update_fruit_instances(id, shake)
 		if finished: _shakes.erase(id)
 	if _shakes.is_empty(): set_process(false)
@@ -367,9 +395,14 @@ func add_tree(tree_id: String, at: Vector3, tree_scale: float) -> void:
 		own_apples.mesh = _apple_near if _apple_near != null else _orchard_apple(apple_mesh)
 		own_apples.instance_count = apples.size()
 		for i: int in apples.size():
-			own_apples.set_instance_transform(i, apples[i])
+			var local := apples[i]
+			local.origin -= g
+			own_apples.set_instance_transform(i,local)
 			own_apples.set_instance_custom_data(i, Color(1, 0, 0, 1))
+		own_apples.set_meta("farm_center",g)
 		var mi := MultiMeshInstance3D.new(); mi.name = "FarmPlantedApples_" + safe; mi.multimesh = own_apples
+		mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		mi.position = g
 		var fruit_material: ShaderMaterial = ShaderMaterial.new()
 		fruit_material.shader = preload("res://world/minigames/apple_bucking/orchard_fruit.gdshader")
 		mi.material_override = fruit_material

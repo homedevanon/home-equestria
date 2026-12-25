@@ -29,18 +29,15 @@ const BONES := ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head",
 	"LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes",
 	"RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes"]
 const GAITS := ["walk", "jog", "sprint", "crouch_walk"]
-## Body-unit speeds (m/s at model scale 1) where each standing gait is played alone. The desktop
-## stroll (1.8) and walk (5.5) both play the walk; sprint (8) plays the sprint (dev 2026-11-03:
-## "play the walk in normal speed motion"). The jog only shows while speeding up to a sprint.
+## Shared sampler coordinates for the authored clips. The travel speed is
+## mapped onto these coordinates by _stride before either implementation runs.
 const WALK_FULL := 1.0
 const WALK_TOP := 5.6
 const JOG_SPEED := 6.8
 const SPRINT_SPEED := 8.0
-## The walk's cadence stops at this multiple of its authored rate (about 200 steps a minute); above
-## its matching speed the planted feet glide rather than the legs blurring.
+## Keep the sampler rates synchronized with the native fallback. The
+## correction in _stride uses them to advance the same phase clock.
 const WALK_MAX_RATE := 2.2
-## Every gait's cadence is slowed to this share of the rate above (dev 2026-11-03: "slow down the
-## pace of the animations, make them go slower"); the planted feet glide the difference.
 const GAIT_PACE := 0.8
 const CROUCH_WALK_FULL := .6
 ## A gait never plays slower or faster than this fraction of its authored rate.
@@ -76,6 +73,13 @@ var _rest_global_inverse: Array[Basis] = []
 var _clips: Dictionary = {}
 var _weights: Dictionary = {}
 var _times: Dictionary = {}
+# Advance a gait at the player's travel rate. The shared native and
+# script samplers accept the same phase and clip selection.
+var _moving := false
+var _step_speed := 0.0
+var _stance := .0
+var _drop_y := .0
+var _run := .0
 var _locks: Array[Dictionary] = [{}, {}]
 var _index: Dictionary = {}
 ## True when native_bind() took this body's tables (the native update runs).
@@ -120,6 +124,7 @@ func valid() -> bool:
 ## positive to the left), on_floor, crouch (0..1), seated (bool), scale (model scale).
 ## An empty state fades the animation out to the rest pose (couch rests, swimming, knockdown).
 func update(delta: float, state: Dictionary) -> void:
+	state = _stride(state,clampf(delta,0.,.1))
 	if _native:
 		native_update(delta, state)
 		return
@@ -195,6 +200,41 @@ func _script_update(delta: float, state: Dictionary) -> void:
 	feet_amount = amount * clampf(1.0 - idle_feet, 0.0, 1.0)
 	_script_sample(scale)
 
+## The original clip table selects a leisurely walk up to 5.6 m/s.
+## That takes a stride almost four metres long at normal desktop pace.
+## Use the jog for running speeds and correct the cadence on the common
+## phase clock. Never scale the player's actual motion or camera here.
+func _stride(state:Dictionary,delta:float)->Dictionary:
+	var scale:=maxf(float(state.get("scale",1.)),.05)
+	var speed:=float(state.get("speed",.0))/scale
+	_moving=state.get("on_floor",true) and not state.get("seated",false) and not state.is_empty() and speed>.1 and float(state.get("crouch",.0))<.25
+	_step_speed=speed if _moving else .0
+	_run=move_toward(_run,smoothstep(2.5,4.2,_step_speed),delta/.16)
+	_stance=move_toward(_stance,1. if _moving else .0,delta/.13)
+	if not _moving or speed<.75:return state
+	var pick:=speed
+	if speed>2.2:
+		pick=lerpf(2.2,WALK_TOP,smoothstep(2.2,2.65,speed)) if speed<2.65 else lerpf(WALK_TOP,JOG_SPEED,smoothstep(2.65,4.1,speed))
+		if speed>5.7:pick=lerpf(JOG_SPEED,SPRINT_SPEED,smoothstep(5.7,7.7,speed))
+	var table:=_stand_weights(pick)
+	var adjust:=.0
+	for gait:String in table:
+		var w:=float(table[gait])
+		if gait=="idle" or w==0. or not _clips.has(gait):continue
+		var row:Dictionary=_clips[gait]
+		var duration:float=row.animation.length
+		var authored:=maxf(float(row.speed),.05)
+		var source:=clampf(pick/authored,MIN_RATE,WALK_MAX_RATE if gait=="walk" else MAX_RATE)*GAIT_PACE
+		var rate:=clampf(speed/authored,.56,2.18 if gait=="walk" else 1.98)
+		adjust+=w*(rate-source)/duration
+	var back:=absf(wrapf(float(state.get("move_angle",0.0)),-PI,PI))>deg_to_rad(110.)
+	_phase=fposmod(_phase+(-adjust if back else adjust)*delta,1.)
+	if is_equal_approx(speed,pick):return state
+	var retimed:=state.duplicate()
+	retimed.speed=pick*scale
+	return retimed
+
+
 func _stand_weights(speed: float) -> Dictionary:
 	if speed < WALK_FULL: return {"idle": 1.0 - speed / WALK_FULL, "walk": speed / WALK_FULL}
 	if speed < WALK_TOP: return {"walk": 1.0}
@@ -268,6 +308,9 @@ func reset_pose() -> void:
 		if i == 0: skeleton.set_bone_pose_position(_ids[0], _rest_origin[0])
 	amount = 0.0
 	feet_amount = 0.0
+	_stance=0.
+	_run=0.
+	_drop_y=0.
 	for lock: Dictionary in _locks: lock.clear()
 
 ## World transform of an animated bone as an IK target: the target's basis composes with the
@@ -295,34 +338,110 @@ func seated_hips() -> Vector3:
 func foot_target(foot: int, frame: Transform3D, scale: float, delta: float) -> Transform3D:
 	var animated := target("LeftFoot" if foot == 0 else "RightFoot", frame, scale)
 	var ball := point("LeftToes" if foot == 0 else "RightToes", frame, scale)
-	var roll := smoothstep(.13, .17, (animated.origin.y - frame.origin.y) / scale)
+	var heel:=animated.basis*Vector3(.0,-.118,-.043)
+	var front:=target("LeftToes" if foot==0 else "RightToes",frame,scale).basis*Vector3(.0,-.021,.062)
+	var heel_y:=animated.origin.y+heel.y*scale
+	var sole_y:=minf(ball.y-.024*scale,ball.y+front.y*scale)
+	var toe_pivot:=sole_y<heel_y-.022*scale
 	var lock: Dictionary = _locks[foot]
+	if _stance==.0:
+		lock.erase("lift")
+		lock.erase("off")
 	var planted := contact(foot) >= .5 and seated < .5 and _air <= AIR_GRACE and feet_amount > .5
+	# Fit either the heel or the ball to the floor. Release with the
+	# existing airborne swing and leave the clip in charge in a seat.
+	if _stance>0.:
+		var dz:=frame.origin.y-minf(heel_y,sole_y)
+		var arrival:=fposmod(_phase-.5*foot,1.)
+		var before:=smoothstep(.82,.996,arrival) if arrival>.68 and _run>.0 else .0
+		var hit:=clampf(dz,-.14*scale,.08*scale) if planted else maxf(.0,dz)
+		if planted:
+			lock.lift=hit
+		else:
+			var old:float=lock.get("lift",.0)
+			hit=maxf(dz,move_toward(old,0.,delta*1.7*scale))
+			hit=lerpf(hit,clampf(dz,-.113*scale,.08*scale),before*_run)
+			lock.lift=hit
+		animated.origin.y+=hit*_stance
+		ball.y+=hit*_stance
+	# The heel comes up, then the toes leave the ground. On a long
+	# stride the trailing leg may reach full extension a frame or two
+	# before the clip would have lifted. Push off at that point. Do not
+	# drop a planted foot back down until the next actual landing.
+	if not planted:lock.erase("off")
+	elif lock.has("off"):planted=false
 	var shift := Vector3.ZERO
 	if lock.has("ankle"): shift = lock["shift"]
-	elif lock.has("shift"): shift = Vector3(lock["shift"]) * (1.0 - smoothstep(0.0, 1.0, float(lock.get("release", 0.0)) / LOCK_RELEASE_TIME))
+	elif lock.has("shift"): shift = Vector3(lock["shift"]) * (1.0 - smoothstep(0.0, 1.0, float(lock.get("release", 0.0)) / (.092 if _moving else LOCK_RELEASE_TIME)))
 	if planted and lock.has("ankle"):
-		var moved: Vector3 = (animated.origin - Vector3(lock["ankle"])).lerp(ball - Vector3(lock["ball"]), roll)
+		var moved: Vector3 = ball - Vector3(lock["ball"]) if toe_pivot else animated.origin - Vector3(lock["ankle"])
 		moved.y = 0.0
 		shift -= moved
 		if shift.length() > LOCK_SLACK * scale: planted = false
+		if _moving and _drop(foot,frame,scale,animated.origin+shift) > _range_drop(frame,scale):
+			# Keep the last attainable offset instead of adding the
+			# motion that would overextend the knee.
+			planted=false
+		if not planted and _moving:lock["off"]=true
 	if planted:
 		lock["shift"] = shift
 		lock.erase("release")
 		lock["ankle"] = animated.origin
 		lock["ball"] = ball
 		return Transform3D(animated.basis, animated.origin + shift)
+	if lock.has("off") and lock.has("shift"):
+		var d:=_drop(foot,frame,scale,animated.origin+Vector3(lock.shift))
+		if d>.0: animated.origin.y+=minf(d,.055*scale)
 	lock.erase("ankle")
 	lock.erase("ball")
 	if lock.has("shift"):
 		# Let go: ease the held offset back onto the clip.
 		lock["release"] = float(lock.get("release", 0.0)) + delta
-		var t := smoothstep(0.0, 1.0, float(lock["release"]) / LOCK_RELEASE_TIME)
+		var t := smoothstep(0.0, 1.0, float(lock["release"]) / (.092 if _moving else LOCK_RELEASE_TIME))
 		if t >= 1.0:
 			lock.clear()
 			return animated
 		return Transform3D(animated.basis, animated.origin + Vector3(lock["shift"]) * (1.0 - t))
 	return animated
+
+func _belt()->float:
+	return .928-.024*cos(TAU*(_phase*2.0-.24))
+
+
+func _range_drop(frame:Transform3D,scale:float)->float:
+	var hips:=point("Hips",frame,scale)
+	var height:=.027*scale
+	# During a run the height for the next support is known before
+	# touchdown. Release on the toe when even that height is too high.
+	return lerpf(height,maxf(.0,hips.y-frame.origin.y-(_belt()-.004)*scale),_run)
+
+
+func _drop(k:int,frame:Transform3D,scale:float,target_point:Vector3)->float:
+	var side:="Left" if k==0 else "Right"
+	var height:=point(side+"UpperLeg",frame,scale)-target_point
+	var reach:=(_rest_origin[_index[side+"LowerLeg"]].length()+_rest_origin[_index[side+"Foot"]].length()-.003)*scale
+	var h2:=reach*reach-height.x*height.x-height.z*height.z
+	return maxf(.0,height.y-sqrt(maxf(.0,h2)))
+
+
+## Both leg targets must be reachable *before* the spine tries to
+## meet the head. Lower the belt just far enough to bend the knees.
+## Neither the camera nor a held object receives the translation.
+func pelvis_drop(frame:Transform3D,scale:float,left:Vector3,right:Vector3)->float:
+	if _stance<=0. or feet_amount<.5:return 0.
+	var need:=maxf(_drop(0,frame,scale,left) if foot_locked(0) else .0,_drop(1,frame,scale,right) if foot_locked(1) else .0)
+	var hips:=point("Hips",frame,scale)
+	# Preserve the weight shift of the walk. Running has a short flight
+	# between supports. Drop the belt over the landing and spring up off
+	# the toes on a continuous curve rather than copying the much slower
+	# authored rise over a few frames. Head and camera stay independent.
+	var height:=_belt()
+	var carry:=hips.y-frame.origin.y-height*scale
+	var demand:=minf(.029*scale,need)
+	demand=lerpf(demand,maxf(carry,minf(need,_range_drop(frame,scale))),_run)
+	_drop_y=lerpf(maxf(demand,_drop_y-.010*scale),demand,_run)
+	return _drop_y*_stance
+
 
 ## Foot locks are expressed in world metres. Move them with the floor
 ## before testing the next animation sample against the old ankle.

@@ -32,6 +32,19 @@ static var _meshes:Dictionary={}
 static var _seated:Dictionary={}
 ## Stretched docks, by fitted mesh and body: an identity's dock is built once.
 static var _reached:Dictionary={}
+## The arrays each dock mesh was made from, by instance id. Reading them back from the mesh makes the
+## card finish every frame in flight (Forward+ keeps no copy), four to six times per pony built.
+## Only MESH itself stays: the steps in between leave when a pony's dock is done.
+static var _arrays:Dictionary={}
+static var _pivot:=Vector3.INF
+static func _arrays_of(mesh:ArrayMesh)->Array:
+	var id:=mesh.get_instance_id()
+	if not _arrays.has(id):_arrays[id]=mesh.surface_get_arrays(0)
+	return (_arrays[id] as Array).duplicate(true)
+static func _forget_steps()->void:
+	var source:=MESH.get_instance_id()
+	for id:int in _arrays.keys():
+		if id!=source:_arrays.erase(id)
 static func defaults()->Dictionary:
 	return {"version":1,"position":[0.0,0.0,0.0],"rotation_degrees":[0.0,0.0,0.0],"scale":1.0,"scale_xyz":[1.0,1.0,1.0]}
 static func valid(data:Variant)->bool:
@@ -67,10 +80,12 @@ static func save_fit(data:Dictionary,path:String=FIT_PATH)->Error:
 		if error!=OK:return error
 	return DirAccess.rename_absolute(path+".tmp",path)
 static func pivot()->Vector3:
-	var vertices:PackedVector3Array=MESH.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	if _pivot.is_finite():return _pivot
+	var vertices:PackedVector3Array=_arrays_of(MESH)[Mesh.ARRAY_VERTEX]
 	var result:=Vector3.ZERO;var indices:PackedInt32Array=MESH.get_meta("base_indices")
 	for i in indices:result+=vertices[i]
-	return result/maxi(1,indices.size())
+	_pivot=result/maxi(1,indices.size())
+	return _pivot
 static func fit_transform(data:Dictionary)->Transform3D:
 	var rotation:=Basis.from_euler(vector(data.rotation_degrees)*PI/180.0).scaled_local(vector(data.get("scale_xyz",[1.0,1.0,1.0]))*float(data.scale))
 	var center:=pivot()
@@ -79,7 +94,7 @@ static func fitted_mesh(data:Dictionary,cache:bool=true)->ArrayMesh:
 	if data==defaults():return MESH
 	var key:=JSON.stringify(data)
 	if cache and _meshes.has(key):return _meshes[key]
-	var arrays:=MESH.surface_get_arrays(0)
+	var arrays:=_arrays_of(MESH)
 	var transform:=fit_transform(data)
 	var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var normals:PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
@@ -88,6 +103,7 @@ static func fitted_mesh(data:Dictionary,cache:bool=true)->ArrayMesh:
 		vertices[i]=transform*vertices[i];normals[i]=(normal_basis*normals[i]).normalized()
 	arrays[Mesh.ARRAY_VERTEX]=vertices;arrays[Mesh.ARRAY_NORMAL]=normals
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	_arrays[mesh.get_instance_id()]=arrays
 	for meta in MESH.get_meta_list():mesh.set_meta(meta,MESH.get_meta(meta))
 	mesh.set_meta("user_fit",data.duplicate(true))
 	if cache:_meshes[key]=mesh
@@ -111,7 +127,7 @@ static func reach_rump(fitted:ArrayMesh,pony:Node,cache:bool=true)->ArrayMesh:
 	if cache:_reached[key]=result
 	return result
 static func _stretched(fitted:ArrayMesh,body:String)->ArrayMesh:
-	var arrays:=fitted.surface_get_arrays(0)
+	var arrays:=_arrays_of(fitted)
 	var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var ring:PackedInt32Array=fitted.get_meta("base_indices")
 	var base:=Vector3.ZERO;var front:=Vector3.INF
@@ -131,6 +147,7 @@ static func _stretched(fitted:ArrayMesh,body:String)->ArrayMesh:
 		vertices[i].z-=reach*(1.0-clampf((vertices[i]-base).dot(axis)/length,0.0,1.0))
 	arrays[Mesh.ARRAY_VERTEX]=vertices
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	_arrays[mesh.get_instance_id()]=arrays
 	for meta in fitted.get_meta_list():mesh.set_meta(meta,fitted.get_meta(meta))
 	mesh.set_meta("rump_reach",reach)
 	return mesh
@@ -152,7 +169,7 @@ static func same_fit(a:Dictionary,b:Dictionary)->bool:
 static func snap_base(mesh:ArrayMesh,body:String)->ArrayMesh:
 	var ring:PackedInt32Array=mesh.get_meta("base_indices",PackedInt32Array())
 	if ring.is_empty() or not RUMP_Z.has(body):return mesh
-	var arrays:=mesh.surface_get_arrays(0)
+	var arrays:=_arrays_of(mesh)
 	var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var base:=Vector3.ZERO
 	for i in ring:base+=vertices[i]
@@ -207,7 +224,10 @@ static func _smooth_normals(vertices:PackedVector3Array,indices:PackedInt32Array
 ## ponies keep the dock moved to their tail.
 static func dock_mesh(pony:Node,data:Dictionary,cache:bool=true)->ArrayMesh:
 	var fit:=effective_fit(pony,data)
-	if not pony.has_meta(TAIL_MOUNT.SEATED):return reach_rump(fitted_mesh(fit,cache),pony,cache)
+	if not pony.has_meta(TAIL_MOUNT.SEATED):
+		var reached:=reach_rump(fitted_mesh(fit,cache),pony,cache)
+		_forget_steps()
+		return reached
 	var seat:Dictionary=pony.get_meta(TAIL_MOUNT.SEATED)
 	if not is_equal_approx(float(seat.dock_scale),1.0):
 		fit=fit.duplicate(true);fit.scale=float(fit.scale)*float(seat.dock_scale)
@@ -221,6 +241,7 @@ static func dock_mesh(pony:Node,data:Dictionary,cache:bool=true)->ArrayMesh:
 		raised.position=[float(fit.position[0]),float(fit.position[1])+lift,float(fit.position[2])]
 		mesh=snap_base(_stretched(fitted_mesh(raised,false),"mare"),"mare")
 	if cache:_seated[key]=mesh
+	_forget_steps()
 	return mesh
 static func effective_fit(pony:Node,data:Dictionary)->Dictionary:
 	var offset:Vector3

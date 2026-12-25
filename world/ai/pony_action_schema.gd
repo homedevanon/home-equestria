@@ -18,7 +18,7 @@ const CHANNELS := {"look_at": "gaze", "give_house": "grant", "move_house": "gran
 	"take_off": "wardrobe", "put_on": "wardrobe", "meet": "plan", "meet_cancel": "plan",
 	"give": "trade", "sell": "trade", "buy": "trade", "ask": "plan", "ask_cancel": "plan", "offer_job": "plan", "invite": "plan"}
 const SPEECH_LIMIT := 2880
-const STEP_DIRECTIONS := ["forward", "back", "left", "right", "away", "aside"]
+const STEP_DIRECTIONS := ["forward", "back", "left", "right", "forward_left", "forward_right", "back_left", "back_right", "away", "aside"]
 const STEP_SPELLINGS := {"forwards": "forward", "ahead": "forward", "backward": "back", "backwards": "back", "backward_s": "back",
 	"back_up": "back", "behind": "back", "sideways": "aside", "out_of_the_way": "aside", "out_of_way": "aside", "to_the_side": "aside",
 	"side": "aside", "away_from_player": "away", "away_from_you": "away"}
@@ -31,12 +31,12 @@ const FIELDS := {
 	"follow": ["target_id", "formation", "distance_m"], "go_to": ["location_id", "pace"],
 	"step": ["direction", "distance_m"],
 	"lead": ["target_id", "location_id", "wait_distance_m"],
-	"stay": ["duration_s", "until_cancel"], "cancel": ["action_id"], "resume_routine": [], "sit": [], "stand": [], "lie_down": [], "fly_to": ["location_id"], "hover": ["duration_s"], "land": [], "loop_de_loop": [], "barrel_roll": [], "circle_over": ["target_id"], "sonic_rainboom": [], "sit_on_seat": [], "go_home": [], "go_to_bed": ["bed"], "air_show": ["moves", "target_id"]}
+	"stay": ["duration_s", "until_cancel"], "cancel": ["action_id"], "resume_routine": [], "sit": [], "stand": [], "lie_down": [], "fly_to": ["location_id"], "hover": ["duration_s"], "land": [], "loop_de_loop": [], "barrel_roll": [], "circle_over": ["target_id"], "sonic_rainboom": [], "sit_on_seat": ["manner"], "go_home": [], "go_to_bed": ["bed"], "air_show": ["moves", "target_id"]}
 ## Air show figures (pony_flight.gd SHOW_MOVES) and the tag spellings that name one. A reply with
 ## [air_show: loop, dive, ...] or with several trick tags ([loop_de_loop] [dive] [barrel_roll])
 ## becomes one air_show action: one takeoff, the figures in order, one landing.
-const SHOW_MOVES := ["loop", "barrel_roll", "aileron_roll", "spiral_climb", "dive", "figure_eight", "immelmann", "split_s", "hammerhead", "flyby", "circle"]
-const SHOW_TAGS := {"loop": "loop", "loop_de_loop": "loop", "loopdeloop": "loop", "barrel_roll": "barrel_roll", "barrelroll": "barrel_roll",
+const SHOW_MOVES := ["backflip", "loop", "barrel_roll", "aileron_roll", "spiral_climb", "dive", "figure_eight", "immelmann", "split_s", "hammerhead", "flyby", "circle"]
+const SHOW_TAGS := {"backflip":"backflip","back_flip":"backflip","loop": "loop", "loop_de_loop": "loop", "loopdeloop": "loop", "barrel_roll": "barrel_roll", "barrelroll": "barrel_roll",
 	"aileron_roll": "aileron_roll", "roll": "aileron_roll", "spiral_climb": "spiral_climb", "spiral": "spiral_climb", "corkscrew": "spiral_climb",
 	"dive": "dive", "swoop": "dive", "figure_eight": "figure_eight", "figure_8": "figure_eight", "figure8": "figure_eight",
 	"immelmann": "immelmann", "immelman": "immelmann", "split_s": "split_s", "splits": "split_s", "hammerhead": "hammerhead",
@@ -64,7 +64,7 @@ const SIGNATURES := {
 	"take_off": [["kind", null]], "put_on": [["kind", null]],
 	"meet": [["location_id", null], ["day", "today"], ["time", null]], "pay_player": [["amount", null]], "give": [["item", null]], "use": [["station_id", null]], "offer_job": [["job_id", null]],
 	"ask": [["want", null], ["reward", "thanks"]], "invite": [["event_id", null]], "sell": [["item", null], ["price", null]], "buy": [["item", null], ["price", null]],
-	"go_to_bed": [["bed", "own"]]}
+	"sit_on_seat": [["manner", ""]], "go_to_bed": [["bed", "own"]]}
 ## [go_to_bed: here] spellings: the bed in the house where Anon is; anything else is her own bed.
 const BED_HERE := ["here", "this", "this_bed", "that", "that_bed", "there", "player", "anon", "his", "his_bed", "your", "yours", "your_bed", "anons_bed", "anon's_bed"]
 const PLAYER_NAMES := ["me", "you", "anon", "him", "the player", "anonymous"]
@@ -113,7 +113,7 @@ const TAG_HELP := {
 	"approach": "[approach: TARGET] walk up close to someone and stop there",
 	"follow": "[follow: TARGET] go along with someone (optional side and metres: [follow: player, left, 2])",
 	"go_to": "[go_to: LOCATION] walk to a place (optional pace: [go_to: LOCATION, trot])",
-	"step": "[step: DIRECTION] take a few steps where you are: forward, back, left, right, away (from the player) or aside (out of someone's way, e.g. when you block a doorway or path); optional metres 1–6: [step: back, 2]",
+	"step": "[step: DIRECTION] take 1–6 metres forward, back, left, right, forward_left, forward_right, back_left, back_right, away (from player) or aside (clear path). [step: back_right, 2]",
 	"lead": "[lead: TARGET, LOCATION] take someone to a place, waiting for them",
 	"stay": "[stay: SECONDS] hold position for 0.5–600 seconds; [stay] waits 30 seconds",
 	"cancel": "[cancel] stop what you are doing",
@@ -124,8 +124,8 @@ const TAG_HELP := {
 	"barrel_roll": "[barrel_roll] a quick flight with a barrel roll, for fun or showing off",
 	"circle_over": "[circle_over: TARGET] fly a lap over someone and land beside them",
 	"sonic_rainboom": "[sonic_rainboom] climb high, burst past the speed of sound with a rainbow ring, and come back",
-	"air_show": "[air_show: MOVE, MOVE, ...] one flight that chains up to 8 figures for whoever watches, then lands: loop, barrel_roll, aileron_roll, spiral_climb, dive, figure_eight, immelmann, split_s, hammerhead, flyby, circle (e.g. [air_show: loop, dive, figure_eight, flyby])",
-	"sit_on_seat": "[sit_on_seat] walk to the nearest free bench or seat and sit on it",
+	"air_show": "[air_show: MOVE, MOVE, ...] one flight that chains up to 8 figures for whoever watches, then lands: backflip, loop, barrel_roll, aileron_roll, spiral_climb, dive, figure_eight, immelmann, split_s, hammerhead, flyby, circle (e.g. [air_show: loop, dive, figure_eight, flyby])",
+	"sit_on_seat": "[sit_on_seat] walk to the nearest free bench or seat and sit on it. [sit_on_seat: sideways], edge (forelegs over the front), table (chin on it) or upright picks how, and changes it where you already sit",
 	"wake_up": "[wake_up] wake up, or get up out of a bed or off a couch",
 	"go_home": "[go_home] go home to rest a while (say goodbye first)",
 	"go_to_bed": "[go_to_bed] Go to your own bed and lie in it until you get up (asleep at night). Use [go_to_bed: here] for the bed in the house where Anon is",
@@ -305,7 +305,9 @@ static func _tag_action(type: String, value: String, turn: int, index: int) -> D
 			var bounds: Array = RANGES.get(field, [0.0, 600.0])
 			action[field] = clampf(float(number), bounds[0], bounds[1]) if number.is_valid_float() else fallback
 		elif field == "accept":
-			action[field] = given.to_lower() in ["yes", "true", "accept", "y", "ok", "sure"]
+			if given.to_lower() in ["yes","true","accept","y","ok","okay","sure"]:action[field]=true
+			elif given.to_lower() in ["no","false","decline","n"]:action[field]=false
+			else:return {"type":type,"id":action.id}
 		else:
 			action[field] = given.to_lower().replace(" ", "_") if field.ends_with("_id") or field in ["formation", "pace", "kind", "activity", "direction"] else given
 	if type == "hover": action.duration_s = clampf(float(action.get("duration_s", 10.0)), 1.0, 60.0)
@@ -314,16 +316,15 @@ static func _tag_action(type: String, value: String, turn: int, index: int) -> D
 	if type == "step": action.direction = STEP_SPELLINGS.get(str(action.get("direction", "aside")), str(action.get("direction", "aside")))
 	if type == "go_to" and action.get("pace") not in ["walk", "trot"]: action.pace = "walk"
 	if type == "go_to_bed": action.bed = "here" if str(action.get("bed", "own")).to_lower().replace(" ", "_") in BED_HERE else "own"
-	# [sell: cider keg, 35 bits] / [buy: tea set, 30]: the number is the price.
-	if type in ["sell", "buy"] and action.has("price"):
-		var price_digits := RegEx.create_from_string("\\d+").search(str(action.price))
-		if price_digits != null: action.price = int(price_digits.get_string())
-		else: action.erase("price")
-	# [pay_player: 20 bits] / [pay_player: 20]: the number is the amount.
-	if type == "pay_player" and action.has("amount"):
-		var digits := RegEx.create_from_string("\\d+").search(str(action.amount))
-		if digits != null: action.amount = int(digits.get_string())
-		else: action.erase("amount")
+	# Numeric labels may include the unit. Never take the first digits
+	# of a range, negative, decimal or expression as an agreed price.
+	if type in ["sell","buy","pay_player"]:
+		var key:="amount" if type=="pay_player" else "price"
+		var token:=str(action.get(key,"")).strip_edges().to_lower()
+		var quoted:=RegEx.create_from_string(r"^\+?([0-9]{1,10})(?:\s*bits?)?$").search(token)
+		if quoted!=null and args.size()==fields.size() and value.strip_edges().trim_suffix(",").count(",")==fields.size()-1:
+			action[key]=int(quoted.get_string(1))
+		else:action.erase(key)
 	return action
 
 ## "Walk with me" to a place she is going (thread report 2026-10-31: Charity said she was going to
@@ -476,6 +477,9 @@ static func decode(text: String, actor: String, turn: int, context: Dictionary, 
 	for action in value.actions:
 		var error := validate(action, context)
 		if error != "": return {"error": error}
+		# This namespace belongs to the local runner. Never propagate
+		# an untrusted identifier through its cancellation exception.
+		if str(action.id).begins_with("routine_"):return {"error":"Reserved action ID"}
 		if action.id in ids: return {"error": "Duplicate action IDs in reply"}
 		if action.type in SPEECH_REQUIRED and CONTROLS.sanitize(value.speech).is_empty():return {"error":"This action requires spoken words before it can finish"}
 		ids.append(action.id)
@@ -552,7 +556,7 @@ static func validate(action: Variant, context: Dictionary) -> String:
 			# Normalized, so a second validation (and the appointment store) reads the same meeting.
 			action.day = str(when.day_text); action.time = str(when.time_text)
 		"pay_player":
-			if not (action.get("amount") is int or action.get("amount") is float) or int(action.amount) < 1: return "Name how many bits to give"
+			if not _number(action.get("amount"),1,2147483647) or action.amount!=floorf(float(action.amount)): return "Name how many bits to give"
 			if int(action.amount) > int(context.get("purse", 0)): return "You only have %d bits" % int(context.get("purse", 0))
 			action.amount = int(action.amount)
 		"give":
@@ -595,7 +599,7 @@ static func validate(action: Variant, context: Dictionary) -> String:
 			# 1..2x its card price. [buy]: only what Anon holds beside her ("anon_holding"), within her
 			# purse and at most twice its value (at least 10). Item normalised to its id.
 			if not action.get("item") is String or str(action.item).strip_edges().is_empty() or str(action.item).length() > 80: return "Name the thing"
-			if not (action.get("price") is int or action.get("price") is float) or int(action.price) < 1: return "Name a price in bits"
+			if not _number(action.get("price"),1,2147483647) or action.price!=floorf(float(action.price)): return "Name a price in bits"
 			var listed: Array = context.get("sell_items" if action.type == "sell" else "anon_holding", [])
 			var named := ITEM_CATALOG.match_name(str(action.item), listed)
 			if named.is_empty(): return "That is not on your stall here" if action.type == "sell" else "Anon is not holding that"
@@ -627,7 +631,7 @@ static func validate(action: Variant, context: Dictionary) -> String:
 		"go_to_bed":
 			if action.get("bed", "own") not in ["own", "here"]: return "Bed must be own or here"
 		"step":
-			if action.get("direction") not in STEP_DIRECTIONS: return "Direction must be forward, back, left, right, away or aside"
+			if action.get("direction") not in STEP_DIRECTIONS: return "Use a step direction such as forward, left, back_right, away or aside"
 			if not _number(action.get("distance_m"), 1.0, 6.0): return "Distance must be 1–6 metres"
 		"lead":
 			if not _number(action.get("wait_distance_m"), 3, 15): return "Lead waiting distance must be 3–15 metres"

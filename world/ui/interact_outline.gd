@@ -18,6 +18,11 @@ static func material() -> ShaderMaterial:
 ## Fade the outline on one mesh; 0 removes it and restores any overlay it had before.
 static func set_amount(mesh: GeometryInstance3D, amount: float) -> void:
 	if not is_instance_valid(mesh): return
+	# A two-sided sheet has no closed silhouette to inflate. Surfaces opting
+	# in draw their own narrow edge and keep their ordinary overlay intact.
+	if mesh.has_meta(&"fabric_edge_hint"):
+		mesh.set_instance_shader_parameter(&"edge_amount",clampf(amount,0.0,1.0))
+		return
 	if amount <= 0.0:
 		# A batched shelf book (shelf_books.gd STOCK_BATCH) draws only while outlined.
 		if mesh.has_meta(&"batched_hidden"): mesh.visible = false
@@ -28,7 +33,10 @@ static func set_amount(mesh: GeometryInstance3D, amount: float) -> void:
 	if mesh.material_overlay != material():
 		if mesh.material_overlay != null: mesh.set_meta("outline_previous", mesh.material_overlay)
 		mesh.material_overlay = material()
-	mesh.set_instance_shader_parameter("outline_amount", clampf(amount, 0.0, 1.0))
+	# Thin strands and other open meshes can opt into a lighter rim.
+	var strength := clampf(amount, 0.0, 1.0)
+	if mesh.has_meta(&"interaction_ink"): strength *= clampf(float(mesh.get_meta(&"interaction_ink")), 0., 1.)
+	mesh.set_instance_shader_parameter("outline_amount", strength)
 	if mesh.has_meta(&"batched_hidden"): mesh.visible = true
 
 ## The visible meshes that make up `target` (itself and its children), skipping huge ones.

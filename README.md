@@ -1,6 +1,6 @@
 # Home: Equestria
 
-Home: Equestria is a life sim for desktop and VR. The current version is [**0.4.0.1-maredev**](https://github.com/homedevanon/home-equestria/releases/tag/0.4.0.1-maredev).
+Home: Equestria is a life sim for desktop and VR. The current version is [**0.5.0-maredev**](https://github.com/homedevanon/home-equestria/releases/tag/0.5.0-maredev).
 
 ### Install the game
 
@@ -8,11 +8,11 @@ Home: Equestria is a life sim for desktop and VR. The current version is [**0.4.
 |---|---|
 | Windows | [HomeEquestria-Setup-windows.exe](https://github.com/homedevanon/home-equestria/releases/download/setup/HomeEquestria-Setup-windows.exe) |
 | Linux | [HomeEquestria-Setup-linux.x86_64](https://github.com/homedevanon/home-equestria/releases/download/setup/HomeEquestria-Setup-linux.x86_64) (run `chmod +x HomeEquestria-Setup-linux.x86_64` before opening it) |
-| Quest standalone | [HomeEquestria-Quest-0.4.0-maredev.apk](https://github.com/homedevanon/home-equestria/releases/download/0.4.0-maredev/HomeEquestria-Quest-0.4.0-maredev.apk) |
+| Quest standalone | [HomeEquestria-Quest-0.5.0-maredev.apk](https://github.com/homedevanon/home-equestria/releases/download/0.5.0-maredev/HomeEquestria-Quest-0.5.0-maredev.apk) |
 
 On Windows or Linux, open the setup in the folder where you want to install the game. It downloads the files, checks the signed release and creates a `HomeEquestria` folder. You can choose another location in the installer.
 
-On Quest, install the APK. Keep the headset online the first time you open it so the game can download and verify its data.
+On Quest, install the APK. Keep the headset online the first time you open it so the game can download and verify its data. This version has not been tested on a headset.
 
 ### Already playing?
 
@@ -20,7 +20,7 @@ On desktop builds from 0.3.2-maredev onward, choose **Update** on the title scre
 
 ### Run from source
 
-Clone `main` and download all three `source-data` ZIP files from the [0.4.0.1-maredev release](https://github.com/homedevanon/home-equestria/releases/tag/0.4.0.1-maredev). Extract all three beside `project.godot` to supply the terrain, foliage and other game data. Open the project in Godot 4.5.
+Clone `main` and download all `source-data` ZIP files from the [0.5.0-maredev release](https://github.com/homedevanon/home-equestria/releases/tag/0.5.0-maredev). Extract them beside `project.godot` to supply Cloudsdale, terrain, bundled mods and other game data. Open the project in Godot 4.5.
 
 The [dev branch](https://github.com/homedevanon/home-equestria/tree/dev) may require newer data. For nightly builds, select **Settings → Updates → Builds → Nightly**. The matching source is on the [nightly branch](https://github.com/homedevanon/home-equestria/tree/nightly).
 

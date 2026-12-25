@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled;
 #include "res://world/seasons/season.gdshaderinc"
-#include "res://world/cantertown/limestone.gdshaderinc"
 #include "res://world/terrain/highlands/highlands.gdshaderinc"
+#include "res://world/cantertown/limestone.gdshaderinc"
 
 varying vec3 at;
 varying vec3 facing;

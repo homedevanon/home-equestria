@@ -5,10 +5,26 @@ extends RefCounted
 
 const HOUSE := preload("res://world/buildings/house_interior.gd")
 const NATIVE_ADAPTER := preload("res://world/characters/navigation/navigator_native_adapter.gd")
+const SKY_WAYS := preload("res://world/cloudsdale/ways.gd")
 
 
 static func _flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+# A sampled route may stop on the nearest cell several metres away
+# from a fixed destination. Neither follower has an extension coming
+# for that final leg. The native solver can certify at most one extra
+# metre. Preserve door hand-offs, intermediate legs and tracking.
+static func _ends_short(nav:Node, route:PackedVector3Array)->bool:
+	if route.is_empty():return false
+	var goal:Vector3=nav._live_goal
+	if not goal.is_finite() or _flat(route[-1],goal)<=1.0:return false
+	if nav._moving_goal or nav._wandering or nav._detour!=null or nav.house_travel.active():return false
+	if nav.indoor_yield.goal.is_finite() or nav.peer_passage.active():return false
+	if not nav._journey_via.is_empty() or (nav._journey_goal.is_finite() and _flat(nav._journey_goal,goal)>1.0):return false
+	if _flat(nav.target,goal)>.05:return false
+	return HOUSE.at(nav.pony.get_tree(),goal)==null
 
 
 static func path_ready(nav: Node, result: Dictionary, request_id: int, completed_revision: int) -> void:
@@ -26,12 +42,16 @@ static func path_ready(nav: Node, result: Dictionary, request_id: int, completed
 	# front of the Hayburger door (tools/hayburger/test_doorway_traffic.gd).
 	# A moving goal keeps refreshing its route by itself and is left as before.
 	var nowhere: bool = candidate.size() == 1 and not nav._moving_goal
-	if (candidate.is_empty() or nowhere) and nav._planned_with_peers:
+	var clipped:=_ends_short(nav,candidate)
+	if (candidate.is_empty() or nowhere or clipped) and nav._planned_with_peers:
 		# Discs round ponies in the way shut every route (a lane they fill): search again without
 		# them and let the follower's neighbour steering and peer passage sort it out, as before.
 		nav._peer_discs = PackedFloat32Array()
 		nav._planned_with_peers = false
 		nav._needs_path = true
+		return
+	if clipped:
+		nav._fail("No clear approach within reach of the destination",nav.State.BLOCKED)
 		return
 	if candidate.is_empty() or nowhere:
 		var journey: Vector3 = nav._journey_goal
@@ -53,6 +73,13 @@ static func path_ready(nav: Node, result: Dictionary, request_id: int, completed
 	nav._unknown_pursuit = false
 	nav._direct_snapshot = {}
 	nav._direct_serial = -1
+	# A script route also ends on cell centres. Add the exact last step
+	# only after checking the whole segment, just like the native solver.
+	if not nav.native_follow and not nav._moving_goal and not nav.house_travel.active():
+		var goal:Vector3=nav._live_goal
+		var last:Vector3=candidate[-1]
+		if goal.is_finite() and _flat(last,goal)<=1. and absf(goal.y-last.y)<.3 and _flat(last,goal)>.01 and service.steering_segment_clear(last,goal,nav.pony.profile):
+			candidate.append(goal)
 	nav.path = candidate
 	nav.target = candidate[-1]
 	nav._waypoint = 0
@@ -85,6 +112,7 @@ static func path_ready(nav: Node, result: Dictionary, request_id: int, completed
 const ENTRY_REACH := 3.0
 
 static func next_leg(nav: Node) -> void:
+	if SKY_WAYS.here != null and SKY_WAYS.leg(nav): return
 	var pony: CharacterBody3D = nav.pony
 	var from := pony.global_position
 	var leg_length: float = nav.JOURNEY_LEG

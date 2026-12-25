@@ -53,6 +53,8 @@ func ate(id: String) -> void:
 	drunk += float(entry.get("alcohol", ALCOHOL.get(id, 0.0)))
 	if drunk >= PASS_OUT_DRUNK: _faint("Too much cider. You wake up at home, head pounding.")
 	print("[needs] ate %s: cider %.1f" % [id, drunk])
+	var partners: Node = game.get("companions") if is_instance_valid(game) else null
+	if partners != null and partners.allowed("kitchen") and partners.adapters.kitchen.player_ate(id): return
 	_shared_meal()
 
 ## Eating with ponies around counts as a meal together for each grown-up within a few metres

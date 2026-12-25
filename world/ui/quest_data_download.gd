@@ -4,7 +4,7 @@ extends Node
 ## this exact app version (one APK never mixes with another version's data). An APK is a zip and
 ## Android cannot install one over 4 GB; a release file must be under 2 GiB, so the 3.9 GB data
 ## pack is published in parts and joined here. Files land in user://quest-data/<version>/, which
-## tools/build/packs.gd mounts on every later launch; other versions' folders are removed once
+## world/update/resource_packs.gd mounts on every later launch; other versions' folders are removed once
 ## this one is complete. A dropped connection or a full disk retries, keeping finished parts.
 ## Each joined pack must match the SHA-256 this APK carries (quest_data_manifest.json, written by
 ## tools/release_all.py) before it is mounted (2026-10-28 updater review: a pack holds scripts, so a

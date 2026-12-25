@@ -76,6 +76,7 @@ const DEFAULTS := {
 	## player speaks to or touches a pony (no overheard pony chatter, approach greetings or lulls);
 	## "off" = no dialogue model at all (the game runs as with --no-ai; first launch needs no provider).
 	"ai_usage": "full",
+	"companions":{"enabled":true,"shortcuts":false,"system":"hoofscript","language":"python","ideas":1,"interruptions":1,"native":false,"public_day":false},
 	"adult_policy_hint": false,
 	"earshot_m": 10.0,
 	"chattiness": 1.0,               # town chatter: 1 = normal, lower = quieter day, much quieter night (world/ai/chattiness.gd)
@@ -132,6 +133,10 @@ static func load_config(paths: Array = PATHS, platform: String = OS.get_name(), 
 static func save_connection(connection:Dictionary,input_device:String,path:=USER_PATH,sections:={},preserve_input_device:=false)->String:
 	var usage := str(sections.get("ai_usage", ""))
 	if not usage.is_empty() and usage not in USAGE_MODES: return "Choose how much the AI runs."
+	if sections.get("companions") is Dictionary and sections.companions.has("system") and sections.companions.system not in SYSTEMS:
+		return "Choose Classic or HoofScript."
+	if sections.get("companions") is Dictionary and sections.companions.has("language") and sections.companions.language not in LANGUAGES:
+		return "Choose a HoofScript format."
 	var cache := str(connection.get("cache_hints", "auto"))
 	if cache not in CACHE_HINTS: return "Choose a prompt cache setting."
 	# With the AI off there is nothing to connect to: whatever is typed is kept, not checked.
@@ -183,6 +188,17 @@ static func save_connection(connection:Dictionary,input_device:String,path:=USER
 	if not preserve_input_device or not stt_in.is_empty(): data.stt=stt
 	if sections.has("chattiness"): data.chattiness=clampf(float(sections.chattiness),0.0,1.0)
 	if not usage.is_empty(): data.ai_usage=usage
+	if sections.get("companions") is Dictionary:
+		var choices: Dictionary = sections.companions
+		var prior: Dictionary = data.companions.duplicate(true) if data.get("companions") is Dictionary else {}
+		for field in ["system","language","enabled","shortcuts","native","public_day","ideas","interruptions"]:
+			if not choices.has(field): continue
+			match field:
+				"system": prior.system=choices.system
+				"language": prior.language=choices.language
+				"enabled","shortcuts","native","public_day": prior[field]=choices[field]==true
+				_: prior[field]=clampi(int(choices[field]),0,12)
+		data.companions=prior
 	if sections.has("adult_policy_hint"): data.adult_policy_hint=bool(sections.adult_policy_hint)
 	if not vision_in.is_empty():
 		var vision:Dictionary=data.get("vision",{}).duplicate(true)
@@ -228,6 +244,16 @@ static func validate_llm(connection: Dictionary) -> String:
 
 
 const USAGE_MODES := ["full", "talk", "off"]
+const SYSTEMS := ["hoofscript","classic"]
+const LANGUAGES:=["python","readable","compact","v1"]
+
+static func companion_language(config:Variant)->String:
+	var mode:Variant=config.get_value("companions/language","python") if config!=null and config.has_method("get_value") else "python"
+	return str(mode) if mode in LANGUAGES else "v1"
+
+static func system_of(config: Variant) -> String:
+	var value: Variant = config.get_value("companions/system","hoofscript") if config!=null and config.has_method("get_value") else "hoofscript"
+	return str(value) if value in SYSTEMS else "classic"
 const CACHE_HINTS := ["auto", "on", "off"]
 
 ## "full", "talk" or "off" from a loaded config; anything unknown counts as "full".

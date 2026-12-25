@@ -56,6 +56,12 @@ static func trim(id:String)->Dictionary:
 	var result:Dictionary=_trims.get("default",{}).duplicate()
 	result.merge(_trims.get("mares",{}).get(id,{}),true)
 	return result
+## Below a mounted pack (every release, a source run with any mod) file times read 0, which is "unknown":
+## then the row stands for the shipped tail made from the same hair file (hybrid_tail_anchor.gd keeps that
+## time on it). A tail built at run time, as for the hair of a mod, carries no time and is measured.
+static func _same_tail(data:Dictionary,mtime:int,mesh:Mesh)->bool:
+	if mtime<=0:mtime=int(mesh.get_meta("source_mtime",0))
+	return mtime>0 and int(data.get("mtime",-1))==mtime
 ## Her collar as her hair asset mounts it: the baked row while it matches the asset, else measured.
 ## Only read before seat() moves her tail; the result is kept per hair asset. {} with no tail.
 static func row(pony:Node)->Dictionary:
@@ -69,7 +75,7 @@ static func row(pony:Node)->Dictionary:
 	var key:String=id+str(mount)+str(mtime)+String(pony.identity.hair_scene)+str(version)
 	if _cache.has(key):return _cache[key]
 	var data:Dictionary=_baked.get("ponies",{}).get(id,{})
-	if not data.has("cap_centre") or data.get("source","")!=pony.identity.hair_scene or data.get("mtime",-1)!=mtime or data.get("mount",[])!=[mount.x,mount.y,mount.z] or data.get("anchor_version",-1)!=version:
+	if not data.has("cap_centre") or data.get("source","")!=pony.identity.hair_scene or not _same_tail(data,mtime,tail.mesh) or data.get("mount",[])!=[mount.x,mount.y,mount.z] or data.get("anchor_version",-1)!=version:
 		data=measure(pony)
 	if not data.is_empty():_cache[key]=data
 	return data

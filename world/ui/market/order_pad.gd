@@ -76,6 +76,32 @@ func box(r:Rect2,bg:Color,edge:Color,radius:=12) -> void:
 func icon(kind:String,at:Vector2,span:int,ink:Color) -> void:
 	ICON.paint(get_canvas_item(),Rect2(at,Vector2.ONE*span),kind,ink)
 
+## Long titles must be distinguishable before pressing Buy. Try a balanced
+## pair while leaving the price column and controller hit targets untouched.
+func row_title(title:String,at:Vector2,ink:Color)->void:
+	var font:Font=STYLE.BOLD
+	const WIDTH_TITLE:=184.
+	if font.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x>WIDTH_TITLE:
+		var words:=title.split(" ",false)
+		var width:=INF
+		var first:=""
+		var second:=""
+		for i in range(1,words.size()):
+			var a:=" ".join(words.slice(0,i))
+			var b:=" ".join(words.slice(i))
+			var extent:=maxf(font.get_string_size(a,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x,
+				font.get_string_size(b,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x)
+			if extent<width:
+				width=extent
+				first=a
+				second=b
+		if width<=WIDTH_TITLE:
+			var size:=mini(17,floori(14.*WIDTH_TITLE/maxf(width,1.)))
+			line(first,at+Vector2(29,22),size,ink,WIDTH_TITLE)
+			line(second,at+Vector2(29,41),size,ink,WIDTH_TITLE)
+			return
+	line(title,at+Vector2(29,33),20,ink,WIDTH_TITLE)
+
 func line(text:String,at:Vector2,sz:int,ink:Color,w:float,align:=HORIZONTAL_ALIGNMENT_LEFT,face:Font=STYLE.BOLD) -> void:
 	while sz>14 and face.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x>w:sz-=1
 	while text.length()>1 and face.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x>w:
@@ -106,7 +132,7 @@ func _draw() -> void:
 		box(r,Color(STYLE.VIOLET,.46) if hot else Color(STYLE.INK,.44),STYLE.PINK if hot else Color(STYLE.LILAC,.24))
 		if hot:icon("sparkle",r.position+Vector2(10,17),18,STYLE.BUTTER)
 		var price:String="Owned" if row.owned else "Sold" if row.sold else COIN.amount(row.price)
-		line(row.title,r.position+Vector2(32,33),20,STYLE.FAINT if off else STYLE.CREAM,179)
+		row_title(row.title,r.position,STYLE.FAINT if off else STYLE.CREAM)
 		line(price,r.position+Vector2(214,33),19,STYLE.FAINT if off else STYLE.BUTTER if balance>=int(row.price) else STYLE.CORAL,78,HORIZONTAL_ALIGNMENT_RIGHT,COIN.font(STYLE.BOLD) if not off else STYLE.BOLD)
 	if rows.size()>PAGE:
 		for button in [PREV,NEXT]:

@@ -56,6 +56,7 @@ static func stock() -> Dictionary:
 	return groups
 
 func _mount(preset:int) -> void:
+	preload("res://world/debug/hitch_monitor.gd").mark("train cars")
 	for car in cars:car.prepare(host,drive,preset,ui)
 	for bridge in joins:bridge.prepare()
 	close=true

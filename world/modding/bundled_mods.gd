@@ -20,7 +20,7 @@ const ID_PATTERN := "^[a-z0-9_]{1,40}$"
 
 ## The install's bundled-mods folder, or "" when there is none: `-- --bundled-dir <abs path>` (source
 ## runs and tests), the exported desktop game's <executable dir>/mods/bundled, or on Android/Quest
-## <data dir>/mods/bundled in the downloaded data (tools/build/packs.gd android_directories()).
+## <data dir>/mods/bundled in the downloaded data (world/update/resource_packs.gd android_directories()).
 static func dir() -> String:
 	var args := OS.get_cmdline_user_args()
 	for i in args.size():
@@ -29,7 +29,7 @@ static func dir() -> String:
 	if FileAccess.file_exists(INTERNAL.path_join(INDEX)): return INTERNAL
 	if not OS.has_feature("template"): return ""
 	if OS.has_feature("android"):
-		var packs: GDScript = load("res://tools/build/packs.gd")
+		var packs: GDScript = load("res://world/update/resource_packs.gd")
 		for data: String in packs.android_directories(OS.get_user_data_dir()):
 			var folder := data.path_join("mods/bundled")
 			if FileAccess.file_exists(folder.path_join(INDEX)): return folder

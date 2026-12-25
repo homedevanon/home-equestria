@@ -1,9 +1,11 @@
 extends Node
 ## Bridge between persistent bonds, completed dialogue, activities and physical actors.
+const INTIMATE := preload("res://world/relationships/player_bonds.gd").ROMANTIC
+const REGISTER := preload("res://world/relationships/marriage_register.gd")
 const INTENT := preload("res://world/relationships/relationship_intent.gd")
 const HOUSE := preload("res://world/buildings/house_interior.gd")
 const LADDER := preload("res://world/relationships/bond_ladder.gd")
-const ACTION_HELP := "Relationship actions take effect only after your spoken line ends, and you must state your actual offer or answer out loud. Use relationship_offer(kind,activity,location_id) to make Anon an eligible offer. Set activity to walk/meal/visit/orchard/fishing, or place for time at a mapped place like a park (give its location_id only for place; omit it otherwise). For a named destination, use go_to with that mapped location; each agreeing companion travels there on their own and stops on arrival. Only follow Anon on a walk with no named destination, which ends if he stays out of walking range. If he takes his balloon during a shared activity, you can board it with him. Use relationship_answer(offer_id,accept) with a boolean accept ONLY to answer an existing player offer. Never answer your own offer or fake his acceptance. Record a step you both agreed to with agreed(kind), whether Anon asked in his own words and you accepted, or he said yes to your offer. Call request_space() to withdraw physical permission for three minutes, and say you want space. Use buck_player() to kick Anon back with your hind legs after your line ends, only for real, lasting anger at unwelcome contact, never for boops or petting you secretly enjoy. If you want to, use cuddle() to walk over and rest with Anon on the bed, couch, supported grass or deployed blanket he is lying on. Actual friendship chooses beside or shoulder company, while an established romance allows a closer snuggle within current boundaries. For adults only, kiss_player() walks up and starts a kiss; your relationship line says if that is natural yet. A short spoken line is optional, and Anon can end it with the kiss button."
+const ACTION_HELP := "Relationship actions take effect only after your spoken line ends, and you must state your actual offer or answer out loud. Use relationship_offer(kind,activity,location_id) to make Anon an eligible offer. Set activity to walk/meal/visit/orchard/fishing, or place for time at a mapped place like a park (give its location_id only for place; omit it otherwise). For a named destination, use go_to with that mapped location; each agreeing companion travels there on their own and stops on arrival. Only follow Anon on a walk with no named destination, which ends if he stays out of walking range. If he takes his balloon during a shared activity, you can board it with him. Use relationship_answer(offer_id,accept) with a boolean accept ONLY to answer an existing player offer. Never answer your own offer or fake his acceptance. Use agreed(kind) only to accept a matching offer from Anon. When unsure, ask and wait. Call request_space() to withdraw physical permission for three minutes, and say you want space. Use buck_player() to kick Anon back with your hind legs after your line ends, only for real, lasting anger at unwelcome contact, never for boops or petting you secretly enjoy. If you want to, use cuddle() to walk over and rest with Anon on the bed, couch, supported grass or deployed blanket he is lying on. Actual friendship chooses beside or shoulder company, while an established romance allows a closer snuggle within current boundaries. For adults only, kiss_player() walks up and starts a kiss; your relationship line says if that is natural yet. A short spoken line is optional, and Anon can end it with the kiss button."
 ## Added to the relationship prompt only while the player is a young AnonPony (world/life/player_form.gd), so a
 ## human's prompt is unchanged.
 const YOUNG_HELP := " Since Anon is a foal (a filly or colt), romance is off-limits: no dates, dating, courtship, moving in, engagement, marriage, kisses or flank smacks, and never [kiss_player]."
@@ -23,8 +25,6 @@ const PLAYER_FORM := preload("res://world/life/player_form.gd")
 const BOND := preload("res://world/relationships/bond_rules.gd")
 ## The second look (Words package); created by name, never preloaded (no cycle can form).
 const BOND_READER_PATH := "res://world/relationships/bond_reader.gd"
-## The face that shows romance on her (hybrid_mare/face_poses.gd: heart eyes and a blush).
-const WARM_FACE := "affectionate"
 ## What a plan's activity may be (player_bonds.gd ACTIVITIES).
 const PLAN_ACTIVITIES := ["walk", "fishing", "orchard", "meal", "visit", "place"]
 var _reader: Node
@@ -51,6 +51,8 @@ var actors: Dictionary = {}
 var _staged: Dictionary = {}
 var _player_utterances: Dictionary = {}
 var _utterance_serial := 0
+var _heard_offer := {} # only actual audible offers, one following turn
+var _spoken_with := {} # one chance to speak up during this conversation
 var _leases: Dictionary = {}
 var _timer := 0.0
 var _offer_after := 60.0
@@ -63,10 +65,24 @@ var _last_outing: Dictionary = {}
 ## it finishes (_read_reply); and the generated offer she was asked to voice ({"kind", "activity", "until"}).
 var _reply_text: Dictionary = {}
 var _generated_offer: Dictionary = {}
+var _register: Node
+
+## The world may finish loading either the building or this service first.
+func open_register() -> void:
+	if is_instance_valid(_register) or not is_inside_tree():return
+	var hall:=get_tree().get_first_node_in_group("town_hall_rooms")
+	if not hall is Node3D or hall.place_id()!=REGISTER.ID:return
+	_register=REGISTER.find(get_tree())
+	if _register==null:
+		_register=REGISTER.new()
+		_register.setup(hall)
+	_register.attach(self)
+
 
 func setup(host: Node) -> void:
 	game = host; bonds = host.world_context.player_bonds
 	add_to_group("player_relationships")
+	open_register()
 	host.world_context.event_recorded.connect(_event)
 	bonds.boundary.connect(_boundary)
 	# Princess Celeste's replies to Spike's letters (player thread report 2026-10-29).
@@ -105,7 +121,7 @@ func ladder(id: String) -> Dictionary:
 			"romance": bonds.adults.has(id) and bonds.eligible_for_romance(id), "stallion": who != null and bool(who.get("stallion"))})
 	var r: Dictionary = bonds.record_for(id)
 	var gained: Dictionary = context.impressions.xp_for(id)
-	var actor: Node = actors.get(id)
+	var actor: Variant = actors.get(id)
 	var identity: Resource = actor.get("identity") if is_instance_valid(actor) else null
 	return LADDER.compute({"met": bool(bonds.knowledge(id).get("met", false)), "stage": str(r.stage),
 		"familiarity": float(r.familiarity), "trust": float(r.trust),
@@ -189,16 +205,28 @@ func action_context(id: String) -> Dictionary:
 	# What her [agreed: KIND] may accept (pony_action_schema.gd): her yes is not held to her offer list.
 	var agreeable: Array = bonds.agreeable_kinds(id) if bonds.has_method("agreeable_kinds") else kinds.duplicate()
 	if home.is_empty(): agreeable.erase("move_in")
+	if bonds.friends_only(id) or _in_group():
+		for kind in INTIMATE:
+			kinds.erase(kind)
+			agreeable.erase(kind)
 	return {"offers":kinds, "pending":bonds.pending(id), "agreeable":agreeable}
+
+func _registry_note(id: String) -> String:
+	if not is_inside_tree() or _in_group(): return ""
+	var desk := REGISTER.find(get_tree())
+	return str(desk.guidance(id)) if desk!=null else ""
 
 func prompt_for(id: String) -> String:
 	if BOND.DYNAMIC:
 		# Her YOU AND ANON block (player_bonds.gd prompt_for marks what it sent), and the young
 		# player's line. No kiss line: the kiss is hers to choose and the block says where they stand.
-		return str(bonds.prompt_for(id)) + ("\n" + YOUNG_HELP.strip_edges() if _young_player() else "")
+		return str(bonds.prompt_for(id)) + _registry_note(id) + ("\n" + YOUNG_HELP.strip_edges() if _young_player() else "")
 	# The relationship tag rules (formerly ACTION_HELP, 1.5 KB on every request and every group
 	# participant) ride once in the dialogue prompt's fixed head (director_prompts.gd RELATIONSHIP_RULES).
-	var result: String = bonds.prompt_for(id) + ("\n" + YOUNG_HELP.strip_edges() if _young_player() else "")
+	var result: String = bonds.prompt_for(id) + _registry_note(id) + ("\n" + YOUNG_HELP.strip_edges() if _young_player() else "")
+	if _in_group():result+="\nKeep questions about your relationship private."
+	elif not bonds.friends_only(id) and not bonds.mutual_interest(id) and bonds.pending(id).is_empty() and bonds.eligible_for_romance(id):
+		result+="\nAffection between friends is fine. If you think Anon is interested but the question is unclear, ask directly. Wait for the answer."
 	return result + ("\n" + (KISS_YOUR_CHOICE if RULES.FACTS else KISS_NOT_READY) if _kiss_not_ready(id) else "")
 
 ## Stable read API for mods (player_bonds.gd bond_state, version 1), reachable from a pony through
@@ -276,11 +304,76 @@ func stage(id: String, action: Dictionary, turn: int, executor: Node = null) -> 
 ## Her line to Anon finished (conversation_director.gd _on_speech_finished, once per speaker): her
 ## staged tags commit first, then her words fill what a forgotten tag left open (_read_reply).
 func finish_spoken(id: String, turn: int) -> void:
+	var prior: Dictionary=bonds.pending(id)
+	var heard:Dictionary=_reply_text.get(id,{})
+	var addressed:bool=_to_player() and heard.get("turn")==turn and not str(heard.get("text","")).strip_edges().is_empty()
 	if BOND.DYNAMIC:
-		_bond_finish(id, turn, false)
-		return
-	_finish_staged(id, turn)
-	if RULES.FACTS: _read_reply(id, turn)
+		_bond_finish(id,turn,false)
+	else:
+		var action: Dictionary=_staged.get(id,{})
+		var tagged:bool=action.get("turn")==turn and action.get("action",{}).get("type") in ["relationship_answer","agreed","relationship_offer","request_space"]
+		_finish_staged(id,turn)
+		if RULES.FACTS:_read_reply(id,turn,tagged)
+	if not addressed:return
+	_heard_offer.erase(id)
+	var after:Dictionary=bonds.pending(id)
+	if after.get("by")=="pony" and after.get("id")!=prior.get("id") and not _in_group() and "?" in str(heard.text):
+		_heard_offer[id]={"turn":turn,"offer":after.id,"actor":_body(id)}
+
+
+func _body(id:String)->int:
+	var actor:=_actor(id)
+	return actor.get_instance_id() if actor!=null else 0
+
+
+func _to_player()->bool:
+	var director:=_director()
+	return director==null or director.get("_listener_id")==null or director.get("_listener_id")=="player"
+
+
+func _in_group()->bool:
+	var d:=_director()
+	var group:Variant=d.get("group") if d!=null else null
+	return is_instance_valid(group) and group.has_method("active") and group.active()
+
+
+func _current_source(id:String,source:Dictionary,turn:int)->bool:
+	if source.is_empty() or source.get("raw","").is_empty() or not source.get("personal",false) or not _to_player():return false
+	if source.get("actor")!=_body(id) or _player_utterances.get(id,{})!=source:return false
+	var d:=_director()
+	if d!=null and d.get("_turn_id")!=null:
+		return int(d.get("_turn_id"))==turn and int(source.event)==turn
+	return true # external callers can have separate utterance and speech serials
+
+
+func _can_accept(id:String,kind:String,turn:int)->bool:
+	if kind not in INTIMATE:return true
+	if _in_group() or not bonds.eligible_for_romance(id) or bonds.friends_only(id):return false
+	var state:Dictionary=bonds.record_for(id)
+	if bonds.now()<float(state.cooldowns.get("boundary",0.)) or bonds.anger(id)>=35.:return false
+	var betrayed: Variant=state.get("betrayed")
+	if betrayed is Dictionary and bonds.day()>=float(betrayed.get("day",0.)) and bonds.day()<float(betrayed.get("day",0.))+3.:return false
+	if bonds.wary(id):return false
+	var d:=_director()
+	var feeling:Dictionary=d.get("_pending_impression") if d!=null and d.get("_pending_impression") is Dictionary else {}
+	if int(feeling.get("romance",0))<0 or int(feeling.get("friendship",0))<0 or feeling.get("mood") in ["angry","annoyed","sad"]:return false
+	var heard:Dictionary=_reply_text.get(id,{})
+	if heard.get("turn")==turn and RULES.refuses(str(heard.get("text",""))):return false
+	return true
+
+
+func _commit_answer(id:String,turn:int,row:Dictionary,answer:bool)->bool:
+	var source:Dictionary=row.get("answer_source",{})
+	if not _current_source(id,source,turn):return false
+	var p:Dictionary=bonds.pending(id)
+	if p.get("by")!="player" or p.get("id")!=source.get("offer_id") or p.get("kind")!=source.get("kind"):return false
+	if answer and not _can_accept(id,p.kind,turn):return false
+	return bonds.answer(id,p.id,"pony",answer)
+
+func _spoke_question(id: String, turn: int, kind: String) -> bool:
+	var heard: Dictionary = _reply_text.get(id,{})
+	return heard.get("turn") == turn and INTENT.heard_invitation(kind,str(heard.get("text","")))
+
 
 func _finish_staged(id: String, turn: int) -> void:
 	var row: Dictionary = _staged.get(id,{})
@@ -289,7 +382,7 @@ func _finish_staged(id: String, turn: int) -> void:
 	var a: Dictionary = row.action
 	var committed := false
 	if a.type=="relationship_offer":
-		committed = not bonds.offer(id,a.kind,"pony",a.activity,_home_for_offer(id) if a.kind=="move_in" else "",str(a.get("location_id",""))).is_empty()
+		committed = _to_player() and (a.kind not in INTIMATE or _spoke_question(id,turn,a.kind)) and _can_accept(id,a.kind,turn) and not bonds.offer(id,a.kind,"pony",a.activity,_home_for_offer(id) if a.kind=="move_in" else "",str(a.get("location_id",""))).is_empty()
 	elif a.type=="request_space":
 		committed=bonds.request_space(id)
 		var actor: Node3D = _actor(id)
@@ -308,12 +401,13 @@ func _finish_staged(id: String, turn: int) -> void:
 		var affection:Node=actor.get_node_or_null("Affection") if is_instance_valid(actor) else null
 		committed=affection!=null and affection.buck(game.inventory.player_body)
 	elif a.type == "relationship_answer":
-		var source: Dictionary = _player_utterances.get(id, {})
-		var captured: Dictionary = row.get("answer_source", {})
-		committed = bool(row.get("answer_bound", false)) and not captured.is_empty() and source == captured and bonds.pending(id).get("id") == row.offer_id and bonds.answer(id,a.offer_id,"pony",a.accept)
+		committed = bool(row.get("answer_bound",false)) and _commit_answer(id,turn,row,a.accept)
 	elif a.type == "agreed":
-		var captured: Dictionary = row.get("answer_source", {})
-		committed = not captured.is_empty() and _player_utterances.get(id, {}) == captured and bonds.agree(id, str(a.kind), _home_for_offer(id) if a.kind == "move_in" else "")
+		# The model may agree to the player's actual offer. It cannot
+		# assert a player's yes to its own proposal or infer one.
+		var captured: Dictionary=row.get("answer_source",{})
+		if captured.get("kind")==a.kind:
+			committed=_commit_answer(id,turn,row,true)
 	var executor: Node=row.executor.get_ref() if row.get("executor")!=null else null
 	if is_instance_valid(executor): executor._report(a,"completed" if committed else "failed","Spoken agreement committed" if committed else "Offer expired or eligibility changed")
 
@@ -327,9 +421,8 @@ func _finish_staged(id: String, turn: int) -> void:
 ##  3. The generated invitation she was asked to voice, voiced without its tag: that offer.
 ##  4. She invites a kiss in words: his kisses are welcome for a few minutes.
 ##  5. He was romantic this turn and she took it warmly without a romance tag: one love point.
-##  6. Her face showed romance ([face:affectionate], heart eyes): a warm moment, his kiss is welcome.
-##  1b. He asked her out in words the strict parser missed and she plainly says yes: they are a couple.
-func _read_reply(id: String, turn: int) -> void:
+## His own-words asks are checked with his utterance, before the model receives an offer ID.
+func _read_reply(id: String, turn: int, tagged:=false) -> void:
 	var spoken: Dictionary = _reply_text.get(id, {})
 	_reply_text.erase(id)
 	if spoken.is_empty() or int(spoken.get("turn", -1)) != turn: return
@@ -337,31 +430,23 @@ func _read_reply(id: String, turn: int) -> void:
 	var director: Node = game.get("director") if is_instance_valid(game) else null
 	var feeling: Dictionary = director.get("_pending_impression") if is_instance_valid(director) and director.get("_pending_impression") is Dictionary else {}
 	var cold: bool = int(feeling.get("friendship", 0)) < 0 or int(feeling.get("romance", 0)) < 0 or str(feeling.get("mood", "")) in ["annoyed", "angry", "sad"]
-	if cold: return
-	var face: String = str(director.get("_pending_face")) if is_instance_valid(director) and director.get("_pending_face") != null else ""
-	if face in RULES.WARM_FACES and bonds.eligible_for_romance(id):
-		bonds.note_warm(id)
-		print("[bonds] %s: her face showed romance (%s)" % [id, face])
-	var said: String = str(director.get("_player_text")) if is_instance_valid(director) and director.get("_player_text") != null else ""
+	if cold or tagged or not _to_player() or _in_group():return
+	# A spoken invitation is separate from the expression on the line.
 	var source: Dictionary = _player_utterances.get(id, {})
-	var his_turn: bool = int(source.get("event", -2)) == turn
+	var his_turn: bool = int(source.get("event", -2)) == turn and _current_source(id,source,turn)
+	var said:String=str(source.raw) if his_turn else ""
 	var offer: Dictionary = bonds.pending(id)
-	if not offer.is_empty() and offer.by == "player" and his_turn and str(source.get("offer_id", "")) == str(offer.id) and RULES.says_yes(text):
-		if bonds.answer(id, str(offer.id), "pony", true): print("[bonds] %s accepted %s in her own words (no tag)" % [id, str(offer.kind)])
-	elif offer.is_empty() and his_turn and str(bonds.record_for(id).stage) in ["acquaintance", "friend", "close_friend"] and RULES.he_asks_out(said) and RULES.says_yes(text):
-		if bonds.agree(id, "dating"): print("[bonds] %s said yes to being asked out in his own words (no tag)" % id)
-	# Thread #11 1413: his proposal in his own words and her plain yes, with the tag forgotten.
-	elif offer.is_empty() and his_turn and str(bonds.record_for(id).stage) == "dating" and RULES.he_proposes(said) and RULES.says_yes(text):
-		if bonds.agree(id, "engagement"): print("[bonds] %s said yes to his proposal in his own words (no tag)" % id)
-	elif offer.is_empty() and not _young_player() and RULES.asks_out(text) and bonds.agreeable(id, "dating"):
-		if not bonds.offer(id, "dating", "pony").is_empty(): print("[bonds] %s asked Anon out in her own words (no tag)" % id)
+	if his_turn and offer.get("by")=="player" and RULES.says_yes(text):
+		_commit_answer(id,turn,{"answer_source":source},true)
+	elif offer.is_empty() and not _young_player() and RULES.asks_out(text) and INTENT.heard_invitation("dating",text) and _can_accept(id,"dating",turn):
+		bonds.offer(id,"dating","pony")
 	elif offer.is_empty() and not (_generated_offer.get(id, {}) as Dictionary).is_empty():
 		var asked: Dictionary = _generated_offer[id]
-		if bonds.now() < float(asked.get("until", 0.0)) and RULES.invites(text):
-			if not bonds.offer(id, str(asked.kind), "pony", str(asked.activity)).is_empty(): print("[bonds] %s voiced her %s offer without its tag" % [id, str(asked.kind)])
+		if bonds.now()<float(asked.get("until",0.)) and RULES.invites(text) and (asked.kind not in INTIMATE or INTENT.heard_invitation(asked.kind,text)) and _can_accept(id,asked.kind,turn):
+			bonds.offer(id,str(asked.kind),"pony",str(asked.activity))
 	_generated_offer.erase(id)
-	if RULES.invites_kiss(text) and bonds.invite_kiss(id): print("[bonds] %s invited a kiss in her own words" % id)
-	if his_turn and not feeling.has("romance") and RULES.romantic(said) and bonds.love_fact(id, "romantic_talk"):
+	if not source.get("answered",false) and RULES.invites_kiss(text) and not RULES.refuses(text) and _can_accept(id,"kiss",turn) and bonds.invite_kiss(id): print("[bonds] %s invited a kiss in her own words" % id)
+	if his_turn and not source.get("answered",false) and not RULES.refuses(text) and not feeling.has("romance") and not bonds.friends_only(id) and RULES.romantic(said) and not INTENT.normalize(said).is_empty() and bonds.love_fact(id, "romantic_talk"):
 		print("[bonds] %s: romantic talk she welcomed counts (no romance tag)" % id)
 
 ## Only kiss_player permits a silent intention; other relationship actions require speech.
@@ -374,6 +459,13 @@ func finish_silent(id: String, turn: int) -> void:
 	if int(row.get("turn", -1)) == turn and row.get("action", {}).get("type") == "kiss_player": finish_spoken(id, turn)
 
 func cancel_pending() -> void:
+	if is_instance_valid(bonds) and bonds.has_method("retract_question"):
+		for speaker: String in _player_utterances.keys():
+			bonds.retract_question(speaker, str(_player_utterances[speaker].get("offer_id","")))
+	_reply_text.clear()
+	_generated_offer.clear()
+	_heard_offer.clear()
+	_player_utterances.clear()
 	if BOND.DYNAMIC:
 		for list: Array in _bond_staged.values():
 			for staged: Dictionary in list: _report_row(staged, "cancelled", "Speech did not finish")
@@ -406,37 +498,79 @@ func contact_dropped(id: String) -> void:
 
 ## Parse one concrete player utterance against its current offer; never use later ambient text.
 func player_text(id: String, raw: String, short_answer_allowed: bool = true, utterance_id: int = -1) -> void:
+	var actor:Node3D=_actor(id)
+	var label:=id.replace("_"," ")
+	if actor!=null and actor.get("identity")!=null and "display_name" in actor.identity:label=str(actor.identity.display_name)
+	var address:String=INTENT.whitespace(raw).to_lower()
+	var named:bool=address.begins_with(label.to_lower()+", ") or address.begins_with("hey "+label.to_lower()+", ")
+	_utterance_serial+=1
+	var source:Dictionary={"serial":_utterance_serial,"event":utterance_id,"raw":raw,"offer_id":"","personal":short_answer_allowed or named,"actor":_body(id)}
+	_player_utterances[id]=source
+	var heard:Dictionary=_heard_offer.get(id,{})
+	_heard_offer.erase(id)
+	if raw.is_empty() or not source.personal:return
+	if short_answer_allowed:_spoken_with[id]={"body":_body(id),"turn":utterance_id}
+	if short_answer_allowed and is_inside_tree() and not _in_group():
+		var book := REGISTER.find(get_tree())
+		if book != null:
+			var ask := INTENT.normalize(raw,label)
+			book.withdraw(id,ask)
+			if REGISTER.register_words(ask):
+				var key: String = book.invite(id)
+				if not key.is_empty():
+					source.offer_id=key
+					source.kind="outing"
+				return
+	var offer:Dictionary=bonds.pending(id)
+	var heard_now:bool=utterance_id<0 or (heard.get("offer")==offer.get("id") and heard.get("turn")==utterance_id-1 and heard.get("actor")==source.actor)
+	var intent:Dictionary={}
+	# A player's direct choice applies equally to a diary or a classic save.
+	# It does not answer an offer, change a title or assign the pony feelings.
+	if short_answer_allowed and not _in_group():
+		var preference := INTENT.friendship_choice(raw,label)
+		if preference == "friends" and bonds.choose_friendship(id,true):
+			source.answered = true
+			return
+		if preference == "reopen" and bonds.friends_only(id):
+			source.answered = bonds.choose_friendship(id,false)
+			return
 	if BOND.DYNAMIC:
-		# Only noted: that he spoke to her and on which turn. Nothing reads his words.
-		_utterance_serial += 1
-		_player_utterances[id] = {"serial": _utterance_serial, "event": utterance_id, "raw": raw, "offer_id": ""}
-		_lines_since_him[id] = 0
-		_with_him[id] = true
+		_lines_since_him[id]=0
+		_with_him[id]=true
+		# No inference about a request from prose. Only a direct answer
+		# to the one question previously heard can confirm a title.
+		if not heard_now or offer.get("by")!="pony" or "?" in raw:return
+		intent=INTENT.short_reply(INTENT.normalize(raw,label))
+	else:
+		var words:=INTENT.normalize(raw,label)
+		if words.is_empty():return
+		intent=INTENT.parse(raw,label,true)
+		if intent.is_empty() and short_answer_allowed and RULES.FACTS:
+			if RULES.he_asks_out(raw):intent={"type":"offer","kind":"dating","activity":"walk"}
+			elif RULES.he_proposes(raw):intent={"type":"offer","kind":"engagement","activity":"walk"}
+	if intent.is_empty():return
+	if intent.type=="answer":
+		if heard_now and offer.get("by")=="pony":
+			if offer.kind in INTIMATE and intent.accept and not short_answer_allowed and utterance_id>=0:return
+			source.offer_id=str(offer.id)
+			source.answered=bonds.answer(id,offer.id,"player",bool(intent.accept))
+			if source.answered and not intent.accept and offer.kind in ["date","dating"]:
+				bonds.choose_friendship(id,true)
 		return
-	var actor: Node3D = _actor(id)
-	var name_text: String = id.replace("_", " ")
-	if actor != null and actor.get("identity") != null and "display_name" in actor.identity:
-		name_text = str(actor.identity.display_name)
-	var normalized_address: String = INTENT.whitespace(raw).to_lower()
-	var addressed: bool = normalized_address.begins_with(name_text.to_lower() + ", ") or normalized_address.begins_with("hey " + name_text.to_lower() + ", ")
-	var intent: Dictionary = INTENT.parse(raw, name_text, short_answer_allowed or addressed)
-	_utterance_serial += 1
-	var source: Dictionary = {"serial": _utterance_serial, "event": utterance_id, "raw": raw, "offer_id": ""}
-	_player_utterances[id] = source
-	if intent.is_empty(): return
-	var offer: Dictionary = bonds.pending(id)
-	if intent.type == "answer":
-		if not offer.is_empty() and offer.by == "pony":
-			source.offer_id = str(offer.id)
-			bonds.answer(id, offer.id, "player", bool(intent.accept))
-		return
-	var kind: String = str(intent.kind)
-	if kind == "break_up":
-		bonds.break_up(id)
-		return
-	var made: String = bonds.offer(id, kind, "player", str(intent.activity), _home_for_offer(id) if kind == "move_in" else "")
-	source.offer_id = made
-	if made.is_empty() and kind == "dating" and bonds.offer_on_cooldown(id, "dating"): bonds.pestered(id)
+	var kind:String=intent.kind
+	if kind=="break_up":bonds.break_up(id);return
+	if kind in INTIMATE and not short_answer_allowed:return
+	if kind in ["date","dating"] and bonds.friends_only(id) and not bonds.offer_on_cooldown(id,kind):
+		bonds.choose_friendship(id,false)
+	if offer.get("by")=="player" and offer.get("kind")==kind and offer.get("activity")==intent.activity and str(offer.get("place",""))=="" and bonds.has_method("retract_question"):
+		# A repetition is a new turn. An earlier, delayed yes is not its answer.
+		bonds.retract_question(id,str(offer.id))
+	var made:String=bonds.offer(id,kind,"player",str(intent.activity),_home_for_offer(id) if kind=="move_in" else "")
+	if not made.is_empty():
+		source.offer_id=made
+		source.kind=kind
+	elif kind=="dating" and bonds.offer_on_cooldown(id,"dating"):bonds.pestered(id)
+
 
 func _event(event: Dictionary) -> void:
 	if event.kind!="heard_speech" or event.subjects.size()<2: return
@@ -518,6 +652,7 @@ func _boundary(id: String, _level: float, _kind: String) -> void:
 		affection.end(); affection.cancel_afterglow()
 
 func _process(delta: float) -> void:
+	if is_instance_valid(_register) and _register.active:_register.advance(delta)
 	if not is_instance_valid(game) or not is_instance_valid(game.player):
 		for id: String in _kiss_requests.keys(): _finish_kiss_request(id, false, "Player unavailable")
 		return
@@ -541,9 +676,9 @@ func _process(delta: float) -> void:
 		# A spa visit is not time together (SPA_PLAN_2026_10_29.md section 3).
 		if camera != null and actor.global_position.distance_to(camera.global_position) < 5.0 and not bool(actor.get("sleeping")) and not actor.has_meta("spa_client"): bonds.add_together(id, 1.0)
 		_plan_step(id,actor,camera)
-		if _offer_after <= 0.0 and camera != null and actor.global_position.distance_to(camera.global_position) < 4.0 and _free(actor) and bonds.pending(id).is_empty():
+		if _offer_after <= 0.0 and camera != null and actor.global_position.distance_to(camera.global_position) < 4.0 and _free(actor) and _conversation_open(id) and bonds.pending(id).is_empty():
 			var row: Dictionary = bonds.record_for(id)
-			if not young and bonds.ready_to_ask(id) and randf() < .25:
+			if not young and bonds.mutual_interest(id) and bonds.ready_to_ask(id) and randf() < .25:
 				_offer_after = 180.0
 				if _request_generated(id, {"kind": "relationship_offer", "offer_kind": "dating", "activity": "walk"}, func() -> bool: return _offer_valid(id, "dating")):
 					_generated_offer[id] = {"kind": "dating", "activity": "walk", "until": bonds.now() + 90.0}
@@ -551,7 +686,7 @@ func _process(delta: float) -> void:
 				_offer_after = 180.0
 				var activity := roll_outing(str(_last_outing.get(id, "")))
 				_last_outing[id] = activity
-				var kind: String = "date" if not young and bonds.eligible(id, "date") and randf() < .4 else "outing"
+				var kind: String = "date" if not young and bonds.mutual_interest(id) and bonds.eligible(id, "date") and randf() < .4 else "outing"
 				if _request_generated(id, {"kind": "relationship_offer", "offer_kind": kind, "activity": activity}, func() -> bool: return _offer_valid(id, kind)):
 					_generated_offer[id] = {"kind": kind, "activity": activity, "until": bonds.now() + 90.0}
 
@@ -574,6 +709,7 @@ static func roll_outing(last: String) -> String:
 
 ## Eligibility is checked both when exposing the action and again on arrival.
 func can_kiss_player(id: String) -> bool:
+	if bonds!=null and bonds.has_method("friends_only") and bonds.friends_only(id):return false
 	var actor := _actor(id)
 	if BOND.DYNAMIC:
 		# Her own [kiss_player] is never overruled (design section 6); only age stands in code.
@@ -603,7 +739,27 @@ func invite_after_kiss(id: String, serial: int) -> bool:
 	if not requested and int(_after_kiss_intents.get(id, -1)) == serial: _after_kiss_intents.erase(id)
 	return requested
 
+## Coming into range alone does not give the model a turn. Legacy
+## invitations share the same optional interruption budget as company.
+func _conversation_open(id:String,queued:=false)->bool:
+	if not _spoken_with.has(id) or _in_group():return false
+	var d:=_director()
+	if d==null or _spoken_with[id].body!=_body(id):return false
+	var current:Variant=d.get("_turn_id")
+	if current!=null and current!=_spoken_with[id].turn and not queued:return false
+	var people:Variant=d.get("characters")
+	if people is Dictionary and people.has(id):
+		var since:float=people[id].get("chat_last",-1e9)
+		if d.has_method("_now") and float(d._now())-since>90.:return false
+	var service:Node=game.get("companions")
+	if service==null:return true
+	if service.offers.has(id) or service.occupied(id) or service.paired(id) or service.runs.has(id):return false
+	if service.brain==null or service.brain.mode!="full" or service.brain.quiet_requested():return false
+	return queued or service.brain.may_interrupt()
+
+
 func _offer_valid(id: String, kind: String) -> bool:
+	if not _conversation_open(id,true):return false
 	var actor: Node3D = _actor(id)
 	if actor == null or not is_instance_valid(game) or not is_instance_valid(game.player): return false
 	var camera: Camera3D = game._find_camera(game.player)
@@ -613,7 +769,16 @@ func _offer_valid(id: String, kind: String) -> bool:
 func _request_generated(id: String, intent: Dictionary, valid: Callable, finished: Callable = Callable()) -> bool:
 	var director: Node = game.get("director") if is_instance_valid(game) else null
 	if not is_instance_valid(director) or not director.has_method("request_relationship_intent") or not valid.is_valid() or valid.call() != true: return false
-	return director.call("request_relationship_intent", id, intent, valid, finished) == true
+	var counted:bool=intent.kind in ["relationship_offer","bond_ask"]
+	if counted and not _conversation_open(id):return false
+	var guarded_finish:=func()->void:
+		if counted:_spoken_with.erase(id)
+		if finished.is_valid():finished.call()
+	if director.call("request_relationship_intent", id, intent, valid, guarded_finish)!=true:return false
+	if counted:
+		var service:Node=game.get("companions")
+		if service!=null and service.brain!=null:service.brain.count_interrupt()
+	return true == true
 
 func _after_kiss_valid(id: String, serial: int) -> bool:
 	if not can_kiss_player(id) or not is_instance_valid(game):return false
@@ -733,6 +898,9 @@ func _plan_step(id: String, actor: Node3D, camera: Camera3D) -> void:
 		if not lease.is_empty() and not str(lease.token).is_empty() and nav.command_owner==lease.token:
 			nav.stay();nav.command_owner="";nav.wander_enabled=lease.wander
 		_leases.erase(id);return
+	if plan.get("place")==REGISTER.ID and is_inside_tree():
+		var desk:=REGISTER.find(get_tree())
+		if desk!=null and desk.owns_visit(id,plan):return
 	var free := _free(actor)
 	if not RULES.FACTS and not free:
 		if not actor.has_meta("fishing_companion") and not lease.is_empty() and nav.command_owner!=lease.token: _leases.erase(id)
@@ -861,8 +1029,8 @@ func _report_row(row: Dictionary, status: String, why: String) -> void:
 	if is_instance_valid(executor): executor._report(row.action, status, why)
 
 ## Her line finished and he heard it (or, silent, a reply with no words). In this order:
-## (a) answers_him, he_spoke and her feeling dictionary; (b) bonds.replied; (c) her own touch and
-## face; (d) each [friend/heart: STEP, why] to bonds.stand; (e) each [us: KIND, ANSWER] to
+## (a) answers_him, he_spoke and her feeling dictionary; (b) bonds.replied; (c) her own touch
+## (d) each [friend/heart: STEP, why] to bonds.stand; (e) each [us: KIND, ANSWER] to
 ## bonds.step; (f) the staged actions, the three old step actions becoming steps; (g) the reader.
 ## The feeling itself follows through impressions.commit, called by the director after this.
 func _bond_finish(id: String, turn: int, silent: bool) -> void:
@@ -884,7 +1052,6 @@ func _bond_finish(id: String, turn: int, silent: bool) -> void:
 	var listener: String = str(director.get("_listener_id")) if director != null and director.get("_listener_id") != null else "player"
 	var feeling: Dictionary = {}
 	if director != null and director.get("_pending_impression") is Dictionary: feeling = director.get("_pending_impression")
-	var face: String = str(director.get("_pending_face")) if director != null and director.get("_pending_face") != null else ""
 	if listener != "player":
 		# A line to another pony: only her own physical actions run.
 		for row: Dictionary in mine:
@@ -900,6 +1067,8 @@ func _bond_finish(id: String, turn: int, silent: bool) -> void:
 	var answers_him: bool = int(source.get("event", -2)) == turn or int(_contact_turns.get(id, -2)) == turn
 	var since: int = int(_lines_since_him.get(id, -1))
 	var he_spoke: bool = answers_him or (since >= 0 and since <= 2)
+	var personal:bool=source.get("event")==turn and source.get("personal",false) and not str(source.get("raw","")).is_empty()
+	var answered:bool=personal and source.get("answered",false)
 	if answers_him: _lines_since_him[id] = 1
 	elif since >= 0: _lines_since_him[id] = since + 1
 	_contact_open.erase(id)
@@ -913,7 +1082,6 @@ func _bond_finish(id: String, turn: int, silent: bool) -> void:
 		var kind := str(row.action.get("type", ""))
 		if kind == "kiss_player": bonds.fact(id, "her_touch", "kiss")
 		elif kind == "cuddle": bonds.fact(id, "her_touch", "cuddle")
-	if face == WARM_FACE: bonds.fact(id, "face_warm")
 	# (d)
 	var stands: Variant = feeling.get("stand", [])
 	if stands is Array:
@@ -931,10 +1099,16 @@ func _bond_finish(id: String, turn: int, silent: bool) -> void:
 			var kind := _bond_kind(str(said.get("kind", "")))
 			if kind.is_empty(): kind = str(said.get("kind", ""))
 			var terms := _plan_terms(id, turn, str(said.get("extra", "")))
-			bonds.step(id, kind, str(said.get("answer", "")), {"source": "tag", "turn": turn, "he_spoke": he_spoke, "felt": felt,
+			if answered and kind in BOND.ROMANTIC_KINDS:continue
+			if kind in BOND.ROMANTIC_KINDS and _in_group():continue
+			if kind in BOND.ROMANTIC_KINDS and said.get("answer") in ["ask","yes"] and not _spoke_question(id,turn,kind):continue
+			# Touch and the preceding two speech beats are evidence for
+			# her diary alone. Her yes opens a question until he answers.
+			var granted:bool=he_spoke and kind not in BOND.ROMANTIC_KINDS
+			bonds.step(id, kind, str(said.get("answer", "")), {"source": "tag", "turn": turn, "he_spoke": granted, "felt": felt,
 				"activity": str(terms.activity), "place": str(terms.place), "home": _home_for_offer(id) if kind == "move_in" else "", "meet": _meet_set(id, turn)})
 	# (f)
-	var base := {"source": "tag", "turn": turn, "he_spoke": he_spoke, "felt": felt, "activity": "walk", "place": "", "home": "", "meet": _meet_set(id, turn)}
+	var base := {"source": "tag", "turn": turn, "he_spoke": he_spoke, "answered":answered, "felt": felt, "activity": "walk", "place": "", "home": "", "meet": _meet_set(id, turn)}
 	for row: Dictionary in mine:
 		var terms := _plan_terms(id, turn, "")
 		var facts := base.duplicate()
@@ -994,6 +1168,10 @@ func _bond_action(id: String, row: Dictionary, facts: Dictionary) -> void:
 
 func _bond_step(id: String, kind: String, answer: String, facts: Dictionary) -> bool:
 	if kind.is_empty(): return false
+	if kind in BOND.ROMANTIC_KINDS:
+		if facts.get("answered",false) or _in_group():return false
+		if answer in ["ask","yes"] and not _spoke_question(id,int(facts.turn),kind):return false
+		facts.he_spoke=false
 	var result: Variant = bonds.step(id, kind, answer, facts)
 	return result is Dictionary and bool((result as Dictionary).get("ok", false))
 
@@ -1097,7 +1275,7 @@ func _bond_pass() -> void:
 		if camera != null and actor.global_position.distance_to(camera.global_position) < 5.0 and not bool(actor.get("sleeping")) and not actor.has_meta("spa_client"): bonds.add_together(id, 1.0)
 		_plan_step(id, actor, camera)
 		_between(id, actor, camera)
-		if _offer_after <= 0.0 and camera != null and actor.global_position.distance_to(camera.global_position) < 4.0 and _free(actor):
+		if _offer_after <= 0.0 and camera != null and actor.global_position.distance_to(camera.global_position) < 4.0 and _free(actor) and _conversation_open(id):
 			_bond_initiative(id, young)
 	if _offer_after <= 0.0: _offer_after = 30.0
 
@@ -1120,14 +1298,14 @@ func _between(id: String, actor: Node3D, camera: Camera3D) -> void:
 func _bond_initiative(id: String, young: bool) -> void:
 	var standing: Dictionary = bonds.standing(id)
 	if not _may_start(standing): return
-	if not young and bool(standing.get("romance", false)) and str(standing.get("wants_to_ask", "")) == "couple" and randf() < .25:
+	if not young and bonds.mutual_interest(id) and bool(standing.get("romance", false)) and str(standing.get("wants_to_ask", "")) == "couple" and randf() < .25:
 		_offer_after = 180.0
 		_ask_her(id, {"kind": "bond_ask", "step": "couple", "activity": ""})
 	elif BOND.closeness_rank(str(standing.get("closeness", ""))) >= BOND.closeness_rank("friend") and randf() < .12:
 		_offer_after = 180.0
 		var activity := roll_outing(str(_last_outing.get(id, "")))
 		_last_outing[id] = activity
-		var step: String = "date" if not young and bool(standing.get("romance", false)) and bonds.eligible(id, "date") and randf() < .4 else "outing"
+		var step: String = "date" if not young and bonds.mutual_interest(id) and bool(standing.get("romance", false)) and bonds.eligible(id, "date") and randf() < .4 else "outing"
 		_ask_her(id, {"kind": "bond_ask", "step": step, "activity": activity})
 
 func _ask_her(id: String, intent: Dictionary) -> void:
@@ -1145,6 +1323,7 @@ static func _may_start(standing: Dictionary) -> bool:
 	return not (asked is Dictionary and not (asked as Dictionary).is_empty()) and not (plan is Dictionary and not (plan as Dictionary).is_empty())
 
 func _bond_ask_valid(id: String, step: String) -> bool:
+	if not _conversation_open(id,true) or step in BOND.ROMANTIC_KINDS and bonds.friends_only(id):return false
 	var actor: Node3D = _actor(id)
 	if actor == null or not is_instance_valid(game) or not is_instance_valid(game.player): return false
 	var camera: Camera3D = game._find_camera(game.player)

@@ -481,6 +481,40 @@ static func fix_wav_sizes(body: PackedByteArray) -> PackedByteArray:
 	return body
 
 
+## Breeze gives a character key priority over the numeric speaker. An explicit
+## speaker selection must therefore omit the key, even when the pony has both.
+func server_character(profile: Dictionary) -> String:
+	if not can_stream() or not _stream_characters or profile.get("tts_speaker_only", false): return ""
+	var explicit: Variant = profile.get("tts_character_id")
+	var id := (explicit as String).strip_edges() if explicit is String else ""
+	if id.is_empty(): id = str(profile.get("id", ""))
+	return ROUTING.external_voice_id(id)
+
+
+## Extension point shared by live lines, prefetched dialogue and cached reactions.
+## The original profile still identifies the actor in the conversation director.
+func voice_profile(profile: Dictionary) -> Dictionary:
+	return profile
+
+
+## Call with the selected voice profile, including any per-pony override.
+func uses_server_voice(profile: Dictionary) -> bool:
+	if not has_server() or CHATTER.is_ponese_mode(voice_mode): return false
+	var settings: Node = get_tree().root.get_node_or_null("Settings") if is_inside_tree() else null
+	if settings != null and settings.has_method("tts_enabled") and not settings.tts_enabled(): return false
+	if CHATTER.is_ponese_mode(str(profile.get("voice_mode", voice_mode))): return false
+	if provider == "openai" and profile.has("openai_voice"): return true
+	return not CHATTER.use_chatter(profile, voice_mode) or not server_character(profile).is_empty()
+
+
+## Reactions are cached by this voice, so only dialogue may fall back to local speech.
+func synthesize_server_profile(text: String, profile: Dictionary, emotion: String, on_done: Callable) -> bool:
+	_stream_character = server_character(profile)
+	var accepted := synthesize(text, int(profile.get("tts_speaker_id", 31)), emotion, on_done, str(profile.get("openai_voice", "")))
+	_stream_character = ""
+	return accepted
+
+
 ## Identity-aware routing, retaining the legacy synthesize API for callers without profiles.
 func synthesize_profile(text: String, profile: Dictionary, emotion: String, on_done: Callable) -> bool:
 	if busy: return false
@@ -489,18 +523,8 @@ func synthesize_profile(text: String, profile: Dictionary, emotion: String, on_d
 	if spoken_text(text).is_empty():
 		_defer_failure(on_done, "no generated speech to synthesize")
 		return true
-	var settings: Node = get_tree().root.get_node_or_null("Settings") if is_inside_tree() else null
-	var mode := voice_mode
-	if settings != null and settings.has_method("tts_enabled") and not settings.tts_enabled(): mode = "ponese"
-	if not has_server() or CHATTER.is_ponese_mode(mode): return _start_chatter(text, profile, emotion, on_done)
-	# An OpenAI voice name makes any pony voiced, speaker id or not.
-	var openai_voiced := provider == "openai" and profile.has("openai_voice") and not CHATTER.is_ponese_mode(str(profile.get("voice_mode", mode)))
-	# A streaming server with its own voice list voices a pony by profile id, speaker id or not;
-	# a pony set to Ponese in her own profile stays Ponese.
-	var routed := can_stream() and _stream_characters and not str(profile.get("id", "")).is_empty() \
-		and not CHATTER.is_ponese_mode(str(profile.get("voice_mode", mode)))
-	if CHATTER.use_chatter(profile, mode) and not openai_voiced and not routed:
-		return _start_chatter(text, profile, emotion, on_done)
+	profile = voice_profile(profile)
+	if not uses_server_voice(profile): return _start_chatter(text, profile, emotion, on_done)
 	var generation := _generation
 	var finished := func(path: String, error: String) -> void:
 		if generation != _generation or not on_done.is_valid(): return
@@ -508,10 +532,7 @@ func synthesize_profile(text: String, profile: Dictionary, emotion: String, on_d
 			if debug: print("[voice] TTS unavailable (", error.left(80), "); local chatter for ", profile.get("id", "background"))
 			if _start_chatter(text, profile, emotion, on_done): return
 		on_done.call(path, error)
-	_stream_character = ROUTING.external_voice_id(str(profile.get("id", ""))) if routed else ""
-	var accepted := synthesize(text, int(profile.get("tts_speaker_id", 31)), emotion, finished, str(profile.get("openai_voice", "")))
-	_stream_character = ""
-	return accepted or busy
+	return synthesize_server_profile(text, profile, emotion, finished) or busy
 
 func synthesize_ponese(text: String, profile: Dictionary, emotion: String, on_done: Callable) -> bool:
 	return _start_chatter(text, profile, emotion, on_done)
@@ -536,13 +557,31 @@ func _start_chatter(text: String, profile: Dictionary, emotion: String, on_done:
 	var thread := Thread.new()
 	var result: Array = []
 	var variation := _chatter_counter
-	var error := thread.start(func() -> void: result.append(CHATTER.compose(text, bank, emotion, variation)))
+	var path := "%s/chatter_%d_%03d.wav" % [output_dir, get_instance_id(), variation % 40]
+	var error := thread.start(func() -> void: result.append(_compose_clip(text, bank, emotion, variation, path)))
 	if error != OK:
 		_chatter_error.call_deferred(_generation, "chatter worker unavailable")
 		return true
 	_jobs.append({"thread":thread, "result":result, "generation":_generation})
 	set_process(true)
 	return true
+
+
+## On the worker: composes the line and writes its clip and mouth cues. Written by the game's own
+## thread, the clip held the frame for half a millisecond per second of speech.
+static func _compose_clip(text: String, bank: Dictionary, emotion: String, variation: int, path: String) -> Dictionary:
+	var made: Dictionary = CHATTER.compose(text, bank, emotion, variation)
+	if made.has("error"): return made
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = int(made.rate)
+	stream.data = made.pcm
+	if stream.save_to_wav(ProjectSettings.globalize_path(path)) != OK: return {"error": "cannot save chatter WAV"}
+	var cue_file := FileAccess.open(path + ".mouth.json", FileAccess.WRITE)
+	if cue_file == null: return {"error": "cannot save chatter mouth cues"}
+	cue_file.store_string(JSON.stringify({"chatter_version":1, "wav_sha256":FileAccess.get_sha256(path), "mouthCues":made.cues, "wordCues":made.get("word_cues",[])}))
+	cue_file.close()
+	return {"path": path, "bank": made.bank, "build_usec": made.build_usec, "seconds": stream.get_length()}
 
 
 func _process(_delta: float) -> void:
@@ -558,22 +597,8 @@ func _process(_delta: float) -> void:
 		var result: Dictionary = job.result[0]
 		if result.has("error"):
 			done.call("", result.error); continue
-		_counter += 1
-		var path := "%s/chatter_%d_%03d.wav" % [output_dir, get_instance_id(), _counter % 40]
-		var stream := AudioStreamWAV.new()
-		stream.format = AudioStreamWAV.FORMAT_16_BITS
-		stream.mix_rate = int(result.rate)
-		stream.data = result.pcm
-		var saved := stream.save_to_wav(ProjectSettings.globalize_path(path))
-		if saved != OK:
-			done.call("", "cannot save chatter WAV"); continue
-		var cue_file := FileAccess.open(path + ".mouth.json", FileAccess.WRITE)
-		if cue_file == null:
-			done.call("", "cannot save chatter mouth cues"); continue
-		cue_file.store_string(JSON.stringify({"chatter_version":1, "wav_sha256":FileAccess.get_sha256(path), "mouthCues":result.cues, "wordCues":result.get("word_cues",[])}))
-		cue_file.close()
-		if debug: print("[voice] ",result.bank," local composition ",result.build_usec," us, ",stream.get_length()," s")
-		done.call(path, "")
+		if debug: print("[voice] ",result.bank," local composition ",result.build_usec," us, ",result.seconds," s")
+		done.call(str(result.path), "")
 	set_process(not _jobs.is_empty())
 
 

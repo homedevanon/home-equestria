@@ -257,6 +257,8 @@ func _process(delta: float) -> void:
 		for i in w.size():
 			var p: Dictionary = field.presets[i]
 			_biome_target += Vector3(float(p.wind_gain), float(p.forest_gain), float(p.cricket_gain)) * w[i]
+		# On a city in the clouds: open wind, and no leaves or crickets from the land below.
+		_biome_target = _biome_target.lerp(Vector3(1.0, 0.0, 0.0), preload("res://world/sky_place.gd").weight(self, listener.global_position))
 	_biome_gains = _biome_gains.lerp(_biome_target, 1.0 - exp(-delta / 2.0))
 	_season_timer -= delta
 	if _season_timer <= 0.0:
@@ -559,7 +561,7 @@ func play_hoofstep(world_position: Vector3) -> void:
 
 
 func _pony_contact(at: Vector3, source: Node3D) -> void:
-	if source.has_meta(&"express_passenger"): return
+	if source.has_meta(&"express_passenger") or source.has_meta(&"soft_steps"): return
 	if _player_pony != null and _player_pony.get_ref() == source and _seated(): return
 	# Gait feel: a walk lands softer than a trot, a gallop a little louder, and no two hooves
 	# land quite alike (the cue's pitch range varies the rest).

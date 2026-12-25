@@ -10,8 +10,11 @@ const MERGE: Script = preload("res://world/food/food_mesh_merge.gd")
 ## tomato ... it just needs to be pre-made food items"). Preset names stay as the saved stall
 ## keys: "pantry" is now the market's hot-snack stand and "regional" the fair's treat stall.
 ## Removed shelf entries are listed in world/shop/archived_stock.json.
+# Two rows of ready meals. Append a row rather than interleaving copies:
+# every previous menu index is also a durable stock key.
+const MEALS: Array = ["hayburger", "carrot-dog", "hay-fries", "daffodil-daisy-sandwich", "grass-pancakes", "sweet-carrot-pancakes", "spicy-flat-noodle-soup"]
 const PRESETS: Dictionary = {
-	"restaurant": ["hayburger", "carrot-dog", "hay-fries", "daffodil-daisy-sandwich", "grass-pancakes", "sweet-carrot-pancakes", "spicy-flat-noodle-soup"],
+	"restaurant": MEALS + MEALS,
 	"produce": ["red-apple", "green-apple", "carrot", "strawberry", "buttered-corn", "apricot", "orchard-pear"],
 	"loaves": ["bread-loaf"],
 	"bakery": ["cupcake", "apple-fritter", "caramel-apple", "candy-apple", "rainbow-pie"],
@@ -46,6 +49,11 @@ const LEGACY_PRESETS: Dictionary = {
 @export var build_surface: bool = true
 ## Clear space beyond each food's bounds. Narrow counters may use closer columns.
 @export var spacing_margin: Vector2 = Vector2(0.10, 0.18)
+## Optional measured places in the display's frame, for a counter that is partly taken: one slot and
+## one card per portion, and where a customer stands. Empty retains the even grid.
+var slot_transforms: Array[Transform3D] = []
+var card_transforms: Array[Transform3D] = []
+var queue: Array[Vector3] = []
 ## Shop stock is paid by default. Complimentary/player-owned displays opt out explicitly.
 @export var for_sale: bool = true
 ## Main can key snapshot()/restore_stock() by this stable authored location ID.
@@ -85,6 +93,8 @@ func populate() -> void:
 	var count: int = ids.size() * clampi(copies_per_item, 1, 4)
 	var width: int = mini(clampi(columns, 1, 8), count)
 	var rows: int = ceili(float(count) / width)
+	if not slot_transforms.is_empty() and (slot_transforms.size() != count or card_transforms.size() != count):
+		push_error("Food slots must match the portion count: " + display_id); return
 	if build_surface and not _surface_built:
 		_surface_built = true
 		_make_surface(Vector3(width * spacing_x + 0.08, 0.06, rows * spacing_z + 0.08))
@@ -96,6 +106,9 @@ func populate() -> void:
 		var point: Vector3 = Vector3((float(index % width) - (width - 1) * 0.5) * spacing_x, 0.0, (float(index / width) - (rows - 1) * 0.5) * spacing_z)
 		var surface: Transform3D = global_transform.orthonormalized() * Transform3D(Basis.IDENTITY, point)
 		var card_at := surface.translated_local(Vector3(0,.002,spacing_z*.5-.05))
+		if not slot_transforms.is_empty():
+			surface = global_transform.orthonormalized() * slot_transforms[index]
+			card_at = global_transform.orthonormalized() * card_transforms[index]
 		if _taken.has(key):
 			_cards[key] = _make_price_card(id,card_at)
 			TICKET.write(_cards[key],str(CATALOG.definition(id).name)+"\nSold out")
@@ -114,6 +127,21 @@ func populate() -> void:
 			_cards[key] = _make_price_card(id,card_at)
 
 ## Metre footprint including the physical cards; used by authored shop table legs.
+## A standing point in front of the product's public price card.
+## Available even when the shelf is empty. Does not reveal stock.
+func customer_position(product:String)->Vector3:
+	var ids:=selected_ids()
+	var col:=ids.find(product)
+	if col<0:return Vector3.INF
+	if not queue.is_empty() and col<slot_transforms.size():return to_global(TICKET.before(queue,slot_transforms[col].origin.x))
+	var copies:=clampi(copies_per_item,1,4)
+	var width:=mini(clampi(columns,1,8),ids.size()*copies)
+	var x:float=((col*copies)%width-(width-1)*.5)*_spacing(ids).x
+	var facing:=global_basis.z
+	facing.y=0.
+	return global_position+global_basis.x.normalized()*x+facing.normalized()*1.5-Vector3.UP*1.05
+
+
 func surface_size() -> Vector3:
 	var ids: Array[String] = selected_ids()
 	if ids.is_empty():
@@ -168,12 +196,30 @@ func _make_surface(size: Vector3) -> void:
 	add_child(support)
 
 func _on_acquired(key: String) -> void:
+	_sold(key)
+	stock_changed.emit(snapshot())
+
+
+func _sold(key:String)->void:
 	var print_line: Label3D = _cards.get(key)
 	if is_instance_valid(print_line):
 		var id := key.substr(key.find(":")+1)
 		TICKET.write(print_line,str(CATALOG.definition(id).name)+"\nSold out")
 	_taken[key] = true
 	_items.erase(key)
+
+
+## Called synchronously after the owner has committed a checked multi-item
+## transaction. Readers see one consistent update even if the lot was split
+## between two rows. Freeing a visual must not release an unowned item.
+func publish_sale(keys:Array)->void:
+	for key:String in keys:
+		var body:Node=_items.get(key)
+		if is_instance_valid(body):
+			body.set_meta("food_claiming",true)
+			if body.is_in_group("world_food"):body.remove_from_group("world_food")
+			body.queue_free()
+		_sold(key)
 	stock_changed.emit(snapshot())
 
 ## The 06:00 refill (world/shop/shop_world.gd): every sold portion is back on the table.

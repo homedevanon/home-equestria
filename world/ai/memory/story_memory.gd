@@ -67,6 +67,9 @@ var summary_clock := Callable()
 var _summary_started := 0.0
 var _summary_next_at := 0.0
 var _summary_failures := 0
+## Journal rows read at a time while looking for summary work. A call needs a hundred lines or so;
+## reading everything not yet covered held a frame 45 to 100 ms in a world with 9000 such lines.
+const SCAN_ROWS := 250
 ## Halvings of the batch limits after cut-off or failed replies; reset by a complete reply.
 var _summary_shrink := 0
 var _pending_key := ""
@@ -267,8 +270,10 @@ func story_line(row: Dictionary) -> String:
 func _story_batch(max_ponies: int, max_chars: int) -> Dictionary:
 	var start := _covered()
 	var batch := {"lines": [], "ponies": [], "chars": 0, "through": start, "settled": start}
-	var rows := _story_rows(start)
+	var rows := _story_rows(start, SCAN_ROWS)
 	if rows.is_empty(): return batch
+	var left := 4000 - rows.size()
+	var at_row := 0
 	var lines: Array[String] = []
 	var counts: Array[int] = []
 	var repeats: Dictionary = {}
@@ -278,7 +283,16 @@ func _story_batch(max_ponies: int, max_chars: int) -> Dictionary:
 	var place := ""
 	var say_key := ""
 	var used := 0
-	for row: Dictionary in rows:
+	while true:
+		if at_row == rows.size():
+			# The next page, 4000 lines in all as before.
+			if left <= 0: break
+			rows = _story_rows(int(rows[-1].id), mini(SCAN_ROWS, left))
+			if rows.is_empty(): break
+			left -= rows.size()
+			at_row = 0
+		var row: Dictionary = rows[at_row]
+		at_row += 1
 		var id := int(row.id)
 		var witnesses: Array = row.witness_list
 		var fresh: Array = row.fresh
@@ -345,8 +359,9 @@ func needs_summary(trigger_chars := SUMMARY_TRIGGER_CHARS) -> bool:
 	# A rollback (older save loaded) can remove counted lines; ids are then reused.
 	if key != _pending_key or last < _pending_scanned:
 		_pending_key = key; _pending_chars = 0; _pending_scanned = _covered()
-	while _pending_scanned < last:
-		var rows := _story_rows(_pending_scanned, 2000)
+	# The answer is known as soon as enough waits; the rest is counted when it is needed.
+	while _pending_scanned < last and _pending_chars < trigger_chars:
+		var rows := _story_rows(_pending_scanned, SCAN_ROWS)
 		if rows.is_empty(): break
 		for row: Dictionary in rows:
 			if str(row.story) != "": _pending_chars += str(row.story).length() + 30
@@ -360,7 +375,7 @@ func _story_rows(after: int, limit := 4000) -> Array:
 	var rows := store.lines_after(after, limit)
 	if rows.is_empty(): return rows
 	var witnesses_of: Dictionary = {}
-	for w: Dictionary in store._rows("SELECT line, pony FROM witnesses WHERE line > ? AND line <= ?;", [after, int(rows[-1].id)]):
+	for w: Dictionary in store.witnesses_between(after, int(rows[-1].id)):
 		if not witnesses_of.has(int(w.line)): witnesses_of[int(w.line)] = []
 		witnesses_of[int(w.line)].append(str(w.pony))
 	var covered: Dictionary = {}

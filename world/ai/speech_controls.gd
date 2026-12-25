@@ -93,7 +93,7 @@ static func presentation_tag(tag: String) -> bool:
 	if body in EMOTIONS or body in ["hoofraise", "magic", "excited", "wave", "cheer", "point", "shrug", "fire", "eat"]: return true
 	if body in ["hoofraise:left", "hoofraise:right", "wings", "wings:spread", "wings:flutter"]: return true
 	if body.begins_with("face:"):
-		return body.substr(5).strip_edges() in preload("res://world/ai/pony_dialogue_tags.gd").NAMES
+		return preload("res://world/ai/pony_dialogue_tags.gd").valid_face(body.substr(5).strip_edges())
 	return false
 
 static func sanitize(text: String, keep_presentation := false) -> String:

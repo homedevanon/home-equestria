@@ -10,6 +10,8 @@ const HUD_SHADER: Shader = preload("res://world/ui/head_locked_hud.gdshader")
 const QUEST := preload("res://world/performance/quest_profile.gd")
 const CAPTURE_SIZE: int = 1280
 const PLANE_DISTANCE: float = 1.5
+## Longest time one picture of words that did not change is shown (_look()).
+const LOOK_AGAIN_MS: int = 250
 
 var tracked_camera: Camera3D
 var capture_viewport: SubViewport
@@ -22,6 +24,8 @@ var _dirty: bool = true
 var _camera_had_hud_layer: bool = false
 var _closed: bool = false
 var _state_restored: bool = false
+var _looked: Array = [] # What the last picture was taken of.
+var _looked_ms: int = 0
 
 
 static func attach(camera: Camera3D, hud_root: Node3D) -> Node3D:
@@ -116,9 +120,7 @@ func _ready() -> void:
 	add_child(overlay)
 	# Keep layer culling: ignore_culling also bypasses the capture camera's mask,
 	# feeding this texture back into itself and retaining hidden/old HUD pixels.
-	get_tree().node_added.connect(_on_node_added)
-	get_tree().node_removed.connect(_on_node_removed)
-	RenderingServer.frame_pre_draw.connect(_sync_capture)
+	RenderingServer.frame_pre_draw.connect(_before_draw)
 	_sync_capture()
 
 
@@ -135,23 +137,73 @@ func _process(_delta: float) -> void:
 	if _roots.is_empty():
 		_close()
 		return
-	if QUEST.cut(&"hud_idle"): _idle_check()
 	_sync_capture()
 
 
-## Standalone Quest: with nothing to show (the usual state: the voice mark shows only while a
-## button is held), the capture stops and the full-view overlay quad is not drawn. The capture
-## was a 1280 px 4x MSAA render pass every frame, and the quad a blended full-view layer.
+## The last moment before the frame is drawn: every word, colour and place of it is set. The few
+## nodes under the roots are looked through here. A signal of the whole tree told of each node that
+## came or went anywhere before, thousands in a moment when a town or a pony loads.
+func _before_draw() -> void:
+	if _closed or not is_instance_valid(tracked_camera) or not tracked_camera.is_inside_tree(): return
+	_dirty = true
+	_sync_capture()
+	if QUEST.active() and not QUEST.cut(&"hud_idle"): return
+	_idle_check()
+
+
+## With nothing to show the capture stops and the full-view overlay quad is not drawn. The capture is
+## a 1280 px 4x MSAA pass that also goes through the whole world for its few words (and the sun's
+## shadows), and the quad a blended full-view layer. Words move with the head, so their picture stays
+## right until one of them changes: the number of frames per second shows at all times and changes
+## four times a second, not ninety.
 func _idle_check() -> void:
+	var look: Array = []
+	var live := false
 	var shown := false
 	for entry: Dictionary in _geometry.values():
 		var visual: GeometryInstance3D = (entry["reference"] as WeakRef).get_ref() as GeometryInstance3D
-		if visual != null and visual.is_visible_in_tree():
-			shown = true
+		if visual == null or not visual.is_visible_in_tree(): continue
+		shown = true
+		if not _look(visual, look):
+			live = true
 			break
-	if shown == overlay.visible: return
-	overlay.visible = shown
-	capture_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED
+	if overlay.visible != shown: overlay.visible = shown
+	if not shown or live:
+		_looked.clear()
+		var mode := SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED
+		if capture_viewport.render_target_update_mode != mode: capture_viewport.render_target_update_mode = mode
+		return
+	look.append_array([tracked_camera.h_offset, tracked_camera.v_offset, capture_viewport.world_3d])
+	var now := Time.get_ticks_msec()
+	if look == _looked and now - _looked_ms < LOOK_AGAIN_MS: return
+	_looked = look
+	_looked_ms = now
+	capture_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## Adds all that this label or picture looks like to `look`. False for anything that can change
+## without a word here (a film or a page in a viewport, a shader, light): that is taken each frame.
+func _look(visual: GeometryInstance3D, look: Array) -> bool:
+	if visual.material_override != null or visual.material_overlay != null: return false
+	look.append(visual.transparency)
+	if visual is Label3D:
+		var words: Label3D = visual
+		if words.shaded: return false
+		look.append_array([words.text, words.modulate, words.outline_modulate, words.font, words.font_size, words.outline_size,
+			words.pixel_size, words.offset, words.width, words.horizontal_alignment, words.vertical_alignment, words.autowrap_mode, words.line_spacing])
+	elif visual is Sprite3D:
+		var picture: Sprite3D = visual
+		if picture.shaded or picture.texture is ViewportTexture or picture.texture is AnimatedTexture: return false
+		look.append_array([picture.texture, picture.modulate, picture.pixel_size, picture.offset, picture.centered, picture.flip_h, picture.flip_v,
+			picture.frame, picture.hframes, picture.vframes, picture.region_enabled, picture.region_rect])
+	else: return false
+	# Its place against the head, step by step. World positions carry the head's own movement.
+	var node: Node3D = visual
+	while node != tracked_camera:
+		if node == null or node.top_level: return false
+		look.append(node.transform)
+		node = node.get_parent_node_3d()
+	return true
 
 
 func _sync_capture() -> void:
@@ -168,20 +220,6 @@ func _sync_capture() -> void:
 	capture_camera.global_transform = tracked_camera.global_transform
 	capture_camera.h_offset = tracked_camera.h_offset
 	capture_camera.v_offset = tracked_camera.v_offset
-
-
-func _on_node_added(node: Node) -> void:
-	for reference: WeakRef in _roots.values():
-		var root: Node = reference.get_ref() as Node
-		if root != null and (root == node or root.is_ancestor_of(node)):
-			_dirty = true
-			return
-
-
-func _on_node_removed(node: Node) -> void:
-	var instance_id: int = node.get_instance_id()
-	if _roots.has(instance_id) or _geometry.has(instance_id):
-		_dirty = true
 
 
 func _refresh_geometry() -> void:
@@ -248,10 +286,6 @@ func _restore_state() -> void:
 
 func _exit_tree() -> void:
 	_closed = true
-	if RenderingServer.frame_pre_draw.is_connected(_sync_capture):
-		RenderingServer.frame_pre_draw.disconnect(_sync_capture)
-	if get_tree().node_added.is_connected(_on_node_added):
-		get_tree().node_added.disconnect(_on_node_added)
-	if get_tree().node_removed.is_connected(_on_node_removed):
-		get_tree().node_removed.disconnect(_on_node_removed)
+	if RenderingServer.frame_pre_draw.is_connected(_before_draw):
+		RenderingServer.frame_pre_draw.disconnect(_before_draw)
 	_restore_state()

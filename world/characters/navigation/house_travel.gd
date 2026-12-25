@@ -39,6 +39,9 @@ static var STOREY_AWARE_APPROACH:=true
 ## obstructed") takes the departure step aside instead of the route. Rollback: STALLED_STEP_ASIDE = false.
 static var STALLED_STEP_ASIDE:=true
 const STALL_SECONDS:=3.0
+# At a shop with exterior stairs wait for *this approach*. A customer
+# across the square does not own the steps while her grid is loading.
+const QUEUE_FROM_TOE:=3.6
 ## 2026-11-19 (same card, tools/interiors_nav/test_upstairs_exit.gd --pace=trot --trace): at the
 ## boutique stair foot the native steering turns her round toward the door by a stepping turn and
 ## keeps the side it chose for the whole reversal; the motor refused that side (a hoof over the
@@ -98,6 +101,9 @@ var _escape_goal:=Vector3.INF
 var _escape_retry_at:=0
 var _peer_retry_at:=0
 var _yielding_peer:WeakRef
+var _advance_point := Vector3.INF
+var _advance_gap := INF
+var _advance_delay := 0.0
 ## The door-opening gesture plays once per door leg (UnicornMagic handle glow or a raised hoof).
 var gestured:=false
 var waiting_for_ticket := false
@@ -113,6 +119,8 @@ func clear(pony:Node) -> void:
 	# Unloading residents are cleared after leaving the tree; there is no house to find then.
 	if is_instance_valid(pony) and pony.is_inside_tree():pony.set_meta(&"house_navigation",here(pony)!=null)
 	last_progress=Vector3.INF;blocked_seconds=0
+	_advance_point=Vector3.INF
+	_advance_delay=0.
 	_escape_goal=Vector3.INF;_escape_retry_at=0
 	_turn_step=Vector3.INF;_turn_step_retry_at=0;_turn_steps=0
 	_yielding_peer=null
@@ -132,9 +140,12 @@ static var _houses_generation:=0
 ## The houses of `tree`, fetched once per physics frame (or at once when their number changes).
 static func houses(tree:SceneTree) -> Array:
 	var frame:=Engine.get_physics_frames()
-	if frame!=_houses_frame or tree!=_houses_tree or tree.get_node_count_in_group(&"house_interiors")!=_houses.size():
+	if frame!=_houses_frame or tree!=_houses_tree or tree.get_node_count_in_group(&"house_interiors")+tree.get_node_count_in_group(&"public_passages")!=_houses.size():
 		_houses_frame=frame
 		var now:Array=tree.get_nodes_in_group(&"house_interiors")
+		# A furnished public room exposes an entrance but cannot be
+		# offered as a residence or inserted twice into the place index.
+		now.append_array(tree.get_nodes_in_group(&"public_passages"))
 		if tree!=_houses_tree or now!=_houses:
 			_houses_tree=tree;_houses=now;_houses_generation+=1
 	return _houses
@@ -154,6 +165,7 @@ var _here_at:=Vector3.INF
 var _here_clear:=0.0
 var _here_generation:=-1
 var _here_near:Array=[]
+var _ramps:Array[Node3D]=[]
 func here(pony:Node3D) -> Node3D:
 	return _nearby(houses(pony.get_tree()),pony.global_position)
 ## A close follow target can use the same reach test as the pony. If the
@@ -166,10 +178,13 @@ func same_house(pony:Node3D,leader:Node3D) -> bool:
 func _nearby(list:Array,at:Vector3) -> Node3D:
 	if _here_generation!=_houses_generation or not (at.distance_squared_to(_here_at)<_here_clear*_here_clear):
 		_here_near.clear()
+		_ramps.clear()
 		var clear:=INF
 		for house:Node3D in list:
 			var gap:=(house.global_position-at).length()-sqrt(house._reach_squared())
-			if gap<=HERE_NEAR:_here_near.append(house)
+			if gap<=HERE_NEAR:
+				_here_near.append(house)
+				if house.has_method("on_passage"):_ramps.append(house)
 			else:clear=minf(clear,gap)
 		# A centimetre short of the true margin covers rounding in the square roots.
 		_here_at=at;_here_clear=clear-.01;_here_generation=_houses_generation
@@ -203,6 +218,74 @@ func update(nav:Node) -> bool:
 	var list:=houses(pony.get_tree())
 	var from:=_nearby(list,pony.global_position)
 	var to:=_goal_in(list,nav._live_goal)
+	if from==null and not active() and pony.has_meta(&"porch_approach"):
+		var porch:Dictionary=pony.get_meta(&"porch_approach")
+		var landing:Node3D=porch.room.get_ref()
+		if is_instance_valid(landing) and nav.command_owner==porch.key and nav._live_goal.is_equal_approx(porch.goal):
+			var distance:=horizontal(pony.global_position,porch.base)
+			var leaf:Node=landing.door()
+			if is_instance_valid(leaf) and leaf.has_method("queue_passage") and (distance<=QUEUE_FROM_TOE or porch.has("queued")):
+				var admission:Dictionary=leaf.queue_passage(pony,true,porch.base,landing.inside(),landing)
+				porch.queued=weakref(leaf)
+				if not admission.is_empty() and not admission.get("admitted",false):
+					var wait_at:Vector3=admission.get("wait",Vector3.INF)
+					porch.waiting=true
+					if not wait_at.is_finite() or (horizontal(pony.global_position,wait_at)<.35 and absf(pony.global_position.y-wait_at.y)<.3):
+						nav._halt()
+						nav.state=nav.State.WAITING
+						nav.reason="Waiting beside doorway"
+						return true
+					if goal.distance_to(wait_at)>.05:set_goal(nav,wait_at)
+					return false
+			if not porch.has("started") or porch.has("waiting"):
+				porch.started=true
+				porch.erase("waiting")
+				porch.erase("climbing")
+				set_goal(nav,porch.base)
+			var near:=distance<1.11 and absf(pony.global_position.y-porch.base.y)<.9
+			if near or landing.on_passage(pony.global_position):
+				# The queue protects the steps. It never grants entry or
+				# opens the door. Approach still checks distance and sight.
+				pony.set_meta(&"house_navigation",true)
+				if not porch.has("climbing"):
+					porch.climbing=true
+					nav._cancel_queries()
+					nav.path.clear()
+				walk(nav,porch.goal,null,Vector3.INF,porch.base)
+				return true
+	if from==null and not active() and not _ramps.is_empty():
+		# A new command can arrive between either pair of endpoints.
+		# Keep the normal door grant and contact checks. Don't make a
+		# body already on the ramp go to the start of the queue first.
+		for shop:Node3D in _ramps:
+			if not shop.on_passage(pony.global_position) or not shop.fits(pony.profile):continue
+			var inward:=shop==to or (to!=null and _connected_route(shop,to)!=null)
+			# The player may be beside her for a few frames between
+			# the door approach and a follow inside. Do not request
+			# an outbound crossing just because a side slot is outside.
+			if pony.has_meta(&"porch_approach"):
+				var approach:Dictionary=pony.get_meta(&"porch_approach")
+				if approach.has("handoff") and approach.room.get_ref()==shop and approach.handoff==nav.command_owner:
+					if not inward and to==null:
+						nav._halt()
+						nav.state=nav.State.WAITING
+						nav.reason="Waiting for the leader on the steps"
+						return true
+					if inward:approach.entering=true
+			if inward and not shop.request_visit(pony):
+				nav._fail("Bakery is busy; choose another stop")
+				return true
+			if inward and pony.has_meta(&"porch_approach"):
+				var leg:Dictionary=pony.get_meta(&"porch_approach")
+				if leg.has("entering"):leg.transferred=true
+			home=shop
+			entering=inward
+			phase=Phase.OPEN
+			nav._cancel_queries()
+			nav.path.clear()
+			if is_instance_valid(home.door()) and home.door().has_method("queue_passage"):
+				home.door().queue_passage(pony,entering,home.outside(),home.inside(),home)
+			break
 	if from==null and (not active() or (entering and phase==Phase.APPROACH)):
 		var journey:bool=nav._journey_goal.is_finite()
 		if sky_trip(nav,to):pony.set_meta(&"house_navigation",false);return true
@@ -211,7 +294,7 @@ func update(nav:Node) -> bool:
 	pony.set_meta(&"house_navigation",from!=null or (active() and phase!=Phase.APPROACH))
 	var on_loft_route := from!=null and (from.has_meta(&"cottage_stairs") or from.is_in_group(&"capital_addresses"))
 	if on_loft_route!=pony.get_meta(&"loft_route",false): pony.set_meta(&"loft_route",on_loft_route)
-	if active() and entering and to!=home and phase!=Phase.CROSS:clear(pony)
+	if active() and entering and to!=home and phase!=Phase.CROSS and _connected_route(home,to)==null:clear(pony)
 	if not active():
 		# Distinct indoor addresses can share an authored internal connection (the
 		# bakery and its tower bedroom). Finish any owned doorway CROSS first, then
@@ -249,7 +332,8 @@ func update(nav:Node) -> bool:
 		clear(pony);nav._fail("Bakery is busy; choose another stop");return true
 	# QUEUE_ON_DOOR_FLOOR: a pony leaving from an upper floor joins the door's queue on arrival
 	# downstairs, not from her bedroom, so the first one down goes out first.
-	if phase==Phase.APPROACH and (entering or not QUEUE_ON_DOOR_FLOOR or absf(pony.global_position.y-home.inside().y)<.9):
+	var near_queue:=not entering or waiting_for_ticket or not home.has_method("on_passage") or horizontal(pony.global_position,home.outside())<=QUEUE_FROM_TOE
+	if phase==Phase.APPROACH and near_queue and (entering or not QUEUE_ON_DOOR_FLOOR or absf(pony.global_position.y-home.inside().y)<.9):
 		var door:Node=home.door()
 		if is_instance_valid(door) and door.has_method("queue_passage"):
 			var ticket:Dictionary=door.queue_passage(pony,entering,home.outside(),home.inside(),home)
@@ -389,6 +473,20 @@ func walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.INF,line
 ## follower and motor (one movement writer): a two-point corridor from where she stands, resent
 ## only when the authored point moves. Collision, support and neighbour checks stay live; the
 ## walk grid's erosion does not apply to these hand-placed lines.
+## Measuring movement alone rewards circling. Track the best remaining
+## distance to a single local bend. Only the existing bounded peer query
+## may ask for space. The motor and the room still own the whole route.
+func _circling(at: Vector3, bend: Vector3, dt: float) -> bool:
+	var gap := at.distance_to(bend)
+	if not _advance_point.is_finite() or _advance_point.distance_squared_to(bend)>.0064 or gap<_advance_gap-.08:
+		_advance_point=bend
+		_advance_gap=gap
+		_advance_delay=0.
+		return false
+	_advance_delay+=dt
+	return _advance_delay>.7
+
+
 func native_walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.INF,line_from:=Vector3.INF) -> void:
 	var pony:Node3D=nav.pony
 	if _yielding_peer!=null:
@@ -413,6 +511,14 @@ func native_walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.I
 		var along:=Vector3(destination.x-line_from.x,0,destination.z-line_from.z)
 		var t:=clampf(Vector3(pony.global_position.x-line_from.x,0,pony.global_position.z-line_from.z).dot(along)/maxf(along.length_squared(),1e-6),0.0,1.0)
 		var join:=line_from.lerp(destination,minf(1.0,t+.3/maxf(along.length(),.01)))
+		if active() and entering and home.has_method("on_passage") and home.on_passage(pony.global_position):
+			# On a rising entrance the threshold has already reached
+			# floor height. Rejoin on the flat landing. A waypoint
+			# 30 cm ahead can otherwise lie below the actual stair
+			# and ask for a sharp cross-slope turn from a standstill.
+			var opening:Vector3=home.to_global(home.doorway)
+			var flat:=opening+along.normalized()*-.31
+			if (flat-join).dot(along)>0.:join=flat
 		if horizontal(join,destination)>.05 and horizontal(pony.global_position,join)>.05:points.append(join)
 		points.append(destination)
 	else:points.append(destination)
@@ -433,7 +539,8 @@ func native_walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.I
 		if aside.is_finite():points=PackedVector3Array([pony.global_position,aside])
 	else:
 		_escape_goal=Vector3.INF
-	if house!=null and final.is_finite() and (blocked_seconds>.35 or (NEIGHBOUR_YIELD_REQUEST and str(nav.get(&"_native_wait")) in HELD_BY_PONY)):
+	var circling:=house!=null and final.is_finite() and points.size()>=2 and _circling(pony.global_position,points[1],tick_time(nav))
+	if house!=null and final.is_finite() and (blocked_seconds>.35 or (NEIGHBOUR_YIELD_REQUEST and (circling or str(nav.get(&"_native_wait")) in HELD_BY_PONY))):
 		_request_peer_yield(nav,house,_along(points,2.0) if NEIGHBOUR_YIELD_REQUEST and points.size()>=2 else final)
 	if points.size()<2 or horizontal(pony.global_position,points[-1])<.05:
 		nav._halt();nav.state=nav.State.WAITING;nav.reason="Walking inside / through house doorway";return
@@ -447,6 +554,10 @@ func native_walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.I
 	if changed:
 		nav.path=points;nav._path_serial+=1
 	nav._native_authored=true;nav._native_speed_cap=1.2;nav._needs_path=false
+	if nav.indoor_yield.goal.is_finite():
+		# This short leg cannot emit arrival for the original command.
+		# Ease off before its endpoint so momentum does not carry it past.
+		nav._native_speed_cap=minf(1.2,maxf(.12,horizontal(pony.global_position,nav.indoor_yield.goal)*1.25))
 	nav._native_tick(tick_time(nav))
 	nav.state=nav.State.MOVING;nav.reason="Walking inside / through house doorway";nav._stuck_time=0
 static func _waypoint(house:Node3D,pony:Node3D,from:Vector3,to:Vector3) -> Vector3:
@@ -610,9 +721,23 @@ func fly_off(nav:Node,left:Node3D) -> bool:
 	return true
 
 ## Bounded neighbourhood query only after a blocked room route, never a scene scan.
+## A table approach can finish at an alternative point before
+## native_walk gets a chance to request a step. Keep this exact seat
+## until a willing neighbour finishes, without issuing her a trip.
+func ask_for_room(nav:Node,at:Vector3)->Node:
+	if not nav.native_follow or nav._has_target or not nav.arrival_alternative or not at.is_finite():return null
+	var room:=here(nav.pony)
+	if not is_instance_valid(room) or not room.contains(at) or nav.pony.global_position.distance_to(at)>2.6:return null
+	_request_peer_yield(nav,room,at)
+	if _yielding_peer==null:return null
+	var peer:Node=_yielding_peer.get_ref()
+	if not is_instance_valid(peer) or not peer.indoor_yield.goal.is_finite():return null
+	if peer.indoor_yield.requester_ref==null or peer.indoor_yield.requester_ref.get_ref()!=nav:return null
+	return peer
+
 func _request_peer_yield(nav:Node,house:Node3D,final:Vector3) -> void:
 	var now:=Time.get_ticks_msec()
-	if now<_peer_retry_at or not house.has_method("local_waypoint_for"):return
+	if now<_peer_retry_at or not (house.has_method("local_waypoint_for") or house.has_method("local_waypoint")):return
 	_peer_retry_at=now+1000
 	var pony:CharacterBody3D=nav.pony
 	var query:=PhysicsShapeQueryParameters3D.new()

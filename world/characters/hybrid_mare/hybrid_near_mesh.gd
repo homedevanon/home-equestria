@@ -129,17 +129,28 @@ static func request(pony: Node) -> Variant:
 		return cache[k]
 	if _pending.has(k):
 		var pending: Dictionary = _pending[k]
-		if not WorkerThreadPool.is_task_completed(pending.task):
+		if not WorkerThreadPool.is_task_completed(pending.task) or not _room():
 			return null
 		WorkerThreadPool.wait_for_task_completion(pending.task)
 		_pending.erase(k)
 		cache[k] = _assemble(pending.job)
 		return cache[k]
+	if not _room():
+		return null
 	preload("res://world/debug/hitch_monitor.gd").mark("near mesh gather " + k)
 	var job := _gather(pony)
 	var task := WorkerThreadPool.add_task(_build.bind(job), false, "Near mesh " + k)
 	_pending[k] = {"task": task, "job": job}
 	return null
+
+
+## One main-thread step (a gather, about 9 ms, or an assembly, about 8) a frame in play, shared with the
+## far mesh's steps: several ponies who came close in the same quarter second did all of theirs in one
+## frame. Until her turn a pony shows her rig meshes, the same picture in more draws. Behind the loading
+## cover as before, all at once. Asked by path: hybrid_far_mesh.gd preloads this script.
+static func _room() -> bool:
+	var far: GDScript = load("res://world/characters/hybrid_mare/hybrid_far_mesh.gd")
+	return far.steps_per_frame > 1 or far._take_step()
 
 
 ## Synchronous build (tools, tests); also fills the cache.
@@ -262,6 +273,14 @@ static func _gather(pony: Node) -> Dictionary:
 	return job
 
 
+## The skeleton a rig mesh follows, also while she hides it and has taken its path away
+## (hybrid_mare.gd _park_rig_mesh). A pony seen far away first has the hidden half of her hair parked
+## when she comes close. It was left out of her merged hair for the whole session: past 12 m the merged
+## mane and tail were drawn together with their own LOD1 copies, or the hair was never merged at all.
+static func _follows(mi: MeshInstance3D) -> Node:
+	return mi.get_node_or_null(mi.get_meta(&"parked_skeleton", mi.skeleton))
+
+
 ## The Skin most rig meshes of this skeleton use (they normally all share the import's one).
 static func _common_skin(variants: Dictionary, skeleton: Skeleton3D) -> Skin:
 	var counts := {}
@@ -269,7 +288,7 @@ static func _common_skin(variants: Dictionary, skeleton: Skeleton3D) -> Skin:
 	for vname in variants:
 		for mi in variants[vname]:
 			var m := mi as MeshInstance3D
-			if m.skin == null or m.get_node_or_null(m.skeleton) != skeleton:
+			if m.skin == null or _follows(m) != skeleton:
 				continue
 			counts[m.skin] = int(counts.get(m.skin, 0)) + 1
 			if best == null or counts[m.skin] > counts[best]:
@@ -288,7 +307,7 @@ static func _candidate(pony: Node, mi: MeshInstance3D, skeleton: Skeleton3D, ski
 		return {}
 	var blend_names := PackedStringArray()
 	for bi in mesh.get_blend_shape_count(): blend_names.append(String(mesh.get_blend_shape_name(bi)))
-	if mi.skin != skin or mi.get_node_or_null(mi.skeleton) != skeleton:
+	if mi.skin != skin or _follows(mi) != skeleton:
 		return {}
 	if not (skeleton.global_transform.affine_inverse() * mi.global_transform).is_equal_approx(Transform3D.IDENTITY):
 		return {}
@@ -326,6 +345,11 @@ static func _candidate(pony: Node, mi: MeshInstance3D, skeleton: Skeleton3D, ski
 	for s in surfaces:
 		var raw: Dictionary = stored[s.si] if s.si < stored.size() else {}
 		s["arrays"] = SOURCES.arrays(mesh, s.si)
+		# Readback may be unavailable on the dummy driver or while a
+		# custom mesh is rebuilt. Never hide the source rig in that case.
+		var arrays:Array=s.arrays
+		if arrays.size()!=Mesh.ARRAY_MAX or not arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array or arrays[Mesh.ARRAY_VERTEX].size()!=counts[s.si] or counts[s.si]<=0:
+			return {}
 		s["lods"] = _lods(raw)
 		s["normals"] = _normal_stream(raw)
 		if not blend_names.is_empty():

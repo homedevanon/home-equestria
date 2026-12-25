@@ -6,5 +6,5 @@ extends "res://world/life/day/actions/go_to.gd"
 const WORLD := preload("res://world/life/day/actions/seasonal/season_world.gd")
 
 func start(ctx: Dictionary) -> bool:
-	if not WORLD.sunny(ctx.tree): return false
+	if not WORLD.sunny(ctx.tree, ctx.actor.global_position): return false
 	return super.start(ctx)

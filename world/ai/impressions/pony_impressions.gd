@@ -146,6 +146,7 @@ func commit(id:String,raw:Dictionary,event_id:String):
 	# No romance with fillies or with a young player, whatever the model tags.
 	var bonds:Variant=context.get("player_bonds")
 	if data.has("romance") and is_instance_valid(bonds) and not bonds.eligible_for_romance(id):data.erase("romance")
+	if int(data.get("romance",0))>0 and is_instance_valid(bonds) and bonds.has_method("friends_only") and bonds.friends_only(id):data.erase("romance")
 	# Why it moved, for the profile: a game fact names itself (player_bonds.gd love_fact), else the source.
 	var why:=str(raw.get("why","")) if raw.get("why") is String else ""
 	if why.is_empty():why=_source(event_id)

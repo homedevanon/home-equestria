@@ -66,6 +66,7 @@ func accepted_ids() -> Array[String]:
 	return _ingredients.duplicate()
 
 func can_accept(ui: Node, item: RigidBody3D) -> bool:
+	if has_meta(&"companion_pan"): return false
 	if not is_instance_valid(item) or not item.has_meta("token"): return false
 	bind(ui)
 	var loan: Dictionary = ui.inventory.loans.get(str(item.get_meta("token")), {})
@@ -102,7 +103,7 @@ func deposit(ui: Node, side: String) -> bool:
 
 func book_available(ui: Node) -> bool:
 	bind(ui)
-	return not heat and _ingredients.is_empty()
+	return not has_meta(&"companion_pan") and not heat and _ingredients.is_empty()
 
 func recipe_heat(on: bool) -> void:
 	# Album cooking never alters the checkpoint of a physical recipe.
@@ -112,10 +113,14 @@ func recipe_heat(on: bool) -> void:
 
 func can_heat(ui: Node) -> bool:
 	bind(ui)
-	return not _recipe.is_empty()
+	if has_meta("shared_knob"): return true
+	return not has_meta("companion_pan") and not _recipe.is_empty()
 
 func toggle(ui: Node) -> bool:
 	bind(ui)
+	if has_meta("shared_knob"):
+		var handler: Callable=get_meta("shared_knob")
+		return handler.is_valid() and handler.call(self,ui)
 	if not can_heat(ui): return false
 	var desired := not heat
 	if not STATE.save_heat(ui.inventory, station_id, desired, elapsed):
@@ -152,22 +157,35 @@ func _finish(recipe: Dictionary) -> void:
 	var active: Array[String] = STATE.tokens(inventory_ui.inventory, station_id)
 	if active.is_empty(): return
 	var token: String = active[0]
-	var scene: PackedScene = CATALOG.scene(str(recipe.output))
-	if scene == null: _stop_failed(); return
-	var visual := scene.instantiate() as Node3D
-	if visual == null or (visual.has_method("prepare") and not visual.prepare()):
-		if visual != null: visual.free()
-		_stop_failed(); return
-	# Preparing the retained body can fail without consuming a single ingredient.
-	var output: RigidBody3D = inventory_ui._make_item(token, str(recipe.output), visual)
-	var pose := pan.global_transform.orthonormalized()
-	pose.origin += pose.basis.y * (.027 + FOOD.rest_height(str(recipe.output), pose.basis))
-	output.global_transform = pose; output.hide()
+	var output:=prepare_output(token,recipe)
+	if output==null: _stop_failed(); return
+	var pose:=output.global_transform
 	_saving = true
 	var committed := STATE.finish(inventory_ui.inventory, station_id, token, pose)
 	_saving = false
 	if not committed:
 		output.queue_free(); _stop_failed(); return
+	publish_output(active,token,output)
+	# Stations adapter (world/mechanics/stations/stations.gd, row home_cooker): the "made" fact only.
+	STATIONS.note(self, "home_cooker", "player", [str(recipe.output)])
+
+func prepare_output(token: String, recipe: Dictionary) -> RigidBody3D:
+	var scene: PackedScene = CATALOG.scene(str(recipe.output))
+	if scene == null: return null
+	var visual := scene.instantiate() as Node3D
+	if visual == null or (visual.has_method("prepare") and not visual.prepare()):
+		if visual != null: visual.free()
+		return null
+	# Preparing the retained body can fail without consuming a single ingredient.
+	var output: RigidBody3D = inventory_ui._make_item(token, str(recipe.output), visual)
+	var pose := pan.global_transform.orthonormalized()
+	pose.origin += pose.basis.y * (.027 + FOOD.rest_height(str(recipe.output), pose.basis))
+	output.global_transform = pose; output.hide()
+	output.collision_layer=0
+	return output
+
+func publish_output(active: Array[String], token: String, output: RigidBody3D) -> void:
+	output.collision_layer=1<<17
 	for old_token: String in active:
 		var old: Variant = inventory_ui.loose.get(old_token)
 		inventory_ui.loose.erase(old_token)
@@ -178,12 +196,17 @@ func _finish(recipe: Dictionary) -> void:
 	inventory_ui._refresh_holding()
 	_stop_heat_audio()
 	SFX.play_at(self, "prop_cook_finish", pan.global_position)
-	# Stations adapter (world/mechanics/stations/stations.gd, row home_cooker): the "made" fact only.
-	STATIONS.note(self, "home_cooker", "player", [str(recipe.output)])
 
 func _stop_failed() -> void:
 	heat = false; _failed = true; set_process(false)
 	_stop_heat_audio()
+
+func shared_timer(seconds: float) -> void:
+	if not is_instance_valid(status) or not has_meta("companion_pan"):return
+	var tile:=6+clampi(ceili(seconds),0,25)
+	if tile==_timer_tile:return
+	_timer_tile=tile
+	(status.material_override as StandardMaterial3D).uv1_offset=Vector3(float(tile%4)*.25,float(tile/4)*.125,0)
 
 func _update_visuals() -> void:
 	if is_instance_valid(heat_visual): heat_visual.visible = heat

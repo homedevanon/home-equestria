@@ -28,6 +28,9 @@ const TRIBES := {"purple_smart": "alicorn", "blue_fast": "pegasus", "charity": "
 ## pony_identity.gd Race, in its order.
 const IDENTITY_TRIBES := ["earth", "pegasus", "unicorn", "alicorn"]
 static var _identities: Dictionary = {}
+## The city on the clouds (world/cloudsdale) holds only ponies with wings.
+const SKY = preload("res://world/cloudsdale/sky_day.gd")
+const SKY_MANIFEST := "res://world/cloudsdale/manifest.json"
 
 var world_dir := ""
 var population_path := ""
@@ -60,9 +63,11 @@ func _reload() -> void:
 static func empty() -> Dictionary:
 	return {"version": 1, "not_spawned": [], "homes": {}, "preset": ""}
 
-## The side file, cleaned: {} when it is missing or not a version 1 choices file.
+## The side file, cleaned: {} when it is missing or not a version 1 choices file. Its previous copy
+## counts when the file itself is lost or damaged.
 static func read(path: String) -> Dictionary:
 	var data: Variant = SAVE_FILE.parse(path, 1 << 20)
+	if data == null: data = SAVE_FILE.parse(path + ".previous", 1 << 20)
 	if not data is Dictionary or int((data as Dictionary).get("version", 0)) != 1: return {}
 	var out := empty()
 	var gone: Variant = (data as Dictionary).get("not_spawned", [])
@@ -76,6 +81,14 @@ static func read(path: String) -> Dictionary:
 	out.preset = str((data as Dictionary).get("preset", ""))
 	return out
 
+## Choices a later version of the game wrote: never replaced by this one.
+static func newer(path: String) -> bool:
+	for copy: String in [path, path + ".previous"]:
+		var data: Variant = SAVE_FILE.parse(copy, 1 << 20)
+		var version: Variant = (data as Dictionary).get("version") if data is Dictionary else null
+		if (version is int or version is float) and float(version) > 1.0: return true
+	return false
+
 ## The choices that can apply: known ponies (`known`: id -> scene, the catalogue), known regions,
 ## never a locked pony or the summoned pony.
 static func usable(chosen: Dictionary, known: Dictionary) -> Dictionary:
@@ -85,8 +98,9 @@ static func usable(chosen: Dictionary, known: Dictionary) -> Dictionary:
 	for id: String in chosen.get("not_spawned", []):
 		if known.has(id) and not id in LOCKED and id != CONFIG.BARBIEPONE: (out.not_spawned as Array).append(id)
 	var homes: Dictionary = chosen.get("homes", {})
+	var heavy := too_heavy(homes.keys().filter(func(id: String) -> bool: return known.has(id) and str(homes[id]) == SKY.REGION), SKY.REGION)
 	for id: String in homes:
-		if known.has(id) and not id in LOCKED and id != CONFIG.BARBIEPONE and region_ids.has(str(homes[id])): out.homes[id] = str(homes[id])
+		if known.has(id) and not id in LOCKED and id != CONFIG.BARBIEPONE and region_ids.has(str(homes[id])) and not id in heavy: out.homes[id] = str(homes[id])
 	out.preset = str(chosen.get("preset", ""))
 	return out
 
@@ -165,13 +179,36 @@ func regions() -> Array[Dictionary]:
 	first.append_array(rest)
 	return first
 
+## pegasus, alicorn, unicorn, earth or other, for any pony of the catalogue.
+static func tribe_of(id: String, row: Dictionary) -> String:
+	var tribe := str(TRIBES.get(id, row.get("race", "")))
+	if tribe.is_empty():
+		var identity := scene_identity(id)
+		tribe = IDENTITY_TRIBES[clampi(int(identity.get("race")), 0, IDENTITY_TRIBES.size() - 1)] if identity != null else "other"
+	return tribe
+
+## Those of `ids` who cannot live in `region`: without wings nopony stands on Cloudsdale's streets.
+## Nobody while that city is not part of the game (its region is then the land below it).
+static func too_heavy(ids: Array, region: String) -> Array[String]:
+	var out: Array[String] = []
+	if region != SKY.REGION or ids.is_empty(): return out
+	if SKY.city() == null:
+		var manifest: Variant = SAVE_FILE.parse(SKY_MANIFEST)
+		if not manifest is Dictionary or (manifest as Dictionary).get("released") != true: return out
+	var roster := _roster()
+	for id: String in ids:
+		if not tribe_of(id, roster.get(id, {})) in ["pegasus", "alicorn"]: out.append(id)
+	return out
+
 ## Moves every pony in `ids` to `region` ("" means not spawned). Locked ponies are skipped.
 func move(ids: PackedStringArray, region: String) -> void:
 	if region.is_empty(): set_not_spawned(ids); return
 	var valid := false
 	for r: Dictionary in CONFIG.regions(): valid = valid or str(r.id) == region
 	if not valid: return
-	_change(ids, region)
+	var heavy := too_heavy(Array(ids), region)
+	var fit := PackedStringArray(Array(ids).filter(func(id: String) -> bool: return not id in heavy))
+	if not fit.is_empty(): _change(fit, region)
 
 func set_not_spawned(ids: PackedStringArray) -> void:
 	_change(ids, "")
@@ -300,6 +337,7 @@ func _snapshot() -> Dictionary:
 ## population.json first (through the config script), then the side file; then the running
 ## population, if it is this world's, takes the new choices at once.
 func _write() -> bool:
+	if newer(choices_path): _reload(); return false
 	if not config.save_file(population_path): return false
 	if SAVE_FILE.write(choices_path, choices) != OK: return false
 	var population := _running()
@@ -333,6 +371,7 @@ func free_homes() -> int:
 ## Plain sentences about the current choices, for the window.
 func warnings() -> PackedStringArray:
 	var out := PackedStringArray()
+	if newer(choices_path): out.append("These choices were made by a newer version of the game. They are kept as they are, so nothing here can be changed.")
 	var population := _running()
 	if population == null or not population.is_inside_tree(): return out
 	var plots := 0

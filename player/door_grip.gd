@@ -7,6 +7,7 @@ var pressed: Dictionary={"left":true,"right":true}
 ## Normal release/separation does not consume it: returning to a handle may latch again.
 var armed: Dictionary={"left":false,"right":false}
 const GRIP_PRESS := 0.45
+const NEAR := preload("res://world/inventory/near_things.gd")
 const GRIP_RELEASE := 0.25
 var hovered: Dictionary={} # side -> door whose handle that free hand can grip (blue glow)
 func _ready() -> void:
@@ -90,7 +91,7 @@ func reachable(point: Vector3) -> Node:
 static func reachable_in(tree: SceneTree, point: Vector3) -> Node:
 	if tree == null or not point.is_finite():return null
 	var nearest:Node=null;var distance:float=INF
-	for door:Node in tree.get_nodes_in_group("house_doors"):
+	for door:Node in NEAR.of(tree,&"house_doors",point):
 		# A handle a metre from the hand cannot be gripped: no face/occlusion work for it
 		# (the Quest profile had can_grip at 223 ms a frame over every door in town, 2026-09-29).
 		# Measured from the handle, not the hinge: wide leaves put the handle up to 2.4 m from
@@ -125,13 +126,13 @@ static var _reach: SphereShape3D
 var _pushing: Dictionary = {}
 func _palm(side: String, point: Vector3) -> void:
 	var pushed: Node = null
-	for door: Node in get_tree().get_nodes_in_group("house_doors"):
+	for door: Node in NEAR.of(get_tree(),&"house_doors",point):
 		if not (door is Node3D) or not door.has_method("palm_push") or door.global_position.distance_to(point) > 3.0: continue
 		if door.palm_push(side, point): pushed = door; break
 	if pushed != null and _pushing.get(side) != pushed: inventory._haptic(side)
 	_pushing[side] = pushed
 func _rap(side: String, point: Vector3, delta: float) -> void:
-	for door: Node in get_tree().get_nodes_in_group("house_doors"):
+	for door: Node in NEAR.of(get_tree(),&"house_doors",point):
 		if door is Node3D and door.has_method("hand_rap") and door.global_position.distance_to(point) <= 3.0 and door.hand_rap(side, point, delta):
 			preload("res://player/door_knock.gd").answer(door)
 func _hover(side: String, door: Node) -> void:

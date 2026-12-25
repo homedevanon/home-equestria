@@ -35,8 +35,10 @@ static func install(home: Node3D, frame: Transform3D, lean: RefCounted, paint: S
 	var mesh := MeshInstance3D.new()
 	mesh.name = "FlashingAndPots"
 	mesh.mesh = tool.commit()
-	mesh.visibility_range_end = 108.
-	mesh.visibility_range_end_margin = 8.
+	# At 108 m, where they used to go, a stack is still ten pixels tall against the sky. At 700 m it is one and a half.
+	mesh.visibility_range_end = 700.
+	mesh.visibility_range_end_margin = 40.
+	mesh.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	chimney.add_child(mesh)
 	var fitted := ConcavePolygonShape3D.new()
 	fitted.set_faces(hull)

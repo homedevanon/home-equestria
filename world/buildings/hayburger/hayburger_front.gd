@@ -179,6 +179,8 @@ func set_open(value: bool) -> void:
 const RESAMPLE_ON_OPEN := true
 ## A player swinging the leaves back and forth resamples at most this often (seconds).
 const RESAMPLE_INTERVAL_MS := 5000
+# Only release automatic requests here. A manual hold has its own lease.
+var _nearby:Dictionary={}
 var _grid_open := false
 var _grid_resampled_ms := -RESAMPLE_INTERVAL_MS
 
@@ -212,7 +214,37 @@ func offer_passage(actor: Node3D) -> void:
 	if not is_instance_valid(actor): return
 	var at: Vector3 = building.to_local(actor.global_position)
 	var entrance: Vector3 = report.front_door_point
-	if absf(at.x-entrance.x) > 2.5 or absf(at.z-entrance.z) > 3.0 or absf(at.y-entrance.y) > 3.0: return
+	var id:=actor.get_instance_id()
+	var near:=absf(at.x-entrance.x)<=2.5 and absf(at.z-entrance.z)<=3. and absf(at.y-entrance.y)<=3.
+	var grouped:=actor.has_meta(&"group_passage")
+	if grouped:_nearby.erase(id)
+	# Clear the request as soon as the traveller has passed. Otherwise
+	# even a satisfied visitor can hold the lock until the lease expires.
+	if not near and not _nearby.has(id):return
+	var need:=near
+	if near and not grouped and absf(at.z-entrance.z)>1.24:
+		var path:=actor.get_node_or_null("Navigator")
+		if path!=null and path.get("_has_target")!=null:
+			need=path._has_target and path.target.is_finite() and (is_inside(path.target)!=is_inside(actor.global_position) or absf(building.to_local(path.target).z-entrance.z)<1.)
+	if not need:
+		if _nearby.erase(id):
+			for door:Node3D in doors:door.release_passage(actor)
+		return
+	if actor.has_meta(&"group_passage"):
+		if doors.size()>1 and doors[0]._passage_owner==actor.get_instance_id() and not is_instance_valid(doors[1].holder):
+			if business_open or is_inside(actor.global_position):
+				# The public door is normally open throughout business
+				# hours. A queue must not latch one leaf as it drains.
+				doors[1].target=doors[1].open_limit()
+				for leaf:Node3D in doors:
+					if is_instance_valid(leaf.holder):continue
+					leaf._close_after_passage=not business_open
+					leaf._close_delay=2. if not business_open else 0.
+		return
+	if _nearby.size()>16:
+		for key:int in _nearby.keys():
+			if not is_instance_id_valid(key):_nearby.erase(key)
+	_nearby[id]=true
 	for door: Node3D in doors: door.request_passage(actor)
 
 ## Finish existing visits before latching. No new customers are admitted at night.

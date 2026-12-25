@@ -10,11 +10,17 @@ signal counters_ready(stands: Dictionary)
 const COUNTER := preload("res://world/shop/counter_stand.gd")
 const DISPLAY := preload("res://world/shop/shop_display.gd")
 const CIDER_POUR := preload("res://world/items/cider_pour.gd")
+const STREET := preload("res://world/shop/cantertown_stock.gd")
+const COUNTERS := STREET.COUNTERS
+const SKY := preload("res://world/cloudsdale/stock.gd")
 const TOWN := "Zones/HorsevilleTown/"
 const RESTOCK_HOUR := 6.0
 ## "at" is in the anchor's frame; "turn" spins the table to face its customers (price cards read
 ## from the display's local +z side). A "counter" placement uses the shop's authored surface;
 ## other displays retain their existing ground-fitted tables until their own asset pass.
+const PRINT := preload("res://world/shop/book_stall.gd")
+## Counters whose titles change every morning.
+const ROTATING := [PRINT.KEY, SKY.BOOKS]
 const PLACEMENTS: Array[Dictionary] = [
 	{"id": "horseville:boutique:flight", "anchor": "RNLScenery/Central/Boutique/rarityboutique_01/BoutiqueRoomFrame/UsableBoutique", "at": Vector3.ZERO, "columns": 1, "counter": true,
 		"items": ["equipment:wing-sandals"], "spacing": Vector2(0.7, 0.62),
@@ -36,19 +42,44 @@ const PLACEMENTS: Array[Dictionary] = [
 	# clear its ticket. All four departments share the same 3.2 by 1.6 metre top.
 	{"id": "horseville:market:goods", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01",
 		"at":Vector3(0,.95,6.3), "counter":true, "columns":2, "spacing":Vector2(.6,.59),
-		"items":["goods:folded-blanket","goods:pillow","goods:camera","goods:canvas","rubbish-bucket"],
+		"items":["goods:folded-blanket","goods:pillow","goods:camera","goods:canvas","rubbish-bucket","snow-shovel"],
 		"surfaces":[Transform3D(Basis.IDENTITY,Vector3(-1.2,0,-.263)),Transform3D(Basis.IDENTITY,Vector3(-1.2,0,.37)),
 			Transform3D(Basis(Vector3.UP,1.34),Vector3(-.606,0,-.165)), Transform3D(Basis.IDENTITY,Vector3(-1.2,0,-.695)),
-			Transform3D(Basis.IDENTITY,Vector3(-.617,0,-.589))],
-		"ticket_depths":[.31,.309,.098,.084,.237]},
+			Transform3D(Basis.IDENTITY,Vector3(-.617,0,-.589)),
+			# The edge rests on the ground at the open left end of the counter.
+			Transform3D(Basis(Vector3.UP,.158), Vector3(-2.044,-.95,.09))],
+		"ticket_depths":[.31,.309,.098,.084,.237,.159]},
 	{"id":"horseville:market:stationery","anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01",
 		"at":Vector3(0,.95,6.3),"counter":true,"columns":3,"spacing":Vector2(.32,.334),
+		"pickup":{"place":"market","front":Vector2(-.95,1.68)},
 		"items":["goods:paper-plain","goods:paper-cream","goods:paper-floral","goods:paper-hearts","goods:quill","notebook"],
 		"surfaces":[Transform3D(Basis.IDENTITY,Vector3(-.662,0,.19)), Transform3D(Basis.IDENTITY,Vector3(-.341,0,.19)),
 			Transform3D(Basis.IDENTITY,Vector3(-.02,0,.19)), Transform3D(Basis.IDENTITY,Vector3(-.662,0,.515)),
 			Transform3D(Basis(Vector3.UP,PI*.5),Vector3(-.341,.004,.515)),Transform3D(Basis.IDENTITY,Vector3(-.02,0,.52))],
 		"ticket_depths":[.119,.119,.119,.119,.119,.147]},
 
+	# Beside the two tents. Samples are independent, full-sized and have
+	# their own slots. Buying the tea tray never removes its table.
+	{"id": "horseville:market:parlour", "title": "The sitting room",
+		"anchor": "RNLScenery/Town/Market/tent_friagram_pinkish_01", "at": Vector3(-7.11,-.091,5.17),
+		"counter":true, "columns":4, "spacing": Vector2(1.3,1.2),
+		"items":["goods:sofa","goods:armchair","goods:wooden-bench","goods:coffee-table","goods:bookshelf",
+			"goods:round-cafe-table","goods:rug-oval","goods:floor-cushion","goods:doormat","goods:clock","goods:cottage-tea-set","goods:vanity","goods:gramophone"],
+		"ticket_depths":[0.51,0.75,0.31,0.53,0.358,0.487,0.716,0.428,0.361,0.26,0.306,0.39,0.32],
+		"surfaces":[
+			Transform3D(Basis.IDENTITY,Vector3(0,0.096,-1.134)),
+			Transform3D(Basis(Vector3.UP,-0.32),Vector3(1.34,0.096,0.22)),
+			Transform3D(Basis.IDENTITY,Vector3(-1.306,0.096,1.737)),
+			Transform3D(Basis.IDENTITY,Vector3(-0.21,0.096,0.015)),
+			Transform3D(Basis.IDENTITY,Vector3(-1.806,0.096,-1.203)),
+			Transform3D(Basis.IDENTITY,Vector3(-2.241,0.096,-0.198)),
+			Transform3D(Basis.IDENTITY,Vector3(.476,0.096,1.456)),
+			Transform3D(Basis.IDENTITY,Vector3(-1.184,0.096,0.362)),
+			Transform3D(Basis.IDENTITY,Vector3(1.965,0.098,1.716)),
+			Transform3D(Basis.IDENTITY,Vector3(2.607,0.605,0.672)),
+			Transform3D(Basis.IDENTITY,Vector3(-2.473,0.72,0.866)),
+			Transform3D(Basis.IDENTITY,Vector3(1.866,0.096,-1.245)),
+			Transform3D(Basis(Vector3.UP,.065),Vector3(-2.61,.096,1.767))]},
 	{"id": "horseville:market:furniture", "anchor": "RNLScenery/Town/Market/tent_friagram_pinkish_01", "at": Vector3(0, 0.95, 6.3), "counter": true, "columns": 3,
 		"ticket_depths":[.327,.327,.0,.281,.327,.268,.334,.0,.0],
 		"items": ["goods:footstool", "goods:bedside-table", "goods:rug-round", "goods:curtains", "goods:table-lamp", "goods:picture", "goods:potted-plant", "goods:easel", "goods:crib"], "spacing": Vector2(0.7, 0.5),
@@ -62,6 +93,7 @@ const PLACEMENTS: Array[Dictionary] = [
 			Transform3D(Basis(Vector3.BACK, PI / 2.0), Vector3(2.1, -0.175, 0.2)),
 			# Slot eight is on the ground beside the counter. Existing saved keys stay put.
 			Transform3D(Basis(Vector3.UP, PI * .5), Vector3(-2.09, -.95, -.045))]},
+	PRINT.SPEC,
 	# Applesack's cider stall beside the Sweet Apple Acres sign (world/items/cider_keg.gd); "@orchard"
 	# is that sign, placed by world/minigames/apple_bucking/apple_bucking.gd. It faces the lane.
 	# The apple sapling (P5, world/items/apple_sapling.gd) is appended after the keg, so the saved
@@ -141,21 +173,32 @@ func _anchor(path: String) -> Node3D:
 func _place() -> void:
 	var started: int = Time.get_ticks_usec() if _trace_startup else 0
 	var built := 0
-	for spec: Dictionary in PLACEMENTS:
+	var extra:=STREET.mounted(self,_displays)
+	extra.append_array(SKY.racks(self,_displays,SKY.GOODS))
+	for spec: Dictionary in PLACEMENTS if extra.is_empty() else PLACEMENTS+extra:
 		if is_instance_valid(_displays.get(spec.id)): continue
-		var anchor := _anchor(str(spec.anchor))
+		var anchor:Node3D = spec.parent if spec.has("parent") else _anchor(str(spec.anchor))
 		if anchor == null or not anchor.is_inside_tree(): continue
 		var display_started: int = Time.get_ticks_usec() if _trace_startup else 0
 		var display: Node3D = DISPLAY.new()
 		display.name = "ShopDisplay_" + str(spec.id).get_slice(":", 2)
 		display.display_id = spec.id
-		display.item_ids = PackedStringArray(spec.items)
+		display.item_ids = print_stock(spec.id) if spec.get("daily_titles",false) else PackedStringArray(spec.items)
 		display.columns = spec.columns
 		display.spacing = spec.spacing
+		if spec.has("title"):display.set_meta("counter_name",spec.title)
 		display.ticket_depths = PackedFloat32Array(spec.get("ticket_depths",[]))
+		display.ticket_rail = spec.get("ticket_rail",Vector2.INF)
+		if spec.has("pickup"):display.order_front=spec.pickup.front
 		display.build_surface = not bool(spec.get("counter", false))
 		display.owned_check = _owns
+		# In the original town a food awning closes the lane between
+		# the tents. The open terrace opposite has a second end bay.
+		var facing := float(spec.get("turn", 0.0))
 		var at: Vector3 = anchor.to_global(spec.at)
+		if spec.id == "horseville:market:parlour" and preload("res://world/towns/horseville/base_grade/survey.gd").matches():
+			at = anchor.to_global(Vector3(-4., -.205, 21.))
+			facing = PI
 		var ground: float = at.y
 		if display.build_surface:
 			var query := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 2.0, at - Vector3.UP * 4.0, 1)
@@ -165,9 +208,23 @@ func _place() -> void:
 			at.y = ground + .9
 		display.top_level = true
 		anchor.add_child(display)
-		display.global_transform = Transform3D(Basis(Vector3.UP, anchor.global_rotation.y + float(spec.get("turn", 0.0))), at)
+		display.global_transform = Transform3D(Basis(Vector3.UP, anchor.global_rotation.y + facing), at)
+		if spec.id=="horseville:market:parlour":
+			var shell:=MeshInstance3D.new()
+			shell.name="CottageFurnishings"
+			shell.mesh=load("res://world/shop/stalls/parlour_mesh.res")
+			shell.visibility_range_end=125.
+			display.add_child(shell)
+			var base:=StaticBody3D.new()
+			base.collision_mask=0
+			var collider:=CollisionShape3D.new()
+			collider.shape=load("res://world/shop/stalls/parlour_collision.res")
+			base.add_child(collider)
+			display.add_child(base)
 		for surface: Transform3D in spec.get("surfaces", []):
 			display.slot_transforms.append(surface)
+		display.card_transforms.assign(spec.get("cards", []))
+		display.queue.assign(spec.get("queue", []))
 		var valid_mounts := true
 		for path: String in spec.get("mounts", []):
 			var mount := anchor.get_node_or_null(path) as Node3D
@@ -176,7 +233,9 @@ func _place() -> void:
 			display.slot_transforms.append(display.global_transform.affine_inverse() * mount.global_transform.orthonormalized())
 		if not valid_mounts:
 			display.free(); continue # The owning interior has not installed its shelf yet.
-		if _stock.has(spec.id): display.restore_stock(_stock[spec.id])
+		if _stock.has(spec.id):
+			if spec.get("daily_titles",false):_stock[spec.id].taken=PRINT.remap(_stock[spec.id].taken,display.item_ids)
+			display.restore_stock(_stock[spec.id])
 		display.stock_changed.connect(_remember)
 		_displays[spec.id] = display
 		display.populate()
@@ -225,26 +284,34 @@ func _restock_check() -> void:
 		_restock_initialized = true
 		return
 	if refill_day <= restocked_day: return
-	restocked_day = refill_day
+	# Price yesterday’s sold slots before switching to today’s editions.
 	# The pony economy (world/mechanics/market/market.gd, P7): keepers refill only the slots they
 	# pay for (or have supply for). Without the hub's market (fixtures) everything refills as before.
 	var hub: Node = get_tree().get_first_node_in_group("mechanics") if is_inside_tree() else null
 	var market: Variant = hub.get("market") if hub != null else null
 	var plan: Variant = (market as Node).call("plan_restock") if is_instance_valid(market) and market is Node and (market as Node).has_method("economy_on") and bool((market as Node).call("economy_on")) else null
+	restocked_day = refill_day
 	_restocking = true
 	var food: Node = game.get("food_world")
 	if plan is Dictionary:
 		for display: Variant in _displays.values():
-			if is_instance_valid(display): display.restock_keys((plan as Dictionary).get(str(display.display_id), []))
+			if is_instance_valid(display) and not display.display_id in ROTATING: display.restock_keys((plan as Dictionary).get(str(display.display_id), []))
 		for key: String in _stock:
 			var refill: Array = (plan as Dictionary).get(key, [])
 			_stock[key].taken = (_stock[key].taken as Array).filter(func(taken: Variant) -> bool: return not taken in refill)
 		if is_instance_valid(food) and food.has_method("restock_keys"): food.restock_keys(plan)
 	else:
 		for display: Variant in _displays.values():
-			if is_instance_valid(display): display.restock()
+			if is_instance_valid(display) and not display.display_id in ROTATING: display.restock()
 		for key: String in _stock: _stock[key].taken = []
 		if is_instance_valid(food) and food.has_method("restock"): food.restock()
+	for key: String in ROTATING:
+		var booth:Variant=_displays.get(key)
+		if not is_instance_valid(booth) and not _stock.has(key):continue
+		var today:=print_stock(key)
+		var unpaid:=PRINT.remap(_stock.get(key,{}).get("taken",[]),today)
+		if is_instance_valid(booth):booth.replace_titles(today,unpaid)
+		else:_stock[key].taken=unpaid
 	_restocking = false
 	stock_changed.emit(snapshot())
 	print("[shops] restocked for day ", refill_day)
@@ -272,3 +339,13 @@ func restore_state(value: Variant) -> bool:
 	# -1 is a real boundary before day zero's dawn, not an unknown legacy date.
 	_restock_initialized = value.has("restocked_day")
 	return true
+
+## Shop displays and the ledger use the same day, even if a save
+## is restored before the market scene is mounted.
+func print_stock(id:=PRINT.KEY)->PackedStringArray:
+	var day:=restocked_day
+	if not _restock_initialized:
+		var clock:=get_node_or_null("/root/TimeOfDay") if is_inside_tree() else null
+		day=int(clock.day)-int(float(clock.hours)<RESTOCK_HOUR) if clock!=null else 0
+	return SKY.editions(day) if id==SKY.BOOKS else PRINT.editions(day)
+

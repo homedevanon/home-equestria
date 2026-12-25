@@ -198,7 +198,7 @@ func _contact_summary(id:String,entry:Dictionary) -> String:
 	if entry.counts.has("boop"):
 		text+=" Boops tickle and make you giggle." if filly else " Secretly, you love nose boops. Even if you pretend to protest, they leave you warm, giddy and flustered. A whole flurry of them flusters you far more than it annoys you."
 	if entry.counts.has("petted"):
-		text+=" Being petted feels nice and affectionate. You enjoy it unless you are deeply upset with Anon."
+		text+=" Decide how the touch felt. A friendly pet can be an ordinary moment between friends."
 	var runtime:Node=host.get_tree().get_first_node_in_group("player_relationships")
 	# Relationship overhaul 2026-11-21 (design section 8): no stage-written paragraphs; her block says
 	# where they stand, and the contact turn ends with what happened to a touch she turned away.

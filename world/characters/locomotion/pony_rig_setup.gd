@@ -27,6 +27,7 @@ static func build(pony: CharacterBody3D) -> void:
 	pony.skeleton = skeleton
 	pony.animation = animation
 	var profile: Resource = pony.profile
+	if "sample_scene" in profile: profile.sample_scene=model_scene.resource_path
 	if skeleton == null or animation == null or not profile.bind(skeleton, animation):
 		push_error("Cannot bind native mare locomotion")
 		pony.set_physics_process(false)

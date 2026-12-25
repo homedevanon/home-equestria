@@ -96,8 +96,18 @@ func visit(cover: Node) -> Node:
 	_build_moon()
 	_space(true)
 	_place(body, camera, _surface(Vector2.ZERO) + Vector3.UP * 0.1, 0.0)
+	_luna = null
 	await _spawn_luna()
 	if not is_inside_tree(): return null
+	if not is_instance_valid(_luna) or not _luna.is_inside_tree():
+		# Loading failure is an ordinary night's sleep, not a remembered visit.
+		if is_instance_valid(_root): _root.queue_free()
+		_space(false)
+		_place(body,camera,_saved.feet,_saved.yaw)
+		_restore_bed(body)
+		_release_bed_claim()
+		active = false
+		return cover
 	if "controls_locked" in body: body.controls_locked = false
 	body.set_physics_process(true)
 	await cover.open_eyes()
@@ -109,13 +119,14 @@ func visit(cover: Node) -> Node:
 	if director != null and is_instance_valid(_luna):
 		if not await SHUTDOWN.seconds(self, 2.0): return null
 		director.begin_player_greeting("luna", GREETING)
-	while _time < MAX_SECONDS and not _end:
+	while _time < MAX_SECONDS and not _end and is_instance_valid(_luna) and _luna.is_inside_tree():
 		if not await SHUTDOWN.frame(self): return null
 	var next: Node = preload("res://world/ui/sleep_cover.gd").new()
 	next.name = "SleepCover"; game.add_child(next); next.setup(game)
 	if "controls_locked" in body: body.controls_locked = true
 	await next.close_eyes()
 	if not is_inside_tree() or SHUTDOWN.active: return null
+	var met := is_instance_valid(_luna) and _luna.is_inside_tree()
 	if director != null and is_instance_valid(_luna): director.unregister_character("luna")
 	if is_instance_valid(_root): _root.queue_free()
 	_space(false)
@@ -126,9 +137,10 @@ func visit(cover: Node) -> Node:
 		if not await SHUTDOWN.physics_frame(self): return null
 	if not await SHUTDOWN.frame(self): return null
 	_restore_bed(body)
+	active = false
+	if not met: return next
 	var record := _state(); record.visits = int(record.visits) + 1
 	game.world_context.record("dream", "You drew Anon's dream up to the moon and spent a while with him there under the stars.", ["luna", "player"], ["luna", "player"])
-	active = false
 	return next
 
 func _restore_bed(body: Node3D) -> void:
@@ -200,7 +212,17 @@ func _build_moon() -> void:
 	var light := DirectionalLight3D.new(); light.name = "DreamSun"; light.light_color = Color("dfe6ff"); light.light_energy = 1.1
 	light.shadow_enabled = bool(get_node("/root/Quality").get_value("shadows_enabled", true))
 	light.directional_shadow_max_distance = 90.0; _root.add_child(light)
-	light.global_rotation = Vector3(-0.35, 0.9, 0.0)
+	light.global_rotation = Vector3(-0.35, 0.63, 0.0)
+	# A low cool bounce from the regolith reaches the underside of the
+	# muzzle. It lives and dies with this visit, with no second shadow map.
+	var bounce := DirectionalLight3D.new()
+	bounce.name = "RegolithBounce"
+	bounce.light_color = Color("e1d6ff")
+	bounce.light_energy = .62
+	bounce.shadow_enabled = false
+	bounce.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	_root.add_child(bounce)
+	bounce.global_rotation = Vector3(0.18,-.33,0.)
 
 func _surface(offset: Vector2) -> Vector3:
 	if is_instance_valid(_surface_mesh):

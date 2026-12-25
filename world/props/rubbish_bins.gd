@@ -52,6 +52,7 @@ func refresh() -> void:
 func player_home() -> Node3D:
 	for home: Node in get_tree().get_nodes_in_group("house_interiors"):
 		if not home is Node3D or not home.is_inside_tree(): continue
+		if home.get_meta("additional_home",false): continue
 		if str(home.get_meta("reserved_for", "")) == "player" or bool(home.get_meta("shared_player_home", false)): return home
 	return null
 

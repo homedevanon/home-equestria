@@ -11,7 +11,7 @@ extends Node
 ## the same validated reply request. A single available pony uses the solo path.
 
 const ANON_DAY := preload("res://world/ai/anon_day.gd")
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 const GROUP := preload("res://world/ai/pony_group_conversation.gd")
 const CONFIG := preload("res://world/ai/ai_config.gd")
 const SPEECH := preload("res://world/ai/speech_input.gd")
@@ -116,6 +116,14 @@ var _player_text := ""
 var _playback_wait := 0.0
 var _recorded := false
 var actions: Node
+var companion_brain: RefCounted
+var _program_turn := -1
+var _program_sent := {}
+var _direction_turn := -1
+var _direction_recipient := {}
+var program_debug := preload("res://world/companions/program_debug.gd").new()
+## A failed HoofScript request and the tries after it. The interface draws its `state`.
+var program_retry := preload("res://world/companions/program_retry.gd").new(self)
 var _pending_actions: Array = []
 var _pending_face := ""
 var _pending_gesture := ""
@@ -260,6 +268,7 @@ func _llm_section() -> Dictionary:
 
 func reload_config() -> String:
 	config = CONFIG.load_config()
+	if companion_brain != null: companion_brain.configure()
 	debug = bool(config.get_value("debug", false))
 	_system_base = _load_system_base()
 	for id in characters:
@@ -400,6 +409,9 @@ func _seed_history(id: String) -> void:
 ## save or a discarded future may survive. Cancel what is in flight, drop every history and
 ## re-read only what this world's memory holds.
 func _on_world_reopened(_world_id: String) -> void:
+	program_debug.clear()
+	program_retry.forget()
+	if is_instance_valid(llm) and "assistant_output" in llm: llm.assistant_output = ""
 	_intent_epoch += 1
 	interrupt()
 	_invalidating_world = true
@@ -572,8 +584,13 @@ static func heard_transcript(events: Array) -> String:
 	return PROMPTS.heard_transcript(events)
 
 
+func _program_request(id:String)->bool:
+	return companion_brain!=null and companion_brain.has_method("authoring_turn") and companion_brain.authoring_turn(id)
+
+
 func system_prompt(id: String) -> String:
-	var prompt: String = _prompts.system_prompt(id)
+	var prompt: String = _prompts.system_prompt(id,true) if _program_request(id) else _prompts.system_prompt(id)
+	if companion_brain != null: prompt += companion_brain.instructions(id,false)
 	# Plain speech (slop_check.gd): its line goes just before the length line, which stays last.
 	if SLOP.enabled():
 		prompt = (prompt.trim_suffix(PROMPTS.SOLO_LENGTH) + SLOP.PROMPT_LINE + "\n\n" + PROMPTS.SOLO_LENGTH) if prompt.ends_with(PROMPTS.SOLO_LENGTH) else prompt + "\n\n" + SLOP.PROMPT_LINE
@@ -585,6 +602,107 @@ func _remember_touch(kind:String,id:String)->void:
 
 func _remember_outcome(event:Dictionary,id:String)->void:
 	_contacts._remember_outcome(event, id)
+
+
+## Capture a single recipient when the player opens chat. No fallback to
+## whoever happens to be nearest when the line or a delayed reply arrives.
+func direction_target() -> Dictionary:
+	var id := addressed_now()
+	var actor: Variant = characters.get(id, {}).get("node")
+	if id.is_empty() or not is_instance_valid(actor): return {}
+	return {"id":id, "body":actor.get_instance_id(), "label":preload("res://world/names/names.gd").display_name(id, id.capitalize())}
+
+
+func _direction_present(target: Dictionary) -> bool:
+	var id: String = target.get("id", "")
+	var actor: Variant = characters.get(id, {}).get("node")
+	return is_instance_valid(actor) and actor.get_instance_id() == target.get("body") \
+		and actor.is_inside_tree() and actor.is_visible_in_tree() and is_instance_valid(player_head) \
+		and awareness.can_hear(actor, player_head, _earshot(id))
+
+
+func _direction_notice(message: String) -> void:
+	if not is_instance_valid(hud): return
+	var note := "OOC · " + message
+	hud.set_state(speech.state, note)
+	get_tree().create_timer(4.0).timeout.connect(func() -> void:
+		if is_instance_valid(hud) and hud.detail == note: hud.set_state(speech.state, ""))
+
+
+## Only the typed OOC channel can override characterization. Send the
+## note once as a private system instruction. Never make it player speech,
+## a permission, a relationship answer, or a permanent preference. The
+## pony's actual reply uses normal speech, memory and witnessed delivery.
+func handle_direction(target: Dictionary, text: String) -> void:
+	var words := text.strip_edges()
+	if words.is_empty(): return
+	if not _direction_present(target):
+		_direction_notice("Look at one nearby pony and reopen chat.")
+		return
+	var id: String = target.id
+	if words.to_lower().trim_suffix(".") in ["stop", "cancel", "abort"]:
+		if _current == id and state != "idle": interrupt()
+		program_retry.clear()
+		if companion_brain != null: companion_brain.service.withdraw(id, "direction_stop")
+		_direction_notice("Stopped.")
+		return
+	if not CONFIG.ai_enabled(config) or floor_held():
+		_direction_notice("Dialogue is unavailable right now.")
+		return
+	program_retry.clear()
+	if state != "idle": interrupt()
+	player_approaches.cancel()
+	_ambient_continuation.clear()
+	_ambient_wait = maxf(30.0, float(config.get_value("group_conversations/cooldown_seconds", 30.0)))
+	_listener_id = "player"
+	_current = id
+	_turn_id += 1
+	_rewrite_used = false
+	_player_text = ""
+	_physical_context = ""
+	_address = {"id":id,"addressed":[id],"reason":"gaze"}
+	_address_hint = ""
+	_pending_impression = {}
+	_pending_text = ""
+	_pending_actions = []
+	_recorded = false
+	_program_sent = {}
+	var messages := brief_history(characters[id].history)
+	# Only retrieve docs from the latest exchange. Earlier words and the
+	# private instruction cannot grant a purchase, loan or invitation.
+	var topic := words
+	for index in range(messages.size()-1, -1, -1):
+		if messages[index].get("role") == "user":
+			topic += "\n" + str(messages[index].get("content", "")).right(500)
+			break
+	if companion_brain != null:
+		companion_brain.clear_chat()
+		if not companion_brain.classic and companion_brain.service.enabled:
+			if not companion_brain.begin_direction(id, topic):
+				_direction_notice("This pony can’t take a direction right now.")
+				return
+	_direction_turn = _turn_id
+	_direction_recipient = target.duplicate()
+	_program_turn = _turn_id if _program_request(id) else -1
+	_set_attention(id, player_head)
+	state = "thinking"
+	_show_indicator("thinking")
+	speech.set_muted(false)
+	hud.set_state("thinking", "OOC · " + str(target.get("label", id)))
+	var prompt := system_prompt(id)
+	messages.append({"role":"user","content":"[Continue the scene in character. Apply the private direction now. No new line was spoken by Anon.]"})
+	var limits := {"private_direction":words, "max_attempts":1}
+	if companion_brain != null: companion_brain.budget(id, limits)
+	if _program_turn == _turn_id:
+		limits.extra_output = 720
+		_program_sent = {"prompt":prompt,"messages":messages,"limits":limits,"pledge":companion_brain.pledge()}
+	if not await _take_llm(): return
+	if not _direction_present(_direction_recipient) or (_program_turn == _turn_id and not _program_request(id)):
+		_finish_silence()
+		return
+	_label_next("dialogue_player")
+	if not llm.complete_limited(prompt, messages, _on_reply.bind(_turn_id), limits):
+		_fail("llm busy")
 
 
 ## Text the player said (from STT or typed): answer it if someone is in earshot.
@@ -602,7 +720,16 @@ func handle_text(text: String) -> void:
 	# Speech-to-text turns breath or room noise into a lone "you"; answering it costs a whole prompt.
 	if text.to_lower().trim_suffix(".").trim_suffix("?") == "you":
 		speech.set_muted(false); hud.set_state(speech.state, ""); return
+	program_retry.clear()   # New words end an open retry.
 	var id := pick_listener(text)
+	# The previous direct question is cleared when a listener is chosen.
+	# Retain its witness for this answer only. Replacement bodies and a
+	# new speaker invalidate it even when they have the same name.
+	var asked_now:String=""
+	if not id.is_empty() and _partner.get("id")==id and _partner.get("question",false) and _partner.get("turn")==_turn_id and _partner.get("solo",false) and _now()-float(_partner.at)<180.:
+		var body:Variant=characters.get(id,{}).get("node")
+		if is_instance_valid(body) and _partner.get("body")==body.get_instance_id():
+			asked_now=_partner.text
 	_address_hint = ADDRESSEE.hint(_address, _partner)
 	print("[ai] hears %s (%s%s): %s" % [id, str(_address.get("reason", "")), (" " + ",".join(PackedStringArray(_address.addressed))) if _address.get("addressed", []).size() > 1 else "", text.left(80)])
 	if id != "": _partner = {"id": id, "at": _now(), "text": str(_partner.get("text", "")) if str(_partner.get("id", "")) == id else "", "question": false}
@@ -635,6 +762,7 @@ func handle_text(text: String) -> void:
 	_recorded = false
 	_set_attention(id, player_head)
 	var members := _group_candidates(id)
+	if companion_brain != null: companion_brain.begin_chat(members if members.size()>=2 else [id],text,id)
 	var told := told_name(text, own_name)
 	if not told.is_empty() and is_instance_valid(world_context) and is_instance_valid(world_context.player_bonds) and world_context.player_bonds.has_method("mark_name_known"):
 		for listener: String in (members if members.size() >= 2 else [id]):
@@ -653,7 +781,12 @@ func handle_text(text: String) -> void:
 		text = paid_note + "\n" + text
 	var gap_note := time_gap_note(id)
 	var bonds_runtime: Node=get_tree().get_first_node_in_group("player_relationships")
-	if bonds_runtime!=null: bonds_runtime.player_text(id,text,members.size()<2,_turn_id)
+	if bonds_runtime!=null:
+		# One heard question per yes. Acknowledging tea, an outing or a
+		# loan cannot also accept another invitation. Keep payment notes
+		# and time-gap annotations out of the player's actual words.
+		var answered: bool=companion_brain!=null and companion_brain.answered_offer(id,_turn_id)
+		bonds_runtime.player_text(id,"" if answered else _player_text,members.size()<2,_turn_id)
 	for participant in (members if members.size() >= 2 else [id]):
 		var chatting: Dictionary = characters[participant]
 		if _now() - float(chatting.get("chat_last", -1e9)) > 120.0: chatting["chat_since"] = _now()
@@ -665,7 +798,10 @@ func handle_text(text: String) -> void:
 		var asked := ""
 		for i in range(history.size() - 1, -1, -1):
 			if str(history[i].get("role", "")) == "assistant": asked = str(history[i].get("content", "")); break
-		memory.declined(id, asked, text)
+		if not asked_now.is_empty() and memory.store.has_method("postpone") and memory.store.asks_for_later(_player_text):
+			var when:Dictionary=memory._now()
+			memory.store.postpone(id,asked_now,_player_text,int(when.day),int(when.minute))
+		else:memory.declined(id, asked, text)
 	if members.size() < 2:
 		history.append({"role": "user", "content": gap_note + text})
 		# Multi-sentence replies play as beats; mark the line as already in her history
@@ -688,8 +824,10 @@ func handle_text(text: String) -> void:
 		var spoken_to: String = id if str(_address.get("reason", "")) in ["named", "follow_up", "gaze"] and _address.addressed.size() == 1 else "none"
 		_record_heard("player", spoken_to, text, audience)
 		return
-	_brain_turns -= 1
-	_brain_due = _brain_turns <= 0 and story() != null
+	# A notes rewrite asks for a different response format. Keep it due
+	# for the next compatible turn, never mix it into the control record.
+	if not _program_request(id): _brain_turns -= 1
+	_brain_due = _brain_turns <= 0 and story() != null and not _program_request(id)
 	var brain_turn := _brain_due
 	var prompt := system_prompt(id)
 	_brain_due = false
@@ -703,6 +841,8 @@ func handle_text(text: String) -> void:
 	_trace_request("player_reply", _current, prompt, history)
 	_label_next("dialogue_player")
 	var limits := {"extra_output": 160} if brain_turn else {}
+	if companion_brain != null: companion_brain.budget(id,limits)
+	_program_turn = _turn_id if _program_request(id) else -1
 	# A photo in the player's hand, when Photos vision is on (photo_vision.gd).
 	var vision := VISION.mode(config)
 	var photo := "" if vision == "off" else VISION.held_photo(get_tree())
@@ -713,6 +853,7 @@ func handle_text(text: String) -> void:
 		if not jpeg.is_empty():
 			limits.image_jpeg = jpeg
 			messages = VISION.with_note(messages, VISION.SHOWN_NOTE)
+	_program_sent = {"prompt":prompt,"messages":messages,"limits":limits,"pledge":companion_brain.pledge()} if _program_turn == _turn_id else {}
 	if not llm.complete_limited(prompt, messages, _on_reply.bind(_turn_id), limits):
 		_fail("llm busy")
 
@@ -736,6 +877,7 @@ func _describe_photo(photo: String, prompt: String, messages: Array, limits: Dic
 			shown = VISION.with_note(messages, VISION.DESCRIBED_NOTE % text.strip_edges().left(600))
 		else:
 			push_warning("photo description failed: " + error)
+		_program_sent = {"prompt":prompt,"messages":shown,"limits":limits,"pledge":companion_brain.pledge()} if _program_turn == turn else {}
 		if not llm.complete_limited(prompt, shown, _on_reply.bind(turn), limits): _fail("llm busy")
 	return _vision_llm.complete_limited(VISION.DESCRIBE_SYSTEM, [{"role": "user", "content": VISION.DESCRIBE_ASK}], answer,
 		{"image_jpeg": jpeg, "output_tokens": 220, "purpose": "vision"})
@@ -918,6 +1060,28 @@ func _flush_contacts() -> void:
 
 func _on_reply(text: String, error: String, turn_id := -1) -> void:
 	if (turn_id >= 0 and turn_id != _turn_id) or state != "thinking": return
+	if _direction_turn == _turn_id and not _direction_present(_direction_recipient):
+		_finish_silence()
+		return
+	var program_turn:=_program_turn==_turn_id and _turn_id>=0
+	if program_turn and not _program_request(_current):
+		_finish_silence()
+		return
+	var draft := text if program_turn else ""
+	if companion_brain != null: text = companion_brain.extract(text,false,error.is_empty())
+	else: program_debug.record(_current,_turn_id,"OOC" if _direction_turn == _turn_id else "Dialogue","",text,"Reply" if error=="" else "Unavailable",{},[])
+	if program_turn:
+		# There is one authority. Never turn a rejected proposal into an
+		# audible assurance or a legacy action. She may answer once more.
+		if not error.is_empty():
+			_llm_error("llm",error)
+			return
+		var fault:String=companion_brain.last_problem
+		if not fault.is_empty() and fault not in ["no_agreement","not_addressed"]:
+			if _retry_program(draft): return
+			if program_retry.refused(draft, companion_brain.last_compilation): return
+			_fail(preload("res://world/companions/authoring/correction.gd").notice(companion_brain.last_compilation))
+			return
 	# A line cut by the output limit keeps its complete sentences instead of paying a second
 	# full-price request (speech_sentences.gd complete_part); an empty or mostly lost line is asked again.
 	if error == LLM.OUTPUT_LIMIT_ERROR and not SENTENCES.complete_part(text).is_empty():
@@ -930,10 +1094,12 @@ func _on_reply(text: String, error: String, turn_id := -1) -> void:
 	if not _listener_available():
 		_finish_silence()
 		return
-	text = take_story_notes(text, false)
+	if not program_turn: text = take_story_notes(text, false)
 	# Refresh observations before accepting IDs from a response to an older snapshot.
 	situation_block(_current)
-	var decoded := ACTION_SCHEMA.decode(text, _current, _turn_id, actions.context(_current, _action_targets(_current)), true)
+	# Speech may quote a book, code or [tags]. Only the separately
+	# compiled program can act. Nothing inside speech is another protocol.
+	var decoded:Dictionary={"speech":text,"actions":[]} if program_turn else ACTION_SCHEMA.decode(text, _current, _turn_id, actions.context(_current, _action_targets(_current)), true)
 	if decoded.has("error"):
 		if _repair_response(text, str(decoded.error), false): return
 		_fail("invalid AI response: " + decoded.error)
@@ -959,14 +1125,20 @@ func _on_reply(text: String, error: String, turn_id := -1) -> void:
 			_llm_error("llm", LLM.REFUSAL_ERROR)
 			return
 		decoded.speech = own_words
-	var mismatch := INTENT.missing(_player_text, decoded.speech, decoded.actions)
+	var with_plan: bool = companion_brain != null and companion_brain.staged(_current)
+	var mismatch := "" if with_plan else INTENT.missing(_player_text, decoded.speech, decoded.actions)
 	if not mismatch.is_empty():
 		if _repair_response(text, mismatch, false): return
+		if program_turn:
+			var empty: Dictionary = companion_brain.last_compilation.duplicate()
+			empty.reason = "no_program"
+			if program_retry.refused(draft, empty): return
 		_fail("Reply accepted a walk without its follow action; please try again")
 		return
+	if program_turn: program_retry.accepted(companion_brain.last_compilation, with_plan)
 	# M-AI-11: one short repair request when she agreed to a physical action without its tag. Once
 	# per turn (_repair_turn); a repaired reply that still has none is spoken as it is.
-	if _authored_active.is_empty() and not _proactive_turn and _repair_turn != _turn_id:
+	if not program_turn and not with_plan and _authored_active.is_empty() and not _proactive_turn and _repair_turn != _turn_id:
 		var asked := tag_request(_player_text)
 		if not asked.is_empty() and agrees(str(decoded.speech)):
 			var capabilities: Array = actions.context(_current, _action_targets(_current)).get("capabilities", []) if actions.has_method("context") else []
@@ -978,7 +1150,7 @@ func _on_reply(text: String, error: String, turn_id := -1) -> void:
 				if _repair_response(text, missing, false): return
 				_repair_label = ""
 	_pending_actions = decoded.actions
-	var tagged := FACE_TAGS.parse(decoded.speech)
+	var tagged:Dictionary = {"speech":decoded.speech,"face":"","gesture":""} if program_turn else FACE_TAGS.parse(decoded.speech)
 	var cleaned := clean_reply(tagged.speech)
 	# A reply of "..." or a lone symbol has nothing to say: silence, not a voice error
 	# ("tts: empty ponese line", log 2026-11-04..07).
@@ -1008,7 +1180,7 @@ func _on_reply(text: String, error: String, turn_id := -1) -> void:
 	if SLOP.enabled():
 		cleaned = SLOP.local_fix(cleaned)
 		if repetition == "": repetition = SLOP.reason(_strip_tag(cleaned))
-	if repetition != "" and not _rewrite_used:
+	if repetition != "" and not _rewrite_used and not program_turn and _direction_turn != _turn_id:
 		_rewrite_used = true
 		_next_purpose = "variety_revision"
 		var correction := "\nRewrite this draft once: %s. Keep the meaning and reply to the player naturally, phrased another way. Don't swap one pet name for another, and you don't need to force new facts. Draft: %s" % [repetition, text]
@@ -1134,6 +1306,8 @@ func _place_lines(id: String, local_limit := 30) -> String:
 func _commit_actions() -> bool:
 	if not _authored_active.is_empty() and (not _authored_lines.has(_authored_active) or not _authored_valid(_authored_lines[_authored_active])):
 		_finish_silence(); return false
+	if companion_brain != null and companion_brain.staged(_current):
+		_pending_actions = _pending_actions.filter(func(a: Dictionary) -> bool: return str(a.type) not in ["approach","go_to","stay","follow","lead","step","sit","sit_on_seat","stand","resume_routine","cancel"])
 	if _pending_actions.is_empty(): return true
 	situation_block(_current)
 	var immediate: Array = []
@@ -1196,7 +1370,78 @@ func _earshot(id: String) -> float:
 	return maxf(GROUP.RANGE, EARSHOT_SCALE * float(characters[id].profile.get("earshot_m", config.get_value("earshot_m", GROUP.RANGE))))
 
 
+## Ask once more after a refused program, only in the notation comparisons
+## (decisions.gd second_try). In the game program_retry.gd decides. The same
+## card, words and limits go out again with the broken rule. Nothing from the
+## refused answer is spoken or run. Her own "no" is not retried.
+func _retry_program(draft: String) -> bool:
+	if _direction_turn == _turn_id or _repair_turn == _turn_id or _program_sent.is_empty() or not _listener_available(): return false
+	var sent := _program_sent
+	var again: Dictionary = companion_brain.second_try(draft, sent.prompt)
+	if again.is_empty(): return false
+	_repair_turn = _turn_id
+	_program_sent = {}
+	var limits: Dictionary = sent.limits.duplicate()
+	if not again.interface.is_empty(): limits.companion_interface = again.interface
+	print("[ai] %s: program refused (%s), asking once more in %s" % [_current, companion_brain.last_problem, again.interface.get("form", "the same form")])
+	_label_next("dialogue_program_retry")
+	return llm.complete_limited(again.prompt, sent.messages, _on_reply.bind(_turn_id), limits)
+
+
+## The player's request again (program_retry.gd), as a turn of its own: the same pony, the same words.
+## Nothing new was said, so nothing joins her history, her memory or the story.
+func begin_program_try(id: String, words: String, recipient: Dictionary) -> void:
+	player_approaches.cancel()
+	_ambient_continuation.clear()
+	_ambient_wait = maxf(30.0, float(config.get_value("group_conversations/cooldown_seconds", 30.0)))
+	_listener_id = "player"
+	_current = id
+	_turn_id += 1
+	_rewrite_used = false
+	_player_text = words
+	_physical_context = ""
+	_address = {"id":id,"addressed":[id],"reason":"gaze"}
+	_address_hint = ""
+	_pending_impression = {}
+	_pending_text = ""
+	_pending_actions = []
+	_recorded = false
+	_brain_due = false
+	_program_sent = {}
+	_program_turn = _turn_id
+	if not recipient.is_empty():
+		_direction_turn = _turn_id
+		_direction_recipient = recipient.duplicate()
+	# Her words from the first try are in the history already (beats would add them again).
+	characters[id].last_player_history_turn = _turn_id
+	_set_attention(id, player_head)
+	state = "thinking"
+	_show_indicator("thinking")
+	speech.set_muted(false)
+	hud.set_state("thinking", "You: " + words.left(120) if recipient.is_empty() else "OOC · " + str(recipient.get("label", id)))
+
+
+## `note` says what went wrong. A new plan after a failure in the world (`fresh`) needs the situation and
+## the talk as they are now; a refused program goes out again with the card and words it was asked with.
+func send_program_try(prompt: String, messages: Array, limits: Dictionary, note: String, fresh: bool) -> void:
+	var id := _current
+	if fresh:
+		prompt = system_prompt(id)
+		messages = brief_history(characters[id].history)
+		messages.append({"role":"user","content":"[Observed situation, not player speech] Your plan stopped before it was finished. Tell Anon what happened, and plan anew if there is another way."})
+	print("[ai] %s: asks for the program again (%s)" % [id, companion_brain.last_problem if not fresh else "stopped in the world"])
+	if not await _take_llm(): return
+	if not _program_request(id):
+		_finish_silence()
+		return
+	_trace_request("program_retry", id, prompt + note, messages)
+	_label_next("dialogue_program_retry")
+	if not llm.complete_limited(prompt + note, messages, _on_reply.bind(_turn_id), limits.duplicate()): _fail("llm busy")
+
+
 func _repair_response(draft: String, reason: String, exchange: bool) -> bool:
+	if _direction_turn == _turn_id: return false
+	if not exchange and _program_turn==_turn_id and _turn_id>=0: return false
 	if _repair_turn == _turn_id: return false
 	_repair_turn = _turn_id
 	var prompt := _group_prompt() if exchange else system_prompt(_current)
@@ -1258,6 +1503,7 @@ static func missing_tag(asked: Array, sent: Array, capabilities: Array, dropped:
 ## An accepted turn belongs to its speaker and purpose, even when its listener leaves.
 ## Audibility belongs to witnessed-event bookkeeping, not voice playback validity.
 func _listener_available() -> bool:
+	if _direction_turn == _turn_id and not _direction_present(_direction_recipient): return false
 	if not _authored_active.is_empty() and (not _authored_lines.has(_authored_active) or not _authored_valid(_authored_lines[_authored_active])): return false
 	if not characters.has(_current) or not is_instance_valid(player_head) or not player_head.is_inside_tree(): return false
 	var node: Node3D = characters[_current].node
@@ -1274,6 +1520,8 @@ func _group_turn_valid() -> bool:
 
 
 func _finish_silence() -> void:
+	program_retry.dropped()
+	if companion_brain != null: companion_brain.clear_chat()
 	_proactive_turn = false
 	player_approaches.cancel()
 	_clear_dialogue_face(_current)
@@ -1360,7 +1608,8 @@ func _on_speech_finished(id: String = "") -> void:
 		_record_heard(_current, _listener_id, _strip_tag(_pending_text), heard)
 		if _listener_id == "player" and not (group.active() and group.ambient) and witnessed:
 			var said := _strip_tag(_pending_text).strip_edges()
-			_partner = {"id": _current, "at": _now(), "text": said, "question": said.ends_with("?")}
+			_partner = {"id": _current, "at": _now(), "text": said, "question": said.ends_with("?") or said.ends_with("？"),
+				"solo":not group.active() or group.members.size()==1,"turn":_turn_id,"body":characters[_current].node.get_instance_id()}
 		var bonds_runtime: Node=get_tree().get_first_node_in_group("player_relationships")
 		if bonds_runtime!=null and (not group.active() or group.cursor>=group.beats.size() or not group.beats[group.cursor].get("continuation",false)):
 			if witnessed: bonds_runtime.finish_spoken(_current,_turn_id)
@@ -1400,7 +1649,13 @@ func _on_speech_finished(id: String = "") -> void:
 	if hud.has_method("finish_line"):hud.finish_line()
 	# The same reply may have more TTS chunks. Keep its face through their gap and
 	# synthesis wait; only the final chunk starts the actor's delayed release.
-	if speaker_finished: _clear_dialogue_face(_current)
+	if companion_brain != null:
+		var heard_by_player:bool=witnessed and _listener_id=="player" and not (group.active() and group.ambient)
+		var audible:=_strip_tag(_pending_text)
+		if speaker_finished:companion_brain.delivered(_current,heard_by_player,audible)
+		elif companion_brain.has_method("heard_part"):companion_brain.heard_part(_current,heard_by_player,audible)
+	if speaker_finished and _direction_turn == _turn_id and companion_brain != null: companion_brain.clear_chat()
+	if speaker_finished: _clear_dialogue_face(_current,delivered)
 	_pending_face = ""
 	_hide_indicator()
 	if characters.has(_current): characters[_current]["last_spoken_at"] = _now()
@@ -1477,6 +1732,7 @@ static func llm_error_code(error: String) -> String:
 
 
 func _fail(why: String) -> void:
+	if _direction_turn == _turn_id and companion_brain != null: companion_brain.clear_chat()
 	var bonds_runtime:Node=get_tree().get_first_node_in_group("player_relationships")
 	if bonds_runtime!=null:bonds_runtime.cancel_pending()
 	_proactive_turn = false
@@ -1504,6 +1760,7 @@ func _fail(why: String) -> void:
 	_playback_wait = 0.0
 	speech.set_muted(false)
 	hud.set_state("error", why.left(90))
+	program_retry.settle(why)
 
 
 func _show_indicator(mode: String) -> void:
@@ -1532,6 +1789,7 @@ func _set_attention(id: String, listener: Node3D) -> void:
 
 
 func _exit_tree() -> void:
+	program_retry.forget()
 	_intent_epoch += 1
 	_authored_lines.clear()
 	player_approaches.cancel()
@@ -1548,6 +1806,7 @@ func _process(delta: float) -> void:
 
 func _process_step(delta: float) -> void:
 	_track_aim(delta)
+	program_retry.tick(delta)
 	ambient_budget.advance(delta)
 	_summary_wait -= delta
 	if _summary_wait <= 0.0:
@@ -1683,7 +1942,8 @@ func _on_talk_pressed() -> void:
 ## keeps working on a request the game hangs up on (llm_client.gd LOCAL_TIMEOUT), so there it runs
 ## out and its stale reply is ignored by turn instead.
 func _release_llm() -> void:
-	if is_instance_valid(llm) and llm.has_method("cancel") and not llm.is_local(): llm.cancel()
+	# Older provider adapters may only implement busy and cancel.
+	if is_instance_valid(llm) and llm.has_method("cancel") and (not llm.has_method("is_local") or not llm.is_local()):llm.cancel()
 
 
 ## This turn takes the one LLM connection. A local server would only queue the new request behind
@@ -1691,9 +1951,11 @@ func _release_llm() -> void:
 ## another turn started meanwhile.
 func _take_llm() -> bool:
 	if not llm.busy: return true
-	if not llm.is_local():
+	if not llm.has_method("is_local") or not llm.is_local():
+		if not llm.has_method("cancel"):return false
 		llm.cancel()
 		return true
+	if not llm.has_signal("idle"):return false
 	var turn := _turn_id
 	print("[ai] waiting for the local model to finish an earlier request")
 	await llm.idle
@@ -1702,6 +1964,7 @@ func _take_llm() -> bool:
 
 ## Interrupt before recording PTT, or when a typed utterance replaces a pending turn.
 func interrupt() -> void:
+	if companion_brain != null: companion_brain.clear_chat()
 	if is_instance_valid(feedback_input): feedback_input.cancel()
 	_speech_committed = false
 	_stop_after_line = false
@@ -1791,7 +2054,7 @@ func _ambient_audible(ids: Array, distance: float) -> bool:
 
 
 func _group_prompt() -> String:
-	return _prompts._group_prompt()
+	return _prompts._group_prompt() + (str(companion_brain.instructions("",true)) if companion_brain != null else "")
 
 
 func _on_group_reply(text: String, error: String, turn: int) -> void:
@@ -1874,13 +2137,15 @@ func _set_dialogue_face(id: String, expression: String) -> void:
 	if not characters.has(id): return
 	var actor: Variant = characters[id].node
 	if is_instance_valid(actor) and actor.has_method("set_dialogue_expression"):
-		actor.set_dialogue_expression(expression)
+		actor.set_dialogue_expression(expression if actor.has_method("interrupt_dialogue_expression") else FACE_TAGS.plain_face(expression))
 
-func _clear_dialogue_face(id: String) -> void:
+func _clear_dialogue_face(id: String, delivered:=false) -> void:
 	if not characters.has(id): return
 	var actor: Variant = characters[id].node
 	if not is_instance_valid(actor): return
-	if actor.has_method("finish_dialogue_expression"):
+	if not delivered and actor.has_method("interrupt_dialogue_expression"):
+		actor.interrupt_dialogue_expression()
+	elif actor.has_method("finish_dialogue_expression"):
 		actor.finish_dialogue_expression()
 	elif actor.has_method("clear_dialogue_expression"):
 		actor.clear_dialogue_expression()

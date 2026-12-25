@@ -44,6 +44,9 @@ static func limit_range(root:Node,end:float,fade:bool) -> void:
 		gi.visibility_range_end_margin=4.0 if fade else 6.0
 		gi.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if fade else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
+## With a cap shorter than this (Very Low) the curtains go with the rest of the room.
+const CURTAIN_CAP := 40.0
+
 static func _apply_interior_range(context: Node3D) -> void:
 	# Looked up, not named: SceneTree fixtures load this script before autoload globals exist.
 	var quality:Node=context.get_node_or_null("/root/Quality")
@@ -53,9 +56,11 @@ static func _apply_interior_range(context: Node3D) -> void:
 	for node in context.find_children("*","GeometryInstance3D",true,false):
 		var gi:=node as GeometryInstance3D
 		if gi==null:continue
-		# Approved room architecture stays to 60 m, overlapping the 55–59 m
+		# Approved room architecture stays to 60 m, overlapping the 46–50 m
 		# window glow. The door's shorter cap applies to ordinary room contents.
 		if gi.find_parent("AuthoredLining")!=null:continue
+		# Curtains are seen from the street: they stay until the card covers the glass.
+		if (context._range_cap as float)>=CURTAIN_CAP and gi.has_meta(&"window_dressing"):continue
 		(context._range_originals as Dictionary)[gi]=gi.visibility_range_end
 	context._set_interior_range(false)
 	var timer:=context.get_node_or_null("InteriorRangeTimer") as Timer
@@ -93,7 +98,7 @@ static func _set_interior_range(context: Node3D, open:bool) -> void:
 ## - The pulls are a 4 cm bar, about a pixel wide past 30 m: they fade out over the 8 m up to PULL_RANGE.
 ## - While a door is shut, the back of its leaf (the leaf board and the inside artwork) can only be
 ##   seen from the room or through a window, and the room's lining stops at LINING_RANGE
-##   (mare_home_lining.gd; the far-window glow covers the panes from 55-59 m). Shut, they stop at
+##   (mare_home_lining.gd; the far-window glow covers the panes from 46-50 m). Shut, they stop at
 ##   that range too; open, they get their own ranges back.
 ## Read from the house side every half second while moving: a door opened far
 ## away shows its back within half a second, while the leaf is still nearly closed.

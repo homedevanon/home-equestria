@@ -6,7 +6,7 @@ extends Node3D
 ## shows, paint and biome included), refreshed when the camera travels ~48 m.
 ## Buildings/props: a footprint mask rasterized once from the town's colliders.
 const SHADER := preload("res://world/foliage/grass/ground_grass.gdshader")
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd")
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd")
 const PROBE_LAYER := 1 << 19       # render layer 20: terrain only, for the colour probe
 const PROBE_SIZE := 384.0          # metres covered by the colour probe
 const PROBE_PIXELS := 512
@@ -83,6 +83,7 @@ func _ready() -> void:
 	_upload_exclusions()
 	_restore_deployed_footprints()
 	_bind_maps()
+	if terrain.has_signal("regions_loaded"): terrain.regions_loaded.connect(_regions_moved)
 	_apply_quality(0)
 	var quality := get_node_or_null("/root/Quality")
 	if quality != null: quality.preset_changed.connect(_apply_quality)
@@ -192,14 +193,19 @@ static func _flower_mesh() -> ArrayMesh:
 	mesh.custom_aabb = AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 	return mesh
 
-## Terrain3D replaces its map arrays when regions or sculpts change: rebind on a new RID.
-func _bind_maps() -> void:
+## Reused texture pages keep their handles across a change of region IDs.
+## Publish the new lookup before drawing any grass with the old indices.
+func _regions_moved(_added:Array)->void:
+	_bind_maps(true)
+
+
+func _bind_maps(moved:=false) -> void:
 	var data: Object = terrain.terrain.data
 	var now := [data.get_height_maps_rid(), data.get_control_maps_rid()]
-	if now == _maps: return
+	if not moved and now == _maps: return
 	# Diagnostic (dev 2026-10-23: grass and flowers jump to the player's altitude while flying):
 	# a stale binding would read an emptied height texture until this rebind.
-	if not _maps.is_empty(): print("[grass] terrain maps replaced, rebinding at frame %d (camera y %.1f)" % [Engine.get_process_frames(), _last_altitude])
+	if not _maps.is_empty() and now != _maps: print("[grass] terrain maps replaced, rebinding at frame %d (camera y %.1f)" % [Engine.get_process_frames(), _last_altitude])
 	_maps = now
 	_invalidate_sectors()
 	for ring: Dictionary in rings:

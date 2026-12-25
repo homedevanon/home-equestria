@@ -25,6 +25,8 @@ static func cover_at(tree: SceneTree, pos: Vector3, normal := Vector3.ZERO, cove
 	var trail: Node = tree.get_first_node_in_group("snow_trail") if tree != null else null
 	if amount > 0.0 and trail != null and trail.has_method("shelter_at"):
 		amount *= 1.0 - clampf(float(trail.call("shelter_at", pos)), 0.0, 1.0)
+	var ground := seasons(tree)
+	if ground != null and ground.has_method("path_at"): amount = ground.path_at(pos, amount)
 	return maxf(amount, alpine(pos,normal))
 
 ## Permanent accumulation. Keep this in step with highland_cap() in
@@ -41,7 +43,12 @@ static func alpine(pos: Vector3, normal: Vector3) -> float:
 			+ normal.z * (.095 - .085 * depth) - normal.x * .055) * (1. - .25 * depth)
 	var cling := smoothstep(.58 - .24 * depth, .94 - .28 * depth, ledge)
 	var outside := smoothstep(1320.,1570.,point.distance_to(Vector2(863.,-2890.)))
-	return smoothstep(601.,876.,altitude) * cling * smoothstep(.26,.43,normal.y) * outside
+	# The crown holds snow even above the summer gardens. Match highland_cap.
+	var ridges := smoothstep(601.,876.,altitude)*cling*smoothstep(.26,.43,normal.y)
+	var shoulder := pos.y + wind*81. + drift*14. + normal.z*18. \
+			- 128.*(1.-smoothstep(.12,.74,normal.y))
+	var crown := smoothstep(1260.,1480.,shoulder)*smoothstep(.024,.18,normal.y)
+	return lerpf(crown,ridges,outside)
 
 ## The shader formula itself, for a known cover and trail amount.
 static func snow_on(normal: Vector3, pos: Vector3, cover: float, trail := 0.0) -> float:

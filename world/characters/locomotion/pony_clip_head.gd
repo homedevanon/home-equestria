@@ -15,7 +15,7 @@ extends PonyClipHeadNative
 ## nothing, when `native` is null (the GDScript loop of _apply() runs then).
 ## Rollback: NATIVE_STEP = false (or `--native-body=off`; `--native-body=on` or
 ## `--native-body=clip` turns it on for one run).
-const PROFILE := preload("res://tools/crowd_cpu_profile.gd")  # timed only under --profile-cpu / the benches
+const PROFILE := preload("res://world/performance/cpu_profile.gd")  # timed only under --profile-cpu / the benches
 const NATIVE_STEP := true  # rollback switch; true only after parity passes
 static var _native_on: bool = (NATIVE_STEP and not ("--native-body=off" in OS.get_cmdline_user_args())) \
 		or "--native-body=on" in OS.get_cmdline_user_args() or "--native-body=clip" in OS.get_cmdline_user_args()

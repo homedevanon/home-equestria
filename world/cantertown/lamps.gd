@@ -13,14 +13,12 @@ var tier:=-1
 var clock:Node
 var settings:Node
 var last_energy:=-1.
-var refresh:=-1.
 
 func setup(anchor:Node3D,library:MeshLibrary)->void:
 	name="Lamplight"
 	anchor.add_child(self)
 	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if DisplayServer.get_name()=="headless" or QUEST.active():
-		set_process(false)
 		return
 	clock=get_node_or_null("/root/TimeOfDay")
 	settings=get_node_or_null("/root/Quality")
@@ -33,11 +31,16 @@ func setup(anchor:Node3D,library:MeshLibrary)->void:
 			var turn:=Basis(Vector3.UP,places[n+3])
 			bulbs.append(socket+turn*Vector3(.943*places[n+4],2.482*places[n+5],0.))
 		break
+	if bulbs.is_empty():return
+	var timer:=Timer.new()
+	timer.wait_time=INTERVAL
+	timer.autostart=true
+	timer.timeout.connect(_refresh)
+	add_child(timer)
+	_refresh.call_deferred()
 
-func _process(dt:float)->void:
-	refresh-=dt
-	if refresh>0.:return
-	refresh=INTERVAL
+func _refresh()->void:
+	if not is_inside_tree() or is_queued_for_deletion():return
 	var eye:=VIEW.camera(self)
 	if not eye or not clock:return
 	focus(to_local(eye.global_position),int(settings.preset) if settings else 3,1.-smoothstep(.08,.45,clock.daylight()))

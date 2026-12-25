@@ -101,7 +101,10 @@ func candidates(at: Vector3, limit: int) -> Array[String]:
 	var rows: Array = []
 	for id: Variant in (live as Dictionary).keys():
 		var resident: Variant = (live as Dictionary)[id]
-		var actor: Node3D = (resident as Dictionary).get("actor") as Node3D if resident is Dictionary else null
+		# A population entry can outlive its streamed body by one update.
+		var entity: Variant = resident.get("actor") if resident is Dictionary else null
+		if not is_instance_valid(entity) or not entity is Node3D or entity.is_queued_for_deletion(): continue
+		var actor := entity as Node3D
 		if not eligible(str(id), actor, at).is_empty(): continue
 		rows.append([actor.global_position.distance_squared_to(at) if at.is_finite() else 0.0, str(id)])
 	rows.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))

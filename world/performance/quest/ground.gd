@@ -310,7 +310,7 @@ const FRAGMENT := """void fragment() {
 	if (season_wetness > .001 && season_wet_surfaces && !s_probe) {
 		season_wet(ALBEDO, roughness, q_s.w * q_x.x * (1.0 - s_cover));
 		if (season_puddles && q_s.w >= .35) {
-			float p_mask = season_puddle(v_vertex, n_w, wet_ground) * (1.0 - q_x.y) * (1.0 - s_cover);
+			float p_mask = season_puddle(v_vertex, n_w, wet_ground, v_vertex_xz_dist) * (1.0 - q_x.y) * (1.0 - s_cover);
 			if (p_mask > .001) {
 				ALBEDO = mix(ALBEDO, ALBEDO * .45 + vec3(.015, .02, .025), p_mask);
 				roughness = mix(roughness, .04, p_mask);

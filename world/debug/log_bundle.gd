@@ -7,7 +7,7 @@ extends RefCounted
 ## the newest save's header (small top-level fields only, never the world state), and the AI
 ## request traces (ai_trace/*, ai/llm_status.json) when a tester build or --ai-trace wrote them.
 
-const APP_FILES := preload("res://tools/build/packs.gd")
+const APP_FILES := preload("res://world/update/resource_packs.gd")
 const OUT_DIR := "user://support"
 const LOGS_DIR := "user://logs"
 const WORLDS_DIR := "user://worlds"
@@ -17,7 +17,7 @@ const REDACT_KEY := "(?i)\"([a-z0-9_]*(api_?key|token|secret|password)[a-z0-9_]*
 
 static func output_directory(android: bool = OS.has_feature("android"), user_data: String = OS.get_user_data_dir(), external_roots: PackedStringArray = []) -> String:
 	if android:
-		var directories: Array[String] = APP_FILES.android_directories(user_data, external_roots)
+		var directories: Array[String] = APP_FILES.android_external_files(user_data, external_roots)
 		for directory: String in directories:
 			if directory == user_data: continue
 			var support := directory.path_join("support")

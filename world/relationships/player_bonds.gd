@@ -1,6 +1,8 @@
 extends Node
 ## Authoritative player relationships. Dialogue can offer/answer; only observed events progress trust.
 signal changed(id: String)
+## Live, mutual agreements only. Loading a title or a previous save emits nothing.
+signal agreement(id: String, kind: String, receipt: String)
 signal boundary(id: String, level: float, kind: String)
 const STAGES := ["acquaintance", "friend", "close_friend", "dating", "engaged", "married"]
 const KINDS := ["outing", "date", "dating", "move_in", "engagement", "marriage", "kiss", "hug", "flank_touch", "break_up"]
@@ -65,6 +67,7 @@ func add_together(id: String, seconds: float) -> void:
 	if floorf(float(r.together_s) / RULES.TOGETHER_LOVE_S) > floorf(before / RULES.TOGETHER_LOVE_S): love_fact(id, "together")
 
 func ready_to_ask(id: String) -> bool:
+	if friends_only(id):return false
 	if BOND.DYNAMIC: return adults.has(id) and not _young_player() and _wants_to_ask(record_for(id)) == "couple"
 	var r := record_for(id)
 	if not eligible(id, "dating") or int(r.get("asks_left", ASKS)) <= 0: return false
@@ -210,7 +213,7 @@ func _know(id: String, key: String, told := "") -> void:
 	if key == "met" and not known.has("first_met"): known.first_met = now()
 	all[id] = known
 	data.knowledge = all
-	context.state.player_bonds = data.duplicate(true)
+	_publish()
 	context._changed()
 
 ## One plain line for her prompt: first meeting, met, or unknown, and whether she knows his name.
@@ -256,9 +259,18 @@ func _save(id: String, row: Dictionary) -> void:
 		return
 	if context == null or context._read_only: return
 	data.records[id] = row.duplicate(true)
-	context.state.player_bonds = data.duplicate(true)
+	_publish()
 	context._changed()
 	changed.emit(id)
+
+## The world's state gets tables of its own around the same rows, not a copy of every pony's record for
+## each word and hug. A row in `data` is never changed in place, a new one takes its place (_save,
+## _know), so the save worker can read the old one meanwhile.
+func _publish() -> void:
+	var copy := data.duplicate(BOND.DYNAMIC)
+	for key: String in ["records", "knowledge", "seen"]:
+		if copy.get(key) is Dictionary: copy[key] = (copy[key] as Dictionary).duplicate()
+	context.state.player_bonds = copy
 
 func interest(id: String) -> int:
 	if BOND.DYNAMIC: return LADDER.unseed_romance(love_xp(id))
@@ -277,7 +289,55 @@ func anger(id: String) -> float:
 func eligible_for_romance(id: String) -> bool:
 	return bool(adults.get(id, true)) and not _young_player()
 
+## Only an expressed preference belongs here. A close friendship, a
+## positive impression or a shared activity cannot open this question.
+func friends_only(id: String) -> bool:
+	return peek(id).get("friends_only",false)==true
+
+
+func mutual_interest(id: String) -> bool:
+	var row:=peek(id)
+	if friends_only(id) or not eligible_for_romance(id):return false
+	if row.get("stage") in ["dating","engaged","married"]:return true
+	if row.has("courtship"):return row.courtship==true
+	# Preserve reciprocal dates in worlds from before this field.
+	return int(row.get("dates",0))>0 or row.get("plan",{}).get("date",false)==true
+
+
+## Called from direct player speech only. A later, specific invitation
+## can reopen the conversation. Neither choice is a promise or a title.
+func choose_friendship(id: String, only: bool) -> bool:
+	if context==null or context._read_only or not adults.get(id,false) or _young_player():return false
+	var r:=record_for(id)
+	if str(r.stage) in ["dating","engaged","married"]:return false
+	if only==friends_only(id):return true
+	r.friends_only=only
+	if only:
+		r.courtship=false
+		if r.offer.get("kind") in ROMANTIC:r.offer={}
+		if BOND.DYNAMIC:
+			var memory:=_b(r)
+			if memory.open_ask.get("kind") in BOND.ROMANTIC_KINDS:memory.open_ask={}
+		r.permissions.erase("kiss")
+		r.permissions.erase("flank_touch")
+		_warm.erase(id)
+		if r.plan.get("date")==true:
+			for promise in r.promises:
+				if promise.id==r.plan.id and promise.status=="pending":promise.status="cancelled"
+			r.plan={}
+	_save(id,r)
+	context.record("relationship","Anon wants to keep things platonic between you." if only else "Anon brought up a possible date again. You can decide how you feel about it.",[id,"player"],[id,"player"])
+	return true
+
+
+func relationship_boundary(id:String) -> String:
+	if friends_only(id):return "Anon wants friendship only. Respect that. Ordinary affection, time together and gifts can mean a great deal between friends."
+	if mutual_interest(id) or pending(id).get("by")=="player":return ""
+	return "Friendship stands on its own. If you're unsure what Anon means, ask privately before giving it a label."
+
+
 func eligible(id: String, kind: String) -> bool:
+	if kind in ROMANTIC and friends_only(id): return false
 	if BOND.DYNAMIC: return _dynamic_eligible(id, kind)
 	if not adults.has(id) or kind not in KINDS: return false
 	if kind in ROMANTIC and (not adults[id] or _young_player()): return false
@@ -294,7 +354,7 @@ func eligible(id: String, kind: String) -> bool:
 		# No completed date needed (dev 2026-10-31): friends with some trust can ask, and her AI decides.
 		"dating": return rank in [1,2] and r.trust >= 20 and love_xp(id) >= int(RULES.OFFER_LOVE.dating)
 		"move_in": return rank >= 3 and r.trust >= 35
-		"engagement": return rank == 3 and r.dates >= 3 and r.trust >= 50 and day() - r.dating_since >= 3.0 and love_xp(id) >= int(RULES.OFFER_LOVE.engagement)
+		"engagement": return rank == 3 and r.trust >= 50 and day() - r.dating_since >= 3.0 and love_xp(id) >= int(RULES.OFFER_LOVE.engagement)
 		"marriage": return rank == 4 and day() - r.engaged_since >= 1.0
 		"kiss", "flank_touch": return rank >= 3
 	return false
@@ -305,6 +365,7 @@ func eligible(id: String, kind: String) -> bool:
 ## age: an adult on both sides, steps in order (engaged while dating, married once engaged, a shared
 ## home with a partner), one open outing at a time. Mood, trust and love scores no longer refuse it.
 func agreeable(id: String, kind: String) -> bool:
+	if kind in ROMANTIC and friends_only(id): return false
 	if BOND.DYNAMIC: return _dynamic_agreeable(id, kind)
 	if not RULES.FACTS: return eligible(id, kind)
 	if not adults.has(id) or kind not in KINDS: return false
@@ -337,6 +398,21 @@ func pending(id: String) -> Dictionary:
 
 ## Game-day refusal waits survive sleeping and configurable day lengths. Older wall-clock
 ## cooldowns remain readable until they expire; brief accepted-offer cooldowns still use them.
+func retract_question(id: String, key: String) -> bool:
+	# An unfinished line is neither a refusal nor a grant. Retire just the
+	# initiating player's question so it cannot block a fresh spoken request.
+	if key.is_empty() or context==null or context._read_only: return false
+	var ask := pending(id)
+	if ask.get("by")!="player" or ask.get("id")!=key: return false
+	var r := record_for(id)
+	if BOND.DYNAMIC:
+		_b(r).open_ask={}
+		_put(id,r)
+	else:
+		r.offer={}
+		_save(id,r)
+	return true
+
 func offer_on_cooldown(id: String, kind: String) -> bool:
 	if BOND.DYNAMIC: return false
 	var cooldowns: Dictionary = record_for(id).cooldowns
@@ -368,6 +444,7 @@ func answer(id: String, key: String, by: String, accept: bool) -> bool:
 	r.offer = {}
 	r.cooldowns["offer:" + p.kind] = now() + (60.0 if accept else 300.0)
 	if accept:
+		if p.kind in ["dating","date"]:r.courtship=true
 		var invite: bool = RULES.FACTS and p.kind in ["kiss", "hug"]
 		match p.kind:
 			"outing", "date":
@@ -380,7 +457,7 @@ func answer(id: String, key: String, by: String, accept: bool) -> bool:
 			"marriage": r.stage = "married"
 			"kiss", "hug", "flank_touch": r.permissions[p.kind] = {"until":now()+(RULES.KISS_INVITE_SECONDS if invite else 120.0),"uses":4 if p.kind=="flank_touch" else (RULES.KISS_INVITE_USES if invite else 1)}
 			"break_up":
-				r.stage = "close_friend"; r.shared_home_id = ""; r.permissions = {}; r.plan = {}
+				r.stage = "close_friend"; r.shared_home_id = ""; r.permissions = {}; r.plan = {}; r.courtship=false
 	elif p.kind == "dating":
 		if p.by == "pony":
 			# He turned her down: it hurts, she waits, and she only asks so many times.
@@ -395,6 +472,7 @@ func answer(id: String, key: String, by: String, accept: bool) -> bool:
 			r.cooldowns["dating_day"] = day() + TURNED_DOWN_WAIT_DAYS
 	_save(id, r)
 	context.record("relationship", "You and Anon %s the %s invitation%s." % ["both accepted" if accept else "did not agree to", p.kind.replace("_"," "), " ("+p.activity+")" if p.kind in ["date","outing"] else ""], [id,"player"], [id,"player"])
+	if accept and p.kind in ["outing","marriage"]: agreement.emit(id,p.kind,key)
 	if accept and p.kind in ["dating", "engagement", "marriage", "move_in", "date"]:
 		moment(id, {"dating": "you two became a couple", "engagement": "you got engaged", "marriage": "you got married", "move_in": "you agreed to live together", "date": "you agreed to go on a date"}[p.kind])
 	return true
@@ -449,7 +527,7 @@ func break_up(id: String) -> bool:
 		return true
 	if context._read_only or not eligible(id,"break_up"):return false
 	var r:=record_for(id)
-	r.stage="close_friend";r.shared_home_id="";r.permissions={};r.plan={};r.offer={}
+	r.stage="close_friend";r.shared_home_id="";r.permissions={};r.plan={};r.offer={};r.courtship=false
 	_save(id,r)
 	context.record("relationship","Your romantic relationship with Anon ended. Do not assume continued romantic permission.",[id,"player"],[id,"player"])
 	return true
@@ -485,6 +563,7 @@ func consume_permission(id: String, kind: String) -> bool:
 ## she is angry at him or asked for space; a mare who is attracted to Anon (romance 25+) and
 ## trusts him a little may welcome them too, unless annoyed. Hugs: friends, or anyone fond of him.
 func welcomes(id: String, kind: String) -> bool:
+	if kind in ROMANTIC and friends_only(id):return false
 	if BOND.DYNAMIC: return bool(adults.get(id, false)) and stance(id, kind) == "yes"
 	if not adults.get(id, false): return false
 	if kind in ROMANTIC and _young_player(): return false
@@ -520,6 +599,7 @@ func wary(id: String) -> bool:
 ## Hard stops for a kiss she starts herself (relationship_runtime.can_kiss_player): a minor
 ## either side, her "space" cooldown or anger. Stage is not one: it only discourages (dev 2026-10-29).
 func kiss_barred(id: String) -> bool:
+	if friends_only(id):return true
 	# Her own kiss is hers: only age bars it (design 8, "her own touch comes first").
 	if BOND.DYNAMIC: return not adults.get(id, false) or _young_player()
 	if not adults.get(id, false) or _young_player(): return true
@@ -586,7 +666,7 @@ func extend_plan(id: String, seconds: float) -> void:
 	r.plan.deadline = now() + seconds
 	_save(id, r)
 
-func cancel_plan(id: String) -> void:
+func cancel_plan(id: String, reason := "The walk ended after Anon left walking range.") -> void:
 	if context == null or context._read_only: return
 	var r := record_for(id)
 	if r.plan.is_empty(): return
@@ -594,7 +674,7 @@ func cancel_plan(id: String) -> void:
 		if promise.id == r.plan.id: promise.status = "cancelled"
 	r.plan = {}
 	_save(id, r)
-	context.record("cancelled_plan", "The walk ended after Anon left walking range.", [id,"player"], [id,"player"])
+	context.record("cancelled_plan", reason, [id,"player"], [id,"player"])
 
 func expire_plan(id: String) -> void:
 	# A plan has no time limit: it is kept, called off, or missed by his going to sleep on it.
@@ -679,6 +759,7 @@ func unwanted_contact(id: String, kind: String) -> float:
 ## Friend, the per-sitting budget, the per-day limit and the relationship pace all still apply, and
 ## the profile's change list names `why`. False when it was not even tried (gap, no romance, off).
 func love_fact(id: String, why: String) -> bool:
+	if friends_only(id):return false
 	if BOND.DYNAMIC: return false
 	if not RULES.FACTS or context == null or context._read_only or not is_instance_valid(context.impressions): return false
 	if not bool(adults.get(id, false)) or not eligible_for_romance(id): return false
@@ -695,6 +776,7 @@ func love_fact(id: String, why: String) -> bool:
 ## She just showed romance toward Anon (a romance tag, a kiss, a warm reply to his flirting): for
 ## RULES.WARM_SECONDS a kiss from him is welcome (welcomes()).
 func note_warm(id: String) -> void:
+	if friends_only(id):return
 	_warm[id] = now()
 
 ## Her spoken kiss invitation ("kiss me", relationship_runtime.gd reads her finished line): his
@@ -864,7 +946,8 @@ func bond_state(id: String) -> Dictionary:
 	for other: String in data.records.keys():
 		if other != id and STAGES.find(str((data.records[other] as Dictionary).get("stage", ""))) >= 3: partner_elsewhere = true
 	return {"version": 1, "stage": str(r.stage), "committed": rank >= 3,
-		"romance_allowed": bool(adults.get(id, false)) and eligible_for_romance(id),
+		"romance_allowed": bool(adults.get(id, false)) and eligible_for_romance(id) and not friends_only(id),
+		"friends_only": friends_only(id),
 		"love_level": int(love.get("level", -1)), "love_name": str(love.get("name", "")), "love_xp": love_xp(id),
 		"friend_level": int(friend.get("level", 0)), "friend_name": str(friend.get("name", "")),
 		"trust": float(r.trust), "familiarity": float(r.familiarity), "devotion": devotion(id),
@@ -890,7 +973,7 @@ static func _shared_words(r: Dictionary) -> String:
 	return said
 
 func prompt_for(id: String) -> String:
-	if BOND.DYNAMIC: return _dynamic_prompt(id)
+	if BOND.DYNAMIC: return _dynamic_prompt(id)+("\n"+relationship_boundary(id) if friends_only(id) else "")
 	var r := record_for(id)
 	var known := knowledge(id)
 	var stage := str(r.stage)
@@ -899,6 +982,7 @@ func prompt_for(id: String) -> String:
 	# Which track she is on, in plain words (Anon 2026-12-03; thread #12 6413/6866: a marefriend and a
 	# fiancee forgot what they were when their memories thinned): from the game's own record, every turn.
 	var track := _track_block(id, r) if bool(known.get("met", false)) or bool(known.get("unknown", false)) else ""
+	if friends_only(id):track=relationship_boundary(id)
 	if not track.is_empty(): result += "\n" + track
 	# The fixed rules (romance is separate from friendship, declining is allowed, no blanket permission,
 	# no scores aloud, no unconfirmed milestones) ride once in the dialogue prompt's fixed head
@@ -925,7 +1009,7 @@ func prompt_for(id: String) -> String:
 			result += "\nYou've heard that Anon was intimate with %s while with you." % str((betrayed as Dictionary).get("with", "another mare"))
 		var just := moments_line(id)
 		if not just.is_empty(): result += "\n" + just
-	if ready_to_ask(id):
+	if ready_to_ask(id) and mutual_interest(id):
 		var w := _player_words()
 		result += "\nOver your time together you've fallen for Anon, and you want to ask %s to be your %s. Wait for a quiet, happy moment, then ask %s in your own words as a relationship_offer of kind dating. It will hurt if %s says no, though that's %s choice to make." % [w.object, w.partner, w.object, str(w.subject).capitalize(), w.possessive]
 	elif r.stage in ["friend", "close_friend"] and int(r.get("asks_left", ASKS)) <= 0:
@@ -1281,6 +1365,7 @@ func stand(id: String, ladder: String, step_name: String, why: String, _facts: D
 			_meet(b)
 			b.closeness = step_name; b.closeness_day = _today(); b.closeness_why = why
 		"heart":
+			if friends_only(id):return {"ok":false,"changed":false,"reason":"friends"}
 			if step_name not in BOND.HEART: return {"ok": false, "changed": false, "reason": "unknown step"}
 			if not eligible_for_romance(id): return {"ok": false, "changed": false, "reason": "age"}
 			if str(b.heart) == step_name: return {"ok": true, "changed": false, "reason": "same"}
@@ -1301,9 +1386,14 @@ func step(id: String, kind: String, answer: String, facts: Dictionary) -> Dictio
 	if context == null or context._read_only or id.is_empty(): out.reason = "read only"; return out
 	if kind not in BOND.KINDS: out.reason = "unknown kind"; return out
 	if answer != "" and answer not in BOND.ANSWER_WORDS: out.reason = "unknown answer"; return out
+	if kind in BOND.ROMANTIC_KINDS:
+		if friends_only(id) and answer not in ["refused","no"]:out.reason="friends";return out
+		if facts.get("source")=="reader":out.reason="needs live agreement";return out
 	if kind in BOND.ROMANTIC_KINDS and not eligible_for_romance(id): out.reason = "age"; return out
 	var r := record_for(id)
 	var b := _b(r)
+	var previous_status := _status(r)
+	var previous_ask := str((b.open_ask as Dictionary).get("id",""))
 	if answer.is_empty():
 		b.repair = "us_answer"; b.repair_kind = kind; b.repair_shown = false
 		_put(id, r)
@@ -1339,6 +1429,11 @@ func step(id: String, kind: String, answer: String, facts: Dictionary) -> Dictio
 		"refused": _refused(r, kind)
 	_put(id, r)
 	stepped.emit(id, kind, answer)
+	if answer=="yes":
+		if kind=="married" and previous_status=="engaged" and _status(r)=="married":
+			agreement.emit(id,"marriage",previous_ask if not previous_ask.is_empty() else "vow_"+Crypto.new().generate_random_bytes(12).hex_encode())
+		elif kind=="outing" and not previous_ask.is_empty():
+			agreement.emit(id,"outing",previous_ask)
 	out.ok = true
 	return out
 
@@ -1570,7 +1665,7 @@ func fact(id: String, kind: String, detail := "") -> bool:
 func stance(id: String, kind: String) -> String:
 	if not BOND.DYNAMIC: return "yes" if welcomes(id, kind) else "no"
 	var romantic := kind in ["kiss", "flank_touch"]
-	if romantic and not eligible_for_romance(id): return "no"
+	if romantic and (not eligible_for_romance(id) or friends_only(id)): return "no"
 	var r := record_for(id)
 	var b := _b(r)
 	if str(b.kiss_word) == "closed": return "no"
@@ -1699,7 +1794,7 @@ func standing(id: String) -> Dictionary:
 	var r := record_for(id)
 	var b := _b(r)
 	var known := knowledge(id) if context != null else {}
-	var romance := eligible_for_romance(id)
+	var romance := eligible_for_romance(id) and not friends_only(id)
 	var status := _status(r)
 	var closeness := str(b.closeness)
 	var heart := str(b.heart)
@@ -1757,7 +1852,7 @@ func standing(id: String) -> Dictionary:
 		"said_no": said_no, "his_no": his_no, "open_ask": open_ask, "over": over, "undo": str(b.undo),
 		"kiss_word": str(b.kiss_word), "kiss_closed_by": str(b.kiss_closed_by), "last_touch": touch,
 		"plan": plan, "lately": lately, "casual": casual, "thought": thought, "town_talk": talk, "apart_days": maxi(0, _today() - int(b.seen_day)) if int(b.seen_day) >= 0 else 0,
-		"wants_to_ask": _wants_to_ask(r), "pace": _pace(), "weigh": weigh,
+		"wants_to_ask": _wants_to_ask(r) if romance else "", "pace": _pace(), "weigh": weigh,
 		"weigh_next": {"friend": BOND.next_closeness(closeness),
 			"heart": BOND.next_heart(heart) if romance and BOND.closeness_rank(closeness) >= BOND.closeness_rank("friend") else ""},
 		"repair": str(b.repair), "repair_kind": str(b.repair_kind), "ask_flag": bool(b.ask_flag)}
@@ -1986,7 +2081,8 @@ func _dynamic_state(id: String) -> Dictionary:
 	all.sort_custom(func(a: Array, c: Array) -> bool: return int(a[0]) > int(c[0]))
 	for row: Array in all.slice(0, BOND.FLING_TALK): flings[str(row[1])] = true
 	return {"version": 3, "stage": str(r.stage), "committed": _committed(r), "couple": _status(r) != "none",
-		"romance_allowed": bool(adults.get(id, false)) and eligible_for_romance(id),
+		"romance_allowed": bool(adults.get(id, false)) and eligible_for_romance(id) and not friends_only(id),
+		"friends_only": friends_only(id),
 		"love_level": int(love.get("level", -1)), "love_name": str(love.get("name", "")), "love_xp": _love_xp_of(r),
 		"friend_level": int(friend.get("level", 0)), "friend_name": str(friend.get("name", "")),
 		"trust": float(r.trust), "familiarity": float(r.familiarity), "devotion": _dynamic_devotion(id),
@@ -2003,7 +2099,7 @@ func _dynamic_offer(id: String, kind: String, by: String, activity: String, home
 	var new_kind := str(NEW_KIND.get(kind, kind))
 	if new_kind not in BOND.KINDS: return ""
 	if activity not in ACTIVITIES or (activity == "place" and place.is_empty()): return ""
-	if new_kind in BOND.ROMANTIC_KINDS and not eligible_for_romance(id): return ""
+	if new_kind in BOND.ROMANTIC_KINDS and (not eligible_for_romance(id) or friends_only(id)): return ""
 	if by == "pony":
 		var made := step(id, new_kind, "ask", {"source": "api", "activity": activity, "home": home, "place": place})
 		return str((_b(record_for(id)).open_ask as Dictionary).get("id", "")) if bool(made.ok) else ""
@@ -2126,6 +2222,8 @@ static func valid_save(value: Variant) -> bool:
 	for id: Variant in value.records:
 		var r: Variant = value.records[id]
 		if not id is String or not r is Dictionary or r.get("stage") not in STAGES: return false
+		for choice in ["friends_only","courtship"]:
+			if r.has(choice) and not r[choice] is bool:return false
 		for key: String in ["familiarity","trust","dates","dating_since","engaged_since","anger","anger_at","last_contact","last_buck","last_visit_day","last_met"]:
 			if not r.get(key) is int and not r.get(key) is float: return false
 			if not is_finite(float(r[key])): return false

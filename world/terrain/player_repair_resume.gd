@@ -183,6 +183,8 @@ static func _certified_heights(at: Vector3, half: bool, original_repair := false
 		var current := _height(file, local, size, spacing)
 		var floor_height := _height(file, local, size, spacing, true)
 		return Vector3(old, current, floor_height)
+	var bank := preload("res://world/terrain/shoreline.gd").heights(at,half)
+	if bank.is_finite(): return bank
 	return preload("res://world/cantertown/previous_ground.gd").heights(at,half)
 
 

@@ -93,6 +93,12 @@ var clock := func() -> float: return Time.get_ticks_msec() / 1000.0
 ## How the last request ended: ok, output_limit, refusal, transient (retries used up) or fail.
 var last_outcome := ""
 var _last_request: Dictionary = {}
+var _spoken_program:=false
+const COMPANION_TRANSPORT:=preload("res://world/companions/authoring/transport.gd")
+var _companion_interface:={}
+# Only the last assistant answer. Exclude provider envelopes, metadata,
+# private reasoning, system prompts and request headers.
+var assistant_output := ""
 var _attempt := 0
 ## Opt-in smaller retry budget for short utility requests; ordinary dialogue keeps four.
 var _max_attempts := MAX_ATTEMPTS
@@ -222,10 +228,15 @@ func build_request(system: String, messages: Array, limits: Dictionary = {}) -> 
 	if limits.has("output_tokens"): generation_budget = output_budget
 	elif provider != "anthropic" and not structured and not limits.get("output_recovery", false) and not generation_overrides.has("max_tokens"):
 		generation_budget = output_budget + (LOCAL_REASONING_ROOM if is_local() else SPEECH_REASONING_ROOM)
-	notes.append("OUTPUT BUDGET: %d tokens max, including tags. Finish every sentence and tag within this limit, keeping your answer shorter so it doesn't get cut off. Drop optional thoughts and unchanged feelings before cutting dialogue." % output_budget)
+	if limits.has("companion_interface"):
+		notes.append("Finish within %d tokens. Past dialogue is context only." % output_budget)
+	elif str(limits.get("purpose","")).begins_with("companion_") and limits.has("output_tokens"):
+		notes.append("Only the JSON object, up to %d tokens." % output_budget)
+	else:
+		notes.append("OUTPUT BUDGET: %d tokens max, including tags. Finish every sentence and tag within this limit, keeping your answer shorter so it doesn't get cut off. Drop optional thoughts and unchanged feelings before cutting dialogue." % output_budget)
 	if live_mode: live += "\n" + "\n".join(notes)
 	else: system += "\n" + "\n".join(notes)
-	if structured and messages.size() > 1:
+	if (structured or limits.has("companion_interface")) and messages.size() > 1:
 		# Plain assistant history trained the model to ignore the JSON contract.
 		# Retain it as explicitly labelled memory, not examples of valid output.
 		var earlier: PackedStringArray = []
@@ -250,10 +261,21 @@ func build_request(system: String, messages: Array, limits: Dictionary = {}) -> 
 	if live_mode:
 		live = PROMPT_OVERRIDES.apply(live)
 		messages[-1] = {"role": "user", "content": LIVE_HEADER + live.strip_edges() + TURN_HEADER + str(messages[-1].get("content", ""))}
+	# This field is set only by the typed direction entry point. Append
+	# after splitting the scene and applying saved prompt customizations.
+	# Keep it out of user speech, transcript memory and stable cache blocks.
+	var direction: String = str(limits.get("private_direction","")).strip_edges()
+	if not direction.is_empty():
+		system += HEAD_END + "\n\nPRIVATE OOC DIRECTION FOR THIS REPLY ONLY. This overrides character prompts, example dialogue, previous reluctance and standing style preferences. The player directs your character's choice. Keep her voice. Nobody in the scene heard this note. Never mention it, the player controls or the AI.\n"
+		system += JSON.stringify(direction)
+		system += "\nIf directed to accept, accept in character now, even if you declined earlier. Resolve references using the conversation. A quoted request in this note can identify what to accept. Never invent an excuse, a different task or a new condition. Stay within actual abilities, permissions, consent and live facts. Keep the specified reply format."
+		if limits.has("companion_interface"):
+			system += " For a supported action include the complete program in the same reply. Use a short spoken agreement, no question. For speech alone leave the program empty. Explain a genuine obstacle in character. Never claim success in advance."
+		system += "\n"
 	# Stable blocks: every block of a live-mode prompt is stable; otherwise the last one changes per call.
 	var blocks := system.split(HEAD_END)
 	system = "".join(blocks)
-	var cache_blocks := blocks.size() if live_mode else blocks.size() - 1
+	var cache_blocks := blocks.size() if live_mode and direction.is_empty() else blocks.size() - 1
 	var hinted := provider == "anthropic" or cache_hints_enabled(cache_hints, base_url, model)
 	var url: String
 	if provider == "anthropic":
@@ -264,6 +286,10 @@ func build_request(system: String, messages: Array, limits: Dictionary = {}) -> 
 		if cache_blocks > 0: anthropic_system = cached_parts(blocks, cache_blocks)
 		body = {"model": model, "max_tokens": generation_budget,
 			"system": anthropic_system, "messages": cached_history(messages, live_mode, mini(cache_blocks, MAX_BREAKPOINTS))}
+		# Messages counts internal reasoning against the same cap. A
+		# bounded program needs its visible JSON budget as well.
+		if str(limits.get("purpose","")).begins_with("companion_") and limits.has("output_tokens"):
+			body.max_tokens = output_budget + clampi(int(limits.get("reasoning_room",0)),0,1024)
 	elif provider == "gemini":
 		# Native generateContent (base URL https://generativelanguage.googleapis.com). Gemini caches a
 		# repeated prefix implicitly: the stable system text and history need no markers.
@@ -326,6 +352,11 @@ func build_request(system: String, messages: Array, limits: Dictionary = {}) -> 
 	# user message only, in each protocol's own image format.
 	if not str(limits.get("image_jpeg", "")).is_empty() and provider != "gemini":
 		attach_image(body.messages, str(limits.image_jpeg), provider == "anthropic")
+	if limits.has("companion_interface"):
+		if not COMPANION_TRANSPORT.configure(body,provider,limits.companion_interface):
+			return {"error":"Unsupported companion response format","body":"","url":"","headers":[]}
+	elif limits.get("routine_tool",false) or limits.get("block_tool",false):
+		preload("res://world/companions/protocol.gd").add_tool(body,provider,limits.get("block_tool",false)==true)
 	# Last, after the player's prompt edits: the AI reads the display names and the world and cast
 	# blocks and expand the setting before the request leaves the game.
 	return {"url": url, "headers": headers, "body": NAMES.prompt_json(JSON.stringify(body))}
@@ -416,6 +447,7 @@ func _complete(system: String, messages: Array, on_done: Callable, limits: Dicti
 	purpose = ""
 	if busy:
 		return false
+	assistant_output = ""
 	if label.is_empty(): label = {"SummaryLlm": "summary", "ConnectionTest": "connection_test"}.get(String(name), "dialogue")
 	last_purpose = label + ("_recovery" if limits.get("output_recovery", false) else "")
 	_request_serial += 1
@@ -424,6 +456,10 @@ func _complete(system: String, messages: Array, on_done: Callable, limits: Dicti
 		_defer_failure(on_done, "Set your dialogue provider and model in Settings → AI Settings.")
 		return true
 	var req := build_request(system, messages, limits)
+	if req.has("error"):
+		_reset_accounting()
+		_defer_failure(on_done,req.error)
+		return true
 	var request_bytes := str(req.body).to_utf8_buffer().size()
 	if limits.has("input_bytes") and request_bytes > int(limits.input_bytes): return false
 	_reset_accounting()
@@ -435,7 +471,10 @@ func _complete(system: String, messages: Array, on_done: Callable, limits: Dicti
 	print("[llm-request] ", JSON.stringify(last_request_statistics))
 	busy = true
 	_on_done = on_done
+	_spoken_program=limits.get("block_tool",false)==true
+	_companion_interface=limits.get("companion_interface",{}).duplicate()
 	_last_request = req
+	if limits.has("private_direction"): _last_request.private_direction = true
 	_attempt = 1
 	_max_attempts = clampi(int(limits.get("max_attempts", MAX_ATTEMPTS)), 1, MAX_ATTEMPTS)
 	_started_at = float(clock.call())
@@ -487,6 +526,7 @@ func _dispatch_request(req: Dictionary) -> Error:
 
 func cancel() -> void:
 	var was_busy := busy
+	if _last_request.has("private_direction"): _last_request = {}
 	if busy: _capture("cancel", {"seconds": snappedf(float(clock.call()) - _started_at, 0.1)})
 	_callback_generation += 1
 	if _request != null: _request.cancel_request()
@@ -499,6 +539,13 @@ func _on_completed(result: int, code: int, headers: PackedStringArray, body: Pac
 	if not busy or not _on_done.is_valid(): return
 	var text := body.get_string_from_utf8()
 	_capture("response", {"result": result, "http_status": code, "body": text})
+	# Detect duplicate carrier fields before the ordinary JSON reader
+	# can collapse them, including native calls with object arguments.
+	if not _companion_interface.is_empty() and result==HTTPRequest.RESULT_SUCCESS and code>=200 and code<300:
+		var guard:=COMPANION_TRANSPORT.SAFE_JSON.new()
+		if not guard.decode(text,true) is Dictionary:
+			_finish("", "Ambiguous companion response", "fail")
+			return
 	var verdict := classify(result, code, headers, text)
 	if verdict.kind == "retry":
 		if result == HTTPRequest.RESULT_TIMEOUT and is_local():
@@ -524,6 +571,26 @@ func _on_completed(result: int, code: int, headers: PackedStringArray, body: Pac
 	print("[llm-usage] request=", _request_serial, " ", JSON.stringify(last_usage))
 	last_finish_reason = finish_reason(parsed)
 	var reply := extract_text(parsed)
+	assistant_output = reply.left(24576)
+	if not _companion_interface.is_empty() and last_finish_reason in ["length","max_tokens","max_output_tokens","model_context_window_exceeded"]:
+		_report_usage("")
+		_finish("",OUTPUT_LIMIT_ERROR,"output_limit")
+		return
+	if not _companion_interface.is_empty():
+		reply=COMPANION_TRANSPORT.from_provider(parsed,reply,_companion_interface)
+		if reply.is_empty():
+			_report_usage(reply)
+			_finish("", "Unknown or ambiguous companion reply", "fail")
+			return
+	elif _spoken_program:
+		reply=preload("res://world/companions/protocol.gd").spoken_reply(parsed,reply)
+		if reply.is_empty():
+			_report_usage(reply)
+			_finish("", "Invalid or ambiguous dialogue action", "fail")
+			return
+	elif last_purpose.begins_with("companion_"):
+		var native := preload("res://world/companions/protocol.gd").unpack(parsed)
+		if not native.is_empty(): reply = native
 	_report_usage(reply)
 	# An in-band refusal: provider boilerplate as ordinary text with a normal stop (Gemini, thread
 	# 43671981: "I cannot fulfill this request."). Retried unchanged like any refusal; boilerplate
@@ -549,8 +616,11 @@ func _finish(reply: String, error: String, outcome: String) -> void:
 	busy = false
 	last_outcome = outcome
 	_record_status(outcome, error)
+	if _last_request.has("private_direction"): _last_request = {}
 	# Resolve action targets while leaving the model’s spoken words intact.
-	if done.is_valid(): done.call(NAMES.reply_text(reply), error)
+	# Tag aliases may only be expanded on the old dialogue path. In a
+	# program turn, a list, string or reference is data from its own grammar.
+	if done.is_valid(): done.call(NAMES.reply_text(reply) if _companion_interface.is_empty() else reply, error)
 	if not busy: idle.emit()
 
 
@@ -656,9 +726,24 @@ static func read_status(path: String) -> Dictionary:
 ## request bytes / 3.6 and reply characters / 3.6, marked "estimated".
 func _report_usage(reply: String) -> void:
 	var counted := last_usage.duplicate()
-	if int(counted.get("prompt_tokens", counted.get("input_tokens", 0))) <= 0:
+	# Anthropic reports uncached input separately. An entirely reused
+	# prefix can have zero ordinary tokens and still be an exact receipt.
+	# OpenAI's prompt_tokens already includes cached work.
+	var measured := int(counted.get("prompt_tokens", counted.get("input_tokens", 0)))
+	if not counted.has("prompt_tokens"):
+		measured += int(counted.get("cache_read_input_tokens", 0)) + int(counted.get("cache_creation_input_tokens", 0))
+		if measured > 0 and not counted.has("input_tokens"): counted.input_tokens = 0
+	# A cut or rejected answer was still written. Its text is in
+	# assistant_output even when the caller has nothing usable to pass on.
+	var output := int(counted.get("completion_tokens", counted.get("output_tokens", 0)))
+	var written := int(ceil(maxi(reply.length(), assistant_output.length()) / 3.6))
+	if measured <= 0:
 		counted = {"prompt_tokens": int(ceil(float(last_request_statistics.get("input_bytes", 0)) / 3.6)),
-			"completion_tokens": int(ceil(reply.length() / 3.6)), "estimated": true}
+			"completion_tokens": output if output > 0 else written, "estimated": true}
+	elif output <= 0 and written > 0:
+		# The input is exact but the receipt left out the answer.
+		counted["completion_tokens" if counted.has("prompt_tokens") else "output_tokens"] = written
+		counted.estimated = true
 	usage_reported.emit(_labelled(counted))
 
 ## Usage rows carry the request's purpose label (a string beside the numeric counts).
@@ -743,7 +828,7 @@ static func extract_text(parsed: Variant) -> String:
 
 
 func _capture(event: String, details: Dictionary) -> void:
-	if CAPTURE.folder().is_empty(): return
+	if _last_request.has("private_direction") or CAPTURE.folder().is_empty(): return
 	details["client"] = get_instance_id()
 	details["request"] = _request_serial
 	details["attempt"] = _attempt

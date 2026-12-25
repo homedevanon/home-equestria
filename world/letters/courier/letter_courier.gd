@@ -67,6 +67,7 @@ var fumble_override := -1
 var _sorties: Array = []
 var _poll := 0.0
 var _hand_over_wait := 0.0
+var _receiving:Dictionary={}
 ## Letter ids whose flight to the mailbox failed: they go in quietly (not saved; a reload delivers
 ## them quietly anyway).
 var _unflown := {}
@@ -166,13 +167,44 @@ func post_in_mailbox(letter_id: String, on_taken: Callable) -> Dictionary:
 	var state: Variant = _state()
 	if letter_id in outbox_ids(): return _no("It's in the mailbox already")
 	if (state.outbox as Array).size() >= OUTBOX_LIMIT: return _no("The mailbox is full")
-	if on_taken.is_valid(): on_taken.call()
+	if not _transfer_paper(letter_id,on_taken):return _no("Keep the letter. Your case could not be updated.")
 	(state.outbox as Array).append({"id": letter_id, "at": _now()})
 	_changed()
 	_save_soon()
 	mailbox.refresh()
 	mailbox.play_cue("prop_mailbox_letter")
 	return {"ok": true, "reason": ""}
+
+## Legacy handoff callbacks returned void. A current callback confirms the
+## exact inventory removal. Do not send when a live guard explicitly failed.
+var _taking:Dictionary={}
+
+
+func _transfer_paper(id:String,take:Callable)->bool:
+	if not take.is_valid() or _taking.has(id):return false
+	_taking[id]=true
+	var result:Variant=take.call()
+	_taking.erase(id)
+	return result==null or (result is bool and result)
+
+
+func post_at_counter(id:String,slot:Node3D,side:String,on_taken:Callable)->Dictionary:
+	var post:=_post()
+	var state:Variant=_state()
+	if post==null or not state is Dictionary:return _no("The post is unavailable.")
+	if id in outbox_ids() or state.flights.has(id):return _no("Already posted.")
+	var bag:=briefcase()
+	if not is_instance_valid(slot) or preload("res://world/letters/courier/post_slot.gd").target(bag,side)!=slot:
+		return _no("Aim at the letter slot.")
+	var held:Variant=bag.held.get(side)
+	if not is_instance_valid(held) or held.get_meta("item_id","")!="letter:"+id:return _no("Hold that letter.")
+	var status:Dictionary=post.can_send(id)
+	if not status.get("ok",false) or str(status.get("to","")).is_empty():return _no(status.get("reason","Check the address."))
+	if not _transfer_paper(id,on_taken):return _no("Keep the letter. Your case could not be updated.")
+	_dispatched(id,status.to,false)
+	preload("res://world/audio/interaction_sounds.gd").play_at(slot,"prop_mailbox_letter")
+	return {"ok":true,"reason":"","recipient":status.get("to_name",status.to)}
+
 
 ## His letter `id` back out of the box into the briefcase and a free hand (`side`, "" any), the same
 ## draft as before; false (it stays in the box) when there is no room.
@@ -365,6 +397,7 @@ func player_home() -> Node3D:
 	if not is_inside_tree(): return null
 	for home: Node in get_tree().get_nodes_in_group("house_interiors"):
 		if not home is Node3D or not home.is_inside_tree(): continue
+		if home.get_meta("additional_home",false): continue
 		if str(home.get_meta("reserved_for", "")) == "player" or bool(home.get_meta("shared_player_home", false)): return home
 	return null
 
@@ -446,12 +479,20 @@ func _name_for(letter_id: String, to: String) -> String:
 	return to.replace("_", " ").capitalize() if not to.is_empty() else "your friend"
 
 ## swoop: the grab. PAPER's on_taken first (it frees the held item), then the post is told.
-func _grabbed(sortie: Node) -> void:
-	var id := str(sortie.get("letter_id"))
-	var on_taken: Variant = sortie.get_meta("on_taken", null)
-	if on_taken is Callable and (on_taken as Callable).is_valid(): (on_taken as Callable).call()
-	sortie.set_meta("on_taken", null)
-	_dispatched(id, str(sortie.get_meta("to", "")), bool(sortie.get("town")))
+func _grabbed(sortie: Node) -> bool:
+	var id:=str(sortie.get("letter_id"))
+	var take:Variant=sortie.get_meta("on_taken") if sortie.has_meta("on_taken") else null
+	var post:=_post()
+	var state:Variant=_state()
+	if not take is Callable or post==null or not state is Dictionary or state.flights.has(id) or id in outbox_ids():return false
+	var to:=str(sortie.get_meta("to",""))
+	if post.has_method("can_send"):
+		var status:Dictionary=post.can_send(id)
+		if not status.get("ok",false) or status.get("to")!=to:return false
+	if not _transfer_paper(id,take):return false
+	sortie.remove_meta("on_taken")
+	_dispatched(id,to,bool(sortie.get("town")))
+	return true
 
 ## The letter `id` to `to` is Derpy's now: at her grab from his hand, at her grab from his mailbox, or
 ## collected quietly from it. The flight row (due COURIER_MINUTES on), post.dispatched, collected, a
@@ -508,7 +549,7 @@ func _hand_over(id: String) -> bool:
 	var camera := _camera()
 	var inventory := briefcase()
 	if camera == null or inventory == null: return false
-	if HOUSE.at(get_tree(), player_point()) != null or not open_sky(camera.global_position): return false
+	if not _can_receive(camera,inventory):return false
 	var side := _free_side()
 	if side.is_empty(): return false
 	var sortie: Node = SWOOP.new()
@@ -516,7 +557,18 @@ func _hand_over(id: String) -> bool:
 	sortie.set("kind", "give")
 	sortie.set("letter_id", id)
 	sortie.set("courier", self)
-	sortie.set("hand", func() -> Vector3: return _hand_point(side))
+	# Check again as the player moves. A flight can start on the
+	# street and end underneath a roof, or in the middle of a book.
+	var previous:=[camera.global_position]
+	sortie.set("hand", func() -> Vector3:
+		var current:=_camera()
+		if not is_instance_valid(current) or not is_instance_valid(inventory):return Vector3.INF
+		var roof_check:=current.global_position.distance_squared_to(previous[0])>=.1024
+		if not _can_receive(current,inventory,side,roof_check):
+			_hand_over_wait=HAND_OVER_RETRY
+			return Vector3.INF
+		if roof_check:previous[0]=current.global_position
+		return _hand_point(side))
 	sortie.set("view", _view)
 	sortie.set("line", GIVE_LINES[absi(hash(id)) % GIVE_LINES.size()])
 	sortie.set_meta("side", side)
@@ -526,9 +578,23 @@ func _hand_over(id: String) -> bool:
 	sortie.call("_carry_letter")
 	return true
 
+func _can_receive(camera:Camera3D,inventory:Node,side:="",outside:=true)->bool:
+	if not is_instance_valid(camera) or not camera.is_inside_tree() or not camera.global_position.is_finite():return false
+	if not is_instance_valid(inventory) or not inventory.is_inside_tree():return false
+	if inventory.has_method("_quick_blocked") and inventory._quick_blocked():return false
+	var body:Variant=inventory.get("player_body")
+	if is_instance_valid(body) and body.get("controls_locked")==true:return false
+	if not side.is_empty() and (inventory.hand_busy(side) or not _hand_point(side).is_finite()):return false
+	if outside and (HOUSE.at(get_tree(), player_point())!=null or not open_sky(camera.global_position)):return false
+	return true
+
+
 ## swoop: at his hand with a reply. False keeps it for a later try.
 func _handed(sortie: Node) -> bool:
-	var ok := take_letter(str(sortie.get("letter_id")), str(sortie.get_meta("side", "")))
+	var side:=str(sortie.get_meta("side",""))
+	var state:Variant=_state()
+	var id:=str(sortie.get("letter_id"))
+	var ok:bool=state!=null and id in state.drops and side!="" and _can_receive(_camera(),briefcase(),side) and take_letter(id,side)
 	if not ok: _hand_over_wait = HAND_OVER_RETRY
 	return ok
 
@@ -539,15 +605,22 @@ func take_letter(id: String, side: String) -> bool:
 	var inventory := briefcase()
 	var store: Variant = inventory.get("inventory") if inventory != null else null
 	if state == null or not store is Object: return false
+	if id=="" or _receiving.has(id) or (id not in state.mailbox and id not in state.drops):return false
 	var row := _post_row(id)
 	var gift := str(row.get("gift", ""))
 	# The letter and her gift go in together, or both wait (a full briefcase).
-	if not fits(store as Object, ["letter:" + id] + ([gift] if not gift.is_empty() and CATALOG.has(gift) else [])): return false
-	if (store as Object).call("grant", "letter:" + id, 1) < 0: return false
+	var delivery:=["letter:"+id]
+	if not gift.is_empty() and CATALOG.has(gift):delivery.append(gift)
+	if not fits(store,delivery):return false
+	_receiving[id]=true
+	var slot:=-1
+	if delivery.size()==1:slot=int(store.call("grant",delivery[0],1))
+	elif store.has_method("grant_together"):slot=int(store.grant_together(delivery))
+	_receiving.erase(id)
+	if slot<0:return false
 	(state.mailbox as Array).erase(id)
 	state.drops.erase(id)
 	_changed()
-	if not gift.is_empty() and CATALOG.has(gift): (store as Object).call("grant", gift, 1)
 	var post := _post()
 	if post != null: post.call("set_status", id, "taken")
 	var paper := get_tree().get_first_node_in_group("letter_paper") if is_inside_tree() else null

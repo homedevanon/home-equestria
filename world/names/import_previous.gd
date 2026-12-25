@@ -10,6 +10,22 @@ const TABLE := "world/names/names.json"
 const ROSTER := "user://population/roster.json"
 const MAX_INDEX := 32 << 20
 const MAX_VALUE := 2 << 20
+## The first maintenance update copied this entire stock table to the preferences
+## file. Match only that exact snapshot. A partial or edited map may be deliberate.
+const STOCK_040 := [
+	"purple_smart", "ponka_po", "blue_fast", "applesack", "flustershy", "charity",
+	"celeste", "squeaky_belle", "skataloo", "teacherlee", "horseville", "cantertown", "flank_mark",
+]
+
+
+static func is_stock_snapshot(saved: Dictionary, table: Dictionary) -> bool:
+	if saved.size() != STOCK_040.size() or not saved.has_all(STOCK_040): return false
+	var aliases: Variant = table.get("aliases")
+	if not aliases is Dictionary: return false
+	for key: String in STOCK_040:
+		var forms: Variant = aliases.get(key)
+		if not forms is Array or forms.is_empty() or saved[key] != forms[0]: return false
+	return true
 
 
 static func _valid_name(value: Variant) -> String:
@@ -126,10 +142,13 @@ static func run(path: String, pack: String, table: Dictionary, roster := ROSTER)
 	if FileAccess.file_exists(path): return false
 	var names := collect(pack, table, roster)
 	if names.is_empty(): return false
-	# An already active profile override takes precedence over the former defaults.
+	# An unchanged factory label is not a player preference. An already active
+	# pack also wins over imported defaults. An empty file marks a finished import.
 	for key: String in names.keys():
+		var current: String = str(table.get("names", {}).get(key, ""))
 		var aliases: Array = table.get("aliases", {}).get(key, [])
-		if not aliases.is_empty() and table.get("names", {}).get(key) != aliases[0]: names.erase(key)
+		if names[key] == current or (not aliases.is_empty() and current != aliases[0]):
+			names.erase(key)
 	var temp := path + ".import-%d" % OS.get_process_id()
 	var output := FileAccess.open(temp,FileAccess.WRITE)
 	if not output: return false

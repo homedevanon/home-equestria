@@ -26,6 +26,7 @@ extends Node3D
 
 const SHADER := preload("res://world/weather/snow_flake.gdshader")
 const TEXTURE := preload("res://world/vfx/textures/soft_dot.png")
+const TUNNEL := preload("res://world/express/tunnel_cover.gd")
 const PLAYER_VIEW := preload("res://world/player_view.gd")
 ## One row per window: half size of the box in metres, how far its centre sits above the eye,
 ## flakes, width of the flake quad in metres (the soft sprite's visible core is 0.4 of it),
@@ -47,6 +48,8 @@ var _layers: Array = []               # [MultiMeshInstance3D, ShaderMaterial, ro
 var _travel := Vector3.ZERO
 var _velocity := Vector3.DOWN
 var _amount := 0.0
+var _cover_eye := Vector3.INF
+var _revision := -1
 
 
 func _ready() -> void:
@@ -128,6 +131,13 @@ func _place() -> void:
 	var camera := PLAYER_VIEW.camera(self)
 	if camera == null: return
 	var eye := camera.global_position
+	if _revision != TUNNEL.revision or _cover_eye.distance_squared_to(eye) > 25.:
+		_cover_eye = eye
+		_revision = TUNNEL.revision
+		for window: Array in _layers:
+			var bounds: Vector3 = window[2].half
+			bounds.y += float(window[2].lift)
+			TUNNEL.bind(window[1], eye, bounds.length())
 	for layer: Array in _layers:
 		var instance := layer[0] as MultiMeshInstance3D
 		var material := layer[1] as ShaderMaterial

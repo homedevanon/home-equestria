@@ -1,6 +1,6 @@
 extends Node
 ## One movement intention plus one gaze intention. Navigator/locomotion own physics.
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 ## Following ends only when the companion stays this far away and she is not closing in.
 const FOLLOW_LOST_DISTANCE := 30.0
 const FOLLOW_LOST_SECONDS := 12.0
@@ -17,6 +17,7 @@ const COMPANION_RANGE := 14.0
 ## ground nearer to her, before she gives up and says so.
 const ROUTE_RETRIES := 3
 const NO_RETRY := ["Bakery is busy", "cannot fit", "needs a flight", "not finite"]
+const SLOT := preload("res://world/navigation/formation_slot.gd")
 const MEET_TIME := preload("res://world/life/appointments/meet_time.gd")
 ## M-AI-17 (thread 43687674, "a mission to stage a show in the badlands", four game days and never
 ## back): after a model's trip ended she kept "rest_after_command", which neither her day plan
@@ -34,8 +35,11 @@ var gaze: Dictionary = {}
 var recent: Array[Dictionary] = []
 var _seen: Dictionary = {}
 var _latest_turn := -1
+var _writing:=""
 var _tick := 0.0
 var _paused := false
+const LAUNCH:=preload("res://world/characters/locomotion/takeoff_space.gd")
+var _launch:RefCounted
 var _last_goal := Vector3.INF
 var _last_target := Vector3.INF
 var _follow_heading := Vector3.ZERO
@@ -101,6 +105,8 @@ func capabilities() -> Array:
 	if actor.has_method("request_flight") and actor.identity.has_wings() and bool(actor.identity.get("can_fly")):
 		result.append_array(["fly_to","hover","land","loop_de_loop","barrel_roll","circle_over","air_show"])
 		if str(actor.identity.id) == "blue_fast": result.append("sonic_rainboom")
+	elif actor.has_method("request_flight") and actor.get_meta(&"companion_wings",false) and actor.identity.can_fly:
+		result.append_array(["fly_to","hover","land"])
 	if is_instance_valid(navigator) and (_sky_home() != null or _home_house() != null): result.append("go_home")
 	# Her own bed (or her cloud nap); [go_to_bed: here] is checked when it runs (thread report 2026-11-03).
 	# Not while she is too big for her own doorway and outside (night_rest.gd door_fits, thread fix "beds").
@@ -148,13 +154,16 @@ func submit(actions: Array, targets: Dictionary, turn: int, ai_origin := false) 
 			if not is_instance_valid(target): _report(action, "failed", "Target disappeared"); continue
 			action["target"] = weakref(target)
 		action["remaining"] = float(action.get("duration_s", INF))
+		# The requested hover starts in the air. Takeoff and safe
+		# descent need their own bounded time on both authoring paths.
+		if action.type=="hover":action.remaining+=30.
 		action["ai"] = ai_origin
 		# A model's go_to with Anon nearby is a walk together: she keeps his pace.
 		if action.type == "go_to" and ai_origin and is_instance_valid(targets.get("player")): action["companion"] = weakref(targets.player)
 		# [go_to_bed: here]: the bed in the house where Anon is, found when it runs.
 		if action.type == "go_to_bed" and is_instance_valid(targets.get("player")): action["anon"] = weakref(targets.player)
 		if action.type == "step":
-			var stepped := _step_goal(str(action.get("direction", "aside")), float(action.get("distance_m", 1.5)), targets.get("player"))
+			var stepped := _step_goal(str(action.get("direction", "aside")), float(action.get("distance_m", 1.5)), targets.get("player"), action)
 			if not stepped.is_finite(): _report(action, "failed", "No room to step that way"); continue
 			action["step_goal"] = stepped
 			# A short shuffle, bounded like every other move.
@@ -189,6 +198,8 @@ func submit(actions: Array, targets: Dictionary, turn: int, ai_origin := false) 
 				var found := false
 				var runtime: Node = actor.get_meta("relationship_runtime") if actor.has_meta("relationship_runtime") else null
 				if runtime != null: found = runtime.cancel_kiss_action(str(actor.get_meta("relationship_id", "")), str(action.action_id))
+				if _writing!="" and action.action_id in ["current",_writing] and actor.has_method("cancel_letter"):
+					if actor.cancel_letter(_writing):found=true
 				if gaze.get("id") == action.action_id: _end_gaze("cancelled", "Cancelled by request"); found = true
 				# [cancel] in a tag reply names no action: it stops whatever she is doing.
 				if movement.get("id") == action.action_id or (action.action_id == "current" and not movement.is_empty()): _end_move("cancelled", "Cancelled by request"); found = true
@@ -206,11 +217,20 @@ func submit(actions: Array, targets: Dictionary, turn: int, ai_origin := false) 
 					var called_off: bool = appointments.cancel(_pony_id(), "speech:%d" % turn)
 					_report(action, "completed" if called_off else "failed", "Meeting called off" if called_off else "You have no meeting with Anon to call off")
 			"send_letter":
-				var sent: bool = actor.send_letter()
-				_report(action, "completed" if sent else "failed", "Letter written and sent to Princess Celeste" if sent else "Busy; cannot write a letter right now")
+				if actor.has_method("write_for") and actor.has_signal("letter_result"):
+					if not actor.write_for(action.id):
+						_report(action,"failed","Cannot write a letter right now")
+						continue
+					_writing=action.id
+					actor.letter_result.connect(_letter_done.bind(action),CONNECT_ONE_SHOT)
+					_report(action,"accepted","Writing")
+				else:
+					var sent: bool = actor.send_letter()
+					_report(action, "completed" if sent else "failed", "Letter accepted" if sent else "Cannot write a letter right now")
 			"magic_show":
 				var show := _trixie_show()
-				var started: bool = show != null and show.ai_start()
+				var program_call := str(action.id).begins_with("routine_")
+				var started: bool = show != null and (show.has_method("call_public_show") and show.call_public_show() if program_call else show.ai_start())
 				_report(action, "completed" if started else "failed", "Show called: fireworks over the schoolhouse stage, curtain in about three minutes" if started else "No stage show possible right now")
 			"take_off", "put_on":
 				var wardrobe := _wardrobe()
@@ -258,6 +278,9 @@ func submit(actions: Array, targets: Dictionary, turn: int, ai_origin := false) 
 			_:
 				# Reaffirming the same walk must not stop her or reset travel heading to gaze.
 				if action.type == "follow" and movement.get("type") == "follow" and movement.get("target_id") == action.get("target_id") and navigator.command_owner == movement.id:
+					if movement.get("meeting_by_air",false):action.meeting_by_air=true
+					var place:RefCounted=SLOT.current(actor,movement.id)
+					if place!=null:place.release(actor)
 					movement = action
 					navigator.command_owner = action.id
 					_report(movement, "accepted", "Continuing existing follow")
@@ -314,6 +337,10 @@ func _physics_step(delta: float) -> void:
 	if movement.has("target"):
 		target = movement.target.get_ref()
 		if not is_instance_valid(target) or not target.is_inside_tree(): _end_move("failed", "Target disappeared"); return
+		if movement.has("visit_policy"):
+			var policy: RefCounted = movement.visit_policy.get_ref()
+			if policy == null or not policy.call_still_allowed(character_id, target):
+				_end_move("cancelled", "The invitation does not cover this room", true); return
 	var interruption: String = actor.action_interruption_reason() if actor.has_method("action_interruption_reason") else ""
 	# Holding is bounded in elapsed time, including being picked up. A takeover by the story
 	# ends our hold without touching its new route; the story remains the authoritative owner.
@@ -360,10 +387,27 @@ func _physics_step(delta: float) -> void:
 		var rest: Node = get_tree().get_first_node_in_group("night_rest")
 		if bed.has("error") or rest == null:
 			_end_move("failed", str(bed.get("error", "Bedtime is unavailable"))); return
-		_end_move("completed", "Heading to bed: " + str(bed.label))
+		var routine:bool=str(action.id).begins_with("routine_")
 		var pony := str(actor.identity.id)
-		var sent: bool = rest.send_home(pony) if bed.get("house") == null else rest.send_to_bed(pony, bed.house, str(bed.key))
-		if not sent: _report(action, "failed", "Could not get to that bed right now")
+		if routine and (bed.get("house")==null or bed.house!=_home_house() or not rest.has_method("routine_bed")):
+			_end_move("failed","The requested bed is unavailable")
+			return
+		# Transfer movement ownership before NightRest walks her to
+		# the bed. A refused handoff must never publish completion.
+		_end_move("running","Heading to bed: "+str(bed.label))
+		var sent:bool
+		if routine:sent=rest.send_to_bed(pony,bed.house,str(bed.key),str(action.id))
+		elif bed.get("house")==null:sent=rest.send_home(pony)
+		else:sent=rest.send_to_bed(pony,bed.house,str(bed.key))
+		if not sent:_report(action,"failed","Could not get to that bed right now")
+		elif not routine:_report(action,"completed","Heading to bed: "+str(bed.label))
+		return
+	if not movement.get("flight_started",false) and (movement.type in ["fly_to","hover","loop_de_loop","barrel_roll","circle_over","sonic_rainboom","air_show"] or movement.type=="approach" and target is AIR_DESTINATION and target._serial<0):
+		if not _ready_to_fly(target,dt):return
+	if movement.type == "approach" and target is AIR_DESTINATION:
+		var result: String = target.step(actor,navigator,movement.id)
+		if result == "running": _report(movement,"running","Flying to the selected point")
+		else: _end_move(result,"Arrived by air" if result == "completed" else str(target.reason))
 		return
 	if movement.type in ["fly_to","hover","land","loop_de_loop","barrel_roll","circle_over","sonic_rainboom","air_show"]:
 		if not movement.get("flight_started",false):
@@ -403,6 +447,16 @@ func _physics_step(delta: float) -> void:
 		if actor.flight == null or not actor.flight.active(): _end_move("completed","Landed safely")
 		else: _report(movement,"running","Flight: " + actor.flight.state)
 		return
+	# This follow explicitly owns a flight. Let it reach the agreed
+	# landing before the ordinary ground-action landing request.
+	if movement.type=="follow" and movement.get("meeting_by_air",false):
+		if actor.get("flight")!=null and actor.flight.active():
+			_report(movement,"running","Flying to the meeting point")
+			return
+		movement.erase("meeting_by_air")
+		_last_target=Vector3.INF
+		_last_goal=Vector3.INF
+		_follow_lost_seconds=0.
 	if actor.get("flight") != null and actor.flight.active():
 		# Ask once. land() re-plans from her current heading each call, so asking every tick kept
 		# moving the touchdown spot ahead of her: she flew low loops and never landed (dev 2026-10-29).
@@ -413,6 +467,14 @@ func _physics_step(delta: float) -> void:
 		return
 	if movement.type == "sit_on_seat":
 		var seating: Node = get_tree().get_first_node_in_group("pony_seating")
+		var manner: String = preload("res://world/life/couch/seat_fit.gd").word(str(movement.get("manner", "")))
+		if manner != "" and not movement.get("seat_started", false):
+			# On a seat already: another way of sitting there, without getting up.
+			var settled_there: bool = seating != null and seating.phase(actor) == "seated"
+			if settled_there and not seating.change_shape(actor, manner) or not settled_there and (seating == null or not seating.sit(actor, 30.0, null, {"shape": manner})):
+				_end_move("failed", seating.refusal if seating != null and seating.refusal != "" else "No free seat nearby")
+				return
+			movement.seat_started = true
 		if not movement.get("seat_started", false):
 			if seating == null or not seating.sit(actor, 30.0): _end_move("failed", "No free bench or seat nearby"); return
 			movement.seat_started = true
@@ -447,11 +509,34 @@ func _physics_step(delta: float) -> void:
 		return
 	var goal := Vector3.INF
 	var pace := str(movement.get("pace", "walk"))
-	if movement.type == "go_home":
+	if movement.type=="approach" and target.has_meta(&"fixture_stance") and str(movement.id).begins_with("routine_"):
+		# The usable side of a fixture is already a floor target. Applying
+		# a second social offset here can send the pony through a wall.
+		goal = target.get_meta(&"fixture_stance")
+		var gap:=_flat(actor.global_position,goal)
+		if gap<.54 and absf(actor.global_position.y-goal.y)<.4 and navigator.command_target_visible(target):
+			_end_move("completed","Reached fixture")
+			return
+		# A clear grid cell can stop short of the actual standing point.
+		# Cover the last gap through the ordinary collision-tested motor.
+		# The next poll still has to prove proximity and visibility.
+		if gap>=.54 and gap<.98 and absf(actor.global_position.y-goal.y)<.3 and navigator.get("_has_target")==false and navigator.has_method("command_contact_approach") and navigator.command_owner==movement.id:
+			var step:=actor.global_position.move_toward(goal,.47)
+			if navigator.command_target_visible(target) and navigator.command_contact_approach(step):
+				_last_goal=goal
+				_report(movement,"running","Closing the last step to the fixture")
+				return
+		pace = "trot" if gap>2. else "walk"
+	elif movement.type == "go_home":
 		goal = movement.home_goal
 		if "command_pace_target" in navigator: navigator.command_pace_target = travel_pace(goal, null, dt)
 	elif movement.type == "step":
 		goal = movement.step_goal
+		if not movement.has("short_step"):
+			movement.short_step=navigator.has_method("command_short_step") and navigator.command_short_step(movement.get("direct_step",goal))
+		if movement.short_step:
+			_report(movement,"running","Making space")
+			return
 		if _flat(actor.global_position, goal) < .35: _end_move("completed", "Stepped " + str(movement.direction)); return
 	elif movement.type in ["go_to", "lead"]:
 		goal = movement.alt_goal if movement.has("alt_goal") else navigator.command_location(movement.location_id)
@@ -533,8 +618,14 @@ func _physics_step(delta: float) -> void:
 		_target_speed = _target_velocity.length()
 		var speed := _target_speed
 		_last_target = target.global_position
-		if _follow_heading.length_squared() < .01:
-			_follow_heading = -actor.global_basis.z; _follow_heading.y = 0
+		var slot:RefCounted=SLOT.current(actor,movement.id) if movement.type=="follow" else null
+		if slot!=null and not slot.walking and speed>.55 and displacement.length()<2.:
+			# The first real stride establishes direction for everyone even
+			# when the leader was looking at a friend to ask her along.
+			_follow_heading=_target_velocity.normalized()
+			slot.walking=true
+		elif _follow_heading.length_squared() < .01:
+			_follow_heading = slot.initial if slot!=null else -actor.global_basis.z; _follow_heading.y = 0
 			_follow_heading = _follow_heading.normalized() if _follow_heading.length_squared() > .01 else Vector3.FORWARD
 		elif speed > .3 and displacement.length() < 2.0:
 			var heading := _follow_heading.signed_angle_to(_target_velocity.normalized(), Vector3.UP)
@@ -549,6 +640,24 @@ func _physics_step(delta: float) -> void:
 			if offset.length() <= separation + .25 and absf(actor.global_position.y - target_floor.y) < .65 and navigator.command_target_visible(target):
 				_end_move("completed", "Reached comfortable distance"); return
 			goal = target.global_position + offset.normalized() * separation
+			# A grid goal just outside the approach distance can snap to
+			# the cell under the actor. Ask the physical controller to
+			# finish the gap instead of resending that same route.
+			if offset.length()>separation+.25 and offset.length()<separation+.49 and absf(actor.global_position.y-target_floor.y)<.3 and navigator.has_method("command_contact_approach"):
+				var foot:=Vector3(goal.x,target_floor.y,goal.z)
+				if _flat(actor.global_position,_progress)>.075:
+					_progress=actor.global_position
+					_idle_route_seconds=0.
+				if _idle_route_seconds>3.:
+					_end_move("failed","No room for the final approach")
+					return
+				if navigator.command_target_visible(target) and navigator.command_contact_approach(foot):
+					_idle_route_seconds+=dt
+					_report(movement,"running","Taking the final step")
+					return
+		elif slot!=null:
+			var center:=Vector3(target.global_position.x,target_floor.y,target.global_position.z)
+			goal=slot.project(navigator,center,_follow_heading,speed,dt)
 		else:
 			var formation: String = str(movement.formation)
 			if formation in ["loose", "behind"]:
@@ -560,16 +669,33 @@ func _physics_step(delta: float) -> void:
 			# their motion so she is already where they are heading (dev, 2026-09-15).
 			if movement.type == "follow" and speed > .4:
 				goal += _follow_heading * minf(speed * .35, 1.4)
-		goal.y = target_floor.y
-		var projected: Vector3 = navigator.command_support(goal)
-		if not projected.is_finite() and movement.type == "follow":
-			# A side slot against a wall falls back behind the leader. The planner still
-			# resolves the actual corridor; no direct velocity through the obstacle.
-			goal = formation_point(formation_frame, "behind_far", separation, actor.global_position)
+		if slot==null:
 			goal.y = target_floor.y
-			projected = navigator.command_support(goal)
-		if projected.is_finite(): goal = projected
+			var projected: Vector3 = navigator.command_support(goal)
+			if not projected.is_finite() and movement.type == "follow":
+				# A side slot against a wall falls back behind the leader. The planner still
+				# resolves the actual corridor; no direct velocity through the obstacle.
+				goal = formation_point(formation_frame, "behind_far", separation, actor.global_position)
+				goal.y = target_floor.y
+				projected = navigator.command_support(goal)
+			if projected.is_finite(): goal = projected
 		if navigator.has_method("command_follow_goal"):goal=navigator.command_follow_goal(goal,target.global_position)
+		if slot!=null:
+			if not slot.room_for(goal):goal=Vector3.INF
+			slot.publish(goal)
+			if slot.can_shortcut and goal.is_finite() and slot.shortcut(navigator,goal,speed,dt):
+				movement.meeting_by_air=true
+				_follow_lost_seconds=0.
+				_report(movement,"running","Taking off to rejoin the group")
+				return
+		if not goal.is_finite():
+			if movement.type != "follow":
+				_end_move("failed", "No clear space beside target"); return
+			if _last_goal.is_finite(): navigator.stay()
+			_last_goal = Vector3.INF
+			_holding_formation = false
+			_report(movement, "blocked", "Waiting for a supported follow position")
+			return
 		var gap := _flat(actor.global_position, goal)
 		var walk_top: float = actor.profile.walk_speed.y if "profile" in actor else .5
 		var ceiling: float = actor.profile.max_travel_speed if "profile" in actor else 4.5
@@ -606,13 +732,16 @@ func _physics_step(delta: float) -> void:
 	if _flat(actor.global_position, _progress) > .2:
 		_progress = actor.global_position; _idle_route_seconds = 0.0
 	else: _idle_route_seconds += dt
+	if movement.type=="approach" and _idle_route_seconds>7.5:
+		_end_move("failed","No progress toward the selected object")
+		return
 	if _idle_route_seconds > 45.0:
 		if movement.type=="follow":
 			_idle_route_seconds=0.0;_last_goal=Vector3.INF
 			_report(movement,"blocked","Waiting for a safe route; following retained")
 		else:_end_move("failed", "No route progress for 45 seconds"); return
 	var refresh_distance := .6 if movement.type == "follow" else .75
-	if _retry_wait <= 0.0 and (not _last_goal.is_finite() or _flat(goal, _last_goal) > refresh_distance):
+	if _retry_wait <= 0.0 and (not _last_goal.is_finite() or _flat(goal, _last_goal) > refresh_distance or absf(goal.y - _last_goal.y) > .45):
 		if navigator.command_destination(goal, pace, movement.type == "follow" or _last_goal.is_finite()): _last_goal = goal
 	if not movement.is_empty(): _report(movement, "running", "Travelling; arrival is not yet confirmed")
 
@@ -692,7 +821,7 @@ static func formation_point(frame: Transform3D, formation: String, distance: flo
 ## A short move relative to her own body, or out of the player's way (dev 2026-10-06: a pony
 ## blocking a doorway should move aside). Checked for floor and a clear line; the navigator
 ## still plans the actual steps.
-func _step_goal(direction: String, distance: float, player: Variant) -> Vector3:
+func _step_goal(direction: String, distance: float, player: Variant, action: Dictionary) -> Vector3:
 	if not is_instance_valid(navigator) or not navigator.has_method("command_support"): return Vector3.INF
 	var forward: Vector3 = -actor.global_basis.z
 	forward.y = 0.0
@@ -708,6 +837,10 @@ func _step_goal(direction: String, distance: float, player: Variant) -> Vector3:
 		"back": options = [-forward]
 		"left": options = [-right]
 		"right": options = [right]
+		"forward_left": options = [(forward - right).normalized()]
+		"forward_right": options = [(forward + right).normalized()]
+		"back_left": options = [(-forward - right).normalized()]
+		"back_right": options = [(-forward + right).normalized()]
 		"away": options = [away.normalized() if away.length() > .1 else -forward]
 		_:
 			# Across the line between her and the player, so she leaves their path; either side.
@@ -720,19 +853,59 @@ func _step_goal(direction: String, distance: float, player: Variant) -> Vector3:
 			var projected: Vector3 = navigator.command_support(actor.global_position + way * distance * scale)
 			if not projected.is_finite() or _flat(projected, actor.global_position) < .5: continue
 			var ray := PhysicsRayQueryParameters3D.create(actor.global_position + chest, projected + chest, 1 | 2, [actor.get_rid()])
-			if space.intersect_ray(ray).is_empty(): return projected
+			if space.intersect_ray(ray).is_empty():
+				# A cold grid can return the nearest column on the other
+				# side of a chunk seam. Keep the requested axis as well.
+				action.direct_step=actor.global_position+way*distance*scale
+				return projected
 	return Vector3.INF
 
 static func _flat(a: Vector3, b: Vector3) -> float: return Vector2(a.x - b.x, a.z - b.z).length()
 
+func _ready_to_fly(target:Node3D,dt:float)->bool:
+	# Use the normal action owner's update and cancellation path. Other
+	# flight providers without this controller retain their own mechanics.
+	if not actor is CharacterBody3D or not actor.has_method("_ensure_flight") or not actor.has_method("_indoors") or not navigator.has_method("command_target_floor"):return true
+	if actor.get("identity")==null or not actor.identity.can_fly or not actor.identity.has_wings():return true
+	if movement.type=="sonic_rainboom" and str(actor.identity.id)!="blue_fast":return true
+	if movement.type=="circle_over" and (not is_instance_valid(target) or not target.is_visible_in_tree()):
+		_end_move("failed","target_changed")
+		return false
+	var pose:Dictionary=actor.posture_status()
+	if pose.kind!="stand" or not pose.settled:
+		actor.request_posture("stand")
+		return false
+	var height:float={"hover":3.,"circle_over":6.,"sonic_rainboom":40.,"fly_to":18.}.get(movement.type,14.)
+	if target is AIR_DESTINATION:
+		if not target.valid_target(actor,movement.id):
+			_end_move("failed","target_changed")
+			return false
+		height=40. if target._via=="sonic_rainboom" else 18.
+	if _launch==null:_launch=LAUNCH.new()
+	var phase:String=_launch.step(actor,navigator,movement.id,height,dt)
+	if movement.is_empty():return false
+	if phase=="":
+		_launch=null
+		return true
+	if phase in ["walking","searching"]:_report(movement,"running",phase+"_for_takeoff")
+	else:_end_move("failed",phase)
+	return false
+
+
 func _arrived() -> void:
 	if movement.is_empty(): return
+	if _launch!=null:
+		_launch.arrived=true
+		return
 	if movement.type in ["go_to", "lead", "step"]: _end_move("completed", "Navigator confirmed arrival" + (" as close as the paths allow" if movement.has("alt_goal") else ""))
 	elif movement.type == "go_home": _end_move("completed", "Home: navigator confirmed arrival")
 	elif movement.type == "follow": _last_goal = Vector3.INF
 	# Approach checks distance to the target, not just arrival at a snapped waypoint.
 
 func _route_failed(reason: String) -> void:
+	if _launch!=null and not movement.is_empty() and navigator.command_owner==movement.id:
+		_launch.failed_leg()
+		return
 	if movement.get("type") == "follow":
 		_last_goal = Vector3.INF; _retry_wait = 1.0
 		_report(movement, "blocked", reason + "; will retry following")
@@ -808,11 +981,25 @@ func _home_house() -> Node3D:
 	if population == null or not population.has_method("home_house") or actor.get("identity") == null: return null
 	return population.home_house(str(actor.identity.id))
 
+const AIR_DESTINATION := preload("res://world/companions/flight_point.gd")
+
+func accepts_flight_point() -> bool:
+	return true
+
+
 func _end_move(status: String, reason: String, routine := false) -> void:
+	_launch=null
 	if movement.is_empty(): return
+	if status!="completed" and movement.get("target") is WeakRef:
+		var endpoint: Variant = movement.target.get_ref()
+		if endpoint is AIR_DESTINATION:
+			endpoint.release(actor)
 	var owns_navigator: bool = is_instance_valid(navigator) and str(navigator.command_owner) == str(movement.id)
 	if owns_navigator and status=="cancelled" and movement.type in ["sit","lie_down"] and actor.has_method("request_posture"): actor.request_posture("stand")
-	if owns_navigator and status == "cancelled" and actor.get("flight") != null and actor.flight.active(): actor.flight.land()
+	if owns_navigator and (status == "cancelled" or movement.get("meeting_by_air",false)) and actor.get("flight") != null and actor.flight.active():
+		actor.flight.land()
+	var slot:RefCounted=SLOT.current(actor,movement.id)
+	if slot!=null:slot.release(actor)
 	_report(movement, status, reason)
 	movement = {}
 	if is_instance_valid(actor): actor.remove_meta("active_follow")
@@ -861,6 +1048,13 @@ func _keeps_company() -> bool:
 	if camera != null and actor.global_position.distance_to(camera.global_position) < REST_COMPANY_M: return true
 	var director: Node = coordinator.get_parent() if is_instance_valid(coordinator) else null
 	return director != null and director.has_method("engaged") and bool(director.call("engaged", character_id))
+
+func _letter_done(key:String,state:String,action:Dictionary)->void:
+	if key=="" or key!=_writing or key!=action.id:return
+	_writing=""
+	if state=="sent":_report(action,"completed","Letter sent to Princess Celeste")
+	else:_report(action,"cancelled" if state=="cancelled" else "failed","Letter not sent")
+
 
 func _report(action: Dictionary, status: String, reason: String) -> void:
 	if action.get("status") == status and action.get("reason") == reason: return

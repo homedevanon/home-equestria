@@ -53,6 +53,7 @@ static func mesh(id: String) -> Mesh:
 			material.set_shader_parameter(key, float(spec[key]))
 		# The sakura impostor blossoms with its tree (W2-SEAS-D H2).
 		if preload("res://world/foliage/vegetation_materials.gd").is_blossom(id): material.set_shader_parameter("blossom_tree", 1.0)
+		preload("res://world/foliage/boughs/seasonal_wood.gd").masks(material, id, "_horizon")
 		_register(material, id)
 		var side := float(spec.quad_size); var centre := float(spec.quad_centre_y)
 		var arrays := []; arrays.resize(Mesh.ARRAY_MAX)

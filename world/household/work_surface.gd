@@ -52,7 +52,7 @@ func mount(inventory:Node,spot:Node3D,sheet:Control,layout:Vector2i)->void:
 	card.mouse_filter=Control.MOUSE_FILTER_STOP
 	if desktop:
 		layer=CanvasLayer.new()
-		layer.layer=77
+		layer.layer=117 # In front of the minimap, beneath pause and settings.
 		add_child(layer)
 		var shade:=ColorRect.new()
 		shade.name="Dusk"

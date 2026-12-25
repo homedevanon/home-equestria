@@ -12,13 +12,14 @@ extends Node
 ## (world/life/essence.gd), walking it to the place, staying, and moving on. A pony who streams
 ## in mid-step picks the step up with her body; one who streams out carries on as essence.
 
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 const PLANNER := preload("res://world/life/day/day_planner.gd")
 ## Agreed meetings with Anon become fixed steps (world/life/appointments/, docs/LETTERS_PLAN_2026_10_29.md).
 const APPOINTMENT_STEPS := preload("res://world/life/appointments/appointment_steps.gd")
 const ACTION := preload("res://world/life/day/day_action.gd")
 const ESSENCE := preload("res://world/life/essence.gd")
 const ACTION_DIR := "res://world/life/day/actions/"
+const CALLING := preload("res://world/ai/awareness_events/calling.gd")
 const SIM_CORE := preload("res://world/characters/crowd/sim_core_policy.gd")
 const RIVER := preload("res://world/navigation/river_crossings.gd")
 const RUNNER_PATH := "res://world/life/day/day_runner.gd"
@@ -52,6 +53,9 @@ var _start_frame := -1
 static var _loading_handlers: Dictionary = {}
 var _bounded_starts := false
 
+var neighbourhood: Node
+
+
 func setup(people: Node, rest: Node) -> void:
 	population = people
 	night_rest = rest
@@ -59,6 +63,12 @@ func setup(people: Node, rest: Node) -> void:
 	_bounded_starts = get_script().resource_path == RUNNER_PATH and SIM_CORE.owns_script(get_script())
 	if _bounded_starts and SIM_CORE.enabled: RIVER.warm()
 	add_to_group("day_runner")
+	var host := get_parent()
+	if is_instance_valid(host) and is_instance_valid(host.get("mechanics")) and is_instance_valid(host.get("companions")):
+		neighbourhood = preload("res://world/life/district/day.gd").new()
+		neighbourhood.name = "Neighbourhood"
+		add_child(neighbourhood)
+		neighbourhood.setup(self,host)
 
 func life() -> Node:
 	return get_parent().get("life") if get_parent() != null else null
@@ -77,6 +87,7 @@ func _physics_process(delta: float) -> void:
 		_poll_handler_loads()
 		RIVER.reap_discarded_routes()
 		_commit_pending_start()
+	if not _to_warm.is_empty(): _warm_action()
 	_physics_step(delta)
 	if started > 0: CPU_PROFILE.record("day_runner", started)
 
@@ -157,6 +168,7 @@ func _resident(id: String, day: int, hours: float, live: Dictionary, busy: Dicti
 			"action": null, "ctx": {}, "sidetracked": false, "essence": {}, "shown_on": null, "mech": mech}
 		card.index = mini(_resumed_index(id, day), card.steps.size())
 		cards[id] = card
+		if WARM_ACTIONS: _want_actions(card)
 	if prof: lap = _lap("day_cards", lap)
 	if alive:
 		if not card.essence.is_empty(): _essence_to_body(id, card)
@@ -254,6 +266,10 @@ func checkpoint() -> Dictionary:
 		if card.get("injected_any", false) or not CHECKPOINT_INJECTED_ONLY:
 			for i: int in mini(index, card.steps.size()):
 				if bool(card.steps[i].get("injected", false)): index -= 1
+		# Saving as the customer walks out must not buy the same meal
+		# a second time. The paid slot and purse are already in the save.
+		if int(card.index) < card.steps.size() and card.steps[card.index].get("city_paid", false):
+			index += 1
 		result[id] = {"day": int(card.day), "index": index}
 		# The mechanics answers the card rolled with (_rolled_mech), so a load rolls the same steps.
 		var mech: Variant = card.get("mech")
@@ -309,8 +325,13 @@ func _set_busy(id: String, busy: bool) -> void:
 	if busy: resident["day_busy"] = true
 	else: resident.erase("day_busy")
 
+func _scheduled_hours(id:String,day:int)->Vector2:
+	if is_instance_valid(night_rest) and night_rest.has_method("planned_hours"):return night_rest.planned_hours(id,day)
+	return NIGHT_REST.bedtime(id,day)
+
+
 func _info(id: String, actor: Node3D, day: int, mech: Variant = null) -> Dictionary:
-	var times: Vector2 = NIGHT_REST.bedtime(id, day)
+	var times: Vector2 = _scheduled_hours(id,day)
 	var bed := times.x + (24.0 if times.x < 12.0 else 0.0)
 	var friends: Array = []
 	var core = life().get("core") if life() != null else null
@@ -321,8 +342,10 @@ func _info(id: String, actor: Node3D, day: int, mech: Variant = null) -> Diction
 			if float(weights[f]) > 0.0 and population.config.assignments.has(f): friends.append(f)
 	var others: Array = population.config.assignments.keys()
 	var traits := _traits(id, actor)
-	var info := {"spots": ACTION.SPOTS.available(population, id), "wings": traits.wings, "horn": traits.horn, "friends": friends, "others": others, "bed": bed, "wake": NIGHT_REST.bedtime(id, day - 1).y}
+	var info := {"spots": ACTION.SPOTS.available(population, id), "wings": traits.wings, "horn": traits.horn, "friends": friends, "others": others, "bed": bed, "wake": _scheduled_hours(id,day-1).y}
 	info.merge(mech if mech is Dictionary else _mechanics_info(day))
+	info.region = population.residence_region(id) if population.has_method("residence_region") else str(population.config.assignments.get(id, ""))
+	info.residences = population.config.assignments
 	return info
 
 ## The mechanics answers a card rolls with: the saved card's (game_saves "day_plans" mech) when a
@@ -432,7 +455,9 @@ func _step(id: String, actor: Node3D, card: Dictionary, hours: float) -> void:
 		card.index += 1   # the moment passed (sidetracked, asleep, busy): let it go
 		_publish(id, actor, card)
 		return
+	if actor.has_meta(&"recent_dropoff") and preload("res://world/vehicles/disembarkation.gd").waiting(get_parent(),actor,step):return
 	if hours < float(step.start) or not _free(actor, nav) or (_talking(id) and not bool(step.get("ai", false))): return
+	if _defer_visit(step,hours):return
 	# Out with friends when the next thing comes up: sometimes she stays with them.
 	var group: Dictionary = actor.get_meta("social_group", {})
 	if group.get("members", []).size() > 1 and _sidetracked(id, card, step): return
@@ -468,12 +493,31 @@ func _commit_pending_start() -> void:
 				or actor.get_instance_id() != int(pending.actor): continue
 		var nav := actor.get_node_or_null("Navigator")
 		if nav == null or not _free(actor, nav) or (_talking(id) and not bool(step.get("ai", false))): continue
+		if actor.has_meta(&"recent_dropoff") and preload("res://world/vehicles/disembarkation.gd").waiting(get_parent(),actor,step):continue
+		# A host can leave while a handler is waiting for its load slot.
+		if _defer_visit(step,hours):continue
 		var handler := str(step.handler)
 		if not _request_handler_load(handler):
 			_starts[id] = pending
 			continue
 		_start_action(id, actor, nav, card, step)
 		return
+
+## A day-plan visit can wait for the next free interval in its original
+## window. Do not add another timer, extend an appointment or publish a
+## meeting that never happened. Apply the same rule outside streaming range.
+func _occupied_host(id:String)->bool:
+	var person:Node3D=population.live.get(id,{}).get("actor")
+	if is_instance_valid(person):return CALLING.otherwise_engaged(person)
+	var elsewhere:=ESSENCE.record(population,id)
+	return elsewhere.get("paused",false)==true or elsewhere.get("day_busy",false)==true
+
+
+func _defer_visit(step:Dictionary,hours:float)->bool:
+	if step.handler!="visit" or step.get("fixed",false) or not _occupied_host(str(step.target)):return false
+	step.start=minf(hours+.2,float(step.until))
+	return true
+
 
 func _start_action(id: String, actor: Node3D, nav: Node, card: Dictionary, step: Dictionary) -> void:
 	if str(step.handler) != "joyride" and not bool(step.get("fixed", false)) and not _in_home_town(id, _step_point(id, step)):
@@ -508,7 +552,8 @@ func _start_action(id: String, actor: Node3D, nav: Node, card: Dictionary, step:
 
 ## Handlers whose "stay" phase is only standing (or sitting) about at a place: she may fidget
 ## there (pony_fidgets.gd). Any other step works her body, or travels.
-const IDLE_STAYS := ["go_to", "visit", "appointment"]
+const IDLE_STAYS := ["go_to", "visit", "appointment", "sky_visit"]
+const SKY_DAY := preload("res://world/cloudsdale/sky_day.gd")
 
 ## Free for idle fidgets: no step, or a step that is just spending time; never while the arrival
 ## story or a visit elsewhere holds her (population.visiting).
@@ -582,6 +627,7 @@ func _step_essence(id: String, card: Dictionary, hours: float) -> void:
 		card.index += 1
 		return
 	if hours < float(step.start) or resident.get("asleep", false) or resident.get("paused", false): return
+	if _defer_visit(step,hours):return
 	var outing: Dictionary = life().core.state.activities.get(resident.activity, {}) if life() != null else {}
 	if outing.get("members", []).size() > 1 and _sidetracked(id, card, step): return
 	var run := _essence_run(id, resident, step)
@@ -597,26 +643,83 @@ func _step_essence(id: String, card: Dictionary, hours: float) -> void:
 ## Where the step takes her essence and for how long: {"phase", "to", "host", "speed", "stay"}.
 func _essence_run(id: String, resident: Dictionary, step: Dictionary) -> Dictionary:
 	var here := ESSENCE.position(resident)
-	var wings: bool = _traits(id, null).wings
 	var run := {"phase": "travel", "host": "", "stay": ACTION.new().duration(float(step.minutes)), "left": 0.0}
 	match str(step.handler):
+		"appointment":
+			var schedule:=_appointments()
+			if schedule==null:return {}
+			run.appointment=str(step.appointment_id)
+			run.destination=str(step.target)
+			run.day=int(_day_key())
+			run.hour=float(step.hour)
+			run.to=schedule.place_point(step.target)
+		"city_visit":
+			# Only physical attendance can serve a customer or spend
+			# money. A coarse walk reaches the public meeting point.
+			run.to = _place(id, str(step.target))
+			run.city_end = float(step.until)
+		"sky_work":
+			# Nopony is counted at the line or behind a counter while no body stands there.
+			run.to = _place(id, str(step.target))
+			run.city_end = float(step.until)
+		"town_errand":
+			if not is_instance_valid(neighbourhood):return {}
+			run.errand = step.get("occasion","")
+			run.to = neighbourhood.approach(run.errand,id)
 		"joyride":
 			run.to = here   # off flying loops somewhere nopony is looking
 		"visit":
 			run.host = str(step.target)
 			run.to = _pony_position(run.host)
+			run.meeting_area=run.to
 		_:
 			run.to = _place(id, str(step.target))
 	if not (run.to as Vector3).is_finite(): return {}
-	var far := Vector2(run.to.x - here.x, run.to.z - here.z).length() > 120.0 or absf(run.to.y - here.y) > 15.0
-	run.speed = ESSENCE.FLY_SPEED if wings and far else ESSENCE.WALK_SPEED
+	run.speed = travel_speed(id,here,run.to)
 	return run
 
+func travel_speed(id: String, here: Vector3, there: Vector3) -> float:
+	var far:=Vector2(there.x-here.x,there.z-here.z).length()>120.0 or absf(there.y-here.y)>15.0
+	return ESSENCE.FLY_SPEED if far and _traits(id,null).wings else ESSENCE.WALK_SPEED
+
+## Don't simulate admission through a shut private door, or book a
+## meeting with somebody asleep. A body which streams in on the way
+## still starts the regular call at the door.
+func _private_host(id: String, other: String, there: Vector3) -> Node3D:
+	if not is_inside_tree() or not is_instance_valid(population) or not population.has_method("home_house"): return null
+	var company: Node = get_parent().get("companions") if get_parent() != null else null
+	if company == null or company.get("neighbours") == null or not company.neighbours.enabled: return null
+	var home: Node3D = population.home_house(other)
+	if home == null or not home.has_method("contains") or not home.contains(there): return null
+	var rooms: RefCounted = company.neighbours.access
+	return null if rooms.may_enter(id, home, rooms.level(home, there)) else home
+
+
 func _essence_tick(id: String, resident: Dictionary, run: Dictionary) -> String:
+	if run.has("city_end") and _card_hours() >= run.city_end: return "failed"
+	if run.has("appointment"):
+		var schedule:=_appointments()
+		if schedule==null:return "failed"
+		var agreed:Dictionary=schedule.row(run.appointment)
+		if agreed.get("status") not in ["planned","waiting"] or agreed.get("pony")!=id:return "failed"
+		if agreed.get("place")!=run.destination or not is_equal_approx(float(agreed.hour),run.hour):return "failed"
+		if _day_key()!=int(agreed.day) or run.day!=int(agreed.day) or _card_hours()>float(agreed.hour)+APPOINTMENT_STEPS.WAIT:return "failed"
+	if run.has("errand") and (not is_instance_valid(neighbourhood) or not neighbourhood.current(run.errand,id)):return "failed"
 	var visiting := not str(run.host).is_empty()
 	if visiting:
 		var there := _pony_position(str(run.host))
 		if not there.is_finite(): return "failed"   # she has gone somewhere nopony can follow
+		if _occupied_host(str(run.host)):return "done" if run.phase=="stay" else "failed"
+		var start:Vector3=run.get("meeting_area",run.to)
+		if run.phase=="travel" and start.distance_squared_to(there)>CALLING.CALL_RADIUS*CALLING.CALL_RADIUS:return "failed"
+		var home := _private_host(id, str(run.host), there)
+		if is_instance_valid(home):
+			if not home.has_method("outside"): return "failed"
+			var doorstep: Vector3 = home.outside()
+			if not doorstep.is_finite(): return "failed"
+			if ESSENCE.walk(resident, doorstep, float(run.speed), CHECK): return "failed"
+			return "running"
+		if ESSENCE.record(population, str(run.host)).get("asleep", false): return "failed"
 		run.to = there
 	match run.phase:
 		"travel":
@@ -626,6 +729,8 @@ func _essence_tick(id: String, resident: Dictionary, run: Dictionary) -> String:
 				run.left = float(run.stay)
 				if visiting and life() != null: life().core.note_company([id, str(run.host)])
 		"stay":
+			if run.has("errand"):
+				return neighbourhood.attend(run.errand,id,CHECK,ESSENCE.position(resident),null)
 			# Keep her friend company when she wanders about.
 			if visiting: ESSENCE.walk(resident, _beside(resident, run.to), ESSENCE.WALK_SPEED, CHECK)
 			run.left = float(run.left) - CHECK
@@ -662,6 +767,10 @@ func _step_point(id: String, step: Dictionary) -> Vector3:
 
 ## A table target as a point, with or without its zone loaded (remembered from when it was).
 func _place(id: String, target: String) -> Vector3:
+	if target == "orchard_fence":
+		var garden := get_tree().get_first_node_in_group("community_garden") if is_inside_tree() else null
+		if garden == null or not garden.playable():return Vector3.INF
+		return garden.stance(garden.boards[1])
 	if target.begins_with("spot:"):
 		var record := ACTION.SPOTS.resolve(population, id, target)
 		return record.get("approach", Vector3.INF)
@@ -674,6 +783,7 @@ func _place(id: String, target: String) -> Vector3:
 	if target.begins_with("job:"):
 		# A mechanics job (world/mechanics/jobs/jobs.gd): where its worker stands (work_job.gd).
 		return WORK_JOB.job_point(get_tree() if is_inside_tree() else Engine.get_main_loop() as SceneTree, target)
+	if SKY_DAY.mine(target): return SKY_DAY.point(target)
 	var at := ACTION.PLACES.resolve(get_tree(), target)
 	if at.is_finite():
 		ESSENCE.remember(population, target, at)
@@ -775,12 +885,53 @@ func inject_now(id: String, step: Dictionary) -> bool:
 	if actor is Node3D and is_instance_valid(actor): _publish(id, actor, card)
 	return true
 
+## The day card owns the walk, labour, production and interruption.
+## Only its exact transient injection may be observed or cancelled.
+func work_command(id:String,key:String)->Dictionary:
+	var card:Dictionary=cards.get(id,{})
+	if card.is_empty() or key.is_empty() or card.index>=card.steps.size():return {}
+	var step:Dictionary=card.steps[card.index]
+	return step if step.get("work_command")==key and step.get("injected",false) else {}
+
+
+func cancel_work(id:String,key:String)->void:
+	var card:Dictionary=cards.get(id,{})
+	if card.is_empty() or key.is_empty():return
+	for index in range(card.index,card.steps.size()):
+		var step:Dictionary=card.steps[index]
+		if step.get("work_command")!=key or not step.get("injected",false):continue
+		if index==card.index:_end_card(id,card)
+		card.steps.remove_at(index)
+		var actor:Node3D=population.live.get(id,{}).get("actor") if is_instance_valid(population) else null
+		if is_instance_valid(actor):_publish(id,actor,card)
+		return
+
+
 func _handler(name: String) -> RefCounted:
+	var script := _handler_script(name)
+	return script.new() if script != null else null
+
+func _handler_script(name: String) -> Script:
 	if not _handlers.has(name):
 		var path := ACTION_DIR + name + ".gd"
 		_handlers[name] = load(path) if ResourceLoader.exists(path) else null
-	var script: Script = _handlers[name]
-	return script.new() if script != null else null
+	return _handlers[name]
+
+## An action's script used to be read at the first step that needs it, in play: 29 ms in one physics step
+## (24 December, Canterlot). The ones on today's cards are read while the loading cover is up, one a step.
+## What is not read by then (a new action on a later day, one her model asks for) loads at its first use, as before.
+## Rollback: WARM_ACTIONS = false.
+const WARM_ACTIONS := true
+var _to_warm: Array[String] = []
+
+func _want_actions(card: Dictionary) -> void:
+	for step: Dictionary in card.steps:
+		var name := str(step.get("handler", ""))
+		if name != "" and not _handlers.has(name) and not _loading_handlers.has(name) and name not in _to_warm: _to_warm.append(name)
+
+func _warm_action() -> void:
+	if get_parent().has_node("LoadingCover"): _handler_script(_to_warm.pop_back())
+	else: _to_warm.clear()
 
 func _request_handler_load(name: String) -> bool:
 	if _handlers.has(name): return true
@@ -834,6 +985,8 @@ func _publish(id: String, actor: Node3D, card: Dictionary) -> void:
 	for i in card.steps.size():
 		var step: Dictionary = card.steps[i]
 		var mark := "done" if i < card.index else ("now" if i == card.index and card.action != null else "later")
+		if i < card.index and str(step.get("handler")) in ["city_visit", "sky_work", "sky_visit"]:
+			mark = "past plan"
 		lines.append("%s (%s, around %s)" % [_text(step), mark, _clock(float(step.start))])
 	actor.set_meta("day_plan", "; ".join(lines))
 	card.shown_on = actor

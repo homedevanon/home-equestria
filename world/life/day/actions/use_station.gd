@@ -64,10 +64,18 @@ static func ready_reason(stations: Node, id: String, pony: String) -> String:
 			return stations.needs_met(id)
 	return "The %s is not worked that way" % stations.display_name(id)
 
+static func _current(ctx:Dictionary,stations:Node)->bool:
+	var step:Dictionary=ctx.get("step",{})
+	if not step.has("work_command"):return true
+	if stations==null or step.worker.get_ref()!=ctx.actor:return false
+	var machine:Node3D=step.machine.get_ref()
+	return is_instance_valid(machine) and machine.is_visible_in_tree() and not machine.is_queued_for_deletion() and machine==stations.station_node(_id(step)) and machine.global_transform.is_equal_approx(step.anchor)
+
+
 func start(ctx: Dictionary) -> bool:
 	var stations := _stations(ctx.tree)
 	_station = _id(ctx.step)
-	if stations == null or stations.spec(_station).is_empty(): reason = "No such station"; return false
+	if not _current(ctx,stations) or stations == null or stations.spec(_station).is_empty(): reason = "No such station"; return false
 	_mode = mode_of(stations.spec(_station))
 	reason = ready_reason(stations, _station, str(ctx.id))
 	if not reason.is_empty():
@@ -85,7 +93,7 @@ func tick(ctx: Dictionary, delta: float) -> String:
 	seconds += delta
 	var nav: Node = ctx.nav
 	var stations := _stations(ctx.tree)
-	if stations == null: return "failed"
+	if stations == null or not _current(ctx,stations): return "failed"
 	match _phase:
 		"travel":
 			if arrived(ctx, _point, 2.5 if _mode == "process" else 4.0) or nav.state == nav.State.ARRIVED:
@@ -119,7 +127,9 @@ func tick(ctx: Dictionary, delta: float) -> String:
 					return "done"
 			# "made", not "done": the station's made fact already holds the memory (day_runner skips
 			# its own "finished" line); running out of time with nothing made is a failure.
-			if not stations.work(_station, str(ctx.id), delta).is_empty(): return "made"
+			if not stations.work(_station, str(ctx.id), delta).is_empty():
+				if ctx.get("step",{}).has("work_command"):ctx.step.made=true
+				return "made"
 			reason = stations.can_work(_station, str(ctx.id))
 			if not reason.is_empty(): return "failed"
 			if seconds >= _stay: reason = "Ran out of time"; return "failed"
@@ -128,6 +138,7 @@ func tick(ctx: Dictionary, delta: float) -> String:
 ## Her essence did the step while unloaded: the station completes facts-only (process), the row is
 ## watered (grow) or the chore counts (adapter).
 static func offscreen(ctx: Dictionary) -> void:
+	if ctx.get("step",{}).has("work_command"):return
 	var tree: SceneTree = ctx.get("tree")
 	var stations := _stations(tree)
 	if stations == null: return

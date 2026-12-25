@@ -40,6 +40,9 @@ const GAP := 0.03
 const TALL_M := 1.35
 const BED_SIZE := Vector3(2.05, 1.1, 2.1)
 const VISIBLE_M := 40.0
+## Curtains hang in the windows, so they are seen from outside for as long as the glass is clear:
+## to 50 m, where the window glow card is whole (window_glow.gdshader). In at 51, out at 55.
+const CURTAIN_M := 53.0
 
 static var _kit: Dictionary:
 	get: return FURNITURE_ASSETS._kit
@@ -761,6 +764,11 @@ func _spawn(p: Dictionary) -> void:
 		mi.visibility_range_end = VISIBLE_M
 		mi.visibility_range_end_margin = 4.0
 		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		if p.id == "curtains":
+			mi.visibility_range_end = CURTAIN_M
+			mi.visibility_range_end_margin = 2.0
+			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			mi.set_meta(&"window_dressing", true)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var seating: Dictionary = spec.get("seating", {})
 	if not seating.is_empty():

@@ -475,7 +475,7 @@
     },
     "wrap_up_snow": {
       "weight": 4.0,
-      "handler": "go_to",
+      "handler": "seasonal/snow_clear",
       "hours": [
         7,
         18

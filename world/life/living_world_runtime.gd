@@ -1,7 +1,7 @@
 extends Node
 ## The bridge between saved lives and existing physical navigators. No movement,
 ## animation, dialogue generation or collision solver is implemented here.
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 const CORE := preload("res://world/life/living_world.gd")
 const PLACEMENT := preload("res://world/navigation/roster_placement.gd")
 const FORMATION := preload("res://world/ai/pony_social_groups.gd")
@@ -37,6 +37,7 @@ var statistics := {"updates": 0, "places": 0, "routes": 0, "last_usec": 0, "core
 func setup(game: Node, world_id: String) -> void:
 	host = game
 	core.setup(world_id, absi(world_id.hash()))
+	core.spread_reviews = true
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 
 func bind_population(residents: Node) -> void:
@@ -172,6 +173,7 @@ func _physics_step(delta: float) -> void:
 	if clock.paused:
 		return
 	if core.town_bounds.is_empty(): _measure_town()
+	core.review_next()
 	_timer += delta
 	if _timer < .25:
 		# Observe and steer each actor once per 0.25 s window, after that window's
@@ -520,6 +522,8 @@ func _formation_goal(id: String, intent: Dictionary) -> Vector3:
 
 func _discover(id: String) -> void:
 	var entry: Dictionary = actors[id]
+	# (A pony taken out of the world a moment ago: her entry goes with the next sync.)
+	if not is_instance_valid(entry.actor) or not is_instance_valid(entry.nav): return
 	var actor: Node3D = entry.actor
 	var nav: Node = entry.nav
 	var service: Node = nav.get("_service")

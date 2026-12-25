@@ -78,6 +78,25 @@ func reset(phase: float = 0.0) -> void:
 	_stride_shift.fill(0.0)
 
 
+## Keep public timing (footfall probes, gait changes and crowd handoff)
+## current while one recorded cycle supplies all four animated limbs.
+func follow_clip(clip: String, cursor: float, rate: float, delta: float, reverse: bool) -> void:
+	_time += delta
+	var selected := "trot" if clip.begins_with("trot") else clip
+	if selected != gait:
+		_switches += 1
+		_switch_time = _time
+		gait = selected
+	walking = gait=="walk"
+	reversed = reverse
+	walk_blend = 1. if walking else 0.
+	gallop_blend = 1. if gait=="gallop" else 0.
+	gallop_phase = cursor
+	phases.fill(cursor)
+	playback = rate
+	_published_phase = cursor
+
+
 func gait_switches() -> int:
 	return _switches
 

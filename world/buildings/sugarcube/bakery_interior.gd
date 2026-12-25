@@ -45,17 +45,64 @@ func visit_point(pony: Node3D) -> Vector3:
 	var index := int(_visits.get(pony.get_instance_id(), {}).get("slot", 0))
 	# The old middle spot (.2, .7) overlapped the doorway's inside endpoint.
 	# A guest parked there prevented the next guest from completing the crossing.
-	return to_global([Vector3(-1.5, .9, .8), Vector3(-1.5, .9, 2.3), Vector3(1.6, .9, .8)][index] / 14.0)
+	# Leave the only east counter aisle free for staff and seated
+	# customers. The third standing place looks back from the window.
+	return to_global([Vector3(-1.5, .9, .8), Vector3(-1.5, .9, 2.3), Vector3(1.55, .9, 3.06)][index] / 14.0)
 
 ## Commercial room uses the existing doorway and indoor movement contract, without
 ## residential furnishing or assignment. Geometry and furniture are baked offline.
 func _ready() -> void:
 	super._ready()
+	_flush_sill()
+	add_to_group("companion_cafe")
 	if MERGE_ROOMS: _merge_rooms.call_deferred()
 	_setup_bakery_range.call_deferred()
 	_floor_seating.call_deferred()
 	_keep_far_shell.call_deferred()
 	_counter_top.call_deferred()
+	_ground_map.call_deferred()
+
+
+func _ground_map() -> void:
+	if not is_inside_tree(): return
+	var ceiling := preload("res://world/buildings/house_nav_ceiling.gd")
+	if not ceiling.ENABLED: return
+	var loft := get_parent().get_node_or_null("TowerRoom")
+	if loft != null and get_parent().has_node("TowerHome"):
+		# The dedicated house adapter follows the continuous stair. It
+		# must remain welded, and overhead flights are never destinations
+		# on the street grid. Upward rays still test head clearance.
+		for body: StaticBody3D in loft.find_children("*","StaticBody3D",true,false):
+			if body.get_script()==null: body.set_meta("navigation_ceiling",true)
+	ceiling.apply(self)
+
+## The decorative bevel crosses the flat top of StairBrush. Its steep
+## 14 mm edge repeatedly fails the slope probe, especially on short steps.
+## Sink only that lip in a private copy of the shipped collision. Preserve
+## the visible wood, jambs, swing and any custom replacement frame.
+func _flush_sill() -> void:
+	var shape := get_parent().get_node_or_null("DoorReveal/DoorReveal_col/CollisionShape3D") as CollisionShape3D
+	if shape == null or not shape.shape is ConcavePolygonShape3D: return
+	var original := shape.shape as ConcavePolygonShape3D
+	var points := original.get_faces()
+	if points.size() != 1800 or hash(points) != 947688463: return
+	var local := global_transform.affine_inverse() * shape.global_transform
+	var back := local.affine_inverse()
+	var modified := 0
+	for i in points.size():
+		var at := local * points[i]
+		if absf(at.y - doorway.y - .001014286) > .00001: continue
+		at.y = doorway.y - .00014
+		points[i] = back * at
+		modified += 1
+	if modified != 276: return
+	var contact := original.duplicate() as ConcavePolygonShape3D
+	contact.set_faces(points)
+	shape.shape = contact
+	# The timber surround is one mesh spanning sill, jamb and header.
+	# Keep its complete shape on that door. StairBrush carries feet.
+	if preload("res://world/buildings/house_nav_ceiling.gd").ENABLED:
+		shape.get_parent().set_meta("navigation_ceiling",true)
 
 ## Perf 0.1.0 (geometry): the baked shop room's ~240 still pieces (floorboard seams, panels,
 ## cabinets, sink, oven parts, worktops, the two kept chairs' frames) draw as one mesh per look
@@ -123,9 +170,15 @@ func _floor_seating() -> void:
 	var room := get_parent().get_node_or_null("BakeryRoom")
 	if room == null: return
 	for index in 8:
-		if index % 4 == 0: continue
 		var chair := room.get_node_or_null("CafeChair%d" % index) as Node3D
 		if chair == null: continue
+		if index % 4 == 0:
+			# The two chairs are for the player. A pony trying to hop
+			# onto either one approaches through the solid tabletop.
+			# The packed seats registered before this deferred conversion.
+			var seat:Node3D=chair.get_node_or_null("Seat")
+			if seat!=null:seat.for_ponies=false
+			continue
 		var seat := SEAT.new()
 		seat.name = "PonyFloorSeat%d" % index
 		seat.transform = chair.transform
@@ -161,6 +214,17 @@ func _tend_interior_range() -> void: _apply_bakery_range(false)
 
 ## The base local-height allowance scales with the 14x shell. Keep actual rising
 ## tower travel owned by its stair adapter, while the shop floor remains commercial.
+## The flat head of StairBrush extends outside the shop footprint.
+## A change of destination there must finish the physical crossing.
+## This is neither a general indoor floor nor an outdoor queue spot.
+func on_passage(at:Vector3)->bool:
+	var local:Vector3=to_local(at)-doorway
+	var z:=local.z*global_basis.z.length()
+	if z<-.22 or z>2.96 or absf(local.x)>door_width*.50:return false
+	var expected:float=-maxf(0.,z-.46)*.39285714
+	return absf(local.y*global_basis.y.length()-expected)<.108
+
+
 func contains(at: Vector3, lighting := false) -> bool:
 	if not super.contains(at,lighting): return false
 	if lighting or (to_local(at).y-floor_y)*global_basis.y.length() <= .15: return true
@@ -173,7 +237,41 @@ func local_waypoint(from: Vector3, to: Vector3) -> Vector3:
 	if is_instance_valid(_tower_home):
 		var next: Vector3 = _tower_home.ground_waypoint(from, to)
 		if next.is_finite(): return next
+	else:
+		# The packed commercial room predates the tower. Its two solid
+		# counters form a single run. Crossing the room centre sends
+		# staff into the front panel. The east end is open both ways.
+		var room:Node3D=get_parent().get_node_or_null("BakeryRoom")
+		if room!=null:
+			var next:=counter_waypoint(room.to_local(from),room.to_local(to))
+			if next.is_finite():return room.to_global(next)
 	return super.local_waypoint(from, to)
+
+
+static func counter_waypoint(a:Vector3,b:Vector3)->Vector3:
+	if not a.is_finite() or not b.is_finite():return Vector3.INF
+	var front:=Vector3(4.33,.90,.44)
+	var back:=Vector3(4.33,.90,-2.24)
+	var lane:=Vector3(1.38,.90,.44)
+	if b.z < -1.62 and b.x> -3.:
+		if a.z< -1.96:return b
+		if a.x>4.12 and a.z<.67:return back
+		# Line up with the strip between the eastern table and the
+		# counter before heading for the far corner. The same holds
+		# when starting from a follow slot beside the player's chair.
+		if a.x<2.79 and a.z>.63:return lane
+		return front
+	if b.z> -.12 and (a.z< -1.66 and a.x> -3. or a.x>3.9 and a.z<.3):
+		if a.x<4.12:return back
+		return front
+	if b.z> -.12 and b.x<1.8 and a.x>3.9 and a.z<.68:return lane
+	# The counter and the round table leave a single offset passage.
+	# Stay in front of the table while a closer place is occupied.
+	if b.z>=0. and b.z<1. and b.x>=2.4 and a.x<2.4 and a.z>.62:return lane
+	if b.x>3.83 and b.z>.77 and b.z<2.3 and a.x<3.93 and a.z<2.86:
+		if a.x<1.28 and a.z>.62:return lane
+		return front
+	return Vector3.INF
 
 func _init() -> void:
 	home_kind = "sugarcube_bakery"

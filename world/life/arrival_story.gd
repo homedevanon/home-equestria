@@ -240,6 +240,7 @@ func _physics_process(delta: float) -> void:
 		_reserve_timer = 2.0
 		_home_reserved()
 		_permit_tick()
+		if data.has("welcome_address") and not data.get("furnished",false):_welcome_at_home()
 	if stage() == "done" or game == null or game.get("title_active") == true: return
 	# Purple Smart belongs to the story until it ends: the population does not spawn her elsewhere.
 	if is_instance_valid(game.get("population")) and not game.population.visiting.has(TWILIGHT): game.population.visiting[TWILIGHT] = true
@@ -1049,6 +1050,14 @@ func _give(house: Node3D, by: String) -> void:
 	var old := _home_house()
 	var moved := old != null and old != house
 	if moved and str(old.get_meta("reserved_for", "")) == "player": old.remove_meta("reserved_for")
+	# A first permit issued after the optional introduction can carry
+	# the town's welcome. Moving or buying a second house never does.
+	if str(data.get("home","")).is_empty() and stage()=="done" and by in ["mayor_mare","celeste"] and not data.get("furnished",false):
+		var state:Dictionary=game.world_context.state
+		var page:Variant=state.get("first_walk")
+		var welcome:Variant=page.get("welcome") if page is Dictionary else null
+		if welcome is Dictionary and welcome.get("by")=="celeste" and welcome.get("first_home")==true:
+			data.welcome_address=house.place_id()
 	data.home = house.place_id(); data.home_given_by = by; data.erase("home_permit"); _save()
 	_home_reserved()
 	var before: String = old.place_id() if moved else ""
@@ -1140,8 +1149,9 @@ func _home_reserved() -> void:
 	if house == null: return
 	# New grants reserve a real table before optional decoration. Persist that layout
 	# choice for streamed/reloaded homes, without rearranging older completed homes.
-	# A later pony's grant has no welcome basket, so its furniture is left as it stands.
-	var welcome_grant := str(data.get("home_given_by", "")) == ""
+	# The elected first walk reserves only the first vacant plot,
+	# never a later address or a home that was furnished in an old save.
+	var welcome_grant:bool = str(data.get("home_given_by", "")) == "" or data.get("welcome_address")==house.place_id()
 	if welcome_grant and (not bool(data.get("furnished", false)) or bool(data.get("welcome_table_required", false))):
 		if not bool(data.get("welcome_table_required", false)):
 			data.welcome_table_required = true; _save()
@@ -1165,6 +1175,29 @@ func _home_reserved() -> void:
 	if not is_instance_valid(tracked): tracked = (hud as Object).get("camera")
 	if is_instance_valid(map) and is_instance_valid(tracked) and (map as Object).has_method("update_ponies"):
 		(map as Object).call("update_ponies", tracked, true)
+
+func first_welcome_here() -> bool:
+	var address:String=str(data.get("welcome_address",""))
+	if address.is_empty() or data.get("home")!=address or bool(data.get("furnished",false)) or stage()!="done":return false
+	if not _alive() or not is_instance_valid(game.get("player")) or game.get("title_active")==true or game.player_sleeping:return false
+	var ctx:Node=game.world_context
+	var page:Variant=ctx.state.get("first_walk")
+	var welcome:Variant=page.get("welcome") if page is Dictionary else null
+	if not welcome is Dictionary or welcome.get("by")!="celeste" or welcome.get("first_home")!=true:return false
+	var house:=_home_house()
+	return is_instance_valid(house) and house.get_meta("reserved_for","")=="player" and house.contains(_feet())
+
+
+func _welcome_at_home() -> void:
+	if not first_welcome_here():return
+	var saves:Node=game.get("saves")
+	if saves==null or not saves.ready_to_save or saves.restoring or saves.busy:return
+	var ui:Node=game.get("inventory")
+	if not is_instance_valid(ui) or not ui.inventory.writable or not ui.clothing.writable:return
+	if not _furnish():return
+	if is_instance_valid(game.get("companions")):game.companions.hint.emit("", "Welcome home! Food and %d bits."%STARTING_BITS)
+	game.world_context.record("home","The town provided Anon with food and %d bits on his first visit home."%STARTING_BITS,["player"],["player"],"arrival_food",str(data.home))
+
 
 ## The retired welcome's home step and its one-time furnishing (welcome food, starting bits).
 ## No stage reaches it any more (prepare() retires "home"); kept because the welcome-table
@@ -1208,11 +1241,24 @@ func _furnish() -> bool:
 
 var _welcome_basis := Basis.IDENTITY
 
+# Arrange like portions together. Centre each row on the measured food mesh,
+# leave grabbing room between rows and keep the centres away from the plank seam.
+# The order of the saved per-portion receipts stays the same.
 func _gift_offset(index: int) -> Vector3:
-	var row := index / 4
-	# The café tabletop has a measured 4.7 mm plank seam at its centre. Keep the
-	# middle row on the actual plank, without changing any collision dimensions.
-	return Vector3((index % 4) * 0.13 - 0.2, 0.0, 0.02 if row == 1 else row * 0.14 - 0.14)
+	var bounds := FOOD_CONTACT.item_bounds(BASKET[index])
+	var centre := bounds.get_center()
+	var x := 0.0
+	var z := 0.27
+	if index < 4:
+		x = (index - 1.5) * (bounds.size.x + 0.022)
+		z = -0.253
+	elif index < 8:
+		x = (index - 5.5) * (bounds.size.x + 0.022)
+		z = -0.124
+	elif index > 8:
+		x = (index - 9.5) * (bounds.size.x + 0.04)
+		z = 0.068
+	return Vector3(x - centre.x, 0.0, z - centre.z)
 
 func _gift_support_points() -> PackedVector3Array:
 	var points := PackedVector3Array()

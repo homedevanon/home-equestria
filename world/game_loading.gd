@@ -7,9 +7,11 @@ const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const WARMUP_GRID := preload("res://world/pipeline_warmup_grid.gd")
 const TERRAIN_RESUME := preload("res://world/terrain/player_repair_resume.gd")
 const COTTAGE_RESUME := preload("res://world/buildings/flustershy/cottage_checkpoint_resume.gd")
+const EDGES := preload("res://world/cloudsdale/edges.gd")
 const FAR_MESH := preload("res://world/characters/hybrid_mare/hybrid_far_mesh.gd")
 const NEAR_MESH := preload("res://world/characters/hybrid_mare/hybrid_near_mesh.gd")
 const IMPOSTORS := preload("res://world/characters/hybrid_mare/pony_impostors.gd")
+const PIPELINE_SAVES := preload("res://world/perf/pipeline_saves.gd")
 
 var host: Node3D
 
@@ -53,7 +55,8 @@ func _load_everything(cover: Node) -> bool:
 	# Only certified old terrain positions qualify, while body physics is held.
 	TERRAIN_RESUME.repair_loaded_position(host)
 	COTTAGE_RESUME.repair_loaded_position(host)
-	return true
+	# A game resumed in Cloudsdale waits here for its streets.
+	return await EDGES.arrive(host)
 
 
 ## Houses lay out their furniture over several frames each, taking turns 200 ms apart
@@ -202,15 +205,19 @@ func _warm_up_pipelines() -> bool:
 		if impostor != null: seen[impostor.get_rid()] = impostor; break
 	var samples := _pony_mesh_samples()
 	var effects := _effect_samples()
+	effects.append_array(preload("res://world/cantertown/venue_warmup.gd").samples())
 	var before := _pipeline_counters()
 	var rig := _warm_rig(camera, seen.values(), samples, effects)
 	if rig == null:
 		for node: Node in effects: node.free()
 		return true
+	PIPELINE_SAVES.allow()
 	for frame in 6:
 		if not await SHUTDOWN.rendered_frame(host):
+			PIPELINE_SAVES.hold()
 			if is_instance_valid(rig): rig.queue_free()
 			return false
+	PIPELINE_SAVES.hold()
 	rig.queue_free()
 	print("[game] pipeline warm-up: %d materials, %d pony meshes, compilations %s -> %s" % [seen.size(), samples.size(), before, _pipeline_counters()])
 	return true
@@ -285,6 +292,7 @@ func _warm_rig(camera: Camera3D, materials: Array, samples: Array[MeshInstance3D
 		effect.position = Vector3(corner.x + (i % columns + 0.5) * cell.x, corner.y + (i / columns + 0.5) * cell.y, -depth)
 		rig.add_child(effect)
 		i += 1
+	preload("res://world/cantertown/venue_warmup.gd").prime_press(rig)
 	return rig
 
 

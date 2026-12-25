@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="PonyIdentity" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://world/characters/hybrid_mare/pony_identity.gd" id="1"]
+[ext_resource type="Texture2D" path="res://world/characters/background/marks/fleur_dis_lee.res" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "fleur_dis_lee"
+display_name = "Fleur Dis Lee"
+race = 2
+coat_fill = Color(0.98039216, 0.98039216, 0.98039216, 1)
+coat_line = Color(0.78431373, 0.67058824, 0.86274510, 1)
+coat_shade = Color(0.94901961, 0.92941176, 0.96862745, 1)
+mane_line = Color(0.91764706, 0.60392157, 0.92549020, 1)
+iris_color = Color(0.80000000, 0.65490196, 0.93725490, 1)
+eyeshadow_color = Color(0.76078431, 0.61960784, 0.90980392, 1)
+lash_style = 3
+flank_mark = ExtResource("2")
+hair_scene = "res://world/characters/background/fitted/fleur_dis_lee_hair.scn"
+hair_prefix = "FleurDisLee"
+tail_surface_floor = true
+tail_terminal_length = 0.118166945
+ai_profile = "res://world/characters/background/ai/fleur_dis_lee.json"

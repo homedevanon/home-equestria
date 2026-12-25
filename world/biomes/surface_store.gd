@@ -6,6 +6,7 @@ const WORK := "user://world_editor/biomes"
 var published_dir := ROOT
 var working_dir := WORK
 var terrain: Node
+var _region_source: Callable
 var records: Dictionary = {}
 ## Only true while announcing an unchanged published overlay restored from disk.
 ## Consumers with a complete matching published bake can retain that coverage.
@@ -19,8 +20,9 @@ signal controls_changed(locations: Array)
 const DROP_PLAY_BASELINES := true
 
 
-func _init(node: Node = null) -> void:
+func _init(node: Node = null, region_source := Callable()) -> void:
 	terrain = node
+	_region_source = region_source
 
 
 func ensure(loc: Vector2i) -> Dictionary:
@@ -58,9 +60,9 @@ func _baseline(loc: Vector2i, rec: Dictionary) -> Image:
 		var bytes := FileAccess.get_file_as_bytes(baseline_path)
 		if bytes.size() == 1024 * 1024 * 4:
 			rec.baseline = Image.create_from_data(1024, 1024, false, Image.FORMAT_RF, bytes); return rec.baseline
-	var world := WorldTerrain.instance
-	if world != null and world._region_files.has(loc):
-		var region: Resource = ResourceLoader.load(world.active_data_dir().path_join(str(world._region_files[loc])), "", ResourceLoader.CACHE_MODE_IGNORE)
+	var path: String = _region_source.call(loc) if _region_source.is_valid() else ""
+	if not path.is_empty():
+		var region: Resource = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
 		if region != null and region.has_method("get_control_map"):
 			var control: Variant = region.call("get_control_map")
 			if control is Image and (control as Image).get_width() == 1024:

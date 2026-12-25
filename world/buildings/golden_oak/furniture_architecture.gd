@@ -74,6 +74,9 @@ static func build(parent: Node3D, radius: float, loft_y: float) -> Array[Vector3
 	# Geometry2D expects a simple counterclockwise outline in its own 2D plane.
 	if Geometry2D.is_polygon_clockwise(outline):
 		outline.reverse()
+	# Share the actual floor outline with room membership. A high
+	# flyer above the public floor is not in the bedroom.
+	parent.set_meta("loft_outline", outline)
 	prism(parent, "CarvedLoftFloor", outline, loft_y, 0.24, wood)
 	var front := PackedVector3Array()
 	var front_left := polar(opening_radius, notch_end, loft_y)

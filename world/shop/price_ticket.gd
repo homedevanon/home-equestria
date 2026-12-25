@@ -29,6 +29,13 @@ static func mount(display: Node3D, at: Transform3D, words: String, typeface: Fon
 	FADE.fade_out_far(label,.13)
 	return card
 
+## The measured customer place nearest along the counter to an item at `x`.
+static func before(queue: Array[Vector3], x: float) -> Vector3:
+	var best := queue[0]
+	for place: Vector3 in queue:
+		if absf(place.x-x) < absf(best.x-x): best = place
+	return best
+
 static func write(label: Label3D, words: String) -> void:
 	var biggest := 0
 	var lines:=words.split("\n")

@@ -74,6 +74,10 @@ void vertex() {
 	fade_t = impostor_fade.y > 0.0 ? impostor_fade_amount(eye, root) : 1.0;
 }
 
+// 128 square single-channel views of the actual six bare trees.
+uniform sampler2D branch_silhouette : filter_linear_mipmap, repeat_disable;
+uniform bool has_silhouette = false;
+
 void fragment() {
 	// Screen derivatives before the dither discard: it removes single pixels of a 2x2 quad, and
 	// derivatives taken after that are undefined in Vulkan (AMD report 2026-11-12). UV is linear
@@ -116,7 +120,13 @@ void fragment() {
 	vec3 world_n = dot(raw_n, raw_n) > 1e-8 ? normalize(raw_n) : vec3(0.0, 1.0, 0.0);
 	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	ALPHA_SCISSOR_THRESHOLD = alpha_cutoff;
-	if (kept < 0.5) {
+	if (has_silhouette && !evergreen && season_leaf_drop >= .99999 && season_local.x >= .90) {
+		float mip = clamp(lod - 1., 0., 4.);
+		float wood = mix(textureLod(branch_silhouette, uv0, mip).r, textureLod(branch_silhouette, uv1, mip).r, frame_mix);
+		ALPHA = min(1., wood * (1.10 + .18 * mip));
+		ALBEDO = season_snow_albedo(vec3(.21,.154,.108), season_snow_cover * season_local.y * .1);
+		NORMAL = normalize((VIEW_MATRIX * vec4(0., 1., 0., 0.)).xyz);
+	} else if (kept < 0.5) {
 		// Bare twigs where the leaves have fallen.
 		vec4 twig = vegetation_twig_lace(twig_q, twig_dx, twig_dy, uint(tree_seed), 0.6);
 		ALPHA = albedo.a * twig.a;

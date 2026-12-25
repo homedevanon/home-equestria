@@ -101,7 +101,7 @@ static func open_for(host: Node) -> void:
 ## text isnt very helpful"): what to change (picture buttons), a picture grid of textures with kind
 ## filters, then the sliders.
 func setup(host: Node) -> void:
-	game = host; layer = 121; visible = false; set_process(false)
+	game = host; layer = 121; visible = false; set_process(false); set_process_input(false)
 	panel = PanelContainer.new(); panel.theme = preload("res://world/ui/readable_text_theme.gd").make()
 	var style := StyleBoxFlat.new(); style.bg_color = Color(.055, .065, .08, .95); style.set_corner_radius_all(10)
 	for edge in [SIDE_LEFT, SIDE_RIGHT, SIDE_TOP, SIDE_BOTTOM]: style.set_content_margin(edge, 14)
@@ -235,12 +235,13 @@ func open() -> void:
 	if not body.controls_locked:
 		body.controls_locked = true; _lock_owned = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; visible = true
+	set_process_input(true)
 	if _files.is_empty(): _scan()
 	set_process(not _thumb_queue.is_empty())
 
 func close() -> void:
 	if not visible: return
-	visible = false; set_process(false)
+	visible = false; set_process(false); set_process_input(false)
 	var body: Node = game.get("player")
 	if _lock_owned and is_instance_valid(body): body.controls_locked = false
 	_lock_owned = false; Input.mouse_mode = _mouse_before

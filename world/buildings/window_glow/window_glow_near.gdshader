@@ -9,7 +9,9 @@ shader_type spatial;
 render_mode unshaded, blend_add, cull_back, shadows_disabled, depth_draw_never;
 
 global uniform vec4 interior_light;
-uniform float begin_distance = 55.0;
+// The card is whole at begin_distance + fade_width. Coming closer, the room behind it first draws
+// at 54 m (mare_home_lining.gd LINING_RANGE less its margin): the card must not thin out before.
+uniform float begin_distance = 46.0;
 uniform float fade_width = 4.0;
 uniform float strength = 1.26;
 // Metres from the house centre: no glow at the first, full at the second.
@@ -28,7 +30,9 @@ void vertex() {
 	float lit = step(1.0, INSTANCE_CUSTOM.w);
 	float near = smoothstep(close_fade.x, close_fade.y, dist) * (1.0 - clamp((dist - begin_distance) / fade_width, 0.0, 1.0));
 	float from_pane = distance(CAMERA_POSITION_WORLD, MODEL_MATRIX[3].xyz);
-	float outside = smoothstep(0.42, 1.8, from_pane);
+	// Measure from the pane, including on a deep wing or upstairs. A player
+	// approaching the window should see the lit room before the lamp card.
+	float outside = smoothstep(5.5, 13.0, from_pane);
 	v_glow = lit * night * near * outside * lamp_shade(seed, float(INSTANCE_ID), TIME);
 	if (v_glow <= 0.001) {
 		VERTEX = vec3(0.0);

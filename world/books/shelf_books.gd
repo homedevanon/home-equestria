@@ -296,6 +296,8 @@ static func _install(anchor: Node3D, book: Dictionary, key: String, size: Vector
 	if anchor.has_meta("book_stack"): body.set_meta("book_stack", true)
 	if spread: body.set_meta("display_open", true)
 	body.set_meta("shelf_key", key)
+	body.set_meta("shelf_initial",initial)
+	if not item.is_empty(): body.add_to_group(edition_group(item))
 	body.set_meta("shelf_book", true)
 	body.add_to_group("shelf_slots")
 	if not item.is_empty(): body.add_to_group("shelf_books")
@@ -406,6 +408,29 @@ static func return_slot(tree: SceneTree, item: Node3D) -> Node3D:
 	if LIBRARY.id_of(str(item.get_meta("item_id", ""))) < 0: return null
 	return AIM.near(tree, item.global_position, true).get("slot")
 
+## Scene-tree groups index the currently loaded copies by edition. Slot
+## identity and shelf overrides remain authoritative during a checkout.
+static func edition_group(item: String) -> StringName:
+	return StringName("shelf_edition_%d"%LIBRARY.id_of(item))
+
+static func current(slot: Node3D, empty: bool) -> bool:
+	if not is_instance_valid(slot) or not slot.is_inside_tree() or not slot.is_in_group("shelf_slots"): return false
+	if not slot.get_parent().is_visible_in_tree() or slot.visible == empty: return false
+	if slot.has_meta("book_stack") and AIM.stack_slot(slot.get_parent(),empty)!=slot: return false
+	var key := str(slot.get_meta("shelf_key",""))
+	if key.is_empty(): return false
+	var item := LIBRARY.shelf_item(key,str(slot.get_meta("shelf_initial",slot.get_meta("item_id",""))))
+	if empty: return item.is_empty()
+	return not item.is_empty() and slot.is_in_group("shelf_books") and slot.get_meta("item_id","")==item
+
+static func remove_copy(slot: Node3D) -> void:
+	slot.set_meta("shelf_generation",int(slot.get_meta("shelf_generation",0))+1)
+	var group := edition_group(str(slot.get_meta("item_id","")))
+	if slot.is_in_group(group): slot.remove_from_group(group)
+	if slot.is_in_group("shelf_books"): slot.remove_from_group("shelf_books")
+	slot.hide()
+	slot.collision_layer = 0
+
 static func return_book(slot: Node3D, inventory: RefCounted, token: String) -> bool:
 	if not is_instance_valid(slot) or not slot.is_inside_tree() or slot.visible: return false
 	if not slot.is_in_group("shelf_slots") or not slot.get_parent().is_visible_in_tree(): return false
@@ -419,6 +444,13 @@ static func return_book(slot: Node3D, inventory: RefCounted, token: String) -> b
 	if not inventory.consume(token):
 		if not LIBRARY.restore(before): push_error("Failed to undo a shelf return")
 		return false
+	place_copy(slot,item_id)
+	return true
+
+static func place_copy(slot: Node3D, item_id: String) -> void:
+	slot.set_meta("shelf_generation",int(slot.get_meta("shelf_generation",0))+1)
+	var group := edition_group(str(slot.get_meta("item_id","")))
+	if slot.is_in_group(group): slot.remove_from_group(group)
 	slot.set_meta("item_id", item_id)
 	var previous := slot.get_node_or_null("Book")
 	if previous != null: slot.remove_child(previous); previous.free()
@@ -430,4 +462,4 @@ static func return_book(slot: Node3D, inventory: RefCounted, token: String) -> b
 	slot.show()
 	slot.collision_layer = 1 << 17
 	slot.add_to_group("shelf_books")
-	return true
+	slot.add_to_group(edition_group(item_id))

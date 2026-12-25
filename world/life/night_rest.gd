@@ -14,6 +14,7 @@ const HOUSEHOLDS = preload("res://world/population/pony_households.gd")
 const FILLIES = preload("res://world/population/pony_population_config.gd").FILLIES
 const OWNER := "sleep:"
 const ESSENCE := preload("res://world/life/essence.gd")
+const STEP := preload("res://world/characters/locomotion/bed_step.gd")
 const BED_FIT := preload("res://world/life/bed_fit.gd")
 const CHECK_SECONDS := 1.0
 ## Ponies who live up on a cloud (dev 2026-09-23: Blue Fast lives in the Cloudominium):
@@ -170,15 +171,37 @@ func _essence_night(resident: Dictionary, id: String, night: int) -> void:
 	elif cloud: home = ESSENCE.known(population, "home:" + id)
 	if not home.is_finite(): home = _essence_home(id)
 	if not home.is_finite(): return   # nowhere known: she curls up where she is
-	var speed: float = ESSENCE.FLY_SPEED if SKY_HOMES.has(id) else ESSENCE.WALK_SPEED
+	var speed: float = ESSENCE.FLY_SPEED if SKY_HOMES.has(id) or ESSENCE.SKY.aloft(home) else ESSENCE.WALK_SPEED
 	ESSENCE.walk(resident, home, speed, CHECK_SECONDS)
 
 func _bedtime(id: String, night: int) -> Vector2:
 	var row: Array = _bedtimes.get(id, [])
 	if row.is_empty() or int(row[0]) != night:
-		row = [night, bedtime(id, night)]
+		row = [night, planned_hours(id,night)]
 		_bedtimes[id] = row
 	return row[1]
+
+## Only an agreed early job changes a night owl's own schedule. Use the
+## ordinary evening and morning roll, never wake another sleeping body.
+func planned_hours(id:String,night:int)->Vector2:
+	var regular:=bedtime(id,night)
+	if regular.y<11.:return regular
+	if ESSENCE.SKY.early(id,night+1):return bedtime(id,night,true)
+	var game:=get_parent()
+	var friends:Node=game.get("companions") if game!=null else null
+	if is_instance_valid(friends) and friends.has_method("morning_shift") and friends.morning_shift(id,night+1):
+		return bedtime(id,night,true)
+	return regular
+
+
+func refresh_plan(id:String)->void:
+	_bedtimes.erase(id)
+	var entry:Dictionary=_state.get(id,{})
+	if entry.is_empty() or entry.get("phase")!="":return
+	var times:=_bedtime(id,entry.night)
+	entry.bed_time=times.x
+	entry.wake_time=times.y
+
 
 func _cache_until(id: String) -> int:
 	return Time.get_ticks_msec() + int(HOME_CACHE_SECONDS * 1000.0 * (1.0 + float(absi(hash(id)) % 1000) / 1000.0))
@@ -214,17 +237,26 @@ func _essence_home(id: String) -> Vector3:
 	_essence_home_cache[id] = [at, _cache_until(id), _house_count]
 	return at
 
+## 0 to 1 for one pony and one night. hash() of two texts that differ in the last figure differs by one,
+## so the same ponies were night owls ten nights in a row and more (49 on average over 200 nights,
+## measured on the roster). Mixed, a run is about four nights and the share stays as written above.
+static func _roll(words: String) -> float:
+	var n := hash(words) & 0xffffffff
+	n = ((n ^ (n >> 15)) * 0x2c1b3c6d) & 0xffffffff
+	n = ((n ^ (n >> 12)) * 0x297a2d39) & 0xffffffff
+	return float((n ^ (n >> 15)) % 1000) / 1000.0
+
 ## One schedule per family, so a filly does not get an independent 03:00 bedtime.
-static func bedtime(id: String, night: int) -> Vector2:
+static func bedtime(id: String, night: int, early_start:=false) -> Vector2:
 	var key := HOUSEHOLDS.bedtime_key(id)
-	var jitter := float(absi(hash(key + str(night))) % 1000) / 1000.0
-	var owl := float(absi(hash(key + "owl" + str(night))) % 1000) / 1000.0
-	if not FILLIES.has(id) and HOUSEHOLDS.members(id).size() == 1 and owl >= SLEEP_CHANCE:
+	var jitter := _roll(key + str(night))
+	var owl := _roll(key + "owl" + str(night))
+	if not early_start and not FILLIES.has(id) and HOUSEHOLDS.members(id).size() == 1 and owl >= SLEEP_CHANCE:
 		return Vector2(1.5 + jitter * 2.0, 12.0 + fmod(jitter * 5.0, 1.0) * 3.0)
 	# Bed soon after sundown (18:00), so most are home before the moon is up; some nights she
 	# stays up a few more hours to enjoy the night (dev 2026-10-14).
 	var bed := 18.75 + jitter * 1.0
-	var late := float(absi(hash(key + "late" + str(night))) % 1000) / 1000.0
+	var late := _roll(key + "late" + str(night))
 	var foals := false
 	for member in HOUSEHOLDS.members(id): foals = foals or FILLIES.has(str(member))
 	if late < STAY_UP_CHANCE and not foals and not FILLIES.has(id): bed += 1.0 + fmod(late * 13.0, 1.0) * 2.0
@@ -277,6 +309,7 @@ func _step(id: String, entry: Dictionary, actor: Node3D) -> void:
 			var climbing: Tween = entry.climb_tween
 			if climbing != null and climbing.is_valid(): climbing.kill()
 			entry.erase("climb_tween")
+			STEP.cancel(actor)
 			actor.motion_paused = false
 		if entry.phase in ["asleep", "settling", "outside"]: _release(entry, actor, false)
 		entry.phase = ""
@@ -297,6 +330,10 @@ func _step(id: String, entry: Dictionary, actor: Node3D) -> void:
 	# its door (world/characters/navigation/house_travel.gd sky_trip).
 	if SKY_HOMES.has(id) and _home_house(id) == null and _sky_step(id, entry, actor): return
 	var house: Node3D = _home_house(id) if population.has_method("home_house") else null
+	# Her home in Cloudsdale opens a moment after its streets. Until then there is no bed to lie in,
+	# and she is not put to sleep on the cloud in front of it or in the air where it will stand.
+	if house == null and ESSENCE.CLOUDS.pending(str(population.houses.get(id, "")) if "houses" in population else "") \
+			and ESSENCE.SKY.aloft(actor.global_position): return
 	# Her bed in that house: her own (her id), or a guest's whole free bed ("") in a vacant house.
 	var bed_key := id
 	if house == null and not SKY_HOMES.has(id):
@@ -427,7 +464,7 @@ func _in_view(actor: Node3D) -> bool:
 ## Her rest in that bed, moved along and across the mattress for her own body (bed_fit.gd: at a big
 ## size setting the bed's canon spot put her head through the headboard). Unchanged for a canon mare.
 func _fitted_rest(house: Node3D, id: String, actor: Node3D) -> Transform3D:
-	var rest: Transform3D = house.bed_rest(id)
+	var rest: Transform3D = house.sleep_anchor(id, actor) if house.has_method("sleep_anchor") else house.bed_rest(id)
 	var bed: Node3D = house.ensure_bed(id) if house.has_method("ensure_bed") else null
 	return BED_FIT.fit_actor(bed, rest, actor) if bed != null else rest
 
@@ -435,22 +472,30 @@ func _fitted_rest(house: Node3D, id: String, actor: Node3D) -> Transform3D:
 func _climb(id: String, entry: Dictionary, actor: Node3D, house: Node3D) -> void:
 	entry.phase = "climbing"
 	_nav(actor).stay()
-	actor.motion_paused = true
+	_choose_pose(entry, actor)
 	var rest: Transform3D = _fitted_rest(house, id, actor)
+	var jump := STEP.new()
 	var start := actor.global_position
 	var turn_from := actor.global_basis.get_rotation_quaternion()
 	var turn_to := rest.basis.get_rotation_quaternion()
 	var tween := create_tween().bind_node(actor)
+	jump.begin(actor,_nav(actor),house,tween)
+	jump.claim(actor,rest.origin)
 	entry["climb_tween"] = tween
 	# From farther out (up to ~3 m now) the hop takes a little longer instead of teleporting.
-	var hop := clampf(.7 + .25 * maxf(0.0, start.distance_to(rest.origin) - .8), .7, 1.3)
+	var hop := STEP.seconds(actor.body_scale,start.distance_to(rest.origin),true)
 	tween.tween_method(func(t: float):
-		if actor.get("_held"): return
-		actor.global_position = start.lerp(rest.origin, t) + Vector3.UP * sin(PI * t) * .45 * actor.body_scale
-		actor.global_basis = Basis(turn_from.slerp(turn_to, t)), 0.0, 1.0, hop)
-	tween.tween_callback(func(): _settle(entry, actor, rest))
+		if not jump.check(actor,_nav(actor),_busy(actor),entry): return
+		actor.global_position = STEP.path(start,rest.origin,actor.body_scale,true,t)
+		actor.global_basis = Basis(turn_from.slerp(turn_to, smoothstep(0.,.81,t)))
+		jump.pose(actor,t), 0.0, 1.0, hop)
+	tween.tween_callback(func():
+		if not jump.check(actor,_nav(actor),_busy(actor),entry): return
+		jump.complete(actor)
+		_settle(entry, actor, rest))
 
 func _tuck_in(id: String, entry: Dictionary, actor: Node3D, house: Node3D) -> void:
+	_choose_pose(entry, actor)
 	_settle(entry, actor, _fitted_rest(house, id, actor))
 
 
@@ -471,13 +516,16 @@ func _style(actor: Node3D) -> void:
 	# Two ways to sleep, picked each night: curled with the head down, or flat on her side.
 	if "sleep_style" in actor: actor.sleep_style = "side" if randf() < .5 else "head_down"
 
+## Pick once before approach so a fitted bed can centre the landing.
+func _choose_pose(entry: Dictionary, actor: Node3D) -> void:
+	_style(actor)
+	# Keep limbs within each mattress lane when sharing with family.
+	if entry.get("shared_bed", false) and "sleep_style" in actor: actor.sleep_style = "head_down"
+
 func _settle(entry: Dictionary, actor: Node3D, rest: Transform3D) -> void:
 	entry.erase("climb_tween")
 	if actor.get("_held"):
 		actor.motion_paused = false; entry.phase = ""; return
-	_style(actor)
-	# Keep limbs within each mattress lane when sharing with family.
-	if entry.get("shared_bed", false) and "sleep_style" in actor: actor.sleep_style = "head_down"
 	# Tucked in from the "going" walk: that walk to the bed side was still running, so she
 	# stood up each tick and lay down the next, jittering halfway down on the bed.
 	var nav := _nav(actor)
@@ -773,7 +821,21 @@ func wake_up(id: String) -> bool:
 		var request: Dictionary = _bed_requests[id]
 		_bed_requests.erase(id)
 		var body: Variant = population.live.get(id, {}).get("actor")
-		if is_instance_valid(body): _wake(id, request, body)
+		if not is_instance_valid(body): return false
+		_wake(id, request, body)
+		# The ordinary bedtime pass resumes as soon as the explicit bed
+		# request releases her. Keep it from putting her straight back to
+		# sleep mid-dismount after a knock or a spoken wake-up.
+		if not is_instance_valid(clock): return true
+		var night := _night_key()
+		var regular: Dictionary = _state.get(id, {})
+		if regular.is_empty() or int(regular.night) != night:
+			var times := _bedtime(id, night)
+			regular = {"night":night, "chosen":true, "decided":true, "actor":body,
+				"bed_time":times.x, "wake_time":times.y, "retries":0, "until":0.0}
+			_state[id] = regular
+		regular.phase = "done"
+		regular.resleep_at = Time.get_ticks_msec() * .001 + 600.0
 		return true
 	var entry: Dictionary = _state.get(id, {})
 	var actor: Variant = entry.get("actor")
@@ -788,6 +850,7 @@ func _wake(id: String, entry: Dictionary, actor: Node3D) -> void:
 		var climbing: Tween = entry.climb_tween
 		if climbing != null and climbing.is_valid(): climbing.kill()
 		entry.erase("climb_tween")
+		STEP.cancel(actor)
 		actor.motion_paused = false
 	# Asleep out on her cloud (no walk-in interior, or no way in last night): back down to town.
 	# In her own bed indoors she climbs out below like everypony, and home_idle sends her down.
@@ -811,12 +874,28 @@ func _wake(id: String, entry: Dictionary, actor: Node3D) -> void:
 		# Stand up on the mattress, then hop back down beside the bed.
 		var side: Vector3 = house.bed_side(bed_key)
 		var from := [Vector3.ZERO]
+		var jump := STEP.new()
 		var tween := create_tween().bind_node(actor)
-		tween.tween_interval(1.6)
-		tween.tween_callback(func(): actor.motion_paused = true; from[0] = actor.global_position)
-		tween.tween_method(func(t: float):
-			actor.global_position = (from[0] as Vector3).lerp(side, t) + Vector3.UP * sin(PI * t) * .35 * actor.body_scale, 0.0, 1.0, .6)
+		jump.begin(actor,_nav(actor),house,tween)
+		var turn:=jump.plan_turn(actor,house.ensure_bed(bed_key),side,entry.get("shared_bed",false))
+		tween.tween_method(func(_t: float):
+			jump.check(actor,_nav(actor),_busy(actor),entry),0.,1.,1.6)
 		tween.tween_callback(func():
+			if not jump.check(actor,_nav(actor),_busy(actor),entry): return
+			from[0]=actor.global_position
+			jump.claim(actor,side))
+		if turn>0.:
+			tween.tween_method(func(t:float):
+				if not jump.check(actor,_nav(actor),_busy(actor),entry):return
+				jump.turn(actor,t)
+				from[0]=actor.global_position,0.,1.,turn)
+		tween.tween_method(func(t: float):
+			if not jump.check(actor,_nav(actor),_busy(actor),entry): return
+			actor.global_position = STEP.path(from[0],side,actor.body_scale,false,t)
+			jump.pose(actor,t), 0.0, 1.0, STEP.seconds(actor.body_scale,actor.global_position.distance_to(side),false))
+		tween.tween_callback(func():
+			if not jump.check(actor,_nav(actor),_busy(actor),entry): return
+			jump.complete(actor)
 			actor.motion_paused = false
 			actor.reset_motion(Transform3D(actor.global_basis, side + Vector3.UP * .02))
 			_release(entry, actor, true))
@@ -988,7 +1067,30 @@ func _outbound_step() -> void:
 const BED_REQUEST_SECONDS := 600.0
 var _bed_requests := {}   # id -> {house, bed, phase, until, retries, sleep, shared_bed, wake_at, climb_tween}
 
-func send_to_bed(id: String, house: Node3D, bed: String) -> bool:
+## A bounded routine can observe or end only its own live bed
+## request. Never persist the token, a physical hold or a permission.
+func routine_bed(id:String,body:Node3D,key:String)->String:
+	var entry:Dictionary=_bed_requests.get(id,{})
+	if key=="" or entry.get("routine")!=key or population.live.get(id,{}).get("actor")!=body:return "superseded"
+	if not is_instance_valid(entry.get("house")):return "target_changed"
+	if entry.house!=population.home_house(id):return "permission_revoked"
+	var nav:=_nav(body)
+	if nav==null or nav.command_owner!=OWNER+id:return "superseded"
+	if entry.phase!="asleep":return "pending"
+	var pose:Dictionary=body.posture_status()
+	if pose.requested!="lie_down":return "superseded"
+	if not pose.settled or pose.kind!="lie_down":return "pending"
+	return "resting" if entry.house.on_mattress(body.global_position,entry.bed) else "did_not_arrive"
+
+
+func cancel_bed_request(id:String,body:Node3D,key:String)->void:
+	var entry:Dictionary=_bed_requests.get(id,{})
+	if key=="" or entry.get("routine")!=key or population.live.get(id,{}).get("actor")!=body:return
+	var nav:=_nav(body)
+	if nav!=null and nav.command_owner==OWNER+id:wake_up(id)
+
+
+func send_to_bed(id: String, house: Node3D, bed: String, routine:="") -> bool:
 	if population == null or not population.live.has(id) or not is_instance_valid(house) or not house.has_method("bed_side"): return false
 	var actor: Node3D = population.live[id].get("actor")
 	var nav := _nav(actor) if is_instance_valid(actor) else null
@@ -1002,6 +1104,9 @@ func send_to_bed(id: String, house: Node3D, bed: String) -> bool:
 	# Getting in is joining him (the bed's cuddle rest, shared_bed.gd accept), never climbing into a
 	# lane he lies in. If she cannot join him there (unwilling, too far, no room), the request fails.
 	var rest := _player_rest_on(house.ensure_bed(bed))
+	# Joining an occupied bed has its own present-tense invitation.
+	# A general route, even a saved one, cannot authorize it.
+	if routine!="" and (rest!=null or house!=population.home_house(id) or bed!=id or _bed_requests.has(id)):return false
 	if rest != null:
 		var before := str(nav.command_owner)
 		nav.stay(); nav.command_owner = ""
@@ -1014,6 +1119,7 @@ func send_to_bed(id: String, house: Node3D, bed: String) -> bool:
 	var times := _bedtime(id, _night_key())
 	var request := {"house": house, "bed": bed, "phase": "going", "retries": 0, "until": now + 90.0 + actor.global_position.distance_to(side) / 1.2,
 		"sleep": _is_night({"bed_time": times.x, "wake_time": times.y}), "shared_bed": not bed.is_empty() and house.bed_shared(bed)}
+	if routine!="":request.routine=routine
 	_bed_requests[id] = request
 	nav.stay(); nav.command_owner = OWNER + id
 	actor.request_posture("stand")
@@ -1059,16 +1165,9 @@ static func door_fits(house: Node3D, actor: Node3D) -> bool:
 	var profile: Variant = actor.get("profile")
 	return profile == null or bool(house.fits(profile))
 
-## The bed key in `house` that names `bed` (a sleeper's id, or "" for its first bed), or null-like
-## "\n" when none of its keys does.
+## Retained for callers that ask the night controller for a bed key.
 static func bed_key_for(house: Node3D, bed: Node3D) -> String:
-	if not is_instance_valid(house) or not house.has_method("ensure_bed"): return "\n"
-	var sleepers: Variant = house.get("_sleepers")
-	var keys: Array = [""]
-	if sleepers is Array: keys.append_array(sleepers as Array)
-	for key: Variant in keys:
-		if house.ensure_bed(str(key)) == bed: return str(key)
-	return "\n"
+	return preload("res://world/buildings/bed_slot.gd").bed_key_for(house, bed)
 
 ## True while Anon lies in her bed and this tick is handled: she joined him, walks over, or waits
 ## beside the bed (an offer every few seconds) instead of climbing in on top of him.
@@ -1226,6 +1325,7 @@ func _ground(p: Vector3) -> Vector3:
 	return p
 
 func _release(entry: Dictionary, actor: Node3D, morning: bool) -> void:
+	STEP.cancel(actor)
 	actor.sleeping = false
 	actor.motion_paused = false
 	var nav := _nav(actor)

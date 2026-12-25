@@ -1,6 +1,27 @@
 {
 	"version": 1,
 	"owners": {
+		"cantertown:cafe:breakfast": "business:cantertown_cafe",
+		"cantertown:joes:diner": "business:cantertown_joes",
+		"cantertown:joes:pastry": "business:cantertown_joes",
+		"cantertown:tea:service": "business:cantertown_tea",
+		"cantertown:orchard:fruit": "business:cantertown_orchard",
+		"cantertown:orchard:banana": "business:cantertown_orchard",
+		"cantertown:orchard:pantry": "business:cantertown_orchard",
+		"cantertown:pets:care": "business:cantertown_pets",
+		"cantertown:salon:finishing": "business:cantertown_salon",
+		"cantertown:post:paper": "business:cantertown_post",
+		"cantertown:jewel:case": "business:cantertown_jeweller",
+		"cantertown:carousel:formal": "business:cantertown_carousel",
+		"cantertown:carousel:ribbons": "business:cantertown_carousel",
+		"cantertown:milliner:crowns": "business:cantertown_milliner",
+		"cloudsdale:market:tent": "business:cloudsdale_tent",
+		"cloudsdale:market:books": "business:cloudsdale_books",
+		"cloudsdale:market:flowers": "business:cloudsdale_flowers",
+		"cloudsdale:market:sweets": "business:cloudsdale_sweets",
+		"cloudsdale:market:pies": "business:cloudsdale_pies",
+		"cloudsdale:pie:front": "business:cloudsdale_pie",
+		"cloudsdale:pie:side": "business:cloudsdale_pie",
 		"horseville:boutique:flight": "charity",
 		"horseville:boutique:outfits": "charity",
 		"horseville:boutique:accessories": "charity",
@@ -11,6 +32,7 @@
 		"horseville:sugarcube:drinks": "ponka_po",
 		"horseville:sugarcube:cake": "ponka_po",
 		"horseville:market:produce": "golden_harvest",
+		"horseville:market:books": "business:market",
 		"horseville:hayburger:meals": "business:hayburger",
 		"horseville:fair:drinks": "business:fair",
 		"horseville:fair:regional": "business:fair"
@@ -21,6 +43,7 @@
 		"landmark:sugarcube_corner": ["horseville:sugarcube:bakery", "horseville:sugarcube:pastries"],
 		"landmark:kiosk_01_01": ["horseville:fair:regional"],
 		"landmark:kiosk_02_01": ["horseville:fair:drinks"],
+		"landmark:bookshop": ["horseville:market:books"],
 		"landmark:horseville_market": ["horseville:market:produce", "horseville:market:pantry"]
 	},
 	"art_buyers": {

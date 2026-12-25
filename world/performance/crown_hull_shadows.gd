@@ -9,6 +9,7 @@ extends Node3D
 
 const TRY := preload("res://world/perf/try_switch.gd")
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
+const BRANCHES := preload("res://world/foliage/boughs/seasonal_wood.gd")
 const LEAVES := "res://world/terrain/kits/grassy_fields/leaves.gdshader"
 const CARD_DEPTH := "res://world/performance/crown_shadow.gdshader"
 const CELL := 64.0
@@ -44,12 +45,13 @@ var _holder_children := 0
 var _hulls: Array[MeshInstance3D] = []
 var _cards: Array[MeshInstance3D] = []
 var _using_hulls := false
-var _clock := 0.0
+var _check_timer := Timer.new()
 var _building := false
 var _failed := false
 
 ## Called once per town, after the render budget is set up (world/game_town_adapters.gd).
 static func attach(town: Node3D) -> void:
+	if is_instance_valid(town): BRANCHES.town(town)
 	if town == null or town.has_node("CrownHullShadows") or TRY.off("crown_hulls"): return
 	if "--reference-town-shadows" in OS.get_cmdline_user_args(): return
 	var node: Node3D = (load("res://world/performance/crown_hull_shadows.gd") as GDScript).new()
@@ -57,10 +59,13 @@ static func attach(town: Node3D) -> void:
 	node.set("_town", town)
 	town.add_child(node)
 
-func _process(delta: float) -> void:
-	_clock += delta
-	if _clock < CHECK_S: return
-	_clock = 0.0
+func _ready() -> void:
+	_check_timer.wait_time = CHECK_S
+	_check_timer.autostart = true
+	_check_timer.timeout.connect(refresh)
+	add_child(_check_timer)
+
+func refresh() -> void:
 	if _building or _failed or not is_instance_valid(_town): return
 	if _holder != null and (not is_instance_valid(_holder) or _holder.get_child_count() != _holder_children):
 		teardown()  # the render budget rebuilt its tree casters
@@ -83,6 +88,7 @@ func _fail(why: String) -> void:
 	_cards.clear()
 	_building = false
 	_failed = true
+	_check_timer.stop()
 	statistics = {"error": why}
 	print("[crown hulls] off, leaf cards stay: ", why)
 
@@ -381,12 +387,12 @@ func _show(hulls_on: bool) -> void:
 	for hull in _hulls:
 		if is_instance_valid(hull) and hull.visible != hulls_on: hull.visible = hulls_on
 	for draw in _cards:
-		if is_instance_valid(draw) and draw.visible == hulls_on: draw.visible = not hulls_on
+		if is_instance_valid(draw): draw.visible = not hulls_on and not BRANCHES.shed(draw)
 
 ## Leaf cards cast again and the hulls go; the next check builds for the casters then present.
 func teardown() -> void:
 	for draw in _cards:
-		if is_instance_valid(draw): draw.visible = true
+		if is_instance_valid(draw): draw.visible = not BRANCHES.shed(draw)
 	for hull in _hulls:
 		if is_instance_valid(hull): hull.queue_free()
 	_hulls.clear()

@@ -49,6 +49,7 @@ static func base_path(player: AnimationPlayer, skeleton: Skeleton3D) -> String:
 ## playback before changing libraries (ARRIVAL_CRASH_AND_MENU_POINTERS_2026_10_11.md).
 static func forget() -> void:
 	_libraries.clear()
+	preload("res://world/characters/locomotion/gait_frame_cache.gd").forget()
 
 
 ## Adds this layout's baked library to `player` as "baked"; null when there is none.
@@ -75,6 +76,7 @@ static func attach(player: AnimationPlayer, skeleton: Skeleton3D, source_path: S
 		if library != null:
 			# In memory only: the footfall table (pony_hoof_plants.gd) is keyed by layout.
 			library.set_meta(&"layout_key", key)
+			preload("res://world/characters/locomotion/seat_shape.gd").add_to(library, key)
 		_libraries[key] = library
 	if library == null:
 		return null

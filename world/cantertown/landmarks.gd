@@ -10,17 +10,36 @@ const SIGN := preload("res://world/express/workshop.gd")
 const TIMEPIECE:=preload("res://world/cantertown/timepiece.gd")
 const PALACE:=preload("res://world/cantertown/palace.gd")
 var palace:PALACE
+const VENUES:=preload("res://world/cantertown/public_rooms.gd")
+var venues:=VENUES.new()
 const CLOUD_LAYER:=1 << 18
 const BANDS:=["silhouette","district","building"]
+const TRY:=preload("res://world/perf/try_switch.gd")
+## These are not in the far views of the city (tools/cantertown/bake_far.gd): they fly or sail.
+const MOVING:=["airliner","airship"]
+const SHADE:=preload("res://world/cantertown/shade.tres")
 
 class Place:
+	## In the middle distance a building throws the shadow of its far model: a third of the triangles, once per
+	## shadow map. Right beside you it throws its own, or the ornaments on its walls would lose theirs.
+	static var light_shadows:bool=not TRY.off("canter_shadow")
 	var info:Dictionary
 	var node:Node3D
 	var visual:MeshInstance3D
+	var interior:Mesh:
+		set(value):
+			interior=value
+			shade()
+	var far:=false
+	## The far model, kept in memory: it is what throws the shadow near by.
+	var outline:Mesh
+	var caster:MeshInstance3D
+	var closed:Mesh
 	var bound:AABB
 	var chairs:Array[StaticBody3D]=[]
 	var fittings: ROOM
 	var current:=-1
+	var wanted:=-1
 	var timepiece:TIMEPIECE
 	var in_use:=false
 	var middle:float
@@ -29,22 +48,49 @@ class Place:
 
 	func distance(point:Vector3)->float:
 		var p:=node.transform.affine_inverse()*point
+		# A top-level vehicle keeps its scene parent but has no transform
+		# parent. The distance argument is in the district's local space.
+		if node.top_level:
+			var district:=node.get_parent() as Node3D
+			if not is_instance_valid(district):return INF
+			p=node.to_local(district.to_global(point))
 		return p.distance_squared_to(p.clamp(bound.position,bound.end))
-	func dress(level:int)->void:
+	func asset(level:int)->String:
+		if info.id=="airliner":return "res://world/vehicles/sundrop/panorama_"+str(BANDS[level])+".res"
+		return DIR+str(info.id)+"_"+str(BANDS[level])+".res"
+
+	func dress(level:int,ready:Mesh=null)->void:
 		if level==current:return
 		current=level
 		if not visual:return
 		if timepiece:timepiece.set_active(level>0)
 		if level<0:
+			closed=null
+			if interior:return
 			visual.hide()
 			visual.mesh=null
 			return
-		var path:=DIR+str(info.id)+"_"+str(BANDS[level])+".res"
-		var mesh:=load(path) as Mesh
+		var mesh:=ready if ready!=null else load(asset(level)) as Mesh
 		if mesh:
-			visual.mesh=mesh
-			visual.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if level==0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			visual.show()
+			closed=mesh
+			if level==0:outline=mesh
+			visual.mesh=interior if interior else mesh
+			shade()
+			visual.visible=not far
+	## An open house keeps its own shadow: the sun has to come in through the windows.
+	func shade()->void:
+		if not visual:return
+		var by_outline:bool=light_shadows and current==1 and interior==null and outline!=null
+		if by_outline and caster==null:
+			caster=MeshInstance3D.new()
+			caster.name="Shade"
+			caster.mesh=outline
+			caster.material_override=SHADE
+			caster.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+			caster.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			visual.add_child(caster)
+		if caster:caster.visible=by_outline
+		visual.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if current<=0 or by_outline else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	func seating(live:bool)->void:
 		if chairs.is_empty() or live==in_use:return
 		if live:
@@ -78,6 +124,81 @@ var tier:=-1
 var visual:bool
 var solid:bool
 
+# Keep showing the current exterior during a level change. Decorative
+# detail must never hold up a flight across town, a seat or a collision.
+# A job refers to one asset. Only the latest requested band can go live.
+const DETAIL_LOADS:=2
+var _loading:={}
+var _next:={}
+## Far models still on their way for a shadow. Until then the building throws its own.
+var _outlines:={}
+
+func _outline(place:Place)->void:
+	if not Place.light_shadows or place.current!=1 or place.outline!=null:return
+	var path:=place.asset(0)
+	if not _outlines.has(path) and ResourceLoader.load_threaded_request(path)==OK:_outlines[path]=place
+
+func set_light_shadows(on:bool)->void:
+	Place.light_shadows=on
+	for place:Place in structures.values():
+		_outline(place)
+		place.shade()
+
+func _shadows()->void:
+	for path:String in _outlines.keys():
+		if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:continue
+		var place:Place=_outlines[path]
+		_outlines.erase(path)
+		place.outline=ResourceLoader.load_threaded_get(path) as Mesh
+		place.shade()
+		return
+
+func _detail(place:Place,level:int,distance:float)->void:
+	place.wanted=level
+	_next.erase(place)
+	if place.current==level:return
+	if level<0 or place.current<0:
+		place.dress(level)
+		_outline(place)
+		return
+	_next[place]=distance
+
+func _advance()->void:
+	if not _outlines.is_empty():_shadows()
+	if _loading.is_empty() and _next.is_empty():return
+	for path:String in _loading.keys():
+		if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:continue
+		var value:=ResourceLoader.load_threaded_get(path) as Mesh
+		var place:Place=_loading[path]
+		_loading.erase(path)
+		if value and _next.has(place) and place.wanted>=0 and path==place.asset(place.wanted):
+			place.dress(place.wanted,value)
+			_outline(place)
+			_next.erase(place)
+		elif not value and place.wanted>=0 and path==place.asset(place.wanted):
+			_next.erase(place)
+		# At most one mesh replacement per frame.
+		break
+	if _loading.size()>=DETAIL_LOADS:return
+	var pick:Place
+	var best:=INF
+	for place:Place in _next:
+		if _next[place]>=best or _loading.has(place.asset(place.wanted)):continue
+		pick=place
+		best=_next[place]
+	if not pick:return
+	var path:=pick.asset(pick.wanted)
+	if ResourceLoader.load_threaded_request(path)==OK:_loading[path]=pick
+	else:_next.erase(pick)
+
+func _exit_tree()->void:
+	venues.close()
+	_next.clear()
+	for path in _loading:ResourceLoader.load_threaded_get(path)
+	_loading.clear()
+	for path in _outlines:ResourceLoader.load_threaded_get(path)
+	_outlines.clear()
+
 static func v(a:Array)->Vector3:return Vector3(a[0],a[1],a[2])
 
 func install(anchor:Node3D,physical:bool,exteriors:bool)->void:
@@ -86,6 +207,7 @@ func install(anchor:Node3D,physical:bool,exteriors:bool)->void:
 	physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF
 	solid=physical
 	visual=exteriors
+	if solid:venues.install(self)
 	var district:Dictionary=JSON.parse_string(FileAccess.get_file_as_string(INDEX))
 	for id:String in district:
 		_place(district[id])
@@ -137,7 +259,8 @@ func _place(o:Dictionary)->void:
 	wall.set_meta("canter_kind",kind)
 	var shape:=CollisionShape3D.new()
 	shape.name="Shell"
-	shape.shape=load(DIR+str(o.id)+"_solid.res")
+	var fabric:=venues.attach(o.id,place)
+	shape.shape=load(fabric if not fabric.is_empty() else DIR+str(o.id)+"_solid.res")
 	wall.add_child(shape)
 	for b:Array in o.guards:
 		SHAPES.box(wall,SHAPES.at(b[0]),SHAPES.size(b[1]),b[2])
@@ -176,11 +299,17 @@ func _station_name(key: String, plates: Array[Label3D]) -> void:
 		SIGN.set_copy(line, town + str(line.get_meta("suffix")))
 
 
+## When a platform in use may be asked again whether it is free: the question searches all its nodes (0.4 ms).
+var _ask_at := 0
+
 func _instruments(p: Vector3, inventory: Node) -> void:
+	var now := Time.get_ticks_msec()
+	var ask := now >= _ask_at
+	if ask: _ask_at = now + 487
 	for place: Place in platforms:
 		var close := place.distance(p)<1600.
 		if is_instance_valid(place.fittings):
-			if not close and not place.fittings.busy():
+			if not close and ask and not place.fittings.busy():
 				place.fittings.art.queue_free()
 				place.fittings = null
 			else:
@@ -197,11 +326,21 @@ func _instruments(p: Vector3, inventory: Node) -> void:
 		room.setup(deck, "cantertown:" + str(place.info.id), {}, inventory)
 		place.fittings = room
 
+## district.gd shows the whole city as one mesh. The buildings stay loaded behind it.
+func set_far(on:bool)->void:
+	for place:Place in structures.values():
+		if place.info.id in MOVING:continue
+		place.far=on
+		if place.visual and place.current>=0:place.visual.visible=not on
+
 func focus(eye: Vector3, quality: int, inventory: Node = null) -> void:
 	var p:=to_local(eye)
-	if solid: _instruments(p,inventory)
+	if solid:
+		_instruments(p,inventory)
+		venues.focus(eye,quality,inventory)
 	var sq:=p.length_squared()
 	if quality==tier and last.distance_squared_to(p)<(8. if sq<800.*800. else 340.):
+		_advance()
 		if palace:palace.focus(eye,quality,inventory)
 		return
 	tier=quality
@@ -214,6 +353,7 @@ func focus(eye: Vector3, quality: int, inventory: Node = null) -> void:
 		var d:=sqrt(distance)/range_scale
 		var level:=2 if d<place.close else 1 if d<place.middle else 0
 		if distance>6600.*6600.:level=-1
-		place.dress(level)
+		_detail(place,level,distance)
+	_advance()
 	if palace:palace.focus(eye,quality,inventory)
 

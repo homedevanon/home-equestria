@@ -3,6 +3,7 @@ extends RefCounted
 const FK:=preload("res://world/characters/locomotion/limb_solver.gd")
 var pony:CharacterBody3D
 var leg_index:=-1
+var serial:=0
 var bone:=-1
 var anchor:=Vector3.ZERO
 var target:=Vector3.ZERO
@@ -27,11 +28,25 @@ func bind(actor:CharacterBody3D):pony=actor
 func active()->bool:return leg_index>=0 and release_weight==0.0
 func owns(i:int)->bool:return i==leg_index
 func frame()->Transform3D:return pony.global_transform*pony.pivot.transform*pony._model_frame
+# A newly streamed or baked-only pony can be given a gesture before
+# solving a single foot. Use one complete pose for picking and claiming
+# the limb. Never index an empty or partially published correction.
+func _body_pose()->Array[Transform3D]:
+	var count:int=pony.profile.parents.size()
+	if pony.corrected_pose.size()==count:return pony.corrected_pose
+	if pony.source_pose.size()==count:return pony.source_pose
+	if pony.profile.standing.size()==count:return pony.profile.standing
+	if pony.profile.rest.size()==count:return pony.profile.rest
+	return []
+
 func globals()->Array[Transform3D]:
-	return FK.forward_kinematics(pony.profile.parents,pony.corrected_pose if not pony.corrected_pose.is_empty() else pony.profile.rest,frame())
+	var current:=_body_pose()
+	if current.is_empty():return []
+	return FK.forward_kinematics(pony.profile.parents,current,frame())
 func candidate(point:Vector3,reach:float=.09)->Dictionary:
 	if leg_index>=0 or not point.is_finite() or pony._held:return {}
 	var fk:=globals();var best:={};var distance:=reach
+	if fk.is_empty() or pony.profile.legs.size()!=4:return {}
 	for i in 4:
 		var leg:Dictionary=pony.profile.legs[i]
 		# Entire limb below its body attachment, plus the hoof's terminal segment.
@@ -48,9 +63,17 @@ func candidate(point:Vector3,reach:float=.09)->Dictionary:
 func begin(hit:Dictionary,point:Vector3,counted:=true)->bool:
 	if hit.is_empty() or leg_index>=0 or not pony.grounded() or pony._held:return false
 	if pony.posture!=null and pony.posture.active():pony.request_posture("stand");return false
+	if not point.is_finite() or not hit.get("leg") is int or not hit.get("bone") is int or not hit.get("anchor") is Vector3 or not hit.anchor.is_finite():return false
+	if hit.leg<0 or hit.leg>=pony.profile.legs.size() or hit.leg>=pony.feet.size():return false
+	var chain:Array=pony.profile.legs[hit.leg].chain
+	var current:=_body_pose()
+	if current.is_empty() or hit.bone not in chain:return false
+	for index:int in chain:
+		if index<0 or index>=current.size() or not current[index].is_finite():return false
+	serial+=1
 	leg_index=hit.leg;bone=hit.bone;anchor=hit.anchor;target=point;softened=point;spring_velocity=Vector3.ZERO
 	neutral=pony.global_transform.affine_inverse()*point;release_weight=0.0;pose.clear()
-	for index:int in pony.profile.legs[leg_index].chain:pose[index]=pony.corrected_pose[index]
+	for index:int in chain:pose[index]=current[index]
 	pony.feet[leg_index].planted=false;pony.feet[leg_index].valid=false
 	pony.set_sim_tier(pony.SimTier.HERO);pony.stop()
 	if counted and not pony.get_meta("spa_client",false):grab_count+=1
@@ -77,6 +100,7 @@ func kick(side:int,seconds:=.6)->bool:
 	if i<0:return false
 	var leg:Dictionary=pony.profile.legs[i]
 	var fk:=globals()
+	if fk.is_empty():return false
 	var hoof:Vector3=fk[leg.end].origin
 	var s:float=pony.get("body_scale") if pony.get("body_scale")!=null else 1.0
 	var goal:=hoof+(frame().basis.z).normalized()*KICK_BACK*s+Vector3.UP*KICK_UP*s
@@ -95,7 +119,7 @@ func _lift(side:int,seconds:float,toward:Vector3)->bool:
 	var leg:Dictionary=pony.profile.legs[i]
 	var fk:=globals()
 	var knee_bone:int=pony.skeleton.find_bone("pony_wrist_"+("L" if side==0 else "R"))
-	if knee_bone<0:return false
+	if knee_bone<0 or knee_bone>=fk.size() or knee_bone not in leg.chain:return false
 	var knee:Vector3=fk[knee_bone].origin
 	var forward:Vector3=-(frame().basis.z).normalized();var up:=Vector3.UP
 	var s:float=pony.get("body_scale") if pony.get("body_scale")!=null else 1.0
@@ -111,9 +135,18 @@ func _lift(side:int,seconds:float,toward:Vector3)->bool:
 	var hit:={"leg":i,"bone":leg.middle,"anchor":fk[leg.middle].affine_inverse()*knee}
 	if not begin(hit,goal,false):return false
 	curl=deg_to_rad(fold);curl_bone=knee_bone;gesture_left=seconds
-	_curl_from=pose[knee_bone] if pose.has(knee_bone) else pony.corrected_pose[knee_bone]
+	_curl_from=pose[knee_bone]
 	# A talking raise is held in her own frame, so turning to face him carries the hoof along.
 	_gesture_local=pony.global_transform.affine_inverse()*goal if not toward.is_finite() else Vector3.INF
+	return true
+
+## A gesture supplies its own smooth path. Do not add the hand
+## spring's lag or let an earlier gesture move a later hold.
+func gesture_point(lease:int,point:Vector3)->bool:
+	if not active() or gesture_left<=.0 or serial!=lease or not point.is_finite():return false
+	target=point
+	softened=point
+	spring_velocity=Vector3.ZERO
 	return true
 
 func update(point:Vector3)->void:

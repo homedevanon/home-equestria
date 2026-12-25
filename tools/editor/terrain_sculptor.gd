@@ -262,6 +262,7 @@ func load_saved(working:=true,only:Array=[])->void:
 			var merged_coverage:Image=rec.coverage.duplicate() if root_dir==working_dir else Image.create(REGION_SIZE,REGION_SIZE,false,Image.FORMAT_L8)
 			if not preload("res://world/terrain/terrain_overlay.gd").apply(map, bytes, coverage, bounds, merged_coverage): continue
 			if root_dir == PUBLISHED:
+				preload("res://world/towns/horseville/base_grade/survey.gd").published(map, loc)
 				preload("res://world/terrain/stream_ground.gd").published(map, loc, "height")
 				preload("res://world/express/easement.gd").published(map, loc, "height")
 			var region:Object=terrain.data.get_region(loc);region.set_height_map(map);region.set_modified(true);region.set_edited(true);rec.coverage=merged_coverage

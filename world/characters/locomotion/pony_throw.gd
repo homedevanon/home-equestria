@@ -33,6 +33,21 @@ var launching := false
 
 func launch(momentum: Vector3) -> bool:
 	if not momentum.is_finite() or momentum.length() < 2.0 or not pony._held: return false
+	return _begin(momentum.limit_length(16.0))
+
+## Sent off by a thing, with no hand on her. From here on it is an ordinary throw: a swept body, wings
+## that catch, a splat and getting up. The limit keeps the arc inside the ground that is loaded round a
+## body in full motion (about 60 m), so she comes down on something.
+const FLING := 24.0
+func fling(momentum: Vector3) -> bool:
+	if active() or pony._held or not momentum.is_finite() or momentum.length() < 2.0 or not pony.is_inside_tree(): return false
+	launching = true
+	pony.set_sim_tier(pony.SimTier.HERO, 0)
+	launching = false
+	if pony.sim_tier != pony.SimTier.HERO: return false
+	return _begin(momentum.limit_length(FLING))
+
+func _begin(momentum: Vector3) -> bool:
 	if pony.posture == null:
 		pony.posture = preload("res://world/characters/locomotion/pony_posture.gd").new()
 		pony.posture.bind(pony)
@@ -47,7 +62,7 @@ func launch(momentum: Vector3) -> bool:
 	pony.stop()
 	pony._interaction = "THROWN"
 	pony.floor_snap_length = 0.0
-	pony.velocity = momentum.limit_length(16.0)
+	pony.velocity = momentum
 	pony._heightmap_supported = false
 	if _pose == null: _pose = POSE.new(); _pose.bind(pony,false)
 	_pose.choose("glide")

@@ -126,7 +126,7 @@ static func grant_once(game: Node) -> bool:
 	var bag: Variant = game.get("inventory")
 	if not context is Node or not is_instance_valid(context) or not bag is Node or not is_instance_valid(bag): return false
 	if bool((context as Node).get("_read_only")) or str((context as Node).get("world_id")).is_empty(): return false
-	if bool((bag as Node).get("hud_hidden")) or game.has_node("LoadingCover") or game.get("title_active") == true: return false
+	if (bag as Node).get("hud_hidden") != false or game.has_node("LoadingCover") or game.get("title_active") == true: return false
 	var state: Variant = (context as Node).get("state")
 	if not state is Dictionary: return false
 	var flags: Dictionary = (state as Dictionary).get(STATE_KEY) as Dictionary if (state as Dictionary).get(STATE_KEY) is Dictionary else {}

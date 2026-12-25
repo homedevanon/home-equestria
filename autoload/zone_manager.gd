@@ -28,6 +28,7 @@ const WORLD_TERRAIN := preload("res://world/terrain/world_terrain.gd")
 const WORLD_WATER := preload("res://world/water/world_water.gd")
 const PLANT_SUPPORT := preload("res://world/foliage/native_plant_support.gd")
 const NORMAL_TREES := preload("res://world/foliage/normal_tree_replacements.gd")
+const FINISHED := preload("res://world/finished_zone.gd")
 
 const REGISTRY_PATH := "res://world/zones.json"
 ## Re-evaluating every frame is pointless when zones are hundreds of metres wide.
@@ -45,6 +46,8 @@ const EVICT_MARGIN := 150.0
 ## slices. Loading and unloading each spend at most this budget per frame, apart
 ## from an indivisible scene part or physics-body cook.
 const STAGE_BUDGET_MS := 2.0
+## A traveller who waits for this very zone gets there sooner (finished zones, prioritize_zone).
+const ARRIVAL_BUDGET_MS := 7.0
 
 var container: Node3D
 var anchor: Node3D
@@ -72,6 +75,7 @@ var streaming_timings: Dictionary = {}
 
 func _ready() -> void:
 	set_process(false)
+	preload("res://world/perf/pipeline_saves.gd").hold()
 	var args := preload("res://world/dev_tools.gd").user_args()
 	var at := args.find("--max-resident")
 	if at >= 0 and at + 1 < args.size():
@@ -91,6 +95,7 @@ func setup(zone_container: Node3D, streaming_anchor: Node3D) -> void:
 	if WORLD_TERRAIN.has_data():
 		WORLD_WATER.ensure(zone_container)
 	_load_registry()
+	load("res://world/cloudsdale/city.gd").attach(self)
 	var quality := get_node_or_null("/root/Quality")
 	if quality != null and not quality.preset_changed.is_connected(_apply_resident_budget):
 		quality.preset_changed.connect(_apply_resident_budget)
@@ -229,6 +234,12 @@ func _anchor_position() -> Vector3:
 	return anchor.global_position if is_instance_valid(anchor) else Vector3.ZERO
 
 
+## A zone in the sky is worth its place only to somebody who is up there. From the land under it, and
+## from the town beside it, its distant view is what he can see. `slack` is the hysteresis.
+func _far_below(def: Dictionary, pos: Vector3, slack := 0.0) -> bool:
+	return pos.y < float(def.get("load_above", -INF)) - slack
+
+
 ## One streaming decision: unload what left its band, queue what entered it, and start at
 ## most one load (evicting the farthest resident when the budget is full and the newcomer is
 ## clearly closer). Returns true when a load was started.
@@ -249,13 +260,13 @@ func _evaluate() -> bool:
 		var def: Dictionary = _defs.get(id, {})
 		if def.is_empty():
 			continue
-		if id != priority and not def["always_loaded"] and distance_to(id, pos) > float(def["unload_radius"]):
+		if id != priority and not def["always_loaded"] and (distance_to(id, pos) > float(def["unload_radius"]) or _far_below(def, pos, 150.0)):
 			unload(id)
 	var wanted: Array = []
 	for id in _defs:
 		var def: Dictionary = _defs[id]
 		var d := distance_to(id, pos)
-		if id == priority or def["always_loaded"] or d <= float(def["load_radius"]):
+		if id == priority or def["always_loaded"] or d <= float(def["load_radius"]) and not _far_below(def, pos):
 			wanted.append([d, id])
 	wanted.sort_custom(func(a, b):
 		if a[1] == priority or b[1] == priority: return a[1] == priority and b[1] != priority
@@ -393,6 +404,14 @@ func _instantiate(id: String, packed: Array, meta: Dictionary) -> void:
 	root.rotation.y = deg_to_rad(float(def["rotation_y"]))
 
 	var t0 := Time.get_ticks_msec()
+	if bool(def.get("finished", false)):
+		var job := FINISHED.new()
+		job.begin(packed[0])
+		container.add_child(root)
+		_loaded[id] = root
+		if is_instance_valid(proxies) and proxies.ready_for(id): root.hide()
+		_staging[id] = {"finished": job, "bodies": [], "next": 0, "t0": t0}
+		return
 	var content: Node = (packed[0] as PackedScene).instantiate()
 	var dir := str(def["scene"]).get_base_dir()
 	var cfg: Dictionary = ZONE_PROCESSOR.load_config(dir)
@@ -446,6 +465,9 @@ func _advance_staging() -> void:
 		return
 	var id: String = _staging.keys()[0]
 	var st: Dictionary = _staging[id]
+	if st.has("finished"):
+		_advance_finished(id, st)
+		return
 	var content: Node = st["content"]
 	var parts: Array = st["parts"]
 	var bodies: Array = st["bodies"]
@@ -537,6 +559,14 @@ func _advance_staging() -> void:
 	zone_loaded.emit(id)
 
 
+func _advance_finished(id: String, st: Dictionary) -> void:
+	var job: RefCounted = st.finished
+	if not job.advance(_loaded[id], ARRIVAL_BUDGET_MS if id == _priority_zone else STAGE_BUDGET_MS): return
+	_staging.erase(id)
+	print("[zones] '%s' in tree: finished art, %d bodies by %d ms" % [id, job.bodies, Time.get_ticks_msec() - int(st["t0"])])
+	zone_loaded.emit(id)
+
+
 ## True while a zone is loading or attaching its physics bodies.
 func is_busy() -> bool:
 	return not _pending.is_empty() or not _staging.is_empty() or not _unloading.is_empty()
@@ -573,8 +603,10 @@ func _build_terrain(content: Node, dir_path: String, cfg: Dictionary) -> void:
 func unload(id: String) -> void:
 	if not _loaded.has(id):
 		return
+	var job: RefCounted = null
 	if _staging.has(id):
 		var st: Dictionary = _staging[id]
+		job = st.get("finished")
 		if st.has("tree_job"):
 			for pair in st.tree_job.bodies:
 				if is_instance_valid(pair[1]): pair[1].free()
@@ -596,6 +628,7 @@ func unload(id: String) -> void:
 		if node.is_ancestor_of(service):
 			services.append(service)
 	_unloading.append({"root": node, "bodies": bodies, "next": 0, "services": services})
+	if job != null: _unloading[-1]["job"] = job
 	zone_unloaded.emit(id)
 
 
@@ -606,6 +639,7 @@ func reset() -> void:
 	set_process(false)
 	for id in _staging:
 		var st: Dictionary = _staging[id]
+		if st.has("finished"): st.finished.drop(true)
 		if st.has("tree_job"):
 			for pair in st.tree_job.bodies:
 				if is_instance_valid(pair[1]) and not (pair[1] as Node).is_inside_tree(): (pair[1] as Node).free()
@@ -613,6 +647,8 @@ func reset() -> void:
 		for i in range(int(st["next"]) if st.has("next") else 0, (st["bodies"] as Array).size()):
 			var body: Variant = st["bodies"][i][1]
 			if is_instance_valid(body) and not (body as Node).is_inside_tree(): (body as Node).free()
+	for st in _unloading:
+		if st.has("job"): st.job.drop(true)
 	for id in _pending:
 		for path in _pending[id]:
 			if ResourceLoader.load_threaded_get_status(path) in [ResourceLoader.THREAD_LOAD_IN_PROGRESS, ResourceLoader.THREAD_LOAD_LOADED]:
@@ -627,10 +663,14 @@ func _advance_unloading() -> void:
 	if _unloading.is_empty():
 		return
 	var st: Dictionary = _unloading[0]
+	if st.has("job"):
+		if not st.job.drop(): return
+		st.erase("job")
 	var bodies: Array = st["bodies"]
 	var start := Time.get_ticks_usec()
 	while st["next"] < bodies.size():
-		var body: Node = bodies[st["next"]]
+		# A bench or a parted body may have left before the zone does.
+		var body: Variant = bodies[st["next"]]
 		st["next"] += 1
 		if is_instance_valid(body):
 			body.get_parent().remove_child(body)
@@ -650,7 +690,7 @@ func _advance_unloading() -> void:
 		st["order"] = order
 	var order: Array = st["order"]
 	while not order.is_empty():
-		var n: Node = order.pop_back()
+		var n: Variant = order.pop_back()
 		if is_instance_valid(n):
 			n.free()
 		if float(Time.get_ticks_usec() - start) / 1000.0 >= STAGE_BUDGET_MS:

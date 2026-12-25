@@ -72,10 +72,22 @@ static func wet(at: Vector2) -> bool:
 
 ## The straight ground line between two points passes over water.
 static func crosses(from: Vector2, to: Vector2) -> bool:
+	_load()
+	if _heights.is_empty(): return false
 	var length := from.distance_to(to)
 	var count := maxi(1, ceili(length / STEP))
+	# wet() for each point, written out: a trip over water asks for some thousand points in one step.
+	var heights := _heights
+	var width := _width
+	var depth := _depth
+	var origin := _origin
+	var cell := _cell
 	for k in range(1, count):
-		if wet(from.lerp(to, float(k) / count)): return true
+		var at := from.lerp(to, float(k) / count)
+		var i := int(round((at.x - origin.x) / cell))
+		var j := int(round((at.y - origin.y) / cell))
+		if i < 0 or j < 0 or i >= width or j >= depth: continue
+		if not is_nan(heights[j * width + i]): return true
 	return false
 
 ## Bridge approach points to walk through, in order, from `from` to `to` (world positions);

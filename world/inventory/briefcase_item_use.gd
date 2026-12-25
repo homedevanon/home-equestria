@@ -9,6 +9,8 @@ const CATALOG := preload("res://world/inventory/item_catalog.gd")
 const FOOD := preload("res://world/food/food_interaction.gd")
 const SHOP_ITEMS := preload("res://world/shop/shop_items.gd")
 
+const DRESS:=preload("res://world/customization/thread/dress.gd")
+var dressing:=DRESS.new()
 var host: Node3D
 
 
@@ -25,6 +27,7 @@ func wear_outfit(item: Node) -> bool:
 	if host.clothing==null:return false
 	# The cup scarf goes on either form; it is one worn piece shared by both.
 	if host._pony() or id==SHOP_ITEMS.CLUB_SCARF:return _wear_on_pony(item, id)
+	if CATALOG.SEWN.valid(id):return dressing.equip(host,item)
 	if not SHOP_ITEMS.wardrobe_only(id):return false
 	if not host.clothing.keep_bought(id):return false
 	if id == SHOP_ITEMS.WING_SANDALS:
@@ -69,7 +72,7 @@ func _wear_on_pony(item: Node, id: String) -> bool:
 func wearable(item: Node) -> bool:
 	if not is_instance_valid(item):return false
 	var id:=str(item.get_meta("item_id",""))
-	return SHOP_ITEMS.pony_wear(id) if host._pony() else (SHOP_ITEMS.wardrobe_only(id) or id==SHOP_ITEMS.CLUB_SCARF)
+	return SHOP_ITEMS.pony_wear(id) if host._pony() else (CATALOG.SEWN.valid(id) or SHOP_ITEMS.wardrobe_only(id) or id==SHOP_ITEMS.CLUB_SCARF)
 
 
 func _sync_flight_equipment() -> void:
@@ -133,6 +136,7 @@ static func _make_crunch()->AudioStreamWAV:
 ## AnonPony's only (wearable).
 func held_usable(item: Node) -> bool:
 	if not is_instance_valid(item): return false
+	if item.has_meta("figment_use"): return true
 	var id:=str(item.get_meta("item_id",""))
 	if id.begins_with("goods:paper-") or id == "goods:quill" or id.begins_with("letter:") or id == "notebook" or id == "photo-journal": return true
 	return id == "goods:folded-blanket" or id == "goods:easel" or id in host.EDIBLE or FOOD.CATALOG.can_consume(id) or wearable(item)

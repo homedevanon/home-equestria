@@ -42,12 +42,15 @@ varying flat int pal;
 // 1 for the palette entries that are her coat (pony_flank_touch.gd).
 uniform float jiggle_entry[ENTRIES];
 
+#include "res://world/characters/hybrid_mare/hair_support.gdshaderinc"
+
 void vertex() {
 	eyelid_region = COLOR.rg;
 	eyelid_position = (eyelid_rest_from_pose * vec4(VERTEX, 1.0)).xyz;
 	snout_rest = CUSTOM0;
 	pal = int(CUSTOM1.x + 0.5);
 	VERTEX += flank_jiggle(VERTEX) * jiggle_entry[pal];
+	VERTEX = resting_hair(VERTEX, MODEL_MATRIX);
 	base_uv = UV;
 }
 

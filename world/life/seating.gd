@@ -10,8 +10,8 @@ const SEAT_PROPS := ["bench_"]
 ## Props measured by hand (prop-local metres): seats [x, y, z, face_x, face_z], seat slabs and
 ## the parts a sitter may overlap (backrest, table top) as [centre, size].
 const MANUAL := {
-	"lyrasbench_": {"seats": [[0.05, 0.55, -0.6, 1, 0], [0.05, 0.55, 0.6, 1, 0]],
-		"slabs": [[Vector3(0, 0.275, -0.05), Vector3(1.0, 0.55, 2.4)]],
+	"lyrasbench_": {"seats": [[0.05, 0.543, -0.6, 1, 0], [0.05, 0.543, 0.6, 1, 0]],
+		"slabs": [[Vector3(0, 0.2715, -0.05), Vector3(1.0, 0.543, 2.4)]],
 		"upper": [[Vector3(-0.62, 0.99, -0.05), Vector3(0.55, 0.88, 2.5)]]},
 	"picnictable_": {"seats": [[-0.8, 0.45, 0.88, 0, -1], [0.8, 0.45, 0.88, 0, -1], [-0.8, 0.45, -0.88, 0, 1], [0.8, 0.45, -0.88, 0, 1]],
 		"slabs": [[Vector3(0, 0.225, 0.88), Vector3(3.2, 0.45, 0.5)], [Vector3(0, 0.225, -0.88), Vector3(3.2, 0.45, 0.5)]],
@@ -21,10 +21,16 @@ const CELL := 0.1
 const SPACING := 0.95
 const BED_REST := preload("res://world/relationships/shared_bed.gd")
 const BED_MATTRESS := preload("res://world/life/couch/mattress.gd")
+const FIT := preload("res://world/life/couch/seat_fit.gd")
+const SHAPE := preload("res://world/characters/locomotion/seat_shape.gd")
+const POSTURE := preload("res://world/characters/locomotion/pony_posture.gd")
+const EDGES := preload("res://world/cloudsdale/edges.gd")
 var seats: Array[Node3D] = []
 var _ready_done := false
 var _tries := 0
 var _users := {}   # actor instance id -> {actor, seat, phase, lie_after}
+## Why the last sit() or change_shape() was turned down, in words; "" when it was not.
+var refusal := ""
 
 func _ready() -> void:
 	add_to_group("pony_seating")
@@ -204,6 +210,10 @@ const BOOTH_CUSHION_TOP := 0.075 # half the vinyl cushion's height
 const BOOTH_SEAT_FLOOR := 0.405  # the cushion centre above the floor
 func booth_seats(room: Node3D) -> Array:
 	if not is_instance_valid(room) or not room.is_inside_tree(): return []
+	if room.has_meta("dining_seats"):
+		var stools: Array = room.get_meta("dining_seats")
+		for stool: Node3D in stools: stool.set_meta("front",_front(stool))
+		return stools
 	if room.has_meta("pony_booth_seats"):
 		var cached: Variant = room.get_meta("pony_booth_seats")
 		if cached is Array: return cached
@@ -273,7 +283,9 @@ func _bed_seat(hit_collider: Object, who: Object) -> Node3D:
 ## target ray and the seated body need a clear route, not merely a nearby cushion.
 func player_seat_accessible(seat: Node3D, who: Object, hit_collider: Object = null) -> bool:
 	if not is_instance_valid(seat) or not who is Node3D: return false
-	var furniture: Node = seat.get_parent()
+	var furniture: Node = _furniture(seat)
+	# A whole house of Cloudsdale is one body. It can be aimed at, and its walls still count.
+	var in_house: bool = seat.has_meta(&"in_house")
 	if hit_collider != null and not (hit_collider is Node and (hit_collider == furniture or furniture.is_ancestor_of(hit_collider))): return false
 	var camera: Camera3D = preload("res://world/player_view.gd").camera(who)
 	var eye: Vector3 = camera.global_position if is_instance_valid(camera) else who.global_position + Vector3.UP * .78
@@ -282,7 +294,7 @@ func player_seat_accessible(seat: Node3D, who: Object, hit_collider: Object = nu
 	if who is CollisionObject3D: excludes.append(who.get_rid())
 	# Ignore furniture for the entire ray, so its backrest cannot hide a wall
 	# between a protruding cushion and the seated destination.
-	if furniture is CollisionObject3D: excludes.append(furniture.get_rid())
+	if furniture is CollisionObject3D and not in_house: excludes.append(furniture.get_rid())
 	for part: Node in furniture.find_children("*", "CollisionObject3D", true, false): excludes.append(part.get_rid())
 	var body_at: Vector3 = Vector3(eye.x, who.global_position.y + .35, eye.z)
 	var space: PhysicsDirectSpaceState3D = seat.get_world_3d().direct_space_state
@@ -293,8 +305,14 @@ func player_seat_accessible(seat: Node3D, who: Object, hit_collider: Object = nu
 		if not hit.is_empty(): return false
 	return true
 
+## The bench under a seat. The seats of Cloudsdale lie beside theirs (city.gd fit()).
+func _furniture(seat: Node3D) -> Node:
+	var bench: Variant = seat.get_meta(&"set_in") if seat.has_meta(&"set_in") else null
+	return bench if is_instance_valid(bench) else seat.get_parent()
+
 # ------------------------------------------------------------------ using seats
 func _free(seat: Node3D, actor: Object) -> bool:
+	if seat.has_meta(&"table_booking") and seat.has_method("free_for"):return seat.free_for(actor)
 	var who: Variant = (seat.get_meta("occupant") if seat.has_meta("occupant") else null)
 	return who == null or not is_instance_valid(who) or who == actor
 
@@ -306,16 +324,39 @@ func free_seat_near(at: Vector3, radius: float, actor: Node3D = null) -> Node3D:
 		if d < best_d: best = seat; best_d = d
 	return best
 
+## The nearest free seat where she can sit that way; null with the nearest seat's reason.
+func _seat_for(wish: String, actor: Node3D, radius: float) -> Node3D:
+	var near := []
+	for seat in seats:
+		if not is_instance_valid(seat) or not seat.is_inside_tree() or not _free(seat, actor): continue
+		var d := seat.global_position.distance_to(actor.global_position)
+		if d < radius: near.append([d, near.size(), seat])
+	near.sort()
+	refusal = "No free seat nearby"
+	for i in mini(12, near.size()):
+		var no := str(FIT.resolve(near[i][2], actor, wish).why)
+		if no == "":
+			refusal = ""
+			return near[i][2]
+		if i == 0: refusal = no
+	return null
+
 func phase(actor: Node3D) -> String:
 	return str(_users.get(actor.get_instance_id(), {}).get("phase", ""))
 
-## Walk to a free seat within `radius` and sit on it. False when there is none.
+## Walk to a free seat within `radius` and sit on it. False when there is none. rest.shape asks for
+## a way of sitting (seat_fit.gd: perch, side, edge, table): a seat that has no room for it is
+## refused here, before she sets out. Without it she picks one that fits the seat.
 func sit(actor: Node3D, radius: float, seat: Node3D = null, rest: Dictionary = {}) -> bool:
 	if not _ready_done: return false
-	if seat == null: seat = free_seat_near(actor.global_position, radius, actor)
+	refusal = ""
+	if seat == null: seat = free_seat_near(actor.global_position, radius, actor) if not rest.has("shape") else _seat_for(str(rest.shape), actor, radius)
 	if seat == null or not _free(seat, actor) or _users.has(actor.get_instance_id()): return false
 	var couch: Variant = (seat.get_meta("couch") if seat.has_meta("couch") else null)
 	if is_instance_valid(couch) and couch.opened and rest.is_empty(): return false
+	if rest.has("shape"):
+		refusal = str(FIT.resolve(seat, actor, str(rest.shape)).why)
+		if refusal != "": return false
 	var nav: Node = actor.get_node_or_null("Navigator")
 	if nav == null: return false
 	seat.set_meta("occupant", actor)
@@ -327,21 +368,28 @@ func sit(actor: Node3D, radius: float, seat: Node3D = null, rest: Dictionary = {
 	return true
 
 func _front(seat: Node3D) -> Vector3:
+	if seat.has_meta("aisle"):
+		var landing := seat.get_meta("aisle") as Node3D
+		if is_instance_valid(landing): return landing.global_position
 	if seat.get_meta("floor_sit", false): return seat.global_position
+	var behind := FIT.behind(seat, 1.0)
+	if behind.is_finite(): return behind
 	var at := seat.global_position - seat.global_basis.z * (float(seat.get_meta("depth", 0.45)) * 0.5 + 0.55)
-	var hit := seat.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.3, at + Vector3.DOWN * 3.0, 1))
+	var hit := seat.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.3, at + Vector3.DOWN * 3.0, EDGES.ground_mask(seat)))
 	return hit.position if not hit.is_empty() else Vector3(at.x, seat.global_position.y - 0.45, at.z)
 
 const SEATED_EVERY := 6
 
 func _physics_process(_delta: float) -> void:
+	if not _lifted.is_empty() and Engine.get_physics_frames() % 12 == 0: _watch_lifted()
 	if _users.is_empty(): return   # no keys() copy on the (usual) empty ticks
 	for key in _users.keys():
 		var entry: Dictionary = _users[key]
 		# Check before typing: assigning a freed pony to a Node3D variable is itself an error
 		# (5240 "previously freed instance" errors when a seated pony despawned).
-		if not is_instance_valid(entry.actor) or not is_instance_valid(entry.seat):
-			_release(entry)
+		if not is_instance_valid(entry.actor) or not is_instance_valid(entry.seat) \
+				or not entry.actor.is_inside_tree() or not entry.seat.is_inside_tree():
+			_cancel_approach(entry)
 			continue
 		var actor: Node3D = entry.actor
 		var seat: Node3D = entry.seat
@@ -354,8 +402,27 @@ func _physics_process(_delta: float) -> void:
 			actor.request_posture("stand")
 		match entry.phase:
 			"approach":
-				var front: Vector3 = entry.get("front", _front(seat))
-				var near := Vector2(actor.global_position.x - front.x, actor.global_position.z - front.z).length() < 0.6 and absf(actor.global_position.y - front.y) < 0.4
+				var front: Vector3 = entry.front if entry.has("front") else _front(seat)   # get() would cast its ray each step
+				var distance := Vector2(actor.global_position.x - front.x, actor.global_position.z - front.z).length()
+				var precise: bool = entry.get("at_table",false) and seat.get_meta("floor_sit",false)
+				var near := distance < (.31 if precise else .6) and absf(actor.global_position.y - front.y) < .4
+				if precise and not near and not nav._has_target and nav.state==nav.State.ARRIVED and nav.arrival_alternative and Time.get_ticks_msec()<=int(entry.until):
+					if entry.has("stepping_aside"):
+						var peer:Node=entry.stepping_aside.get_ref()
+						if is_instance_valid(peer) and peer.indoor_yield.goal.is_finite() and peer.indoor_yield.requester_ref!=null and peer.indoor_yield.requester_ref.get_ref()==nav:continue
+						entry.erase("stepping_aside")
+						nav.go_to(front,1)
+						continue
+					var travel:Variant=nav.get("house_travel")
+					if int(entry.get("asks",0))<2 and is_instance_valid(travel) and travel.has_method("ask_for_room"):
+						var helper:Node=travel.ask_for_room(nav,front)
+						if helper!=null:
+							entry.stepping_aside=weakref(helper)
+							entry.asks=int(entry.get("asks",0))+1
+							continue
+				if precise and not near and not nav._has_target and distance<=.49 and int(entry.get("inches",0)) < 2:
+					entry.inches=int(entry.get("inches",0))+1
+					if nav.has_method("command_contact_approach") and nav.command_contact_approach(front):continue
 				if near and actor.posture_status().kind == "stand":
 					if seat.get_meta("floor_sit", false):
 						nav.stay()
@@ -376,13 +443,7 @@ func _physics_process(_delta: float) -> void:
 					actor.face_direction(-seat.global_basis.orthonormalized().z)
 					if (-actor.global_basis.orthonormalized().z).dot(-seat.global_basis.orthonormalized().z) < .95: continue
 				# Landing on the seat takes a tick or two before she counts as supported.
-				if actor.request_posture(entry.posture):
-					if actor.get("posture") != null:
-						# No drifting into a lie-down on a bench.
-						entry.lie_after = actor.posture.lie_after_seconds
-						actor.posture.lie_after_seconds = 1e9
-					entry.phase = "seated"
-					preload("res://world/audio/interaction_sounds.gd").play_at(actor, "prop_rest")
+				if actor.request_posture(entry.posture): _seated(entry, actor)
 				else:
 					entry.tries = int(entry.tries) + 1
 					if entry.tries > 90:
@@ -390,7 +451,13 @@ func _physics_process(_delta: float) -> void:
 						_hop_off(entry, actor, seat)
 			"seated":
 				if actor.get("_held"):
-					_release(entry); continue
+					_lift(entry); continue
+				if entry.has("sitting"):
+					# She leaves from the crouch she landed in, without standing on the seat first.
+					if actor.posture.requested != entry.posture:
+						if actor.posture.seat.gathered(FIT.GATHERED): _hop_off(entry, actor, seat)
+					elif (Engine.get_physics_frames() + int(key)) % 30 == 0: _shift(entry, actor, seat)
+					continue
 				# Seated ponies are asked whether someone wants them up every SEATED_EVERY ticks
 				# (staggered), not every tick: posture_status() builds a dictionary per seated pony
 				# (performance overhaul 2026-11-21: seating 10 -> 57 us a step as a town settled).
@@ -399,8 +466,49 @@ func _physics_process(_delta: float) -> void:
 				var status: Dictionary = actor.posture_status()
 				if actor.get("_held") or status.requested != entry.posture:
 					# Someone wants her up: stand on the seat, then hop down in front of it.
-					if actor.get("_held"): _release(entry)
+					if actor.get("_held"): _lift(entry)
 					elif status.kind == "stand" and status.settled: _hop_off(entry, actor, seat)
+
+## Taken up from her seat. Let go again right over it she comes to stand on top of it, where no
+## route starts: she hops down in front of it, as when she gets up by herself.
+var _lifted := {}   # actor instance id -> {actor, seat, since}
+func _lift(entry: Dictionary) -> void:
+	if not entry.has("couch") and not entry.seat.get_meta("floor_sit", false):
+		_lifted[entry.actor.get_instance_id()] = {"actor": entry.actor, "seat": entry.seat, "since": 0}
+	_release(entry)
+
+func _watch_lifted() -> void:
+	for key in _lifted.keys():
+		var row: Dictionary = _lifted[key]
+		if not is_instance_valid(row.actor) or not is_instance_valid(row.seat) or not row.actor.is_inside_tree() or not row.seat.is_inside_tree() or _users.has(key):
+			_lifted.erase(key); continue
+		var actor: Node3D = row.actor
+		var seat: Node3D = row.seat
+		if actor.get("_held") or (actor.get("flight") != null and actor.flight.active()):
+			row.since = 0; continue
+		var off := actor.global_position - seat.global_position
+		if Vector2(off.x, off.z).length() > 1.1 or absf(off.y) > 1.2:
+			_lifted.erase(key); continue
+		if not actor.is_on_floor() or actor.motion_paused: continue
+		if row.since == 0: row.since = Time.get_ticks_msec(); continue
+		if Time.get_ticks_msec() - int(row.since) < 700: continue
+		_lifted.erase(key)
+		# Beside it on the floor she needs no help.
+		if off.y < -.15 or not _free(seat, actor): continue
+		var entry := {"actor": actor, "seat": seat, "phase": "seated", "until": 0, "posture": "sit"}
+		seat.set_meta("occupant", actor)
+		_users[key] = entry
+		actor.set_meta("seating", true)
+		actor.set_meta("seated", true)
+		_hop_off(entry, actor, seat)
+
+func _seated(entry: Dictionary, actor: Node3D) -> void:
+	if actor.get("posture") != null:
+		# No drifting into a lie-down on a bench.
+		entry.lie_after = actor.posture.lie_after_seconds
+		actor.posture.lie_after_seconds = 1e9
+	entry.phase = "seated"
+	preload("res://world/audio/interaction_sounds.gd").play_at(actor, "prop_rest")
 
 ## Set straight down on her seat's rest (Anon carried her to a bed and laid her beside him there,
 ## shared_bed.gd place_guest): no walk and no hop, she lies down where she was put. False when she is
@@ -428,10 +536,61 @@ func hop_from_here(actor: Node3D) -> bool:
 	_hop_on(entry, actor, entry.seat)
 	return str(entry.phase) == "climbing"
 
+## Another way of sitting on the seat she is on, without getting up. False with `refusal` set.
+func change_shape(actor: Node3D, wish: String) -> bool:
+	var entry: Dictionary = _users.get(actor.get_instance_id(), {})
+	refusal = "She is not sitting on a seat"
+	if str(entry.get("phase", "")) != "seated" or not is_instance_valid(entry.seat): return false
+	# A restaurant booth, a couch and a meal keep the plain sit.
+	refusal = "There is only one way to sit here"
+	if not entry.has("sitting"): return false
+	var found := FIT.resolve(entry.seat, actor, wish)
+	refusal = str(found.why)
+	if refusal != "": return false
+	refusal = actor.posture.seat.take(found.shape)
+	if refusal == "": entry.shift_at = Time.get_ticks_msec() + int(SHIFT_SECONDS.y * 2000.0)   # asked for: she keeps it a while
+	return refusal == ""
+
+## How she sits, for her own words about herself; "" for the plain sit.
+func manner(actor: Node3D) -> String:
+	var entry: Dictionary = _users.get(actor.get_instance_id(), {})
+	if str(entry.get("phase", "")) != "seated" or actor.get("posture") == null: return ""
+	match str(actor.posture.seat.shape):
+		"side_l", "side_r": return "leaning on one hip with your hind legs to the side"
+		"edge": return "with your forelegs hanging over the front of it"
+		"table39", "table31": return "with your chin and forelegs resting on the table"
+	return ""
+
+## Nobody sits still for long: every minute or so she shifts to another way that fits this seat.
+const SHIFT_SECONDS := Vector2(45.0, 110.0)
+func _shift(entry: Dictionary, actor: Node3D, seat: Node3D) -> void:
+	var now := Time.get_ticks_msec()
+	if not entry.has("shift_at") or now < int(entry.shift_at):
+		if not entry.has("shift_at"): entry.shift_at = now + int(randf_range(SHIFT_SECONDS.x, SHIFT_SECONDS.y) * 1000.0)
+		return
+	entry.shift_at = now + int(randf_range(SHIFT_SECONDS.x, SHIFT_SECONDS.y) * 1000.0)
+	var open := FIT.shapes(seat, actor)
+	open.erase(str(actor.posture.seat.shape))
+	if not open.is_empty(): actor.posture.seat.take(open.pick_random())
+
+## How she sits on an ordinary seat: as asked, or her own pick of what fits. A caller with its own
+## rest (couch, bed, washroom) or a meal at a table keeps the plain sit.
+func _settle_shape(entry: Dictionary, actor: Node3D, seat: Node3D) -> void:
+	if entry.has("couch") or entry.has("rest") or entry.posture != "sit" or seat.get_meta("floor_sit", false): return
+	var shape := ""
+	if entry.has("shape"):
+		shape = FIT.resolve(seat, actor, str(entry.shape)).shape
+		if shape != "": entry.shift_at = Time.get_ticks_msec() + int(SHIFT_SECONDS.y * 2000.0)
+	if shape == "" and not entry.get("at_table", false): shape = FIT.pick(seat, actor, seats)
+	if shape == "": return
+	entry.sitting = shape
+	entry.rest = FIT.rest(seat, actor)
+
 func _hop_on(entry: Dictionary, actor: Node3D, seat: Node3D) -> void:
 	if entry.has("couch"):
 		if not is_instance_valid(entry.couch): _release(entry); return
 		if not entry.couch.hop_clear(actor, actor.global_position, entry.rest.origin): return
+	_settle_shape(entry, actor, seat)
 	entry.phase = "climbing"
 	actor.set_meta("seated", true)
 	actor.get_node("Navigator").stay()
@@ -439,18 +598,39 @@ func _hop_on(entry: Dictionary, actor: Node3D, seat: Node3D) -> void:
 	var start := actor.global_position
 	var start_rotation := actor.global_basis.get_rotation_quaternion()
 	var rest: Transform3D = entry.get("rest", Transform3D(seat.global_basis.orthonormalized(), seat.global_position + Vector3.UP * 0.02))
-	for upper in seat.get_parent().find_children("SeatUpper", "StaticBody3D", false, false): actor.add_collision_exception_with(upper)
-	var tween := create_tween().bind_node(actor)
+	for upper in _furniture(seat).find_children("SeatUpper", "StaticBody3D", false, false): actor.add_collision_exception_with(upper)
+	# The actor, contacts and ownership transitions all use physics ticks.
+	# Avoid advancing a whole hop at once after a slow rendered frame.
+	var gather: RefCounted = null
+	if entry.has("sitting"):
+		POSTURE.of(actor)
+		gather = SHAPE.Hop.new(actor, entry.sitting, FIT.GATHERED, true)
+	else: gather = SHAPE.across(actor)
+	entry.hop = gather
+	var tween := create_tween().bind_node(actor).set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	entry.tween = tween
 	tween.tween_method(func(t: float):
+		if gather != null: gather.pose(t)
 		actor.global_position = start.lerp(rest.origin, t) + Vector3.UP * sin(PI * t) * 0.3 * actor.body_scale
+		# Up first and over the lip after, so no hoof drags through the seat's front.
+		if entry.has("sitting"): actor.global_position.y += (rest.origin.y - start.y) * t * (1.0 - t)
 		# Rotations only: a scaled seat (or pony) basis cannot be slerped.
 		actor.global_basis = Basis(start_rotation.slerp(rest.basis.get_rotation_quaternion(), t)), 0.0, 1.0, 0.5)
 	tween.tween_callback(func():
 		actor.motion_paused = false
+		# Only a fitted pony seat has a folded pose to keep. Spike sits here too, without one.
+		var folded: Array[Transform3D] = []
+		if entry.has("sitting"): folded.assign(actor.corrected_pose)
 		actor.reset_motion(rest)
 		entry.tries = 0
-		entry.phase = "sitting_down")
+		entry.phase = "sitting_down"
+		if not entry.has("sitting"):
+			if gather != null: gather.end()
+			return
+		actor.corrected_pose = folded
+		if actor.posture.land(entry.sitting, FIT.GATHERED): _seated(entry, actor)
+		else: entry.erase("sitting")
+		gather.end())
 
 func _hop_off(entry: Dictionary, actor: Node3D, seat: Node3D) -> void:
 	if seat.get_meta("floor_sit", false):
@@ -477,13 +657,18 @@ func _hop_off(entry: Dictionary, actor: Node3D, seat: Node3D) -> void:
 		if not clear: return
 		entry.front = floor_at
 	entry.phase = "leaving"
+	var unfold: RefCounted = SHAPE.Hop.new(actor, entry.sitting, FIT.GATHERED, false) if entry.has("sitting") else SHAPE.across(actor)
+	entry.hop = unfold
 	actor.motion_paused = true
 	var start := actor.global_position
 	var land: Vector3 = entry.get("front", _front(seat))
-	var tween := create_tween().bind_node(actor)
+	# The actor, contacts and ownership transitions all use physics ticks.
+	# Avoid advancing a whole hop at once after a slow rendered frame.
+	var tween := create_tween().bind_node(actor).set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	entry.tween = tween
 	tween.tween_method(func(t: float):
-		actor.global_position = start.lerp(land, t) + Vector3.UP * sin(PI * t) * 0.25 * actor.body_scale, 0.0, 1.0, 0.45)
+		if unfold != null: unfold.pose(t)
+		actor.global_position = start.lerp(land, t) + Vector3.UP * (sin(PI * t) * 0.25 * actor.body_scale + (maxf(0.0, start.y - land.y) * t * (1.0 - t) if entry.has("sitting") else 0.0)), 0.0, 1.0, 0.45)
 	tween.tween_callback(func():
 		actor.motion_paused = false
 		actor.reset_motion(Transform3D(actor.global_basis, land + Vector3.UP * 0.02))
@@ -494,16 +679,19 @@ func _release(entry: Dictionary) -> void:
 	var seat: Variant = entry.seat
 	var tween: Variant = entry.get("tween")
 	if tween != null and tween.is_valid(): tween.kill()
+	if entry.get("hop") != null: entry.hop.end()
 	if is_instance_valid(seat) and (seat.get_meta("occupant") if seat.has_meta("occupant") else null) == actor: seat.remove_meta("occupant")
 	if is_instance_valid(actor):
 		actor.remove_meta("seating")
 		actor.remove_meta("seated")
 		actor.motion_paused = false
 		if entry.get("posture", "sit") == "lie_down": actor.sleeping = false
-		if is_instance_valid(seat):
-			for upper in seat.get_parent().find_children("SeatUpper", "StaticBody3D", false, false): actor.remove_collision_exception_with(upper)
+		if actor.is_inside_tree() and is_instance_valid(seat) and seat.get_parent() != null:
+			for upper in _furniture(seat).find_children("SeatUpper", "StaticBody3D", false, false): actor.remove_collision_exception_with(upper)
 		if entry.has("lie_after") and actor.get("posture") != null: actor.posture.lie_after_seconds = entry.lie_after
-		if not is_instance_valid(seat) or entry.phase == "climbing":
+		# At shutdown a freed seat can outlive its room, and a detached
+		# actor has no valid global pose. Only recover during play.
+		if actor.is_inside_tree() and (not is_instance_valid(seat) or entry.phase == "climbing"):
 			actor.request_posture("stand")
 			if entry.has("front") and not actor.get("_held"):
 				actor.reset_motion(Transform3D(actor.global_basis, entry.front))
@@ -511,5 +699,13 @@ func _release(entry: Dictionary) -> void:
 	for key in _users.keys():
 		if is_same(_users[key], entry): _users.erase(key); break
 
+## Disappearing actors and room teardown cancel travel. Extensions
+## observing _release must not diagnose a path failure from a detached
+## transform. Keep the original climb and seat phases for their cleanup.
+func _cancel_approach(entry: Dictionary) -> void:
+	if entry.get("phase") == "approach": entry.phase = "cancelled"
+	_release(entry)
+
+
 func _exit_tree() -> void:
-	for entry in _users.values(): _release(entry)
+	for entry in _users.values(): _cancel_approach(entry)

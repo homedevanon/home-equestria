@@ -1,0 +1,247 @@
+{
+  "library": {
+    "name": "Canterlot Library",
+    "notes": [
+      "The lending desk",
+      [
+        "Take one home",
+        "Choose a spine or a tied scroll. Its place on the shelf will stay empty. Keep it in your case until you’re ready to read it."
+      ],
+      [
+        "A gap on the shelf",
+        "Bring the book back in your hand. Aim at an empty space that fits it. The next reader will find it wherever you put it."
+      ]
+    ],
+    "journal": [
+      "Notes in the margin",
+      [
+        "The pressed leaf",
+        "I opened a book of winter poems and a green leaf slid out. Its stem had left a thin brown line down the centre of the page."
+      ],
+      [
+        "A reader replies",
+        "I know that leaf. The tree outside the east window blew down in my first winter here. I’m glad you found a little of it."
+      ]
+    ]
+  },
+  "school": {
+    "name": "School for Gifted Unicorns",
+    "notes": [
+      "Sound and light",
+      [
+        "The echo room",
+        "Follow the blue cushions to a music desk. Listen to the short phrase. Try to play it back on the instrument in front of you."
+      ],
+      [
+        "The optics room",
+        "Polish a lens in three passes. Turn a prism to choose a colour. See how the light moves across the far wall."
+      ]
+    ],
+    "night_chart": [
+      "Orbits",
+      [
+        "A tiny sun",
+        "Start the model at the front of the hall. Pick the bead nearest the centre and watch it go around once."
+      ],
+      [
+        "One revolution",
+        "Which other beads have returned to the same spot? Start the model again and sketch where each bead was when the first one came round."
+      ]
+    ]
+  },
+  "museum": {
+    "name": "Museum of Art and Natural History",
+    "journal": [
+      "Under the mountain",
+      [
+        "A stone sea",
+        "When we first found the shell, I held it to my ear. The only thing I could hear was my friend laughing in the next tent."
+      ],
+      [
+        "The three stands",
+        "Turn the displays. Look for the smallest chamber, find the stone under the quartz and count the stems of the red fan."
+      ]
+    ],
+    "sketch": [
+      "A wall of your own",
+      [
+        "Drawing room",
+        "Choose a colour and draw a souvenir on the page opposite. If you have a blank canvas, you can frame a copy."
+      ],
+      [
+        "The side galleries",
+        "Try one of the six small landscape frames. Each frame can display an owned print. A second look will show you what else fits there."
+      ]
+    ]
+  },
+  "inn": {
+    "name": "The Last Star",
+    "notes": [
+      "Guest book",
+      [
+        "Sun or Moon",
+        "Welcome, traveller. Sun has one small bed and Moon has room for two. Both are free for the night. Pull the door shut if you need some peace."
+      ],
+      [
+        "Before you leave",
+        "There’s tea by the front windows. Leave a sketch here if you like. My favourite is the one with the little train curling round the mountain."
+      ]
+    ]
+  },
+  "gala": {
+    "name": "The Gala Ballroom",
+    "notes": [
+      "Tonight’s programme",
+      [
+        "The Lantern Waltz",
+        "Wind the music stand beside the piano. The harp takes the melody. Listen for the low piano note on the first beat of every bar."
+      ],
+      [
+        "Take a turn",
+        "Leave plenty of room for your partner. The stars round the edge of the floor come in threes. Follow one set at a time. Touch the score again to stop."
+      ]
+    ],
+    "journal": [
+      "The dance card",
+      [
+        "A turn round the floor",
+        "The first time I danced here I counted under my breath. Halfway through the song my partner whispered, “You can stop now. I know the numbers too.”"
+      ],
+      [
+        "After the last bar",
+        "Somepony left a silver slipper under the piano last winter. The shoes at the cloakroom have been arguing about whose it was ever since."
+      ]
+    ]
+  },
+  "hat": {
+    "name": "The Hat Stand",
+    "notes": [
+      "Behind the brim",
+      [
+        "A hat for the road",
+        "Keep a detective hat low on a windy day. Our cowpony brim has a dip at the back to let rain run past your ears."
+      ],
+      [
+        "A gift",
+        "Choose carefully. A hat can be worn by a pony or given to a friend. They may prefer their own colours."
+      ]
+    ]
+  },
+  "boutique": {
+    "name": "Canterlot Carousel",
+    "notes": [
+      "A fitting in the capital",
+      [
+        "A choice for the evening",
+        "Opera night has a wine jacket and a gold tie. Garden party has a light check and green trousers. Stargazer borrows its colours from the sky at dusk."
+      ],
+      [
+        "In the fitting room",
+        "Choose your set at the counter. A paid set goes straight to your wardrobe. Open one of the cabinets to try it on. Ribbons and scarves can go home with you in your case."
+      ]
+    ]
+  },
+  "gem": {
+    "name": "Jewel Box",
+    "notes": [
+      "A jeweller’s notebook",
+      [
+        "Cut for a desk",
+        "Turn the sunstone in the light. Its red faces meet in nines. The moonstone has eight sides and the green rainstone has seven."
+      ],
+      [
+        "Bring it home",
+        "The three crystals have little wooden stands. Each can sit in your house. The last piece in the case is a pendant for a pony."
+      ]
+    ],
+    "journal": [
+      "A trick of the light",
+      [
+        "Start with a lens",
+        "Look for the milky disc at the workbench. Polish it once, then again, until the scratches disappear. The little prism is for the next part."
+      ],
+      [
+        "Look again",
+        "Turn the prism and watch the colour change. I thought there was an emerald in the workroom once. It was a drop of water in that green beam."
+      ]
+    ]
+  },
+  "post": {
+    "name": "Canterlot Post Office",
+    "notes": [
+      "A letter from the capital",
+      [
+        "A good address",
+        "Start your letter with Dear and a name. Put the whole name on that first line if two ponies might answer to it."
+      ],
+      [
+        "Last collection",
+        "Aim at the brass opening marked Outgoing with the finished letter in hand. At this counter it goes straight into the evening bag. Once posted here you cannot take it back."
+      ]
+    ],
+    "journal": [
+      "The postmare’s round",
+      [
+        "An easy mistake",
+        "Yesterday I had two letters for Rose. One wanted the flower shop. The other had a tiny pressed daisy inside and was addressed to a filly in the city. I checked twice."
+      ],
+      [
+        "At home",
+        "My favourite part of the round is finding a flag up on a little mailbox. I take the letters that are ready, leave the new ones and fly low past the kitchen window. Someone always waves."
+      ]
+    ]
+  },
+  "guard": {
+    "name": "Crown Watch",
+    "notes": [
+      "Watchkeeper’s field notes",
+      [
+        "Finding your feet",
+        "You can see more bridges from this tower than you can reach from the same road. Check the height of a destination before setting out. Our chart measures the distance as a pegasus flies."
+      ],
+      [
+        "The brass compass",
+        "The star on the chart is your position. Choose a name at the desk and mark it. Your own map will keep the gold line while you walk. Follow streets and stairs around the drops."
+      ]
+    ]
+  },
+  "pets": {
+    "name": "Pet Shop",
+    "notes": [
+      "A room for a friend",
+      [
+        "Come a little closer",
+        "Sit still and let a shy visitor come to you. A quiet corner, a soft brush and a bowl of their own go a long way. A friend who pulls away needs a break."
+      ],
+      [
+        "Little victories",
+        "One of our visitors learned to wait for a biscuit this week. It took three tries and a great deal of patience. The trick was to stop while he still wanted to play."
+      ]
+    ],
+    "journal": [
+      "Behind the counter",
+      [
+        "The window seat",
+        "Our last little visitor kept climbing behind the curtains to look out. We took them down, put up the shelves and tied a red ball on the end of a string."
+      ],
+      [
+        "A wager",
+        "My sister said he would play with the ball. I thought he would sleep on the top shelf. He spent all afternoon under the sofa with a scrap of paper."
+      ]
+    ]
+  },
+  "salon": {
+    "name": "Mane Salon",
+    "notes": [
+      "Wash and finish",
+      [
+        "Room for two",
+        "Ask a friend if they would like help washing their mane or coat. Stand together at a free basin. There is a spare brush here, so leave a hand free."
+      ],
+      [
+        "Rinse and dry",
+        "Work up a lather with three good strokes. Run the tap and wait for the suds to rinse away. The pink and violet towels are on the wall between the mirrors."
+      ]
+    ]
+  }
+}

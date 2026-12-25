@@ -40,6 +40,7 @@ const NATIVE := preload("res://world/characters/locomotion/native_solver.gd")
 var native: RefCounted
 ## background_tail_physics.gd spends one more projection per pass; the native pass mirrors it.
 var _native_retry := false
+var _project_limits := false
 
 func bind(owner_pony:Node3D,supplied_skeleton:Skeleton3D=null)->void:
 	super.bind(owner_pony,supplied_skeleton)
@@ -113,11 +114,20 @@ func _build_contacts() -> Array:
 		for inf in candidates[index].influences:
 			if inf[2]>strongest[2]:strongest=inf
 		var local:Vector3=strongest[1]
+		# At the bend of a curled style, two points on the same joint
+		# can swing in opposite directions. Keep the exposed edge of
+		# each blend with its neighbours, and the rigid part separately.
+		var section:=0
+		if _project_limits:
+			var moment:=0.
+			for inf in candidates[index].influences:
+				moment+=float(int(inf[0])-int(strongest[0]))*float(inf[2])
+			section=clampi(roundi(4.*moment),-2,2)+2
 		for x in [-1,0,1]:
 			for y in [-1,0,1]:
 				for z in [-1,0,1]:
 					if x==0 and y==0 and z==0:continue
-					var slot:int=128+(int(strongest[0])+1)*27+(x+1)*9+(y+1)*3+z+1
+					var slot:int=128+section*27*(bones.size()+1)+(int(strongest[0])+1)*27+(x+1)*9+(y+1)*3+z+1
 					var score:=local.dot(Vector3(x,y,z))
 					if not slots.has(slot) or score>slots[slot][0]:slots[slot]=[score,index]
 	var used:Dictionary={}
@@ -304,6 +314,13 @@ func _project(contact:Dictionary,frames:Array[Transform3D],mount:Transform3D)->v
 		# The joint axis is its authored segment, not a guessed world axis.
 		var axis:Vector3=(frames[joint].basis*_tips[joint]).normalized()
 		gradient-=axis*gradient.dot(axis)
+		# In a fitted, deeply curled tail the first joints can reach their
+		# bend limit as the hips come down. The outward component cannot
+		# lift the sample. Spend that share on directions still available.
+		if _project_limits and angles[joint].length()>=float(angle_limits[joint])-.0001:
+			var before:Basis=mount.basis if joint==0 else frames[joint-1].basis
+			var outward:Vector3=(before*_rest_bases[joint]*angles[joint]).normalized()
+			gradient-=outward*maxf(0.,gradient.dot(outward))
 		gradients.append(gradient);denominator+=gradient.length_squared()
 	if denominator<.0000001:return
 	for joint in bones.size():

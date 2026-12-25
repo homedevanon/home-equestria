@@ -113,6 +113,12 @@ var _body_blend_bones := PackedInt32Array()
 ## Immutable native sampling tables, rebuilt with the rig or tuned walk curls.
 ## Null retains the source-pose GDScript path (also with an older extension).
 var native_sampler: RefCounted
+const FRAMES:=preload("res://world/characters/locomotion/gait_frame_cache.gd")
+var _trot_facts:={}
+var _gallop_facts:={}
+## Set only by the game rig builder. Retargeted, custom and bake-only
+## players continue to sample their own source clips.
+var sample_scene:=""
 ## name -> {cycle, samples, animated_bones, legs: [{contact_start, contact_span,
 ## contact_weights, stance_travel}], natural_speed}. "trot" shares this profile's
 ## top-level arrays and leg tables; "walk" reuses the trot samples with its own cadence.
@@ -192,32 +198,46 @@ func bind(skeleton: Skeleton3D, player: AnimationPlayer) -> bool:
 			"standing_sole": point, "neutral_sole": point, "pole": Vector3.BACK,
 			"sole_basis": fk[indices[2]].basis.orthonormalized()})
 	player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	var reuse:=FRAMES.enabled and sample_scene in FRAMES.SCENES and native_trot==null and native_rest_positions.is_empty()
+	var stamp:=FRAMES.stamp(player,skeleton,parents,rest) if reuse else []
+	var trot:=player.get_animation("trot")
 	player.play("trot")
 	# The imported keys start at 1/24 s, not zero. Sample those 16 original
 	# frames and interpolate the last back to the first, avoiding a held first
 	# frame followed by a hard seam every stride.
-	for frame in 16:
-		player.seek((frame + 1) / 24.0, true)
-		var pose: Array[Transform3D] = []
-		for bone in skeleton.get_bone_count():
-			pose.append(skeleton.get_bone_pose(bone))
-		samples.append(pose)
+	samples=FRAMES.read(trot,stamp,16)
+	if samples.is_empty():
+		for frame in 16:
+			player.seek((frame + 1) / 24.0, true)
+			var pose: Array[Transform3D] = []
+			for bone in skeleton.get_bone_count():
+				pose.append(skeleton.get_bone_pose(bone))
+			samples.append(pose)
+		FRAMES.remember(trot,stamp,samples)
 	player.seek(0.0, true)
 	animated_bones.clear();blend_bones.clear()
-	for bone in rest.size():
-		var animated:=false;var differs:=false
-		for pose:Array in samples:
-			animated=animated or pose[bone]!=samples[0][bone]
-			differs=differs or pose[bone]!=standing[bone]
-		if animated:animated_bones.append(bone)
-		if differs:blend_bones.append(bone)
+	# The stamp holds the rest pose, and `standing` is that rest pose here.
+	_trot_facts=FRAMES.facts(trot,stamp,16)
+	_gallop_facts={}
+	if _trot_facts.has("animated"):
+		# Copies: a packed array is shared by reference, and the gallop adds to blend_bones.
+		animated_bones=_trot_facts.animated.duplicate();blend_bones=_trot_facts.differs.duplicate()
+	else:
+		for bone in rest.size():
+			var animated:=false;var differs:=false
+			for pose:Array in samples:
+				animated=animated or pose[bone]!=samples[0][bone]
+				differs=differs or pose[bone]!=standing[bone]
+			if animated:animated_bones.append(bone)
+			if differs:blend_bones.append(bone)
+		_trot_facts.animated=animated_bones.duplicate();_trot_facts.differs=blend_bones.duplicate()
 	_measure_contacts()
 	rebuild_walk_curls(skeleton)
 	gaits.clear()
 	gaits["trot"] = {"name": "trot", "cycle": CYCLE, "samples": samples, "animated_bones": animated_bones,
 		"legs": legs, "natural_speed": _natural_speed(legs, CYCLE)}
 	gaits["walk"] = gaits["trot"]
-	_bind_gallop(player, skeleton)
+	_bind_gallop(player, skeleton, reuse)
 	_bind_body_bones()
 	_bind_native_sampler()
 	return true
@@ -265,7 +285,7 @@ func retarget_native_animation(source: Animation, skeleton: Skeleton3D) -> Anima
 	return clip
 
 
-func _bind_gallop(player: AnimationPlayer, skeleton: Skeleton3D) -> void:
+func _bind_gallop(player: AnimationPlayer, skeleton: Skeleton3D, reuse:=false) -> void:
 	if not player.has_animation("gallop"):
 		player.stop(true)
 		var libraries := player.get_animation_library_list()
@@ -275,23 +295,35 @@ func _bind_gallop(player: AnimationPlayer, skeleton: Skeleton3D) -> void:
 	player.play("gallop")
 	var gait := {"name": "gallop", "cycle": clip.length, "samples": [], "animated_bones": PackedInt32Array(), "legs": []}
 	const COUNT := 48
-	for frame in COUNT:
-		player.seek(clip.length * frame / COUNT, true)
-		var pose: Array[Transform3D] = []
-		for bone in skeleton.get_bone_count():
-			pose.append(skeleton.get_bone_pose(bone))
-		gait.samples.append(pose)
+	var stamp:=FRAMES.stamp(player,skeleton,parents,rest) if reuse else []
+	gait.samples=FRAMES.read(clip,stamp,COUNT)
+	if gait.samples.is_empty():
+		for frame in COUNT:
+			player.seek(clip.length * frame / COUNT, true)
+			var pose: Array[Transform3D] = []
+			for bone in skeleton.get_bone_count():
+				pose.append(skeleton.get_bone_pose(bone))
+			gait.samples.append(pose)
+		FRAMES.remember(clip,stamp,gait.samples)
 	player.seek(0.0, true)
 	player.play("trot")
 	player.seek(0.0, true)
-	for bone in rest.size():
-		var animated := false
-		var differs := false
-		for pose: Array in gait.samples:
-			animated = animated or pose[bone] != gait.samples[0][bone]
-			differs = differs or pose[bone] != standing[bone]
-		if animated: gait.animated_bones.append(bone)
-		if differs and not blend_bones.has(bone): blend_bones.append(bone)
+	_gallop_facts=FRAMES.facts(clip,stamp,COUNT)
+	if not _gallop_facts.has("animated"):
+		var moving := PackedInt32Array()
+		var apart := PackedInt32Array()
+		for bone in rest.size():
+			var animated := false
+			var differs := false
+			for pose: Array in gait.samples:
+				animated = animated or pose[bone] != gait.samples[0][bone]
+				differs = differs or pose[bone] != standing[bone]
+			if animated: moving.append(bone)
+			if differs: apart.append(bone)
+		_gallop_facts.animated = moving; _gallop_facts.differs = apart
+	gait.animated_bones = _gallop_facts.animated.duplicate()
+	for bone: int in _gallop_facts.differs:
+		if not blend_bones.has(bone): blend_bones.append(bone)
 	for leg in legs:
 		gait.legs.append({"name": leg.name})
 	gaits["gallop"] = gait
@@ -307,6 +339,17 @@ static func _natural_speed(tables: Array, cycle: float) -> float:
 		travel += float(leg.stance_travel)
 		seconds += float(leg.contact_span) * cycle
 	return travel / maxf(seconds, 0.001)
+
+
+## Joint limits recovered from calibration_samples(), shared by the bodies whose trot and gallop frames
+## are the very same (pony_joint_limits.gd reads and fills it). Empty and unshared for any other body.
+func limit_facts() -> Dictionary:
+	if _trot_facts.is_empty() or _gallop_facts.is_empty(): return {}
+	var kept: Array = _gallop_facts.get_or_add("limits", [])
+	for row: Array in kept:
+		if is_same(row[0], _trot_facts): return row[1]
+	kept.append([_trot_facts, {}])
+	return kept[-1][1]
 
 
 ## Poses of every distinct native clip: joint limits are recovered from all authored
@@ -447,6 +490,22 @@ func sample_steps(body_phase: float, leg_phases: PackedFloat64Array, walk_amount
 static var _contact_cache := {}
 
 
+## Only the four toe chains can affect a planted contact. Keep the same
+## parent order, key interpolation and phase offsets as the full rig.
+func _sample_feet(frames: Array, indices: PackedInt32Array, moving: PackedByteArray,
+		phase: float, out: Array[Transform3D]) -> void:
+	var cursor := fposmod(phase,1.0)*frames.size()
+	var index := int(cursor)
+	var a: Array = frames[index]
+	var b: Array = frames[(index+1)%frames.size()]
+	var first: Array = frames[0]
+	var t := cursor-index
+	for bone in indices:
+		var local: Transform3D = first[bone]
+		if moving[bone]: local=(a[bone] as Transform3D).interpolate_with(b[bone],t)
+		var parent := parents[bone]
+		out[bone]=(Transform3D.IDENTITY if parent<0 else out[parent])*local
+
 func _measure_contacts(gait: Dictionary = {}) -> void:
 	# Bind-time sampling avoids additional full-skeleton FK per leg per tick.
 	const COUNT := 256
@@ -462,13 +521,34 @@ func _measure_contacts(gait: Dictionary = {}) -> void:
 			tables[j].contact_weights = weights.duplicate()
 			tables[j].contact_start = cached[j][1]; tables[j].contact_span = cached[j][2]; tables[j].stance_travel = cached[j][3]
 		return
+	var joints := {}
+	for leg in legs:
+		var bone: int=leg.end
+		while bone>=0 and not joints.has(bone):
+			joints[bone]=true
+			bone=parents[bone]
+	var indices:=PackedInt32Array(joints.keys())
+	indices.sort()
+	var moving:=PackedByteArray()
+	moving.resize(parents.size())
+	for bone in gait.get("animated_bones",animated_bones): moving[bone]=1
+	var local_samples: Array=key[1]
+	var fk: Array[Transform3D]=[]
+	var early: Array[Transform3D]=[]
+	var late: Array[Transform3D]=[]
+	fk.resize(parents.size())
+	early.resize(parents.size())
+	late.resize(parents.size())
+	var cycle:=gait_cycle(name)
 	for leg in tables:
 		leg.contact_weights = PackedFloat32Array()
 	for i in COUNT:
 		var phase := float(i) / COUNT
-		var fk := SOLVER.forward_kinematics(parents, sample_gait_pose(name, phase))
+		_sample_feet(local_samples,indices,moving,phase,fk)
+		_sample_feet(local_samples,indices,moving,phase-.0125,early)
+		_sample_feet(local_samples,indices,moving,phase+.0125,late)
 		for j in tables.size():
-			tables[j].contact_weights.append(contact_weight(legs[j], fk, phase, name))
+			tables[j].contact_weights.append(_support_weight(legs[j],fk,early,late,cycle))
 	for j in tables.size():
 		var leg: Dictionary = tables[j]
 		var first := 0
@@ -505,12 +585,15 @@ func sole_point(leg: Dictionary, fk: Array[Transform3D]) -> Vector3:
 
 
 func contact_weight(leg: Dictionary, fk: Array[Transform3D], phase: float, gait: String = "trot") -> float:
-	var lift := sole_point(leg, fk).y
 	var cycle := gait_cycle(gait)
 	if phase != _contact_phase or _contact_gait.get("name", "trot") != gait:
 		_contact_phase = phase
 		_contact_gait = gaits.get(gait, {"name": gait})
 		_contact_before = SOLVER.forward_kinematics(parents, sample_gait_pose(gait, phase - 0.0125))
 		_contact_after = SOLVER.forward_kinematics(parents, sample_gait_pose(gait, phase + 0.0125))
-	var backwards_speed := (sole_point(leg, _contact_after).z - sole_point(leg, _contact_before).z) / (0.025 * cycle)
+	return _support_weight(leg,fk,_contact_before,_contact_after,cycle)
+
+func _support_weight(leg: Dictionary, fk: Array[Transform3D], early: Array[Transform3D], late: Array[Transform3D], cycle: float) -> float:
+	var lift := sole_point(leg, fk).y
+	var backwards_speed := (sole_point(leg, late).z - sole_point(leg, early).z) / (0.025 * cycle)
 	return (1.0 - smoothstep(0.006, 0.028, lift)) * smoothstep(-0.05, 0.3, backwards_speed)

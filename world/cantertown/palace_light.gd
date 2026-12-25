@@ -10,7 +10,7 @@ var previous:=Vector3.INF
 var grade:=-1
 var day:=-1.
 
-func add(key:String,model:Node3D,doc:Dictionary,box:AABB)->void:
+func add(key:String,model:Node3D,doc:Dictionary,box:AABB,space:Node3D=null)->void:
 	if DisplayServer.get_name()=="headless":return
 	clock=model.get_node_or_null("/root/TimeOfDay")
 	for row:Array in doc.lamps:
@@ -35,7 +35,7 @@ func add(key:String,model:Node3D,doc:Dictionary,box:AABB)->void:
 		source.hide()
 		model.add_child(source)
 		var power:=float(row[2])*pow(radius*.328,1.42)
-		sources.append({"lamp":source,"room":key,"power":power,"night":row[4],"bounds":box,"priority":0.})
+		sources.append({"lamp":source,"frame":space,"room":key,"power":power,"night":row[4],"bounds":box,"priority":0.})
 	grade=-1
 
 func remove(key:String)->void:
@@ -53,8 +53,9 @@ func focus(eye:Vector3,quality:int)->void:
 	for entry:Dictionary in sources:
 		var lamp:OmniLight3D=entry.lamp
 		var bounds:AABB=entry.bounds
-		var outside:=eye.distance_to(eye.clamp(bounds.position,bounds.end))
-		var distance:=lamp.position.distance_to(eye)
+		var local:Vector3=entry.frame.to_local(eye) if is_instance_valid(entry.frame) else eye
+		var outside:=local.distance_to(local.clamp(bounds.position,bounds.end))
+		var distance:=lamp.position.distance_to(local)
 		var fade:=1.-smoothstep(1.12,6.49,outside)
 		entry.priority=INF if fade<=.001 or distance>lamp.omni_range+10.77 else distance+outside*3.8-lamp.omni_range*.374-(.592 if lamp.visible else .0)
 		lamp.light_energy=fade*float(entry.power)*lerpf(float(entry.night),1.,sun)

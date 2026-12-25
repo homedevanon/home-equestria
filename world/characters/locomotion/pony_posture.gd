@@ -2,6 +2,7 @@ extends RefCounted
 ## Interruptible native FK clips. Original entry/exit timing; final pose holds.
 const LIBRARY = preload("res://world/characters/hybrid_mare/pony_postures.res")
 const FK = preload("res://world/characters/locomotion/limb_solver.gd")
+const SEAT := preload("res://world/characters/locomotion/seat_shape.gd")
 var pony: CharacterBody3D
 var requested := "stand"
 var kind := "sit"
@@ -43,6 +44,8 @@ var _standing_position := Vector3.ZERO
 var _standing_transform := Transform3D.IDENTITY
 var _box := BoxShape3D.new()
 var _native_pose: Array[Transform3D] = []
+## Fitted seat shapes over the plain sit (seat_shape.gd); empty shape = the native clip.
+var seat := SEAT.new()
 ## Clip tiers (docs/CLIP_TIER_2026_09_25.md): the state machine runs as usual, but the pony plays
 ## the baked posture clips instead of this FK, and has no collision body to fit or rays to cast.
 var clip_output := false
@@ -63,18 +66,14 @@ var _last_sink := 0.0
 var _lying_bottom := 0.0
 func bind(actor: CharacterBody3D) -> void:
 	pony=actor
+	seat.bind(self)
 	_standing_shape=pony._collision.shape
 	_standing_position=pony._collision.position
 	_standing_transform=pony._collision.transform
-	for clip in ["sit","lie_down","sit_stand","lie_down_stand"]:
-		var anim: Animation=LIBRARY.get_animation(clip)
-		var tracks: Array[int]=[]
-		for b in pony.skeleton.get_bone_count(): tracks.append(anim.find_track(NodePath("Skeleton3D:"+pony.skeleton.get_bone_name(b)),Animation.TYPE_ROTATION_3D))
-		if -1 in tracks: return
-		_tracks[clip]=tracks
-		var positions:Array[int]=[]
-		for b in pony.skeleton.get_bone_count():positions.append(anim.find_track(NodePath("Skeleton3D:"+pony.skeleton.get_bone_name(b)),Animation.TYPE_POSITION_3D))
-		_position_tracks[clip]=positions
+	var bones:StringName=pony.skeleton.get_concatenated_bone_names()
+	if not _tables.has(bones):_tables[bones]=_find_tracks(pony.skeleton)
+	_tracks=_tables[bones][0];_position_tracks=_tables[bones][1]
+	if _position_tracks.size()<4:return   # a rig without one of the bones: not ready, as before
 	for clip in ["sit","lie_down"]:
 		var anim:Animation=LIBRARY.get_animation(clip)
 		var boxes:Array=anim.get_meta("bounds")
@@ -91,7 +90,46 @@ func bind(actor: CharacterBody3D) -> void:
 		var settled_box:AABB=lying[lying.size()-1]
 		_lying_bottom=clampf(settled_box.position.y,-.03,.08)
 	ready=true
+## Which track of the library moves which bone. It was looked up by path for every pony at her first sit or lie,
+## in play: 1.9 ms in one step (24 December, harbour). The library never changes, so the answer hangs on the
+## names of the bones and their order alone: that is the key. Only read by apply().
+static var _tables:Dictionary={}   # all bone names in order -> [rotation tracks, position tracks]
+static func _find_tracks(skeleton:Skeleton3D)->Array:
+	var turns:Dictionary={};var places:Dictionary={}
+	for clip in ["sit","lie_down","sit_stand","lie_down_stand"]:
+		var anim: Animation=LIBRARY.get_animation(clip)
+		var tracks: Array[int]=[]
+		for b in skeleton.get_bone_count(): tracks.append(anim.find_track(NodePath("Skeleton3D:"+skeleton.get_bone_name(b)),Animation.TYPE_ROTATION_3D))
+		if -1 in tracks: break
+		turns[clip]=tracks
+		var positions:Array[int]=[]
+		for b in skeleton.get_bone_count():positions.append(anim.find_track(NodePath("Skeleton3D:"+skeleton.get_bone_name(b)),Animation.TYPE_POSITION_3D))
+		places[clip]=positions
+	return [turns,places]
+
 func active() -> bool: return progress>0.0 or requested!="stand"
+
+## This pony's posture state, made on first use.
+static func of(actor: Node3D) -> RefCounted:
+	if actor.posture==null:
+		actor.posture=load("res://world/characters/locomotion/pony_posture.gd").new()
+		actor.posture.bind(actor)
+		actor.posture.clip_output=actor.sim_tier!=0
+	return actor.posture
+
+## Down on a seat out of a hop, partway through the shape's own entry (seat_shape.gd).
+func land(shape: String, share: float) -> bool:
+	reset()
+	if not ready or seat.take(shape)!="":return false
+	kind="sit";requested=kind
+	activate_limits(kind)
+	support()
+	_start_clip(kind,"enter")
+	source_time=seat_animation(clip).length*share
+	progress=share
+	pony.stop()
+	apply()
+	return true
 
 func rescale(relative: float) -> void:
 	_standing_shape = _standing_shape.duplicate()
@@ -115,7 +153,7 @@ func impact_flop() -> void:
 	source_time = LIBRARY.get_animation(kind).length
 	progress = 1.0
 	apply()
-func settled() -> bool: return (progress==1.0 and requested==kind) or (progress==0.0 and requested=="stand")
+func settled() -> bool: return (progress==1.0 and requested==kind and phase!="change") or (progress==0.0 and requested=="stand")
 
 # The outer probes of a large sitter can reach the ground beyond a narrow
 # seat. Only take the seat normal when the ray hits the actual occupied slab.
@@ -162,6 +200,7 @@ func request(value: String) -> bool:
 func reset(retain_limits := false) -> void:
 	intentional_rest=false
 	seated_seconds=0.0
+	seat.clear()
 	_handoff=retain_limits
 	if not retain_limits:restore_limits()
 	requested="stand"; phase="stand"; progress=0.0; rate=0.0; _last_progress=-1.0;_last_source_time=-1.0
@@ -170,7 +209,8 @@ func reset(retain_limits := false) -> void:
 		pony._collision.shape=_standing_shape; pony._collision.transform=_standing_transform
 func support() -> bool:
 	var center: Dictionary=pony._probe(pony.global_position)
-	if _on_seat_top(center): return _use_surface(center.normal)
+	# A fitted shape stands on the seat her root is over; a table top in front is no slope.
+	if _on_seat_top(center) or (seat.shape!="" and pony.has_meta("seated") and not center.is_empty()): return _use_surface(center.normal)
 	var bed:Node3D=MATTRESS.bed_of(center.get("collider")) if not center.is_empty() else null
 	if bed!=null and (bed.has_meta("mattress_top") or bed.get_meta("shared_rest_support",false)):
 		# Wide ground probes can strike a headboard or miss the bed edge, pitching
@@ -213,14 +253,27 @@ func clearance(value: String) -> bool:
 	shape.size *= pony.body_scale
 	if not pony.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty(): refusal="Not enough room to lower and stand up"; return false
 	return true
+## The clip `name` plays from: the native postures or the fitted seat shapes.
+func seat_animation(name: String) -> Animation:
+	return SEAT.LIBRARY.get_animation(name) if SEAT.owns(name) else LIBRARY.get_animation(name)
+
 func _start_clip(name: String, state: String) -> void:
-	clip=name;phase=state;source_time=0.0;_join_time=0.0
+	if seat.shape!="" and name=="sit":
+		_start_clip_raw("sit_"+seat.shape,state,0.0);return
+	if seat.shape!="" and name=="sit_stand":
+		# A fitted shape comes up the way it went down.
+		_start_clip_raw("sit_"+seat.shape,"reverse",seat_animation("sit_"+seat.shape).length);return
+	_start_clip_raw(name,state,0.0)
+
+func _start_clip_raw(name: String, state: String, at: float) -> void:
+	clip=name;phase=state;source_time=at;_join_time=0.0
 	_initial=pony.corrected_pose.duplicate() if not pony.corrected_pose.is_empty() else pony.profile.rest.duplicate()
 	_initial_pivot=pony.pivot.transform
 	_last_source_time=-1.0
 	progress=maxf(progress,.000001)
 
 func update(delta: float) -> void:
+	seat.ease_look(minf(delta,.25))
 	_wait-=delta
 	if _wait<=0.0:
 		_wait=.2
@@ -251,6 +304,12 @@ func update(delta: float) -> void:
 				var nav:=pony.get_node_or_null("Navigator")
 				if nav!=null and "_idle_time" in nav:nav._idle_time=maxf(nav._idle_time,15.0)
 	elif requested=="stand":seated_seconds=0.0
+	if phase=="change":
+		_join_time+=minf(delta,.25)
+		if not seat.advance(minf(delta,.25),requested!="sit"):phase="hold"
+		progress=1.0
+		apply()
+		return
 	if phase=="recover":
 		_join_time+=minf(delta,.25)
 		_last_source_time=-1.0
@@ -270,11 +329,11 @@ func update(delta: float) -> void:
 	if phase=="enter" and requested!=kind:
 		phase="reverse"
 	elif phase=="reverse" and requested==kind:phase="enter"
-	var duration:float=LIBRARY.get_animation(clip).length
+	var duration:float=seat_animation(clip).length
 	var step:=minf(delta,.25)
 	_join_time+=step
 	if phase=="enter" or phase=="exit":source_time=minf(duration,source_time+step)
-	elif phase=="reverse":source_time=maxf(0.,source_time-step)
+	elif phase=="reverse":source_time=maxf(0.,source_time-step*(SEAT.RISE_RATE if SEAT.owns(clip) else 1.0))
 	progress=1.0-source_time/duration if phase=="exit" else source_time/duration
 	if phase=="hold":progress=1.0
 	apply()
@@ -286,18 +345,21 @@ func update(delta: float) -> void:
 
 func apply() -> void:
 	if clip_output: return
-	if source_time==_last_source_time and _join_time>=.18 and _slope.is_equal_approx(_last_slope) and pony.global_transform.is_equal_approx(_last_root) and soft_sink==_last_sink:return
+	if source_time==_last_source_time and _join_time>=seat.join_seconds and _slope.is_equal_approx(_last_slope) and pony.global_transform.is_equal_approx(_last_root) and soft_sink==_last_sink:return
 	_last_source_time=source_time;_last_progress=progress;_last_slope=_slope;_last_root=pony.global_transform;_last_sink=soft_sink
-	var anim:Animation=LIBRARY.get_animation(clip)
-	var pose:Array[Transform3D]=pony.profile.rest.duplicate()
-	for b in pose.size():
-		var t:int=_tracks[clip][b];var p:int=_position_tracks[clip][b]
-		pose[b].basis=Basis(anim.rotation_track_interpolate(t,source_time)).scaled_local(pose[b].basis.get_scale())
-		pose[b].origin=pony.profile.native_position(b,anim.position_track_interpolate(p,source_time))
+	var pose:Array[Transform3D]
+	if SEAT.owns(clip):pose=seat.pose(clip,source_time)
+	else:
+		var anim:Animation=LIBRARY.get_animation(clip)
+		pose=pony.profile.rest.duplicate()
+		for b in pose.size():
+			var t:int=_tracks[clip][b];var p:int=_position_tracks[clip][b]
+			pose[b].basis=Basis(anim.rotation_track_interpolate(t,source_time)).scaled_local(pose[b].basis.get_scale())
+			pose[b].origin=pony.profile.native_position(b,anim.position_track_interpolate(p,source_time))
 	var pivot:=Transform3D(_slope,Vector3.ZERO)
 	# Brief inertial handoff only at clip boundaries. The native motion/timing
 	# and source joint translations remain intact after this join.
-	var amount:=smoothstep(0.,.18,_join_time)
+	var amount:=smoothstep(0.,seat.join_seconds,_join_time)
 	if phase=="recover":
 		pose=pony.profile.standing.duplicate()
 		amount=smoothstep(0.,.2,_join_time)
@@ -316,7 +378,7 @@ func apply() -> void:
 		foot.dynamic_sole=leg.sole;foot.target=globals[leg.leaf]*Vector3(leg.sole)
 		foot.valid=false;foot.planted=false;foot.weight=0.;foot.correction_angle=0.
 	# Keep the complete native transition sweep reserved for safe interruption.
-	var box:AABB=_sweep_bounds[kind]
+	var box:AABB=SEAT.BOX if SEAT.owns(clip) else _sweep_bounds[kind]
 	_box.size=Vector3(maxf(.38,box.size.x),maxf(.3,box.end.y),maxf(.38,box.size.z)) * pony.body_scale
 	pony._collision.shape=_box
 	# soft_sink lifts the box off her root, so the root settles into the bedding below it.
@@ -377,6 +439,17 @@ var _sleep_targets:={}   # pose name -> Array[Transform3D] for every bone
 ## into the sleep pose are one short motion instead of two.
 const SLEEP_SEQUENCES:={"head_down":[["curl",1.0]],"side":[["side",1.0]],"stretch":[["stretch",1.0]]}
 const SLEEP_SECONDS:={"head_down":1.3,"side":1.3,"stretch":1.3}
+## Easing straight from the lie-down to one of these poses swings her legs and belly below both
+## ends (7 cm into the ground curling up, 15 cm rolling over). Metres her hips rise on the way, at
+## every tenth of the blend, measured on the mare's weighted skin.
+const SLEEP_RISE:={"head_down":[0.0,0.0,.010,.031,.046,.052,.047,.034,.018,.004,0.0],"side":[0.0,0.0,.028,.068,.096,.099,.072,.044,.031,.013,0.0],"stretch":[0.0,.013,.082,.164,.227,.243,.197,.110,.018,.008,0.0]}
+var _hips:=-1
+func _sleep_rise() -> float:
+	var row:Array=SLEEP_RISE.get(_sleep_style,[])
+	if row.is_empty():return 0.0
+	var at:=clampf(_sleep_blend,0.0,1.0)*(row.size()-1)
+	var i:=mini(int(at),row.size()-2)
+	return lerpf(row[i],row[i+1],at-i)*clampf(progress,0.0,1.0)
 func _sleep_target(name:String) -> Array:
 	if _sleep_targets.has(name):return _sleep_targets[name]
 	var sk:Skeleton3D=pony.skeleton
@@ -418,7 +491,12 @@ func apply_attention() -> void:
 	advance_sleep(pony.get_physics_process_delta_time())
 	var cuddling:bool=pony.get_meta("cuddle_active",false) and not pony.sleeping
 	var supported_head:bool=pony.get_meta("shared_nap_head_supported",false)
-	if not cuddling and not supported_head:pony.secondary.apply_rest_gaze(live)
+	if not cuddling and not supported_head and seat.look>0.0:
+		var secondary:RefCounted=pony.secondary
+		var gaze:Vector3=secondary.gaze_angles;var neck:Vector3=secondary._neck_gaze
+		secondary.gaze_angles=gaze*seat.look;secondary._neck_gaze=neck*seat.look
+		secondary.apply_rest_gaze(live)
+		secondary.gaze_angles=gaze;secondary._neck_gaze=neck
 	if _sleep_style!="" and _sleep_blend>0.0:
 		var sequence:Array=SLEEP_SEQUENCES[_sleep_style]
 		for i in live.size():
@@ -430,6 +508,8 @@ func apply_attention() -> void:
 				current=current.interpolate_with(_sleep_target(key[0])[i],smoothstep(0.0,1.0,part))
 				previous=float(key[1])
 			live[i]=current
+		if _hips<0:_hips=pony.skeleton.find_bone("pony_hips")
+		live[_hips].origin.y+=_sleep_rise()
 	# The couch curl keeps its native body pose; an awake companion can still look around.
 	if cuddling and not supported_head:pony.secondary.apply_rest_gaze(live)
 	pony.corrected_pose=live

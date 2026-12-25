@@ -3,10 +3,28 @@ extends RefCounted
 ## (dev 2026-11-03: "allow ponies to use multiple facial expressions in a single response").
 ## Tags are never spoken or remembered.
 const NAMES := ["neutral", "happy", "delighted", "silly", "amused", "crookedsmile", "relaxed", "shy", "sad", "annoyed", "angersmug", "suspicious", "angry", "ponyrage", "fearful", "disgusted", "gasp", "surprised", "confused", "ooo", "anticipation", "affectionate", "pain"]
-const PROMPT := "Expression tags are optional. Use them sparingly and never speak them aloud. A line can open with one face, [face:NAME], where NAME is neutral, happy, delighted, silly, amused, crookedsmile, relaxed, shy, sad, annoyed, angersmug, suspicious, angry, ponyrage, fearful, disgusted, gasp, surprised, confused, ooo, anticipation, affectionate or pain ([face:happy] Good to see you.). That face holds until changed. When her feelings shift mid-reply, a later sentence may start with a new face ([face:delighted] Hi! [face:sad] But I lost my kite.). Next comes an optional voice emotion, usually left out: [neutral] [happy] [sad] [angry] [annoyed] [fearful] [surprised] [calm] [shouting]. Sometimes, when a pony would move while talking, add one gesture as the line starts. [hoofraise] (or [hoofraise:left]/[hoofraise:right]) lifts a curled forehoof to make a point, greet, plead or emphasize. [excited] shows excitement (a pegasus spreads her wings, a unicorn's horn sparks, an earth pony kicks up a hind hoof). For unicorns and alicorns only, [magic] briefly lights the horn. For pegasi and alicorns only, [wings:spread] holds the wings open a few seconds, while [wings:flutter] gives a quick, excited flap."
+const PROMPT := "Usually leave the face alone. Use [face:NAME] at the start of a sentence only for a change of expression. Greetings, everyday help and thanks need no tag. Happy works for friendly warmth. Faces: neutral, happy, delighted, silly, amused, crookedsmile, relaxed, shy, sad, annoyed, angersmug, suspicious, angry, ponyrage, fearful, disgusted, gasp, surprised, confused, ooo, anticipation, pain. Reserve affectionate for a rare, heartfelt reunion or deep gratitude. A face carries across sentences until changed. Tags are silent. Optional voice: [neutral] [happy] [sad] [angry] [annoyed] [fearful] [surprised] [calm] [shouting]. One optional gesture at the start: [hoofraise] (or [hoofraise:left]/[hoofraise:right]) for emphasis, [excited] for a species-specific flourish, [magic] for a horn glow, [wings:spread] or [wings:flutter] for wings. Use only gestures your body allows."
 ## Spike's own gestures (wave, cheer, point, shrug, fire, eat) are explained in his prompt only
 ## (world/ai/prompts/spike.md), so the shared prompt above costs every pony nothing extra.
 const GESTURES := ["hoofraise", "magic", "wings", "excited", "wave", "cheer", "point", "shrug", "fire", "eat"]
+
+## Optional bounded lifetimes survive the same private sentence channel as
+## the expression. No free text or voice emotion leaks into the pose name.
+static func valid_face(value: String) -> bool:
+	if value in NAMES or value=="mask" or value=="clear":return true
+	if value.length()>24:return false
+	var parts:=value.split(" ")
+	if parts.size()!=2 or parts[0] not in NAMES:return false
+	var suffix:=parts[1].right(1)
+	var raw:=parts[1].left(-1)
+	if raw.length()>2 or not raw.is_valid_int() or str(int(raw))!=raw:return false
+	return int(raw)>=1 and ((suffix=="s" and int(raw)<=60) or (suffix=="t" and int(raw)<=6))
+
+
+static func plain_face(value:String)->String:
+	if value=="mask":return "neutral"
+	return value.get_slice(" ",0) if valid_face(value) and value!="clear" else ""
+
 
 static func parse(text: String) -> Dictionary:
 	var regex := RegEx.new()
@@ -14,7 +32,7 @@ static func parse(text: String) -> Dictionary:
 	var expression := ""
 	for match_value in regex.search_all(text):
 		var value := match_value.get_string(1).strip_edges().to_lower()
-		if expression.is_empty() and value in NAMES: expression = value
+		if expression.is_empty() and valid_face(value): expression = value
 	var gestures := RegEx.new()
 	gestures.compile("(?i)\\[\\s*(hoofraise|magic|wings|excited|wave|cheer|point|shrug|fire|eat)\\s*(?::\\s*(left|right|spread|flutter)\\s*)?\\]")
 	var gesture := ""
@@ -34,7 +52,7 @@ static func sentence_faces(sentences: Array[String]) -> Array:
 	for sentence: String in sentences:
 		for match_value in regex.search_all(sentence):
 			var value := match_value.get_string(1).strip_edges().to_lower()
-			if value in NAMES:
+			if valid_face(value):
 				face = value
 				break
 		var key := sentence_key(sentence)

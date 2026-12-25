@@ -33,6 +33,8 @@ var page:=0
 var variants:Array[String]=[]
 var confirm:=""
 var original:=""
+var partner_name := ""
+var partner_shapes := true
 
 func rect(id:String,r:Rect2,tone:Color,edge:=Color.TRANSPARENT,radius:=18,stroke:=0)->void:
 	hit[id]=r
@@ -67,7 +69,8 @@ func _draw()->void:
 		button("more",Rect2(684,636,231,59),"Make another")
 		button("paint",Rect2(930,636,257,59),"Paint this vase",true,22)
 	else:
-		button("reset",Rect2(684,636,163,59),"Reset")
+		if partner_name!="":button("swap",Rect2(684,636,163,59),"Swap roles")
+		else:button("reset",Rect2(684,636,163,59),"Reset")
 		button("fire",Rect2(860,636,322,59),"Fire and pack",true,22)
 
 func _alcove()->void:
@@ -101,7 +104,9 @@ func _alcove()->void:
 	_star(Vector2(176,466),7.,Color("b68ba6"))
 	_star(Vector2(562,419),11.,Color("e0a784"))
 	button("left",Rect2(150,652,89,48),"‹",false,34)
-	button("spin",Rect2(253,652,220,48),"Stop" if spinning else "Turn the wheel",spinning)
+	if partner_name!="" and not partner_shapes and not editing and not fired:
+		_center("Turning for you",362,683,209,19,STRONG,PALE)
+	else:button("spin",Rect2(253,652,220,48),"Stop" if spinning else "Turn the wheel",spinning)
 	button("right",Rect2(487,652,89,48),"›",false,34)
 	hit.canvas=STAGE.RECT
 
@@ -111,7 +116,9 @@ func _title(text:String,detail:String)->void:
 	draw_line(Vector2(689,173),Vector2(1181,173),RULE,1.6,true)
 
 func _wheel_controls()->void:
-	_title("On the wheel","Choose a form to start with, then shape it your way.")
+	if partner_name!="" and not fired:
+		_title("On the wheel",("You turn · %s shapes" if partner_shapes else "%s turns · You shape")%partner_name.left(28))
+	else:_title("On the wheel","Choose a form to start with, then shape it your way.")
 	for i in CODE.NAMES.size():
 		var r:=Rect2(685+101*i,190,95,49)
 		button("t"+str(i),r,CODE.NAMES[i],template==i and not changed_since,17)

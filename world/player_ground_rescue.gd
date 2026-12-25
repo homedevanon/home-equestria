@@ -6,18 +6,29 @@ extends Node
 ## dev) and not inside a house, he goes back to the last place he stood on solid
 ## ground above it, or, with none yet (a save loaded down there), onto the open ground nearest
 ## the heightmap point above him. Nothing else changes; normal play never comes near this.
+##
+## The height map is no floor in the air of Cloudsdale. There the city's own edges answer
+## (world/cloudsdale/edges.gd), and until its streets have loaded he is held where he is.
 
 const DEPTH := 30.0
 const CHECK := 0.5
 const HOUSE := preload("res://world/buildings/house_interior.gd")
+const EDGES := preload("res://world/cloudsdale/edges.gd")
+## Longest wait for the city's streets. After that he goes down to the land.
+const HOLD_MS := 60000
 var game: Node
 var _timer := 0.0
 var _last_good := Vector3.INF
+var _held_at := Vector3.INF
+var _held_since := 0
+var _sailing := false
 
 func setup(host: Node) -> void:
 	game = host
 
 func _physics_process(delta: float) -> void:
+	var city := EDGES.town(self)
+	if city != null and _in_sky(city, delta): return
 	_timer -= delta
 	if _timer > 0.0: return
 	_timer = CHECK
@@ -39,6 +50,44 @@ func _physics_process(delta: float) -> void:
 	player.global_position = to + Vector3.UP * 0.2
 	if body != null: body.velocity = Vector3.ZERO
 	if player.has_method("reset_physics_interpolation"): player.reset_physics_interpolation()
+
+## True while he is in Cloudsdale's air, where nothing below asks the height map about him.
+func _in_sky(city: Node3D, delta: float) -> bool:
+	var rig := EDGES.mover(game)
+	if rig == null or not EDGES.aloft(city, EDGES.feet(rig)):
+		_held_at = Vector3.INF; _sailing = false
+		return false
+	var part: Node = city.part("edges")
+	if part == null: _hold(rig)
+	elif _held_at.is_finite():
+		_held_at = Vector3.INF
+		part.settle(rig)
+	else: part.watch(rig, delta)
+	return true
+
+## His street is still loading: he stays where the save or the map put him. Somebody who flew here
+## and folds his wings is not held.
+func _hold(rig: CharacterBody3D) -> void:
+	if not rig.is_physics_processing(): return
+	var who := EDGES.walker(rig)
+	var flown := not EDGES.afoot(rig)
+	if flown or who.is_on_floor() or _sailing:
+		_sailing = flown or _sailing and not who.is_on_floor()
+		_held_at = Vector3.INF
+		return
+	if not _held_at.is_finite():
+		_held_at = rig.global_position
+		_held_since = Time.get_ticks_msec()
+	elif Time.get_ticks_msec() - _held_since > HOLD_MS:
+		var ground := _open_ground(_held_at)
+		if not ground.is_finite(): return
+		print("[player] Cloudsdale did not load: down to the land at %s" % ground)
+		_held_at = Vector3.INF
+		EDGES.set_down(rig, ground)
+		return
+	for body: CharacterBody3D in [rig, who]:
+		body.velocity = Vector3.ZERO
+		body.global_position = _held_at
 
 ## Heightfields also span the railway tunnels. Only a real floor immediately
 ## below a rider or pedestrian exempts this sample. A fall below the lining

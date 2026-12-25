@@ -47,6 +47,17 @@ const USAGE_MODES:=[["full","Full: ponies also chat among themselves and come to
 const CACHE_MODES:=[["auto","Automatic (Claude through OpenRouter)"],["on","On (cache hints on every request)"],["off","Off"]]
 const CHATTINESS_NAMES:={1.0:"Normal",0.75:"A bit quieter",0.5:"Quiet",0.25:"Very quiet",0.1:"Almost silent"}
 var ai_usage:="full"
+const COMPANION_LIMITS := [[0,"None"],[1,"1 per hour"],[2,"2 per hour"],[4,"4 per hour"],[8,"8 per hour"],[12,"12 per hour"]]
+const AI_SYSTEMS := [["hoofscript","HoofScript"],["classic","Classic"]]
+var ai_system := "hoofscript"
+const LANGUAGES:=[["python","Python-style"],["readable","Readable Blocks"],["compact","Compact Blocks"],["v1","Original HoofScript"]]
+var request_language:="python"
+var company_enabled := true
+var company_shortcuts := false
+var ideas := 1
+var interruptions := 1
+var native_plans := false
+var public_day := false
 var adult_policy_hint:=false
 ## Photos a pony can see (world/ai/photo_vision.gd); off by default.
 ## The dialogue protocols (Protocol row): native Gemini since 0.0.3.
@@ -120,8 +131,20 @@ func setup(surface:Node, in_tab := false)->void:
 	label("AI Settings",30).visible = not embedded
 	_warning=label("",21);_warning.add_theme_color_override("font_color",WARN)
 	label("How much the AI runs",27)
-	label("Every pony line is a paid request to your provider. \"Only when I talk\" stops the requests the game makes on its own; \"Off\" needs no provider at all.",19)
+	label("Only when I talk stops background requests. Off needs no provider. Local servers and paid providers use the same controls.",19)
 	_buttons.usage=choice("AI usage",USAGE_MODES,_set_to.bind("ai_usage"))
+	_buttons.system=choice("AI system",AI_SYSTEMS,_set_to.bind("ai_system"))
+	_buttons.system_note=label("",18)
+	_buttons.request_language=choice("Request format",LANGUAGES,_set_to.bind("request_language"))
+	_buttons.company=choice("Companions",[[true,"On"],[false,"Off"]],_set_to.bind("company_enabled"))
+	_buttons.shortcuts=choice("Company shortcuts",[[false,"Speech only"],[true,"Speech + keys and wheel"]],_set_to.bind("company_shortcuts"))
+	_buttons.shortcuts_note=label("Speak or type to a pony. Optional shortcuts add R and the Company wheel for offline play.",18)
+	_buttons.ideas=choice("New ideas",COMPANION_LIMITS,_set_to.bind("ideas"))
+	_buttons.interruptions=choice("Invitations",COMPANION_LIMITS,_set_to.bind("interruptions"))
+	_buttons.public_day=choice("Morning schedule",[[false,"Local"],[true,"Up to one model request"]],_set_to.bind("public_day"))
+	_buttons.day_note=label("Optional. Uses one New ideas request in the morning to coordinate public activities. Sends numbered roles and times. Local schedules continue if the call fails.",18)
+	_buttons.native_plans=choice("Routine format",[[false,"JSON text"],[true,"Native tools"]],_set_to.bind("native_plans"))
+	_buttons.company_note=label("Limits are shared across town. Saved routines run locally. Full can also ask the model for up to two changes per hour if a plan gets stuck. Set New ideas to None to prevent extra routine calls.",18)
 	_buttons.adult_hint=choice("Adult content policy hint",[[true,"On: tell the model this prompt follows adult content policies"],[false,"Off"]],_set_to.bind("adult_policy_hint"))
 	_buttons.chattiness=choice("Town chattiness",CHATTINESS_STEPS.map(func(step:float)->Array:return [step,CHATTINESS_NAMES[step]]),_set_to.bind("chattiness"))
 	label("Language model (LLM)",27)
@@ -383,6 +406,14 @@ func open()->void:
 	chattiness=float(config.get_value("chattiness",1.0))
 	if not CHATTINESS_STEPS.has(chattiness):chattiness=1.0
 	ai_usage=CONFIG.usage_of(config)
+	ai_system=CONFIG.system_of(config)
+	request_language=CONFIG.companion_language(config)
+	company_enabled = config.get_value("companions/enabled",true)==true
+	company_shortcuts = config.get_value("companions/shortcuts",false)==true
+	ideas = clampi(int(config.get_value("companions/ideas",1)),0,12)
+	interruptions = clampi(int(config.get_value("companions/interruptions",1)),0,12)
+	native_plans = config.get_value("companions/native",false)==true
+	public_day = config.get_value("companions/public_day",false)==true
 	adult_policy_hint=bool(config.get_value("adult_policy_hint",false))
 	cache_hints=str(connection.get("cache_hints","auto"))
 	if cache_hints not in CONFIG.CACHE_HINTS:cache_hints="auto"
@@ -428,6 +459,25 @@ func refresh()->void:
 	_refresh_profiles()
 	set_choice(microphone,"System default" if input_device.is_empty() else input_device)
 	set_choice(_buttons.usage,_caption(USAGE_MODES,ai_usage))
+	set_choice(_buttons.system,_caption(AI_SYSTEMS,ai_system))
+	var routines := company_enabled and ai_system=="hoofscript"
+	set_choice(_buttons.request_language,_caption(LANGUAGES,request_language))
+	_buttons.request_language.visible=routines and ai_usage!="off"
+	_buttons.system_note.text = "Classic uses the original dialogue and action tags. Smaller prompts, no planning calls. Saved routines stay paused." if ai_system=="classic" else "HoofScript lets ponies try and remember routines. Switch to Classic for smaller local models."
+	set_choice(_buttons.company,"On" if company_enabled else "Off")
+	set_choice(_buttons.shortcuts,"Speech + keys and wheel" if company_shortcuts else "Speech only")
+	_buttons.shortcuts.visible = company_enabled
+	_buttons.shortcuts_note.visible = company_enabled
+	set_choice(_buttons.ideas,"None" if ideas==0 else "%d per hour" % ideas)
+	set_choice(_buttons.interruptions,"None" if interruptions==0 else "%d per hour" % interruptions)
+	set_choice(_buttons.native_plans,"Native tools" if native_plans else "JSON text")
+	_buttons.ideas.visible = routines and ai_usage=="full"
+	_buttons.interruptions.visible = routines
+	_buttons.native_plans.visible = routines and ai_usage=="full" and ideas>0
+	set_choice(_buttons.public_day,"Up to one model request" if public_day else "Local")
+	_buttons.public_day.visible = _buttons.native_plans.visible
+	_buttons.day_note.visible = _buttons.public_day.visible
+	_buttons.company_note.visible = routines
 	set_choice(_buttons.chattiness,str(CHATTINESS_NAMES.get(chattiness,"Normal")))
 	_buttons.chattiness.visible=ai_usage=="full"
 	set_choice(_buttons.adult_hint,"On: tell the model this prompt follows adult content policies" if adult_policy_hint else "Off")
@@ -655,7 +705,7 @@ func _vision_section()->Dictionary:
 	return section
 
 func save_connection()->void:
-	var error:=CONFIG.save_connection(_llm_connection(),input_device,config_path,{"stt":_stt_section(),"tts":_tts_section(),"chattiness":chattiness,"ai_usage":ai_usage,"adult_policy_hint":adult_policy_hint,"vision":_vision_section()})
+	var error:=CONFIG.save_connection(_llm_connection(),input_device,config_path,{"stt":_stt_section(),"tts":_tts_section(),"chattiness":chattiness,"ai_usage":ai_usage,"companions":{"enabled":company_enabled,"shortcuts":company_shortcuts,"system":ai_system,"language":request_language,"ideas":ideas,"interruptions":interruptions,"native":native_plans,"public_day":public_day},"adult_policy_hint":adult_policy_hint,"vision":_vision_section()})
 	status.add_theme_color_override("font_color",WARN if not error.is_empty() and not error.begins_with("!") else TEXT)
 	if not error.is_empty() and not error.begins_with("!"):
 		status.text=error;panel.refresh();return
@@ -668,6 +718,9 @@ func save_connection()->void:
 		status.text="Saved and applied."+(" "+applied if not applied.is_empty() else "")+note
 		if ai_usage=="off":status.text+=" The AI sends nothing from now on; it is fully gone the next time you enter Equestria."
 	else:
+		if is_inside_tree() and config_path==CONFIG.USER_PATH:
+			for companions in get_tree().get_nodes_in_group("pony_companions"):
+				if is_instance_valid(companions.get("brain")): companions.brain.configure(CONFIG.load_config([config_path]))
 		status.text="Saved. Your connection will be used when you enter Equestria."+note
 	_warning.visible=false
 	refresh()

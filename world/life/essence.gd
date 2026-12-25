@@ -7,6 +7,8 @@ extends RefCounted
 ## Nothing here touches the scene or the GPU.
 
 const CORE := preload("res://world/life/living_world.gd")
+const SKY := preload("res://world/cloudsdale/sky_day.gd")
+const CLOUDS := preload("res://world/cloudsdale/addresses.gd")
 const WALK_SPEED := 1.8      # m/s along the ground, before the detour allowance
 const FLY_SPEED := 12.0      # m/s for a pegasus going somewhere far or up to a cloud
 
@@ -46,7 +48,9 @@ static func walk(resident: Dictionary, to: Vector3, speed: float, dt: float) -> 
 		return true
 	var ahead := flat.normalized() * step
 	var at := Vector3(from.x + ahead.x, to.y, from.z + ahead.y)
-	if is_instance_valid(WorldTerrain.instance):
+	# On the clouds the ground of the map lies hundreds of metres below her.
+	if SKY.aloft(to) or SKY.aloft(from): at.y = lerpf(from.y, to.y, step / flat.length())
+	elif is_instance_valid(WorldTerrain.instance):
 		var h: float = WorldTerrain.instance.height_at(at)
 		if is_finite(h): at.y = h
 	resident.position = CORE.vector(at)
@@ -81,6 +85,10 @@ static func home(population: Node, id: String) -> Vector3:
 	if house != null:
 		remember(population, "home:" + id, house.center())
 		return house.center()
+	# Her room in Cloudsdale has its place in the city's list. An older world remembers a home on the land.
+	var book: Variant = population.get("houses")
+	var above: Vector3 = CLOUDS.room(str((book as Dictionary).get(id, ""))) if book is Dictionary else Vector3.INF
+	if above.is_finite(): return above
 	var at := known(population, "home:" + id)
 	if at.is_finite(): return at
 	return population.home_position(id, true) if population.has_method("home_position") else Vector3.INF

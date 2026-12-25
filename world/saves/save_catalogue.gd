@@ -99,6 +99,8 @@ static func region_text(position: Variant) -> String:
 	var best_distance := INF
 	for region: Dictionary in LAYOUT.regions():
 		if bool(region.get("future_island", false)) or not region.has("center"): continue
+		# A city in the sky does not name the land below it.
+		if region.get("flight_only", false) and at.y < float(region.get("elevation", 0.0)) - 100.0: continue
 		var distance := LAYOUT.distance_to(region, at)
 		if distance < best_distance: best_distance = distance; best = region
 	if best.is_empty(): return ""

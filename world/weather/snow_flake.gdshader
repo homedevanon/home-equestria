@@ -21,6 +21,28 @@ shader_type spatial;
 // World-space per flake: nothing here is a screen effect, so it holds up in the headset.
 render_mode blend_mix, depth_draw_never, cull_disabled, shadows_disabled, skip_vertex_transform, specular_disabled;
 
+// Railway cuttings have real openings in the terrain. Match the surveyed
+// bore from tunnel_cover.gd even when looking into it from open air.
+uniform int tunnel_count = 0;
+uniform vec4 tunnel_centres[40];
+uniform vec4 tunnel_axes[40];
+
+bool in_tunnel(vec3 at) {
+	for (int k = 0; k < tunnel_count; k++) {
+		vec4 c = tunnel_centres[k];
+		vec4 d = tunnel_axes[k];
+		vec3 off = at - c.xyz;
+		float along = dot(off.xz, d.xz);
+		float height = off.y - along * d.y;
+		float gallery = d.w >= 4.0 ? 5.6 : 0.0;
+		if (height < -0.55 || height > 6.55 + gallery || abs(off.x * d.z - off.z * d.x) > 4.10 + gallery) continue;
+		if (along < -c.w - (((int(d.w) & 1) != 0) ? 0.08 : 0.65)) continue;
+		if (along > c.w + (((int(d.w) & 2) != 0) ? 0.08 : 0.65)) continue;
+		return true;
+	}
+	return false;
+}
+
 uniform sampler2D flake : filter_linear_mipmap, repeat_disable;
 uniform vec3 box_centre = vec3(0.0);
 uniform vec3 box_half = vec3(6.0);
@@ -85,6 +107,7 @@ void vertex() {
 	centre += (sway_a * sin(TIME * rate + phase) + sway_b * sin(TIME * rate * 0.73 + phase * 1.7))
 		* flutter * (0.5 + unit(g));
 
+	if (tunnel_count > 0 && in_tunnel(centre)) inside = 0.0;
 	// Many small, few large.
 	float size = quad * grain * mix(0.45, 2.1, pow(unit(h), 2.2));
 	float distance_to_eye = length(CAMERA_POSITION_WORLD - centre);

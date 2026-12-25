@@ -170,9 +170,16 @@ func _admit(key: String, pony: Node3D) -> bool:
 	return occupied.active(key)
 
 
+## True when the house is furnished. Otherwise it is put together over the next frames, ask again.
+func stands() -> bool:
+	if is_instance_valid(occupied): return true
+	# The claim starts now: a house that is ready one tick before she asks again must not close.
+	_lease_until = Time.get_ticks_msec() + 3200
+	return street.admit(lot)
+
+
 func request_passage(pony: Node3D) -> bool:
-	if not is_instance_valid(occupied): street.prepare_house(lot)
-	return _admit(primary,pony)
+	return stands() and _admit(primary,pony)
 
 
 func release_passage(pony: Node) -> void:
@@ -212,6 +219,19 @@ func local_waypoint_for(pony: Node3D, from: Vector3, to: Vector3) -> Vector3:
 			var near := panel.to_local(from)
 			if absf(near.y) < 1.3 and absf(near.z) < 1.42 and absf(near.x)<float(d.width)+.45:
 				_admit(key,pony)
+	if pony.has_meta("fixture_route"):
+		var trip: Dictionary = pony.get_meta("fixture_route")
+		var path: PackedVector3Array = trip.path
+		if trip.house==get_instance_id() and path.size()>=2 and path[-1].is_equal_approx(to) and pony.get_node("Navigator").command_owner==trip.op:
+			var best := INF
+			var next := 1
+			for i in range(1,path.size()):
+				var gap := from.distance_squared_to(Geometry3D.get_closest_point_to_segment(from,path[i-1],path[i]))
+				if gap<=best:
+					next=i
+					best=gap
+			if next<path.size()-1 and from.distance_to(path[next])<.28: next+=1
+			return path[next]
 	return local_waypoint(from,to)
 
 

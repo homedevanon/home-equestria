@@ -73,19 +73,27 @@ func _wear() -> void:
 	piece.position = Vector3(-box.get_center().x, -box.position.y, -box.get_center().z)
 	bounds = AABB(Vector3(-box.size.x * 0.5, 0, -box.size.z * 0.5), box.size)
 
-## Folded jacket over folded trousers, with the tie laid on top.
+## Folded samples share the wardrobe colours, textile samples and scale.
+const FOLDED:=preload("res://world/shop/goods/folded-suit.scn")
+const TEXTILE:=preload("res://world/shop/goods/sample.gdshader")
+static var _patterns:Dictionary={}
+
+
 func _outfit() -> void:
-	var parts: Dictionary = ITEMS.outfit(item_id)
-	var layers := [["pants", 0.030, Vector3(0.30, 0.03, 0.24)], ["suit", 0.062, Vector3(0.31, 0.034, 0.25)], ["shirt", 0.085, Vector3(0.24, 0.012, 0.16)], ["tie", 0.094, Vector3(0.035, 0.006, 0.17)]]
-	for layer: Array in layers:
-		var part: String = layer[0]
-		var colour_index: int = int(parts.get(part, {}).get("color", 0))
-		var palette: Array = PROFILE.PALETTES[part]
-		var colour := Color(str(palette[clampi(colour_index, 0, palette.size() - 1)]).get_slice(":", 1))
-		var mesh := MeshInstance3D.new(); mesh.name = part.capitalize()
-		var shape := BoxMesh.new(); shape.size = layer[2]
-		var material := StandardMaterial3D.new(); material.albedo_color = colour; material.roughness = 0.95
-		shape.material = material; mesh.mesh = shape
-		mesh.position = Vector3(0, float(layer[1]) - float((layer[2] as Vector3).y) * 0.5, 0)
-		add_child(mesh)
-	bounds = AABB(Vector3(-0.155, 0, -0.125), Vector3(0.31, 0.1, 0.25))
+	var packet:=FOLDED.instantiate()
+	add_child(packet)
+	var fabric:MeshInstance3D=packet.get_node("Stock")
+	if not _patterns.has(item_id):
+		var sample:=ShaderMaterial.new()
+		sample.shader=TEXTILE
+		var parts:Dictionary=ITEMS.outfit(item_id)
+		for part:String in PROFILE.PARTS:
+			var choice:Dictionary=parts[part]
+			var colour:=Color(PROFILE.PALETTES[part][int(choice.color)].get_slice(":",1))
+			sample.set_shader_parameter(part+"_tint",colour)
+			var print_id:String=PROFILE.PATTERNS[int(choice.pattern)]
+			sample.set_shader_parameter(part+"_pattern",load("res://world/customization/patterns/%s.svg"%print_id))
+			sample.set_shader_parameter(part+"_scale",PROFILE.SCALES[int(choice.scale)] if choice.pattern!=0 else .0)
+		_patterns[item_id]=sample
+	fabric.material_override=_patterns[item_id]
+	bounds=fabric.transform*fabric.mesh.get_aabb()

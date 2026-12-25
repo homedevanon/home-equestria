@@ -45,7 +45,9 @@ class Worker extends Node:
 		print("[quest] embedded_mip_drop: %d texture(s) halved, %.1f MiB less" % [halved, saved_mib])
 
 	func _on_node_added(node: Node) -> void:
-		if node is GeometryInstance3D: _added.append(node)
+		if node is GeometryInstance3D:
+			_added.append(node)
+			if not is_processing(): set_process(true)
 
 	func _process(_delta: float) -> void:
 		var budget := NODES_PER_FRAME
@@ -64,6 +66,8 @@ class Worker extends Node:
 		for i in TEXTURES_PER_FRAME:
 			if _textures.is_empty(): break
 			_halve(_textures.pop_back())
+		if _nodes.is_empty() and _added.is_empty() and _textures.is_empty():
+			set_process(false)
 
 	func _scan_geometry(node: GeometryInstance3D) -> void:
 		_scan_material(node.material_override)

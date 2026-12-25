@@ -2,6 +2,7 @@ extends RefCounted
 ## A bounded exchange proposal. No generated beat is history until it is heard.
 const ACTION_SCHEMA := preload("res://world/ai/pony_action_schema.gd")
 const BOND := preload("res://world/relationships/bond_rules.gd")
+const IDS := preload("res://world/names/id_alias.gd")
 const MAX_MEMBERS := 6
 const MAX_BEATS := 4
 const MAX_AMBIENT_BEATS := 12
@@ -103,6 +104,14 @@ func decode(text: String, turn: int, contexts: Dictionary, bind_request := false
 ## Lines from a speaker who is not taking part are dropped; no speaker lines at all is a fallback
 ## (plain speech for the addressed pony). [silence] alone is no beats.
 const TO := "(?i)\\[\\s*to\\s*[:=]\\s*([a-z0-9_ -]+?)\\s*\\]"
+## Keep the seat's actual id. Only the whole historical pony id may
+## identify an existing participant, never an arbitrary display name.
+func _member(value:String) -> String:
+	var label:=value.strip_edges().to_lower().replace(" ","_").trim_prefix("**").trim_suffix("**")
+	if label in members:return label
+	var resolved:=IDS.pony_id(label)
+	return resolved if resolved in members else ""
+
 func decode_lines(text: String, turn: int, contexts: Dictionary) -> Dictionary:
 	if text.strip_edges() == "[silence]": return {"beats": []}
 	var to := RegEx.new(); to.compile(TO)
@@ -119,14 +128,14 @@ func decode_lines(text: String, turn: int, contexts: Dictionary) -> Dictionary:
 		if BOND.DYNAMIC: line = tags_after_name(line)
 		var colon := line.find(":")
 		if colon <= 0: continue
-		var speaker := line.left(colon).strip_edges().to_lower().replace(" ", "_").trim_prefix("**").trim_suffix("**")
+		var speaker := _member(line.left(colon))
 		if speaker not in members or not contexts.has(speaker): continue
 		any_speaker = true
 		var body := line.substr(colon + 1).strip_edges()
 		var listener := "none" if ambient else "player"
 		var found := to.search(body)
 		if found != null:
-			var named := found.get_string(1).strip_edges().to_lower().replace(" ", "_")
+			var named := _member(found.get_string(1))
 			if named in members and named != speaker: listener = named
 			body = body.replace(found.get_string(0), "").strip_edges()
 		var decoded := ACTION_SCHEMA.decode_tags(body, speaker, turn, contexts[speaker])
@@ -168,7 +177,7 @@ func tags_after_name(line: String) -> String:
 		rest = rest.substr(close + 1).strip_edges()
 	var colon := rest.find(":")
 	if colon <= 0: return line
-	var speaker := rest.left(colon).strip_edges().to_lower().replace(" ", "_").trim_prefix("**").trim_suffix("**")
+	var speaker := _member(rest.left(colon))
 	if speaker not in members: return line
 	return rest.left(colon + 1) + " " + lead + rest.substr(colon + 1).strip_edges()
 

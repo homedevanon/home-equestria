@@ -5,7 +5,7 @@ const SALE:=preload("res://world/shop/shop_purchase.gd")
 const PAD:=preload("res://world/ui/market/order_pad.gd")
 const FOCUS:=preload("res://world/ui/market/stock_focus.gd")
 const OWNER:=preload("res://player/desktop_action_owner.gd")
-const TYPING:=preload("res://world/ui/typing_guard.gd")
+const TYPING:=preload("res://autoload/typing_guard.gd")
 const COIN:=preload("res://world/ui/currency.gd")
 const RANGE:=3.15
 const WORLD:=1
@@ -207,7 +207,7 @@ func _frame() -> void:
 	forward.y=0.
 	forward=forward.normalized()
 	var shelves:bool=desk.primary.begins_with("horseville:boutique:")
-	var tall:bool=desk.primary.ends_with(":furniture")
+	var tall:bool=desk.primary.ends_with(":furniture") or desk.primary.ends_with(":parlour")
 	if shelves:
 		forward=_pad.rows[0].ticket.global_basis.z
 		forward.y=0.
@@ -215,7 +215,8 @@ func _frame() -> void:
 	# Inclined displays have low cloth awnings. Keep the camera and the
 	# full ray to the rear edge of the shelf under the front scallop.
 	var pitch:=.25 if shelves else .47 if tall else .61
-	if desk.primary.ends_with(":goods"):pitch=1.02
+	if desk.primary.ends_with(":parlour"):pitch=.67
+	elif desk.primary.ends_with(":goods"):pitch=1.02
 	elif desk.primary.ends_with(":bakery"):pitch=.53
 	var basis:=Basis.looking_at(-forward,Vector3.UP)*Basis(Vector3.RIGHT,-pitch)
 	var turn:=basis.inverse()

@@ -146,6 +146,9 @@ func _spawn_player() -> void:
 		if not host.xr_active:
 			var chat := preload("res://world/ui/chat_box.gd").new()
 			chat.name = "ChatBox"; host.add_child(chat); chat.setup(host.director, host.player, host.inventory)
+		else:
+			# "Try again" and "Show why" after a HoofScript that failed. The chat box brings it on the desktop.
+			preload("res://world/ui/retry_notice.gd").mount(host, host.director, host.inventory)
 		var freeze: Node = preload("res://world/ai/talk_freeze.gd").new()
 		freeze.name = "TalkFreeze"; host.add_child(freeze)
 		freeze.setup(host.director, host.get_node_or_null("ChatBox"), cam)

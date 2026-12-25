@@ -91,6 +91,16 @@ static func finish(store: RefCounted, station: String, output_token: String, pos
 	var state: Dictionary = mark(store, station)
 	if recipe.is_empty() or output_token not in active or not state.get("heat", false): return false
 	if float(state.elapsed) < float(recipe.seconds) or not pose.is_finite() or absf(pose.basis.determinant()) < .0001: return false
+	return exchange(store,station,output_token,pose,recipe.id,[])
+
+## A detached checkpoint may include the other cook's contributions.
+## Only the tokens already deposited by the player are eligible.
+static func exchange(store: RefCounted, station: String, output_token: String, pose: Transform3D, pinned: String, supplied: Array) -> bool:
+	var active := tokens(store,station)
+	var portions := ids(store,station)
+	portions.append_array(supplied)
+	var recipe:=RECIPES.complete(portions)
+	if recipe.get("id")!=pinned or output_token not in active or not pose.is_finite():return false
 	var checked: Dictionary = store.loans.duplicate(true)
 	var retained: Dictionary = checked[output_token].duplicate(true)
 	for token: String in active: checked.erase(token)

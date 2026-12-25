@@ -71,7 +71,11 @@ func _lamp_hit(body:Node,point:Vector3)->Dictionary:
 	if not is_instance_valid(body) or not body.has_meta("physical_lamp"):return {}
 	var lamp:Node3D=body.get_meta("physical_lamp")
 	if not is_instance_valid(lamp) or not lamp.is_in_group("physical_lamps"):return {}
-	return {"target":lamp,"collider":body,"point":point}
+	var found:={"target":lamp,"collider":body,"point":point}
+	# A lamp of the furniture hangs below its own model (kit_lamp.gd attach). The model is what he sees, so that lights up.
+	var model:=lamp.get_parent() as Node3D
+	if lamp.name=="Lamp" and model!=null and model.is_in_group("house_furniture"):found.outline=model
+	return found
 func interaction_hint()->Dictionary:
 	if not is_instance_valid(inventory):return {}
 	var target:Dictionary={}

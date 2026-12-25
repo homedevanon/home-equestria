@@ -1,6 +1,7 @@
 extends "res://world/life/day/day_action.gd"
 ## The shift ends on the world clock, including after a time skip. Like any
 ## other day step it yields to sleep, an invitation or a player command.
+const BOUTIQUE:=preload("res://world/life/day/actions/tailoring.gd")
 const ESSENCE := preload("res://world/life/essence.gd")
 var _desk: Node3D
 var _working := false
@@ -72,7 +73,9 @@ static func _available(desk: Node3D,runner: Node, id: String, nearby: bool) -> b
 static func assign(counters: Dictionary, runner: Node) -> void:
 	if not is_instance_valid(runner) or not is_instance_valid(runner.clock):return
 	for desk: Variant in counters.values():
-		if is_instance_valid(desk):duty(desk,runner)
+		if not is_instance_valid(desk):continue
+		if desk.primary==BOUTIQUE.FIT.SPOT.SHOP:BOUTIQUE.assign(desk,runner)
+		else:duty(desk,runner)
 
 static func duty(desk: Node3D,runner: Node) -> void:
 	if not desk.PLAN.has(desk.primary) or not is_instance_valid(runner) or not is_instance_valid(runner.clock):return

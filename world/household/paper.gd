@@ -32,6 +32,9 @@ var ui:Node
 var origin:Node3D
 var home:Node3D
 var kind:=""
+var title:=""
+var byline:=""
+var pages:Array=[]
 var drawing:RefCounted
 var sheet:ImageTexture
 var journal:=0
@@ -55,7 +58,24 @@ static func open(inventory:Node,desk:Node3D,room:Node3D,tag:String)->bool:
 	screen.kind=room.rows[tag].action
 	return SURFACE.present(inventory,desk,screen)!=null
 
+func _select_copy()->void:
+	title=TITLES[kind]
+	byline=home.doc.get("name",str(home.doc.get("id","")).trim_prefix("court_").capitalize())
+	pages=PAGE[kind]
+	var local:Variant=home.doc.get("readings",{})
+	if not local is Dictionary:return
+	var custom:Variant=local.get(kind)
+	if not custom is Array or custom.size()!=3 or not custom[0] is String or custom[0].strip_edges().is_empty():return
+	for i:int in [1,2]:
+		var leaf:Variant=custom[i]
+		if not leaf is Array or leaf.size()!=2 or not leaf[0] is String or not leaf[1] is String:return
+		if leaf[0].strip_edges().is_empty() or leaf[1].strip_edges().is_empty():return
+	title=custom[0]
+	pages=custom.slice(1)
+
+
 func mounted()->void:
+	_select_copy()
 	drawing=PAINT.new(SIZE.x,SIZE.y)
 	drawing.name_dips=false
 	drawing.brush_size=3
@@ -133,7 +153,7 @@ func _frame_page()->void:
 	if result.has("error"):
 		note="Make room for your print first."
 		return
-	INDEX.add_art(id,"P",home.doc.name+" · "+TITLES[kind])
+	INDEX.add_art(id,"P",byline+" · "+title)
 	saved=true
 	note="One framed copy is in the briefcase."
 	SFX.play_at(origin,"stow")
@@ -182,8 +202,8 @@ func _draw()->void:
 	if not drawing:return
 	regions.clear()
 	_book()
-	_center(TITLES[kind],346,117,488,34,HEAD,INK)
-	_center(home.doc.name,346,154,450,19,ITALIC,SUB)
+	_center(title,346,117,488,34,HEAD,INK)
+	_center(byline,346,154,450,19,ITALIC,SUB)
 	if kind=="night_chart":_planetarium(Vector2(345,281))
 	elif kind in ["journal","puzzlebook"]:_orchard(Vector2(345,300))
 	else:
@@ -192,7 +212,7 @@ func _draw()->void:
 			_posy(Vector2(345+(1.-2*j)*63,289),37.,HONEY if j==0 else PEONY)
 		_posy(Vector2(332,236),31.,BERRY)
 		_star(Vector2(399,225),12.)
-	var row:Array=PAGE[kind][journal]
+	var row:Array=pages[journal]
 	_center(row[0],344,416,492,25,HEAD,INK)
 	draw_multiline_string(BODY,Vector2(115,464),row[1],HORIZONTAL_ALIGNMENT_LEFT,454,20,5,SUB)
 	_button("flip",Rect2(142,612,388,54),"Next entry" if journal==0 else "Previous entry")

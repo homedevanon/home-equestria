@@ -72,7 +72,7 @@ const RIG_BATCH := preload("res://world/characters/hybrid_mare/rig_batch.gd")
 
 
 ## `enabled` (native): off while the far render LOD shows a merged mesh on the body skeleton alone.
-const PROFILE := preload("res://tools/crowd_cpu_profile.gd")
+const PROFILE := preload("res://world/performance/cpu_profile.gd")
 
 
 func _on_source_updated() -> void:

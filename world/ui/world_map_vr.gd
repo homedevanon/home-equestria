@@ -2,6 +2,7 @@ extends Node3D
 ## One flat 2D map texture in both eyes. No extra world camera or terrain rendering.
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const MAP_VIEW := preload("res://world/ui/world_map_view.gd")
+const SKY_WAYS := preload("res://world/cloudsdale/ways.gd")
 var opened := false
 var preferences_path := "user://world_map.cfg"
 var camera: Node3D
@@ -60,7 +61,17 @@ func setup(head: Node3D, left_controller: XRController3D, right_controller: XRCo
 
 func _left_pressed(action: StringName) -> void:
 	if _dream_suspended: return
-	if action == &"primary_click" and _teleporting == "": set_open(not opened)
+	if action != &"primary_click" or _teleporting != "": return
+	# The optional action wheel owns clicks via its map extension. With it
+	# off a fresh stick click, never a held trigger alone, confirms a command.
+	if not opened and left.get_is_active() and left.get_has_tracking_data():
+		var service := get_tree().get_first_node_in_group("pony_companions")
+		if service != null and service.enabled:
+			var grip := left.get_float("grip")>.65
+			var use := left.get_float("trigger")>.65
+			var other := right.get_is_active() and right.get_has_tracking_data() and right.get_float("grip")>.65
+			if service.controls.stick(grip,use,other): return
+	set_open(not opened)
 
 func _right_pressed(action: StringName) -> void:
 	if _dream_suspended or not opened or _teleporting != "": return
@@ -96,6 +107,7 @@ func _pointer_pixel() -> Vector2:
 	return pixel if Rect2(Vector2.ZERO, map.size).has_point(pixel) else Vector2(-1, -1)
 
 func _teleport(marker: Dictionary) -> void:
+	if marker.get("kind") == "transport" or str(marker.get("id","")).begins_with("transit:"): return
 	if _dream_suspended or _teleporting != "": return
 	_teleport_generation += 1
 	var generation := _teleport_generation
@@ -103,13 +115,21 @@ func _teleport(marker: Dictionary) -> void:
 	_teleport_error = ""
 	var target := Vector3(marker.position.x, 0, marker.position.y)
 	var raised := WorldLayout.raised_arrival(str(marker.get("id","")))
+	if WorldLayout.region(str(marker.get("id",""))).has("spawn"):
+		var approach := WorldLayout.spawn(str(marker.id))
+		target = Vector3(approach.x, 0, approach.y)
 	var label:=str(marker.get("id",""))
-	var street:=(label.begins_with("cantertown:place:") or label=="horseville:station") and marker.get("landing") is Vector3
+	var street:=(label.begins_with("cantertown:place:") or label in ["horseville:station","horseville:meadow_landing"]) and marker.get("landing") is Vector3
+	# A place or a pony in the sky city: her own street, not a roof above or the land below.
+	if marker.get("sky", false):
+		street = true
 	if street: raised = marker.landing
 	if raised.is_finite(): target = raised
 	var ground: float = raised.y if raised.is_finite() else WorldTerrain.instance.height_at(target)
 	if not is_finite(ground): ground = body.global_position.y
 	var zone := _destination_zone(marker, target)
+	# Other streets hang over the harbour of the sky city.
+	if zone != "" and raised.is_finite() and bool(ZoneManager._defs[zone].get("flight_only", false)): street = true
 	_teleport_zone = zone
 	ZoneManager.prioritize_zone(zone)
 	# Cloudsdale's ground is its platforms, not the heightmap hundreds of metres below.
@@ -123,6 +143,9 @@ func _teleport(marker: Dictionary) -> void:
 		# Observe collision only after physics has seen newly attached destination bodies.
 		if not await SHUTDOWN.physics_frame(self) or not _teleport_current(generation): return
 		if zone != "" and not ZoneManager.is_ready(zone): continue
+		if not raised.is_finite():
+			var surface: float = WorldTerrain.instance.height_at(target)
+			if is_finite(surface): ground = surface if zone == "" else maxf(surface, ZoneManager.zone_origin(zone).y)
 		landing = _landing_point(target, ground, zone, street)
 		if landing.is_finite(): break
 		if not await SHUTDOWN.seconds(self, 0.1) or not _teleport_current(generation): return
@@ -178,6 +201,7 @@ func _destination_zone(marker: Dictionary, target: Vector3) -> String:
 func _landing_point(target: Vector3, ground: float, zone: String, street := false) -> Vector3:
 	var space := body.get_world_3d().direct_space_state
 	var sky := zone != "" and bool(ZoneManager._defs[zone].get("flight_only", false))
+	var ground_mask: int = SKY_WAYS.mask_at(Vector3(target.x, ground, target.z))
 	# A dot can lie in a gap between cloud platforms or directly on another character.
 	for radius in [0.0, 2.0, 4.0, 8.0, 16.0]:
 		for index in (1 if radius == 0.0 else 8):
@@ -185,7 +209,7 @@ func _landing_point(target: Vector3, ground: float, zone: String, street := fals
 			# A high ray would land on the roof of an arcade above the meeting point.
 			var from := Vector3(point.x, ground + (1.8 if street else 1500.0), point.z)
 			var below := ground - (1.2 if street else 100.0)
-			var query := PhysicsRayQueryParameters3D.create(from, Vector3(point.x, below, point.z), 1, [body.get_rid()])
+			var query := PhysicsRayQueryParameters3D.create(from, Vector3(point.x, below, point.z), ground_mask, [body.get_rid()])
 			var hit := space.intersect_ray(query)
 			if hit.is_empty() or hit.collider is CharacterBody3D or hit.normal.y < 0.7: continue
 			if sky and not ZoneManager._loaded[zone].is_ancestor_of(hit.collider): continue
@@ -224,10 +248,18 @@ func set_open(value: bool) -> void:
 func _update_location() -> void:
 	map.set_location(camera.global_position, -camera.global_basis.z)
 	map.update_ponies(camera)
-	var nearest := WorldLayout.nearest(camera.global_position)
 	if _teleporting != "": status.text = "Teleporting to %s: loading …" % _teleporting; return
+	if map.selected_id.begins_with("transit:"):
+		var vehicle: Dictionary = map.selected_marker()
+		if not vehicle.is_empty():
+			status.text = "%s  ·  %s  ·  Board at the stop" % [vehicle.name,vehicle.tracking]
+			return
 	if _teleport_error != "": status.text = _teleport_error; return
-	status.text = "%s  ·  X %.0f  Z %.0f  ·  Cyan = you · Circles = ponies" % [nearest.get("name", "Equestria"), camera.global_position.x, camera.global_position.z]
+	var way: String = map.sky_status(camera.global_position)
+	if not way.is_empty(): status.text = way; return
+	var up: String = preload("res://world/ui/named_map_places.gd").way_up(map.selected_id, camera.global_position)
+	if not up.is_empty(): status.text = "%s  ·  %s" % [str(map.selected_marker().get("name", "")), up]; return
+	status.text = "%s  ·  X %.0f  Z %.0f  ·  Cyan = you · Circles = ponies" % [WorldLayout.place_name(camera.global_position), camera.global_position.x, camera.global_position.z]
 
 func _process(delta: float) -> void:
 	if _dream_suspended: return
@@ -242,7 +274,7 @@ func _process(delta: float) -> void:
 	if absf(zoom_input) > 0.2: map.zoom_at(exp(zoom_input * elapsed * 1.8), map.size * 0.5)
 	map.cursor = _pointer_pixel()
 	map.hovered_id = str(map.marker_at(map.cursor).get("id", "")) if map.cursor.x >= 0 else ""
-	_update_location(); map.queue_redraw()
+	_update_location(); map.refresh()
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _exit_tree() -> void:

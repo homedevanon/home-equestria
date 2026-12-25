@@ -174,6 +174,18 @@ func update_action_target(kind: String, target: Vector3, normal: Vector3 = Vecto
 	_duration = maxf(_duration, _elapsed + .25)
 	return true
 
+## A friend can meet an offered finger. A live hold only extends
+## the plateau, leaving the hand’s usual return time unchanged.
+func offered_tip(side:String)->Vector3:
+	if not is_instance_valid(avatar) or not avatar.has_method("interaction_hand"):return Vector3.INF
+	var view:Dictionary=avatar.interaction_hand(side)
+	return view.get("tip",Vector3.INF)
+
+func show_finger(at:Vector3)->bool:
+	if not _contact_done or not update_action_target("boop",at):return false
+	_duration=maxf(_duration,_elapsed+BOOP_RETURN+.05)
+	return true
+
 ## Held objects can supply their actual grip frame every frame. The opposite
 ## arm supports a book; this does not acquire an item or publish a tracked hand.
 func set_hold_target(side: String, world: Transform3D, kind: String = "hold") -> void:
@@ -213,10 +225,36 @@ func _process(delta: float) -> void:
 # var _marker_avatar: Node3D  -- native property (DesktopAnonNative)
 # var _avatar_has_marker := false  -- native property (DesktopAnonNative)
 
+## Once per drawn frame while carrying. A physics tick sampled
+## before the pony moved is too early for a fast turn or a lift.
+var coat_driver:Node
+
+
+# On spawn, a world change can occur between capturing the posed
+# fingers and moving their markers. Never retain a world displacement
+# as a permanent local finger length. Both frame drivers share this
+# cache. Ordinary frames stop checking once both hands are calibrated.
+var _checked_tips:=false
+
+func _check_fingertips()->void:
+	if not _kind.is_empty() or not is_instance_valid(avatar) or _point_forward.is_empty():return
+	_checked_tips=true
+	for side:String in ["left","right"]:
+		var local:Vector3=_point_tip_local.get(side,Vector3.INF)
+		if local.is_finite() and local.length_squared()>.0004 and local.length_squared()<.0625:continue
+		_point_tip_local.erase(side)
+		_point_forward.erase(side)
+		_checked_tips=false
+
 func advance(delta: float) -> void:
+	if not _checked_tips:_check_fingertips()
+	if coat_driver!=null and is_instance_valid(coat_driver):
+		coat_driver.refresh_palms(self)
 	if FRAME_TRIM:
 		if _native_frame < 0: _native_frame = 1 if _native_frame_allowed() else 0
-		if _native_frame == 1: native_advance_trimmed(delta)
+		# Existing installed native builds add a synthetic pet stroke. The
+		# mouse now owns that motion. Keep native frames for all other poses.
+		if _native_frame == 1 and _kind != "pet": native_advance_trimmed(delta)
 		else: _advance_trimmed(delta)
 		return
 	if not is_instance_valid(camera) or not is_instance_valid(avatar) or not camera.global_transform.is_finite(): return
@@ -308,7 +346,6 @@ func advance(delta: float) -> void:
 					# comes from below her nose. Keep the original fingertip reach and arm lengths.
 					boop_direction = (Vector3(-_normal.x, 0.0, -_normal.z).normalized() + Vector3.UP * BOOP_TILT).normalized()
 					surface = _target - boop_direction * clearance * scale
-				if _kind == "pet": surface += flat_right * sin((_elapsed - .25) * TAU * 2.0) * .045 * contact_amount * scale
 				var variation := Vector3(0, float((_sequence % 3) - 1) * .012, 0)
 				palm = (palm + frame * (active_offset + variation) * scale).lerp(surface, contact_amount)
 				# At extension palm == surface; normalizing their round-off
@@ -340,6 +377,11 @@ func advance(delta: float) -> void:
 						var across := _normal * (1.0 if side == "right" else -1.0)
 						contact_basis = Basis(across, -fingers.cross(across), -fingers)
 					hand_basis = hand_basis.slerp(contact_basis, contact_amount)
+				if _kind == "pet":
+					var flat := preload("res://player/desktop_stroke.gd").palm(_target, _normal, camera.global_basis, side, scale)
+					var settle := smoothstep(.25, .92, contact_amount)
+					palm = palm.lerp(flat.origin, settle)
+					hand_basis = hand_basis.orthonormalized().slerp(flat.basis, settle)
 				grip = 1.0 if _kind in ["punch", "boop"] else .0
 				if _kind == "boop": trigger = 0.0
 			else:
@@ -485,7 +527,6 @@ func _advance_trimmed(delta: float) -> void:
 				if _kind == "boop":
 					boop_direction = (Vector3(-_normal.x, 0.0, -_normal.z).normalized() + Vector3.UP * BOOP_TILT).normalized()
 					surface = _target - boop_direction * clearance * scale
-				if _kind == "pet": surface += flat_right * sin((_elapsed - .25) * TAU * 2.0) * .045 * contact_amount * scale
 				var variation := Vector3(0, float((_sequence % 3) - 1) * .012, 0)
 				palm = (palm + frame * (active_offset + variation) * scale).lerp(surface, contact_amount)
 				var toward: Vector3
@@ -507,6 +548,11 @@ func _advance_trimmed(delta: float) -> void:
 						var across := _normal * (1.0 if side == "right" else -1.0)
 						contact_basis = Basis(across, -fingers.cross(across), -fingers)
 					hand_basis = hand_basis.slerp(contact_basis, contact_amount)
+				if _kind == "pet":
+					var flat := preload("res://player/desktop_stroke.gd").palm(_target, _normal, camera.global_basis, side, scale)
+					var settle := smoothstep(.25, .92, contact_amount)
+					palm = palm.lerp(flat.origin, settle)
+					hand_basis = hand_basis.orthonormalized().slerp(flat.basis, settle)
 				grip = 1.0 if _kind in ["punch", "boop"] else .0
 				if _kind == "boop": trigger = 0.0
 			else:

@@ -142,6 +142,13 @@ func _build() -> void:
 	for quad: MeshInstance3D in [_front, _back]:
 		quad.scale = Vector3(W / OPEN_BOOK.W, 1.0, H / OPEN_BOOK.H)
 		quad.position = Vector3(-W * 0.5, 0, 0)
+		# A loose sheet uses a live, full-colour viewport (also the photo
+		# journal). Reuse the book's geometry, then give each side its
+		# own linear material before the first deferred ink layout.
+		var paper := StandardMaterial3D.new()
+		paper.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		paper.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+		quad.material_override = paper
 		_paper.add_child(quad)
 
 func _show_pages() -> void:
@@ -155,7 +162,6 @@ static func _set_texture(quad: MeshInstance3D, texture: Texture2D) -> void:
 	var material := quad.material_override as StandardMaterial3D
 	material.albedo_texture = texture
 	material.albedo_color = Color.WHITE if texture != null else Color(0.95, 0.93, 0.88)
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 
 func _animate(to: float, done := Callable()) -> void:
 	if _tween != null: _tween.kill()

@@ -20,6 +20,7 @@ uniform float print_layers[32]; // stable UV2 tag -> compact texture array
 uniform vec4 wall_roll = vec4(-1.0); // display layer, scale, shear, offset
 
 #include "res://world/interiors/horseville/house_lean.gdshaderinc"
+#include "res://world/interiors/horseville/weather_thatch.gdshaderinc"
 
 varying flat vec3 tint;
 varying flat float print_id;
@@ -104,4 +105,8 @@ void fragment() {
 	ROUGHNESS = finish.x;
 	SPECULAR = mix(0.13, 0.35, finish.y);
 	METALLIC = 0.21 * finish.y;
+	if (FRONT_FACING && (cottage_weather.x > 0.0 || cottage_weather.y > 0.0) && UV2.x >= 9.0/64.0 && UV2.x < 11.0/64.0 && floor(UV2.y * 32.0) == 15.0) {
+		weather_thatch(ALBEDO, ROUGHNESS, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz,
+			(INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, ink);
+	}
 }

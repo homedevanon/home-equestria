@@ -1,6 +1,7 @@
 extends Node3D
 ## Real Horseville restaurant: an open room, voluntary customer visits and paid counter work.
 const FRONT := preload("res://world/buildings/hayburger/hayburger_front.gd")
+const DINING := preload("res://world/buildings/hayburger/dining_room.gd")
 const ROOM := preload("res://world/buildings/hayburger/hayburger_interior.gd")
 const SHELL := preload("res://world/buildings/hayburger/hayburger_shell.gd")
 const SHIFT := preload("res://world/minigames/hayburger/hayburger_shift.gd")
@@ -67,7 +68,7 @@ func _ready() -> void:
 	if building == null and get_parent() != null:
 		building = get_parent().find_child("burger_joint_01", true, false) as Node3D
 	if building == null: return
-	shell_report = SHELL.prepare(building, street_holes())
+	shell_report = SHELL.prepare(building, street_holes(), side_hole())
 	if not shell_report.get("ok", false):
 		push_warning("Hayburger shell could not open: " + str(shell_report.get("error", "unknown shell")))
 		return
@@ -92,6 +93,9 @@ func _ready() -> void:
 	var threshold: StaticBody3D = preload("res://world/buildings/stair_brush.gd").build({
 		"center_x":0.0, "width":2.3, "back_z":4.9, "landing_z":5.3,
 		"toe_z":6.6, "height":0.0, "toe_y":-0.05})
+	# The doorway belongs to a building but is safe to stand on while waiting.
+	# Mark just its sloped hull so roof recovery cannot interrupt a crossing.
+	threshold.set_meta(&"house_entrance_support", true)
 	threshold.name = "EntryThreshold"; room.add_child(threshold)
 	# The wood FloorSlab ends at z 5.24 (hayburger_interior.gd), level with the landing: the stone
 	# drawn over the planks z-fought in front of the door (thread report 2026-10-31). The visible
@@ -109,8 +113,9 @@ func _ready() -> void:
 	front = FRONT.new(); front.name = "RestaurantDoors"
 	front.building = building; front.report = shell_report
 	building.add_child(front)
+	add_to_group("walk_in_interiors")
 	_room_lights = room.find_children("*", "Light3D", true, false)
-	_room_bounds = room.global_transform * AABB(Vector3(-6.5,0,-5.5),Vector3(13,4,11))
+	_room_bounds = room.global_transform * AABB(Vector3(-8.6,0,-5.5),Vector3(17.2,4,11))
 	_update_environment()
 
 
@@ -119,11 +124,56 @@ func _ready() -> void:
 static func street_holes() -> Array:
 	var holes: Array = []
 	var placement: Transform3D = room_placement()
-	for x: float in ROOM.WINDOW_X:
-		var a: Vector3 = placement * Vector3(x - ROOM.WINDOW_SIZE.x * .5, ROOM.WINDOW_SILL, ROOM.ROOM_SIZE.z * .5)
-		var b: Vector3 = placement * Vector3(x + ROOM.WINDOW_SIZE.x * .5, ROOM.WINDOW_SILL + ROOM.WINDOW_SIZE.y, ROOM.ROOM_SIZE.z * .5)
-		holes.append(Rect2(minf(a.x, b.x), minf(a.y, b.y), absf(b.x - a.x), absf(b.y - a.y)))
+	for x: float in [-DINING.FRONT_X, DINING.FRONT_X]:
+		var a := placement * Vector3(x-DINING.FRONT_HALF,DINING.SILL,5)
+		var b := placement * Vector3(x+DINING.FRONT_HALF,DINING.TOP,5)
+		holes.append(Rect2(minf(a.x,b.x),a.y,absf(b.x-a.x),b.y-a.y))
 	return holes
+
+
+## Side bands have the same Z and Y extents on both sides of the room.
+static func side_hole() -> Rect2:
+	var placement := room_placement()
+	var a := placement * Vector3(0,DINING.SILL,DINING.SIDE_Z-DINING.SIDE_HALF)
+	var b := placement * Vector3(0,DINING.TOP,DINING.SIDE_Z+DINING.SIDE_HALF)
+	return Rect2(minf(a.z,b.z),a.y,absf(b.z-a.z),b.y-a.y)
+
+
+## The door plane alone extends under every building on this side of town.
+## Footprint probes also require the actual walk-in room, including its short sill.
+func contains(point: Vector3) -> bool:
+	if not is_instance_valid(room) or not is_instance_valid(front): return false
+	var at := room.to_local(point)
+	var size: Vector3 = ROOM.ROOM_SIZE
+	return absf(at.x) < DINING.HALF_WIDTH and at.z > -size.z * .5 and at.y > -.2 and at.y < size.y and front.is_inside(point)
+
+
+## An unseated customer waiting for a place elsewhere may step out of
+## the actual bottleneck. The counter, kiosk and seats never qualify.
+func waiting_in_passage(point: Vector3, owner: String) -> bool:
+	if not owner.begins_with("leisure:hayburger:") or not is_instance_valid(room): return false
+	var at := room.to_local(point)
+	return absf(at.x) < 1.35 and absf(at.y) < .45 and at.z > 3.85 and at.z < 7.55
+
+
+func follow_passage() -> Dictionary:
+	if not is_instance_valid(front) or not is_instance_valid(room) or front.doors.size()!=2:return {}
+	var frame:Vector3=room.to_local(building.to_global(front.report.front_door_point))
+	frame.y=0.
+	return {"latch":front.doors[0],"open":business_open,"sill":room.to_global(frame),"out":room.global_basis.z.normalized(),"half_width":1.41}
+
+
+## This single-storey venue can distinguish its floor from a tabletop below the player’s view.
+func follow_floor_y() -> float:
+	return room.global_position.y
+
+
+func follow_slot(point: Vector3, leader: Vector3) -> bool:
+	# Don't lead diners behind the counter or stop a group in the swinging leaves.
+	var at := room.to_local(point)
+	var guest := room.to_local(leader).z > ROOM.COUNTER_Z
+	return at.z < ROOM.ROOM_SIZE.z * .5 - 1.0 and (at.z > ROOM.COUNTER_Z) == guest
+
 
 func setup(host: Node) -> void:
 	if _configured or room == null: return
@@ -148,7 +198,7 @@ func refresh_navigation(service: Node) -> void:
 	if room == null or not is_instance_valid(service): return
 	if not service.has_method("notify_geometry_changed"): return
 	if service.get_meta("hayburger_geometry_applied", false): return
-	var box: AABB = room.global_transform * AABB(Vector3(-6.5, -0.2, -5.5), Vector3(13, 4.2, 12.5))
+	var box: AABB = room.global_transform * AABB(Vector3(-8.6, -0.2, -5.5), Vector3(17.2, 4.2, 12.5))
 	service.notify_geometry_changed(box)
 	service.set_meta("hayburger_geometry_applied", true)
 
@@ -160,7 +210,8 @@ func work_snapshot() -> Dictionary:
 	if customers != null: data["visitors"] = customers.visitor_report()
 	return data
 
-func work_action(action: String) -> bool:
+func work_action(action: String, slot: int = 0) -> bool:
+	if slot < 0 or slot >= SHIFT.GRILL_COUNT: return false
 	if shift == null or (not business_open and action != "quit"): return false
 	if action == "start":
 		if _working: return false
@@ -183,7 +234,7 @@ func work_action(action: String) -> bool:
 		return true
 	if action == "quit":
 		stop_working(); return true
-	return shift.act(action)
+	return shift.act(action, slot)
 
 ## The counter bell's confirmed start: the shift begins and its customer group is brought in.
 func start_confirmed_shift() -> bool:
@@ -496,9 +547,11 @@ func _update_environment() -> void:
 	# can pass either way by day, and only outwards after closing.
 	if is_instance_valid(game) and game.get("mares") is Array:
 		for actor: Node in game.mares:
-			if actor is Node3D: front.offer_passage(actor)
+			if actor is Node3D:
+				if not business_open and contains(actor.global_position): front.keep_exit_open()
+				front.offer_passage(actor)
 	if customers != null and customers.get("_visitors") is Dictionary:
 		for visit: Dictionary in customers._visitors.values():
 			if is_instance_valid(visit.actor):
-				if not business_open and front.is_inside(visit.actor.global_position): front.keep_exit_open()
+				if not business_open and contains(visit.actor.global_position): front.keep_exit_open()
 				front.offer_passage(visit.actor)

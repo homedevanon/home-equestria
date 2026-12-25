@@ -12,7 +12,7 @@ const DATA_DIR := "res://world/terrain/data"
 ## make_half_res_data.gd): the potato tier's `terrain_texel_m` 2.0 loads these instead.
 const HALF_DATA_DIR := "res://world/terrain/data_half"
 const TEXTURES := "res://world/terrain/textures.json"
-const REGION := 1024
+const REGION := WorldBiomeField.REGION
 const TEXELS := 1024
 const FULL_COLLISION_REGIONS := 16
 static var instance: WorldTerrain
@@ -20,6 +20,8 @@ var terrain: Node
 var collision_enabled := true
 var biomes: WorldBiomeField
 var biome_surfaces: BiomeSurfaceStore
+## The game supplies the city. Survey and terrain-only jobs can skip its rooms and occupants.
+var district_script: Script
 ## Cheap revision used by persisted navigation columns. It is captured once when this
 ## WorldTerrain enters the tree: terrain imports take effect on the next world lifecycle.
 var navigation_revision := ""
@@ -32,6 +34,7 @@ var navigation_revision := ""
 const WINDOW_SLACK := 800.0
 const WINDOW_POLL := 0.5
 const PARALLEL_REGION_LOADS := true
+const FLAT_COLOUR := preload("res://world/terrain/flat_colour.gd")
 # Each decoder temporarily holds compressed data and three full-size maps.
 const REGION_LOAD_BATCH := 4
 static var _parallel_loads := PARALLEL_REGION_LOADS and not ("--terrain-regions=serial" in OS.get_cmdline_user_args())
@@ -43,21 +46,39 @@ var _window_center := Vector2i(1 << 20, 1 << 20)
 var _window_poll := 0.0
 ## The last window move, by stage in ms (focus()); empty until the window first moves.
 var window_stats := {}
+var _stream_pages: RefCounted
+var _reads: RefCounted
 signal regions_loaded(locations: Array)
 
+const ORIGINAL_TOWN := preload("res://world/towns/horseville/base_grade/survey.gd")
 const RAIL_GROUND := preload("res://world/express/easement.gd")
 const STREAM_GROUND := preload("res://world/terrain/stream_ground.gd")
 const CANTER_GROUND := preload("res://world/cantertown/ground.gd")
 
 
 ## The single instance, created under `parent` when missing (ZoneManager.setup calls this).
-static func ensure(parent: Node) -> WorldTerrain:
+static func ensure(parent: Node, district: Script = null) -> WorldTerrain:
 	if is_instance_valid(instance) and instance.is_inside_tree():
+		if district != null and instance.district_script == null:
+			instance.district_script = district
+			instance._mount_district()
 		return instance
 	var node := WorldTerrain.new()
+	node.district_script = district
 	node.name = "WorldTerrain"
 	parent.add_child(node)
 	return node
+
+
+func _mount_district() -> void:
+	if district_script == null or has_node("Cantertown") or not has_data(): return
+	var district: Node3D = district_script.new()
+	district.name = "Cantertown"
+	add_child(district)
+
+
+func region_source(loc: Vector2i) -> String:
+	return active_data_dir().path_join(str(_region_files[loc])) if _region_files.has(loc) else ""
 
 
 static func has_data() -> bool:
@@ -105,7 +126,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	instance = self
-	navigation_revision = data_revision() + CANTER_GROUND.revision() + STREAM_GROUND.revision() + RAIL_GROUND.revision()
+	navigation_revision = data_revision() + CANTER_GROUND.revision() + STREAM_GROUND.revision() + RAIL_GROUND.revision() + ORIGINAL_TOWN.revision()
 	# Replacing the town changes walkable geometry even when the heightmap stays.
 	if FileAccess.file_exists("res://world/towns/horseville/layout.json"):
 		navigation_revision += ":town:"+FileAccess.get_md5("res://world/towns/horseville/layout.json")
@@ -116,6 +137,7 @@ func _ready() -> void:
 		var path := "res://world/buildings/barn/" + dependency
 		if FileAccess.file_exists(path): navigation_revision += ":barn:" + FileAccess.get_md5(path)
 	navigation_revision += ":houses:"+FileAccess.get_md5("res://tools/buildings/browser_houses.json")
+	navigation_revision += ":pub:"+FileAccess.get_md5("res://world/buildings/public_house/wayside.scn")+FileAccess.get_md5("res://world/buildings/public_house/public_house.gd")
 	if FileAccess.file_exists("res://world/towns/horseville/stair_approaches.scn"):
 		navigation_revision += ":stairs:"+FileAccess.get_md5("res://world/towns/horseville/stair_approaches.scn")
 	navigation_revision += ":beds:"+FileAccess.get_md5("res://world/buildings/house_interior.gd")
@@ -152,7 +174,7 @@ func _ready() -> void:
 	for dependency:String in ["furniture.gd", "furniture_beds.gd", "furniture_lounge.gd", "furniture_music.gd", "furniture_display.gd", "architecture_ornament.gd", "room_props.gd", "models/room_pack/rd_lamp.scn"]:
 		navigation_revision += ":cloudominium:"+FileAccess.get_md5("res://world/buildings/cloudominium/"+dependency)
 	navigation_revision += ":physical-lamp:"+FileAccess.get_md5("res://world/props/lamps/lamp.gd")
-	navigation_revision += ":wagon:"+FileAccess.get_md5("res://world/buildings/trixie_wagon.gd")
+	navigation_revision += ":wagon:"+FileAccess.get_md5("res://world/buildings/trixie_wagon.gd")+FileAccess.get_md5("res://world/buildings/wagon_visit.gd")
 	navigation_revision += ":zecora-hut:"+FileAccess.get_md5("res://world/buildings/zecora/zecora_hut.gd")+FileAccess.get_md5("res://world/buildings/zecora/assets/shell.glb")
 	for dependency: String in ["cottage.gd", "cottage_home.gd", "geometry.json", "architecture.scn", "shell.res"]:
 		navigation_revision += ":flustershy:" + FileAccess.get_md5("res://world/buildings/flustershy/" + dependency)
@@ -189,6 +211,9 @@ func _ready() -> void:
 	terrain.material.set_shader_param("macro_variation1", Color(0.90, 0.95, 0.86))
 	terrain.material.set_shader_param("macro_variation2", Color(1.0, 0.98, 0.92))
 	preload("res://world/terrain/gaea_material.gd").apply(terrain, _flat_normal_texture)
+	FLAT_COLOUR.wear(terrain)
+	# The ground's look worked out once and kept (2026-12-25).
+	preload("res://world/terrain/ground_store.gd").wear(self, terrain)
 	# The whole island past the loaded terrain, on every tier (2026-11-30).
 	var far_land := preload("res://world/terrain/far_landscape.gd").new()
 	far_land.name = "FarLandscape"; add_child(far_land)
@@ -201,12 +226,14 @@ func _ready() -> void:
 			terrain.data_directory = active_data_dir()
 			var cells: Array = terrain.data.get_region_locations()
 			var mountain := CANTER_GROUND.apply(terrain.data, cells, half_res)
-			var fields := STREAM_GROUND.apply(terrain.data, cells, half_res)
+			var fields := ORIGINAL_TOWN.reduced(terrain.data, cells, half_res)
+			fields |= STREAM_GROUND.apply(terrain.data, cells, half_res)
 			fields |= RAIL_GROUND.apply(terrain.data, cells, half_res)
 			if mountain > 0 or fields & 1: terrain.data.update_maps(0, false, false)
 			if fields & 2: terrain.data.update_maps(1, false, false)
 			print("[terrain] world terrain: %d regions%s" % [terrain.data.get_region_count(), " (half-res)" if half_res else ""])
-	biome_surfaces = preload("res://world/biomes/surface_store.gd").new(terrain)
+			FLAT_COLOUR.drop(terrain)
+	biome_surfaces = preload("res://world/biomes/surface_store.gd").new(terrain, region_source)
 	if not half_res: biome_surfaces.load_saved()  # baked into the half-res regions
 	var vegetation_color: Node=load("res://world/foliage/vegetation_color_field.gd").new()
 	vegetation_color.name="VegetationColor";add_child(vegetation_color);vegetation_color.bind(self)
@@ -232,10 +259,7 @@ func _ready() -> void:
 	else:
 		terrain.collision_mode = 1  # DYNAMIC_GAME
 	# Mount the district before the first foliage and navigation queries.
-	if has_data():
-		var district := preload("res://world/cantertown/district.gd").new()
-		district.name = "Cantertown"
-		add_child(district)
+	_mount_district()
 	if not headless and not ("--biome-foliage-off" in preload("res://world/dev_tools.gd").user_args()):
 		var foliage := preload("res://world/foliage/biome_foliage.gd").new()
 		foliage.name = "BiomeFoliage"; add_child(foliage)
@@ -275,7 +299,15 @@ func _tier_window(preset_index: int = -1) -> float:
 		var names: Array = quality.PRESET_NAMES
 		var stored := names.find(str(settings.get_value("video/quality")))
 		if stored >= 0: index = stored
-	return float(quality.CONFIG[index].get("terrain_window_m", 0.0))
+	return shared_window(float(quality.CONFIG[index].get("terrain_window_m", 0.0)),OS.get_cmdline_user_args())
+
+
+## Share memory with local speech without changing the saved tier. Keep
+## a shorter reach when a low-memory preset already asks for one. Explicit
+## terrain windows take precedence above. FarLandscape covers the rest.
+static func shared_window(metres:float,args:PackedStringArray)->float:
+	if not "--shared-vram" in args:return metres
+	return minf(metres,3200.) if metres>0. else 3200.
 
 
 static func _forced_window() -> float:
@@ -291,6 +323,8 @@ func _apply_window(preset: int) -> void:
 	if is_equal_approx(wanted, window_m): return
 	window_m = wanted
 	_window_center = Vector2i(1 << 20, 1 << 20)
+	if _reads != null: _reads.stop()
+	if _stream_pages != null: _stream_pages.invalidate()
 	if window_m <= 0.0 and terrain.data != null:
 		var missing: Array = []
 		for loc in _region_files:
@@ -298,10 +332,12 @@ func _apply_window(preset: int) -> void:
 		if not missing.is_empty():
 			_load_regions(missing)
 			CANTER_GROUND.apply(terrain.data,missing,half_res)
+			ORIGINAL_TOWN.reduced(terrain.data, missing, half_res)
 			STREAM_GROUND.apply(terrain.data, missing, half_res)
 			RAIL_GROUND.apply(terrain.data, missing, half_res)
 			terrain.data.update_maps(); _apply_overlays(missing); regions_loaded.emit(missing)
 		print("[terrain] whole world resident: %d regions" % terrain.data.get_region_count())
+		FLAT_COLOUR.drop(terrain)
 	_window_poll = 0.0
 
 
@@ -312,7 +348,11 @@ func _process(delta: float) -> void:
 	_window_poll = WINDOW_POLL
 	var manager := get_node_or_null("/root/ZoneManager")
 	var anchor: Node3D = manager.anchor if manager != null and "anchor" in manager else null
-	if is_instance_valid(anchor) and anchor.is_inside_tree(): focus(anchor.global_position)
+	if is_instance_valid(anchor) and anchor.is_inside_tree():
+		var here:=anchor.global_position
+		focus(here)
+		if _reads!=null and terrain.data!=null:
+			_reads.predict(Vector2(here.x,here.z),_window_center,float(REGION),window_m,active_data_dir(),_region_files,terrain.data)
 
 
 ## Loads the regions within the window around `pos` and drops the ones beyond it plus the
@@ -323,10 +363,18 @@ func focus(pos: Vector3) -> void:
 	var center := Vector2i(floori(pos.x / float(REGION)), floori(pos.z / float(REGION)))
 	if center == _window_center: return
 	_window_center = center
+	if _stream_pages == null and _reads == null and DisplayServer.get_name()!="headless":
+		var flags:=OS.get_cmdline_user_args()
+		var desktop:=OS.get_name()=="Linux" and not get_viewport().use_xr and RenderingServer.get_rendering_device()!=null
+		if (desktop or "--terrain-stream" in flags) and not "--terrain-stream=off" in flags:
+			if not "--terrain-upload=all" in flags:_stream_pages=preload("res://world/terrain/window_textures.gd").new()
+			if _parallel_loads and not "--terrain-prefetch=off" in flags:_reads=preload("res://world/terrain/region_reads.gd").new()
 	var at := Vector2(pos.x, pos.z)
 	var removed := 0
 	var t0 := Time.get_ticks_usec()
-	for loc in terrain.data.get_region_locations():
+	# remove_regionl mutates the plugin's shared array. Iterate a snapshot so
+	# two adjacent evictions cannot strand a tile or depend on texture order.
+	for loc in terrain.data.get_region_locations().duplicate():
 		if _region_distance(loc, at) > window_m + WINDOW_SLACK:
 			terrain.data.remove_regionl(loc, false); removed += 1
 			_forget(loc)
@@ -338,17 +386,37 @@ func focus(pos: Vector3) -> void:
 		if _region_distance(loc, at) <= window_m and not resident.has(loc):
 			added.append(loc)
 	if added.is_empty() and removed == 0: return
-	_load_regions(added)
-	CANTER_GROUND.apply(terrain.data,added,half_res)
-	STREAM_GROUND.apply(terrain.data, added, half_res)
-	RAIL_GROUND.apply(terrain.data, added, half_res)
+	var read_begin:=Time.get_ticks_usec()
+	var prepared:Dictionary={}
+	_load_regions(added,prepared)
+	var read_end:=Time.get_ticks_usec()
+	# Markers introduced by the authored stamps are consumed by this same
+	# upload. Preserve any edit another owner was already holding.
+	var stamped:Array=[]
+	var pending:Array=[]
+	for loc:Vector2i in added:
+		var loaded:Object=terrain.data.get_region(loc)
+		if _stream_pages!=null and loaded!=null and not loaded.is_edited():stamped.append(loaded)
+		if loaded!=null and prepared.get(loc)==loaded.get_instance_id():continue
+		pending.append(loc)
+	ORIGINAL_TOWN.reduced(terrain.data,added,half_res)
+	CANTER_GROUND.apply(terrain.data,pending,half_res)
+	STREAM_GROUND.apply(terrain.data,pending,half_res)
+	RAIL_GROUND.apply(terrain.data,pending,half_res)
+	for region:Object in stamped:
+		if region.is_edited():region.set_edited(false)
 	var t1 := Time.get_ticks_usec()
 	# Deleted regions keep their CPU maps for the editor's save path; the game never saves.
 	var all: Dictionary = terrain.data.get_regions_all()
 	for loc in all.keys():
 		var region: Object = all[loc]
 		if region != null and region.has_method("is_deleted") and region.is_deleted(): all.erase(loc)
-	terrain.data.update_maps()
+	var plain := FLAT_COLOUR.share(terrain, added)
+	if FLAT_COLOUR.small and not plain and _stream_pages != null: _stream_pages.invalidate()
+	if _stream_pages!=null:
+		_stream_pages.publish(terrain.data)
+	else: terrain.data.update_maps()
+	FLAT_COLOUR.shrink(terrain, plain)
 	var t2 := Time.get_ticks_usec()
 	if not added.is_empty(): _apply_overlays(added)
 	var t3 := Time.get_ticks_usec()
@@ -359,16 +427,19 @@ func focus(pos: Vector3) -> void:
 	regions_loaded.emit(added)
 	# Lane memory 2026-11-21: what one window move costs, by stage (read by fixtures).
 	window_stats = {"moves": int(window_stats.get("moves", 0)) + 1, "added": added.size(), "removed": removed,
+		"read_ms":(read_end-read_begin)*.001,"stamps_ms":(t1-read_end)*.001,
+		"prepared":added.size()-pending.size(),"cells_added":added.duplicate(), "stream": _stream_pages.stats if _stream_pages!=null else {},
+		"hits": _reads.hits if _reads!=null else 0, "reads": _reads.scheduled if _reads!=null else 0,
 		"regions": terrain.data.get_region_count(), "load_ms": (t1 - t0) / 1000.0, "update_maps_ms": (t2 - t1) / 1000.0,
 		"overlays_ms": (t3 - t2) / 1000.0, "collision_ms": (t4 - t3) / 1000.0, "signal_ms": (Time.get_ticks_usec() - t4) / 1000.0}
 
 
 ## Decode independent resources on the pool. Terrain3D owns installation, in
 ## the same region order as its synchronous load_region() path.
-func _load_regions(locations: Array) -> void:
+func _load_regions(locations: Array,prepared:Dictionary={}) -> void:
 	var folder := active_data_dir()
 	if locations.is_empty(): return
-	if not _parallel_loads or locations.size() == 1:
+	if not _parallel_loads or (locations.size() == 1 and (_reads == null or _region_version < 0.)):
 		for loc: Vector2i in locations: terrain.data.load_region(loc, folder, false)
 		return
 	var first := 0
@@ -384,10 +455,13 @@ func _load_regions(locations: Array) -> void:
 		var paths := PackedStringArray()
 		var decoded: Array[Resource] = []
 		decoded.resize(count)
+		var cold:=0
 		for i in count:
 			paths.append(folder.path_join(_region_files[locations[start + i]]))
+			if _reads!=null:decoded[i]=_reads.take(paths[i],prepared)
+			if decoded[i]==null:cold+=1
 		var job := -1
-		if count > 1:
+		if cold > 0 and count > 1:
 			job = WorkerThreadPool.add_group_task(_decode_region.bind(paths, decoded, 1), count - 1, -1, true, "Terrain region load")
 		_decode_region(0, paths, decoded, 0)
 		if job >= 0: WorkerThreadPool.wait_for_group_task_completion(job)
@@ -405,6 +479,7 @@ func _load_regions(locations: Array) -> void:
 
 static func _decode_region(index: int, paths: PackedStringArray, decoded: Array[Resource], offset: int) -> void:
 	var i := index + offset
+	if decoded[i]!=null:return
 	decoded[i] = ResourceLoader.load(paths[i], "Terrain3DRegion", ResourceLoader.CACHE_MODE_IGNORE)
 
 
@@ -469,6 +544,7 @@ static func _scan_regions(dir: String = DATA_DIR) -> Dictionary:
 
 
 func _exit_tree() -> void:
+	if _reads!=null:_reads.stop()
 	if instance == self:
 		instance = null
 

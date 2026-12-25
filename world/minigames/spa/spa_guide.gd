@@ -21,6 +21,7 @@ var step := ""
 var _seen := {}
 var _check := 0.0
 var _paid_left := 0.0
+var _welcome_left := 8.0
 var _arrow: Node3D
 var _panel: Node3D
 var _panel_title: Label3D
@@ -77,11 +78,17 @@ func _camera() -> Camera3D:
 func _current() -> Array:
 	var camera := _camera()
 	var venue: Node3D = spa.get("_venue") as Node3D
-	if camera == null or not is_instance_valid(venue) or not venue.is_inside(camera.global_position): return ["", Vector3.INF]
+	if camera == null or not is_instance_valid(venue) or not venue.is_inside(camera.global_position):
+		_welcome_left = 8.
+		return ["", Vector3.INF]
 	if _paid_left > 0.0: return ["paid", Vector3.INF]
 	# Walk-ins soaking on their own (day plans) are not Anon's clients: the bell is still the start.
 	if not _seen.has("welcome") and spa.is_open_now() and spa.anon_clients().is_empty() and hands.bell_node != null:
-		return ["welcome", hands._bell_top() + Vector3.UP * 0.12]
+		var target:Vector3=hands._bell_top()
+		# Let people use the shop without volunteering for a shift.
+		# Point at the bell again to bring back the first hint.
+		if _welcome_left>0. or (camera.global_position.distance_squared_to(target)<6.25 and -camera.global_basis.z.dot(camera.global_position.direction_to(target))>.965):
+			return ["welcome", target + Vector3.UP * 0.12]
 	var filing: Array = spa.filing_targets(Vector3.INF)
 	if not filing.is_empty():
 		var holding: bool = hands.held_file("desktop" if not _xr() else "left") != null or (_xr() and hands.held_file("right") != null)
@@ -118,7 +125,7 @@ func _text(id: String) -> String:
 	var xr := _xr()
 	match id:
 		"welcome":
-			return "Ring the bell on the counter to open (09:00-19:00). Up to three ponies come in for hoof care." \
+			return "Ring the bell to offer hoof care to up to three clients." \
 				+ ("" if xr else " Look at the bell and click.")
 		"pick_file":
 			return "Pick up the hoof file" + (" with GRIP." if xr else " with E.") \
@@ -147,6 +154,7 @@ func _process(delta: float) -> void:
 	if _paid_left > 0.0:
 		_paid_left -= delta
 		if _paid_left <= 0.0: _finish("paid")
+	if step=="welcome": _welcome_left=maxf(0.,_welcome_left-delta)
 	_check -= delta
 	var target := Vector3.INF
 	if _check <= 0.0:

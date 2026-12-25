@@ -18,6 +18,18 @@ const DIRECTIONS := [Vector2i(-1,0),Vector2i(1,0),Vector2i(0,-1),Vector2i(0,1),
 var chunks: Dictionary = {}
 var _snapshot_frame := -1
 var _snapshot_data := {}
+## Perf 2026-12-24: one chunk that appears, changes or leaves is told with touch(c). The next snapshot is then the
+## last one copied, with those chunks looked at again; `unsynced` is the same list for the native copy
+## (walk_grid_service.gd _sync_native). Both walked all 2236 chunks of Horseville for each chunk that was loaded.
+## Setting _snapshot_frame = -1 still means "look at every chunk again".
+const PATCHED := -2
+var _touched := {}
+var unsynced := {}
+var unsynced_all := true
+
+func touch(c: Vector2i) -> void:
+	_touched[c] = true
+	if _snapshot_frame != -1: _snapshot_frame = PATCHED
 
 static func column(point: Vector3) -> Vector2i:
 	return Vector2i(floori(point.x/CELL),floori(point.z/CELL))
@@ -34,8 +46,19 @@ static func slot_of(key: Vector3i) -> int:
 func snapshot() -> Dictionary:
 	if _snapshot_frame >= 0: return _snapshot_data
 	var out := {}
-	for c in chunks:
-		if chunks[c].state == WalkChunk.State.READY: out[c] = chunks[c].view()
+	if _snapshot_frame == PATCHED:
+		# A copy: a worker may still read the last one, and its identity says which ground a check used.
+		out = _snapshot_data.duplicate()
+		for c: Vector2i in _touched:
+			var chunk: WalkChunk = chunks.get(c)
+			if chunk != null and chunk.state == WalkChunk.State.READY: out[c] = chunk.view()
+			else: out.erase(c)
+			unsynced[c] = true
+	else:
+		unsynced_all = true
+		for c in chunks:
+			if chunks[c].state == WalkChunk.State.READY: out[c] = chunks[c].view()
+	_touched.clear()
 	_snapshot_frame = Engine.get_physics_frames()
 	_snapshot_data = out
 	return out
@@ -87,6 +110,21 @@ static func allowed(s: Dictionary, p: Dictionary) -> bool:
 	return not s.is_empty() and not (s.flags & (NO_CLEARANCE|PAINT_BLOCK)) \
 		and s.slope <= p.slope and s.clearance + .001 >= p.clearance \
 		and (s.water <= p.wade + .001 or p.swim)
+
+## Terrain collision follows the camera. Beyond it, a probe can hit the
+## *buried* lower end of a stair or a foundation instead of the street.
+## A real lower passage (even one this profile cannot use), water or
+## unknown map data must never be promoted to the upper level.
+static func dry_cover(data:Dictionary, at:Vector3, hit_y:float, land_y:float, body:Resource)->bool:
+	var depth:=land_y-hit_y
+	if not is_finite(depth) or depth<=.012 or depth>=minf(body.clearance,1.05):return false
+	var c:=column(at)
+	var upper:=sample(data,Vector3i(c.x,0,c.y))
+	if upper.is_empty() or absf(upper.height-land_y)>.052 or upper.water>.001 or upper.flags&(WATER|ROOF|EDGE):return false
+	var lower:=sample(data,Vector3i(c.x,1,c.y))
+	if not lower.is_empty() and (lower.clearance+.001>=body.clearance or lower.water>.001 or lower.flags&WATER):return false
+	return allowed(upper,profile(body))
+
 
 static func connected(a: Dictionary, b: Dictionary, distance: float, p: Dictionary) -> bool:
 	if not allowed(a,p) or not allowed(b,p): return false

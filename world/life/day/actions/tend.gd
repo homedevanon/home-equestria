@@ -45,7 +45,7 @@ func _begin(ctx: Dictionary, spot: Dictionary) -> bool:
 	if not str(nav.reserved_by).is_empty() or _interrupted(ctx): return false
 	# The measured point can sit just inside kit or house collision: use the nearest walkable
 	# cell within this handler's tolerance (real town run 2026-10-13), never farther.
-	if nav.has_method("command_support"):
+	if _snap_radius()>0.0 and nav.has_method("command_support"):
 		var walkable: Vector3 = nav.command_support(approach)
 		if walkable.is_finite() and Vector2(walkable.x - approach.x, walkable.z - approach.z).length() <= _snap_radius():
 			spot = spot.duplicate()

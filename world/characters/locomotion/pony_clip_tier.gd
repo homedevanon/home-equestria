@@ -36,6 +36,10 @@ static func enter(pony: Node) -> void:
 	var hero_gait: String = step_timing.gait
 	pony._clip_enter_phase = step_timing.gallop_phase if hero_gait == "gallop" else step_timing.phases[0]
 	pony._clip_gait = hero_gait if hero_gait != "trot" else trot_band(pony.profile, "", pony.actual_speed)
+	if "travel" in pony and not pony.travel.gait.is_empty():
+		pony._clip_gait = pony.travel.gait
+		pony._clip_enter_phase = pony.travel.phase
+		pony.travel.reset()
 	# The head keeps its look: the live head layer starts from the secondary's current angles.
 	var secondary: RefCounted = pony.secondary
 	var head := PackedVector3Array([secondary.head_angles, secondary.gaze_angles, secondary._neck_gaze])
@@ -86,6 +90,116 @@ static func enter(pony: Node) -> void:
 	var handoff: String = pony.HANDOFF
 	animation.play(handoff if animation.has_animation(handoff) else pony._baked_name(BAKED_GAITS.STAND))
 	animation.advance(0.0)
+
+
+## A long FAR stride can end above (or below) the usual hip-height probe
+## even on a legal continuous ramp. Retry *only* a refused step. Follow
+## measured support across short sections. Both the surface normals and
+## the height differences must describe the same climb, with a clear
+## passage for the chest. A separate landing across a drop is insufficient.
+static func _grade(p:CharacterBody3D)->bool:
+	var reach:float=p._clip_ahead_reach
+	var dir:Vector3=p._clip_ahead_dir
+	var body:Resource=p.profile
+	if not is_finite(reach) or reach<.3 or reach>2.3 or not dir.is_normalized() or absf(dir.y)>.01:return false
+	if p._clip_wanted<=.01 or not p.grounded() or p._held or p.has_meta("seated") or is_instance_valid(p.moving_support) or p.get_meta("loft_route",false):return false
+	var here:=p.global_position
+	var probe:Dictionary=p._probe(here,p._clip_floor_rise())
+	if probe.is_empty():return false
+	var origin:Vector3=probe.position
+	if absf(origin.y-here.y)>body.hip_height*.55:return false
+	var normal:Vector3=probe.normal
+	var slope:float=-normal.dot(dir)/normal.y
+	var cap:=tan(deg_to_rad(body.max_slope_degrees))
+	var count:=ceili(reach/.188)
+	var step:=reach/count
+	var prior:=origin
+	for i in range(1,count+1):
+		var ahead:=origin+dir*(step*i)
+		ahead.y=prior.y
+		var hit:Dictionary=p._probe(ahead)
+		if hit.is_empty():return false
+		var point:Vector3=hit.position
+		normal=hit.normal
+		var next:float=-normal.dot(dir)/normal.y
+		var rise:=point.y-prior.y
+		if absf(rise)>cap*step+.002 or rise<minf(slope,next)*step-.008 or rise>maxf(slope,next)*step+.008:return false
+		slope=next
+		prior=point
+	var grade:=(prior.y-origin.y)/reach
+	if absf(grade)<.18:return false
+	var chest:Vector3=Vector3.UP*body.hip_height*.67
+	var sweep:=PhysicsRayQueryParameters3D.create(origin+chest,prior+chest,p.floor_mask,[p.get_rid()])
+	if not p.get_world_3d().direct_space_state.intersect_ray(sweep).is_empty():return false
+	p._clip_floor=origin.y
+	p._clip_floor_at=here
+	p._clip_floor_from_ray=true
+	p._clip_pitch_target=clampf(atan(grade)*(-1. if p.backing else 1.),-.4,.4)
+	p._clip_floor_keep=0
+	p._clip_probe_logic=1
+	p._clip_blocked=false
+	# The failed lookahead cleared speed. Carry the already-observed walking
+	# speed only. Acceleration from rest still belongs to the motor.
+	p._command_speed=minf(p._clip_wanted,p.actual_speed)
+	if p._nav_motion_live():p.nav_refusal=p.NAV_REFUSAL_NONE
+	return true
+
+
+## Keep the existing root settle and slope interpolation. Only correct
+## a fresh, provably buried probe. A ramp above ground still wins.
+static func check_terrain(p:CharacterBody3D)->void:
+	if p._clip_blocked and _grade(p):return
+	var land:=WorldTerrain.instance
+	if not is_instance_valid(land) or not p._crowd is PonyCrowd:return
+	if p.has_meta("seated") or p.get_meta("loft_route",false) or is_instance_valid(p.moving_support) or p._held or not p.grounded():return
+	var body:Resource=p.profile
+	var crowd:PonyCrowd=p._crowd
+	if p._clip_probe_logic==3 and p._clip_floor_keep==0 and is_finite(p._clip_floor):
+		var at:Vector3=p._clip_floor_at
+		var height:=land.height_at(at)
+		if height>p._clip_floor+.012 and crowd.covered_floor(at,p._clip_floor,height,body):
+			p._clip_floor=height
+			var n:=land.normal_at(at)
+			p._clip_pitch_target=clampf(atan2(n.dot(p.global_basis.z.normalized()),n.y),-.4,.4)
+		# A restored actor may start below the street. A terrain ray
+		# can hit the true street height even after a previous probe
+		# needed the grid. Ease both cases until the feet have settled.
+		# Never choose terrain over a known deck, tunnel or house floor.
+		if p._clip_floor>at.y+.079 and absf(height-p._clip_floor)<.012:
+			p._clip_floor=at.y+.079
+			p._ground_settling=true
+			p._idle_exit()
+			if p.sim_tier==p.SimTier.FAR:
+				p.set_far_beat(p.far_logic_divisor,p.far_tick_divisor,1)
+				p._clock_wake()
+			p._clip_probe_logic=1
+			p._clip_floor_from_ray=false
+		# On a slope, a deep FAR beat can extrapolate the last pitch
+		# a metre past the foot of the ramp. Renew at the next logic
+		# beat and cap the projected fall at confirmed dry ground.
+		var descent:float=(-1. if p.backing else 1.)*tan(p._clip_pitch_target)
+		var speed:float=maxf(p.actual_speed,p._clip_wanted)
+		if descent<-.026 and speed>.03 and is_finite(height):
+			var span:=maxf(.20,(float(p.logic_divisor())/Engine.physics_ticks_per_second)*speed*1.23)
+			var ahead:Vector3=at+p.global_basis.z.normalized()*(span if p.backing else -span)
+			var top:=land.height_at(ahead)
+			var projected:float=p._clip_floor+span*descent
+			if is_finite(top) and top>projected+.012 and top<=p._clip_floor+.06 and crowd.covered_floor(ahead,projected,top,body):
+				p._clip_pitch_target=atan2(minf(0.,top-p._clip_floor),span)*(-1. if p.backing else 1.)
+			p._clip_probe_logic=1
+	if not p._clip_blocked or p._clip_ahead_reach<=0.:return
+	# Reconsider only a specific refused step with the same slope and
+	# step tests and a solid mapped path. No guessed crossing over a gap.
+	var here:=p.global_position
+	var point:Vector3=here+p._clip_ahead_dir*p._clip_ahead_reach
+	var y:=land.height_at(point)
+	if not is_finite(y) or absf(y-here.y)>maxf(body.step_height,p._clip_ahead_reach*tan(deg_to_rad(body.max_slope_degrees))):return
+	var hit:Dictionary=p._probe(point,p._clip_floor_rise())
+	if hit.is_empty() or not crowd.covered_floor(point,hit.position.y,y,body):return
+	point.y=y
+	if not crowd._service.steering_segment_clear(here,point,body):return
+	p._clip_blocked=false
+	if p._nav_motion_live():p.nav_refusal=p.NAV_REFUSAL_NONE
 
 
 ## Thread fix "sunk" (2026-11-19, docs/THREAD_FIX_SUNK_2026_11_19.md): the terrain has collision
@@ -224,6 +338,7 @@ static func leave(pony: Node) -> void:
 	pony._stop_elapsed = 0.0
 	pony.state = pony.Motion.MOVING if clip_moving else pony.Motion.STANDING
 	pony.step_timing.reset(clip_phase)
+	if "travel" in pony: pony.travel.resume(pony._clip_gait if clip_moving else "")
 	pony.phase = clip_phase
 	var posture: RefCounted = pony.posture
 	if posture != null and posture.active():
@@ -462,6 +577,7 @@ static func posture_clip(posture: RefCounted, style: String) -> Dictionary:
 	var choice := {"clip": "", "time": posture.source_time, "speed": 1.0, "blend": 0.18, "hold": false, "exact": true}
 	var sleep_pose: String = posture.sleep_pose_name(posture._sleep_style) if posture._sleep_style != "" else ""
 	var sleep_seconds: float = posture.SLEEP_SECONDS.get(posture._sleep_style, 1.3)
+	if posture.seat.crowd_clip(choice): return choice
 	match posture.phase:
 		"enter", "reverse":
 			choice.clip = posture.kind

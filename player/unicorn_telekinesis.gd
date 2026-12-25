@@ -16,6 +16,13 @@ var rig: Node3D
 var target: Node3D
 var distance := 2.0
 var _hold := HOLD.new()
+var _spells:=preload("res://player/magic_hands/horn_spells.gd").new()
+
+func _ready() -> void:
+	add_to_group("player_spell_source")
+
+func cast_spell(key: String) -> String:
+	return _spells.cast(self,key)
 
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
@@ -44,6 +51,11 @@ func _lift() -> void:
 		return
 	var thing: Object = hit.collider
 	var liftable: Node3D = HOLD.liftable(thing, form.get("avatar"))
+	# Never take a display, vault, shelf copy or owned checkout around
+	# the inventory router. G and speech are raw physical lifts only.
+	if liftable is RigidBody3D:
+		if liftable.has_meta("token") or liftable.is_in_group("shop_items") or liftable.get_meta("for_sale",false) or liftable.get_meta("food_for_sale",false):return
+		if liftable.has_meta("item_id") and not liftable.is_in_group("world_food"):return
 	if liftable == null:
 		print("[magic] %s will not lift" % (thing as Node).name if thing is Node else "[magic] that will not lift")
 		return
@@ -53,6 +65,7 @@ func _lift() -> void:
 	print("[magic] lifting ", target.name)
 
 func _physics_process(_delta: float) -> void:
+	if _hold.stale(): _release(false);return
 	if target == null: return
 	if not is_instance_valid(target) or not is_instance_valid(rig):
 		_release(false)
@@ -72,4 +85,5 @@ func _release(throw: bool) -> void:
 	target = null
 
 func _exit_tree() -> void:
-	if target != null: _release(false)
+	_spells.stop()
+	if target != null or _hold.stale(): _release(false)

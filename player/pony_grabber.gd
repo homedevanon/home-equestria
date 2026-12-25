@@ -1,8 +1,8 @@
 extends Node
 ## Lets the player's hands pick the locomotion mare up.
 ##
-## Squeeze the grip with a hand near one of her chest grips and that hand
-## latches to the grip point: the mare's carry solver is told to follow the
+## Close a fist near her coat to latch to that moving surface. Chest
+## grips remain available on rigs without a coat. Her carry solver follows the
 ## hand, and the visible Anon hand is parked on her instead of on the
 ## controller, so the pickup reads as one contact instead of two things
 ## floating near each other. Both hands can hold her; letting go of one keeps
@@ -11,7 +11,7 @@ extends Node
 ## Grip input comes from the XRController3D nodes (real controllers and the
 ## desktop simulator alike); tests drive it through set_grip_input().
 
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 const SIDES := ["left", "right"]
 ## Either hand takes whichever chest grip is nearest, front or behind
 ## (dev, headset round 5: "grab her left with my right and be normal about it").
@@ -58,6 +58,7 @@ var _throw_previous: Dictionary = {}
 ## Print why a squeezed grip did not take (once a second per side).
 @export var debug_log := false
 var _debug_timer := 0.0
+var coat_hands:=preload("res://player/tracked_grip.gd").new()
 var hoof_grabber:=preload("res://player/pony_hoof_grabber.gd").new()
 
 
@@ -160,8 +161,6 @@ func _physics_step(_delta: float) -> void:
 		return
 	if pony == null or not is_instance_valid(pony):
 		pony = ponies[0]
-	if not (_holding.left or _holding.right):
-		_retarget()
 	hoof_grabber.process(_delta)
 	var head: Vector3 = _camera.global_position if _camera else Vector3.ZERO
 	var any_held: bool = _holding.left or _holding.right
@@ -171,10 +170,19 @@ func _physics_step(_delta: float) -> void:
 		if _holding[side] and (held_pony(side) == null or not is_instance_valid(hand)):
 			_release(side)
 		if not is_instance_valid(hand): continue
-		if not _holding[side]: _retarget(side)
+		if not hand.global_transform.is_finite() or (_holding[side] and coat_hands.holds.has(side) and not _palm_tracked(side)):
+			if _holding[side] and held_pony(side)!=null:let_go(held_pony(side))
+			continue
+		# Whose grip is nearest matters to a closed fist alone. For open hands every pony of the town
+		# was asked for it three times a step.
+		if not _holding[side] and _grip_pressed(side): _retarget(side)
 		if hoof_grabber.is_holding(side) or (is_instance_valid(cuddle_input) and cuddle_input.holding(side)):continue
 		_sample_throw(side, _delta)
-		var raw: Vector3 = hand.global_position - Vector3.UP * _sag
+		var track:Node3D=_controllers.get(side)
+		var palm:=hand.global_position
+		if is_instance_valid(track) and coat_hands.holds.has(side) and track.global_transform.is_finite():
+			palm=track.global_position
+		var raw: Vector3 = palm - Vector3.UP * _sag
 		var prev: Vector3 = _carried[side]
 		_carried[side] = raw if not prev.is_finite() or not _holding[side] else prev.lerp(raw, 1.0 - exp(-_delta / sag_lag))
 		var pressed := _grip_pressed(side)
@@ -195,21 +203,23 @@ func _physics_step(_delta: float) -> void:
 	var count := int(_holding.left) + int(_holding.right)
 	if count == 2 and held_pony("left") == held_pony("right"):
 		pony = held_pony("left")
-		for side in SIDES:
-			pony.update_hand_grab(_grip_of[side], _carried[side], head)
-		var left_side: String = "left" if _grip_of.left == "left_chest" else "right"
-		var right_side: String = "right" if left_side == "left" else "left"
-		# Her left grip sits on her -X; the vector right-grip -> left-grip is -X.
-		var across: Vector3 = (_hands[left_side] as Node3D).global_position - (_hands[right_side] as Node3D).global_position
-		across.y = 0.0
-		if across.length() > 0.05:
-			var right_axis := -across.normalized()
-			var forward := Vector3(right_axis.z, 0.0, -right_axis.x)
-			pony.set_hold_yaw(atan2(-forward.x, -forward.z))
+		if not coat_hands.steer(self,"left",head,_delta):
+			for side in SIDES:
+				pony.update_hand_grab(_grip_of[side], _carried[side], head)
+			var left_side: String = "left" if _grip_of.left == "left_chest" else "right"
+			var right_side: String = "right" if left_side == "left" else "left"
+			# Her left grip sits on her -X; the vector right-grip -> left-grip is -X.
+			var across: Vector3 = (_hands[left_side] as Node3D).global_position - (_hands[right_side] as Node3D).global_position
+			across.y = 0.0
+			if across.length() > 0.05:
+				var right_axis := -across.normalized()
+				var forward := Vector3(right_axis.z, 0.0, -right_axis.x)
+				pony.set_hold_yaw(atan2(-forward.x, -forward.z))
 	else:
 		for side: String in SIDES:
 			var actor: Node = held_pony(side)
 			if actor == null: continue
+			if coat_hands.steer(self,side,head,_delta):continue
 			actor.update_grab(_carried[side], head)
 			actor.set_hold_yaw(float(_pony_yaws[side]) + angle_difference(_hand_yaw0[side], _hand_yaw(side)))
 	# Park the visible hands on her grips while holding.
@@ -220,8 +230,9 @@ func _physics_step(_delta: float) -> void:
 			elif hoof_grabber.is_holding(side):
 				_anon.set_hand_override(side,Transform3D((_hands[side] as Node3D).global_basis,hoof_grabber.transform(side).origin))
 			elif _holding[side]:
-				var grip: Transform3D = held_pony(side).get_grip_transform(_grip_of[side])
-				_anon.set_hand_override(side, Transform3D((_hands[side] as Node3D).global_basis, grip.origin))
+				var at:=coat_hands.mark(self,side)
+				var palm:=_hands[side] as Node3D
+				_anon.set_hand_override(side,Transform3D(palm.global_basis,at) if at.is_finite() and palm.global_transform.is_finite() else null)
 			elif is_instance_valid(_hands[side]) and _hands[side].has_meta("balloon_control"):
 				var controls:Node=_hands[side].get_meta("balloon_control") as Node
 				_anon.set_hand_override(side,controls.grip_transform(side) if is_instance_valid(controls) else null)
@@ -229,7 +240,23 @@ func _physics_step(_delta: float) -> void:
 				_anon.set_hand_override(side, null)
 
 
+func _palm_tracked(side:String)->bool:
+	var tracker:Node3D=_controllers.get(side)
+	if not is_instance_valid(tracker):return not has_method("_tracked")
+	if not tracker.global_transform.is_finite():return false
+	return not tracker.has_method("get_has_tracking_data") or tracker.get_has_tracking_data()
+
+
+# Also the fallback for a carry extension loaded without its parent.
+func _pick(side:String)->Dictionary:
+	return coat_hands.near(self,side)
+
+
 func _near_grip(side: String, hand: Node3D) -> bool:
+	var patch:=coat_hands.near(self,side)
+	if not patch.is_empty():
+		pony=patch.target
+		return true
 	return _nearest_free_grip(side, hand) != ""
 
 
@@ -291,6 +318,8 @@ func _retarget(only_side: String = "") -> void:
 
 ## The closest chest grip within reach that the other hand does not hold.
 func _nearest_free_grip(side: String, hand: Node3D) -> String:
+	var patch:=coat_hands.near(self,side)
+	if not patch.is_empty():return patch.grip if patch.target==pony else ""
 	if pony.get_meta("cuddle_active",false):return ""
 	# No chest pickup during spa care (SPA_PLAN_2026_10_29.md section 3); a waiting or stuck client can be lifted (#12 6631).
 	if pony.has_meta("spa_client") and pony.get_meta("spa_care",false):return ""
@@ -325,6 +354,8 @@ func _grab(side: String, head: Vector3) -> void:
 	var grip := _nearest_free_grip(side, _hands[side])
 	if grip == "":
 		return
+	coat_hands.take(self,side,pony,grip)
+	if not coat_hands.holds.has(side) and not preload("res://player/carry_support.gd").clear(pony,_hands[side].global_position,pony.get_grip_transform(grip).origin):return
 	_holding[side] = true
 	_held_ponies[side] = pony
 	_pony_yaws[side] = (pony as Node3D).rotation.y
@@ -337,10 +368,14 @@ func _grab(side: String, head: Vector3) -> void:
 		# Second hand joins: the two-hand grab owns both targets from here.
 		var left_side: String = side if grip == "left_chest" else other
 		var right_side: String = other if left_side == side else side
-		pony.begin_two_hand_grab((_hands[left_side] as Node3D).global_position,
-			(_hands[right_side] as Node3D).global_position, head)
+		if coat_hands.holds.has(side) or coat_hands.holds.has(other):
+			pony.begin_two_hand_grab(pony.get_grip_transform("left_chest").origin,pony.get_grip_transform("right_chest").origin,head)
+		else:
+			pony.begin_two_hand_grab((_hands[left_side] as Node3D).global_position,
+				(_hands[right_side] as Node3D).global_position, head)
 	else:
-		pony.begin_grab(grip, (_hands[side] as Node3D).global_position, head)
+		var origin:Vector3=pony.get_grip_transform(grip).origin if coat_hands.holds.has(side) else (_hands[side] as Node3D).global_position
+		pony.begin_grab(grip, origin, head)
 		_play_squee()
 
 
@@ -360,6 +395,7 @@ func _play_squee() -> void:
 
 
 func _release(side: String) -> void:
+	coat_hands.drop(side)
 	var released: Node = held_pony(side)
 	_held_ponies.erase(side)
 	_pony_yaws.erase(side)

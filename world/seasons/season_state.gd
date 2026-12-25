@@ -41,6 +41,8 @@ signal effects_changed(level: int)
 const GROUP := "season_state"
 const STATE_KEY := "seasons"
 const VERSION := 1
+const PATHS := preload("res://world/seasons/snow_paths.gd")
+var paths := PATHS.new()
 const SEASONS := ["spring", "summer", "autumn", "winter"]
 const DEFAULT_SEASON_DAYS := 20
 const TICK := 0.25
@@ -340,6 +342,7 @@ func tick() -> void:
 	if season_moved or _look.is_empty(): _look = (SEASON_LOOK[now_season] as Dictionary).duplicate()
 	_look.snow = _cover
 	_write_uniforms()
+	preload("res://world/foliage/boughs/seasonal_wood.gd").change(self, _drop, _spring)
 	_refresh_grass(season_moved)
 	_save(day_moved)
 	if season_moved:
@@ -414,6 +417,8 @@ func _integrate(total_hours: float, which: String, progress_now: float, hour_of_
 	# this the first spring dawn melted a full cover by about 05:30, before the ponies start at 07:00.
 	var held := which == "spring" and event_melt <= 0.0 and _event_waiting()
 	var cap := 1.0 if held else cover_cap(which, progress_now)
+	# Calculate the incoming snow even when the rest of the field is full.
+	var settling := SNOW_GROWTH * snowing * (2.0 if kind == "blizzard" else 1.0)
 	var remaining := total_hours
 	while remaining > 0.0:
 		var dt := minf(remaining, 1.0)
@@ -422,7 +427,7 @@ func _integrate(total_hours: float, which: String, progress_now: float, hour_of_
 		var midday := smoothstep(9.0, 11.0, hour) * (1.0 - smoothstep(15.0, 17.0, hour))
 		var before := _cover
 		if snowing > 0.05 and _cover < cap:
-			_cover = minf(cap, _cover + SNOW_GROWTH * snowing * (2.0 if kind == "blizzard" else 1.0) * dt)
+			_cover = minf(cap, _cover + settling * dt)
 		var melt := event_melt + RAIN_MELT * rain
 		if _cover > cap: melt += CAP_MELT
 		if snowing <= 0.05:
@@ -441,6 +446,24 @@ func _integrate(total_hours: float, which: String, progress_now: float, hour_of_
 		else:
 			var thaw := ICE_THAW if (which != "winter" and not held) else (0.03 if progress_now >= 0.9 else 0.0)
 			_ice = maxf(0.0, _ice - (thaw + event_melt) * dt)
+
+	paths.weather(settling * total_hours if snowing > .05 and cap > .0 else .0, _pin_cover if _pin_cover >= .0 else _cover)
+
+func path_at(at: Vector3, amount: float) -> float:
+	return paths.depth(at, amount)
+
+func cleared_at(at: Vector3) -> float:
+	return paths.cleared(at)
+
+func scrape(a: Vector3, b: Vector3, loose: float) -> bool:
+	if not _writable() or _cover < .08 or not paths.scrape(a, b, loose): return false
+	# A save on the same input tick must retain even the final stroke.
+	paths.save_into(block())
+	mark_changed()
+	return true
+
+func compact_path(at: Vector2) -> void:
+	if _writable() and _cover > .16: paths.pass_over(at)
 
 # ------------------------------------------------------------------ uniforms
 
@@ -529,6 +552,7 @@ func _save(force: bool) -> void:
 	var saved := block()
 	if saved.is_empty(): return
 	# String keys (dotted writes would store StringName keys in the saved world state).
+	var paths_changed := paths.save_into(saved)
 	saved["version"] = VERSION
 	saved["snow_cover"] = snappedf(_cover, 0.001); saved["snow_fresh"] = snappedf(_fresh, 0.001)
 	saved["wetness"] = snappedf(_wet, 0.001); saved["ice"] = snappedf(_ice, 0.001); saved["had_snow"] = _had_snow
@@ -540,11 +564,12 @@ func _save(force: bool) -> void:
 		_weather_save_timer = 2.0
 		saved["weather"] = weather.call("save_state")
 	var signature := [snappedf(_cover, 0.05), snappedf(_wet, 0.05), snappedf(_ice, 0.05), snappedf(_fresh, 0.25), kind, _day]
-	if force or signature != _saved_signature:
+	if force or paths_changed or signature != _saved_signature:
 		_saved_signature = signature
 		mark_changed()
 
 func _restore() -> void:
+	paths.reset()
 	_last_at = -1.0
 	reset_anchor(); _anchor_length = 0; _ran_count = -1
 	if not _writable(): return
@@ -558,6 +583,7 @@ func _restore() -> void:
 		_ran_count = int((saved as Dictionary).get("leaves_ran"))
 	if saved is Dictionary:
 		var data: Dictionary = saved
+		paths.restore(data)
 		_cover = _unit(data.get("snow_cover"), 0.0); _fresh = _unit(data.get("snow_fresh"), 0.0)
 		_wet = _unit(data.get("wetness"), 0.0); _ice = _unit(data.get("ice"), 0.0)
 		_had_snow = bool(data.get("had_snow", false)) if data.get("had_snow") is bool else false
@@ -649,4 +675,6 @@ func _add_features() -> void:
 
 ## The world closed: the next world (or the title screen's new-game season) starts from the plain formula.
 func _exit_tree() -> void:
+	preload("res://world/foliage/boughs/seasonal_wood.gd").reset()
+	paths.reset()
 	reset_anchor()

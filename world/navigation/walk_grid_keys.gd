@@ -41,8 +41,10 @@ var _bodies: Dictionary = {}
 var _chunks: Dictionary = {}
 ## chunk -> key (memo)
 var _keys: Dictionary = {}
-## Bodies waiting to be (re)registered, in order, and the one being read in slices.
+## Bodies waiting to be (re)registered, in order from _pending_at, and the one being read in slices.
+## (Taking the first out of the list moved all others, thousands in a town, for each body.)
 var _pending: Array[int] = []
+var _pending_at := 0
 var _pending_set: Dictionary = {}
 var _work: Dictionary = {}
 var _shape_infos: Dictionary = {}
@@ -64,11 +66,31 @@ func relevant(node: Node) -> bool:
 	return body is StaticBody3D
 
 
-## Every relevant body under `root` (once, when the service starts).
+## Every relevant body under `root` (once, when the service starts). The look itself goes on in advance():
+## over the whole game it held one frame for 41 ms (22 500 bodies) each time a zone's service started. No key is
+## taken before it is done (busy()). A body that comes meanwhile is announced by the service's node_added.
 func scan(root: Node) -> void:
-	for node: Node in root.find_children("*", "CollisionObject3D", true, false):
-		stats.scanned += 1
-		if relevant(node): queue_body(node)
+	_unread = [root]
+
+
+## Nodes whose branch has not been looked at yet, and the least time one step gives to that.
+var _unread: Array = []
+const SCAN_MIN_US := 2000
+
+func _look_on(deadline: int) -> void:
+	var count := 0
+	while not _unread.is_empty():
+		var next: Variant = _unread.pop_back()
+		# Gone or taken out since it was noted: remove_body() and node_added speak for it.
+		if not is_instance_valid(next): continue
+		var node: Node = next
+		if not node.is_inside_tree(): continue
+		if node is CollisionObject3D:
+			stats.scanned += 1
+			if relevant(node): queue_body(node)
+		if node.get_child_count() > 0: _unread.append_array(node.get_children())
+		count += 1
+		if count & 31 == 0 and Time.get_ticks_usec() >= deadline: return
 
 
 func queue_body(node: Node) -> void:
@@ -108,7 +130,7 @@ func notify(box: AABB, reread_bodies: bool) -> void:
 
 
 func busy() -> bool:
-	return not _pending.is_empty() or not _work.is_empty()
+	return not _pending.is_empty() or not _work.is_empty() or not _unread.is_empty()
 
 
 func take_changed() -> Dictionary:
@@ -120,9 +142,14 @@ func take_changed() -> Dictionary:
 ## Registers waiting bodies until `deadline` (usec); a large body is read over several calls.
 func advance(deadline: int) -> void:
 	var started := Time.get_ticks_usec()
+	if not _unread.is_empty(): _look_on(maxi(deadline, started + SCAN_MIN_US))
 	while (not _work.is_empty() or not _pending.is_empty()) and Time.get_ticks_usec() < deadline:
 		if _work.is_empty():
-			var id: int = _pending.pop_front()
+			var id: int = _pending[_pending_at]
+			_pending_at += 1
+			if _pending_at == _pending.size():
+				_pending.clear()
+				_pending_at = 0
 			_pending_set.erase(id)
 			var node: Object = instance_from_id(id)
 			if node == null or not node is CollisionObject3D or not (node as Node).is_inside_tree() or not relevant(node as Node):
@@ -262,13 +289,15 @@ func _shape_info(shape: Shape3D) -> Array:
 		box = AABB(Vector3(-r, -h * .5, -r), Vector3(r * 2.0, h, r * 2.0))
 	elif shape is ConvexPolygonShape3D:
 		var points := (shape as ConvexPolygonShape3D).points
-		digest.update(points.to_byte_array())
-		box = _points_box(points, shape)
+		var bytes := points.to_byte_array()
+		digest.update(bytes)
+		box = _points_box(points, bytes)
 	elif shape is ConcavePolygonShape3D:
 		var faces := (shape as ConcavePolygonShape3D).get_faces()
-		digest.update(faces.to_byte_array())
+		var bytes := faces.to_byte_array()
+		digest.update(bytes)
 		digest.update(var_to_bytes((shape as ConcavePolygonShape3D).backface_collision))
-		box = _points_box(faces, shape)
+		box = _points_box(faces, bytes)
 	elif shape is HeightMapShape3D:
 		var map := shape as HeightMapShape3D
 		digest.update(var_to_bytes([map.map_width, map.map_depth]))
@@ -291,11 +320,15 @@ func _shape_info(shape: Shape3D) -> Array:
 	return info
 
 
-## Bounds of a point list; long ones through the engine's debug mesh (a GDScript loop over a
-## large trimesh would cost milliseconds in one step).
-static func _points_box(points: PackedVector3Array, shape: Shape3D) -> AABB:
+## Bounds of a point list (`bytes`: the same points). The engine finds those of a long list, a loop here
+## would take milliseconds. The shape's debug mesh was asked for them before: it sorts out every edge,
+## uploads a wire and a solid copy of the shape, and the shape keeps both for as long as it lives.
+static func _points_box(points: PackedVector3Array, bytes: PackedByteArray) -> AABB:
 	if points.is_empty(): return AABB()
-	if points.size() > 256 and shape.get_debug_mesh() != null: return shape.get_debug_mesh().get_aabb()
+	if points.size() > 256 and bytes.size() == points.size() * 12:
+		var list := NavigationMeshSourceGeometryData3D.new()
+		list.set_vertices(bytes.to_float32_array())
+		return list.get_bounds()
 	var low := points[0]
 	var high := points[0]
 	for p in points:
@@ -321,7 +354,7 @@ func _terrain_bytes(coord: Vector2i, terrain: Object) -> PackedByteArray:
 	var data: Object = t3d.get("data") if t3d != null else null
 	if data == null: return "no-terrain-data".to_ascii_buffer()
 	var spacing := float(t3d.get("vertex_spacing"))
-	var region_m := float(WorldTerrain.REGION)
+	var region_m := float(WorldBiomeField.REGION)
 	var size := WalkGrid.CHUNK_CELLS * WalkGrid.CELL
 	var border := spacing * TEXEL_BORDER
 	var x0 := coord.x * size - border

@@ -2,12 +2,20 @@ extends "res://world/buildings/authored_home.gd"
 ## Public ground-floor hall. Reuses authored entry travel without residential work.
 func _ready() -> void:
 	super._ready()
+	# Keep both floor spans available beneath the tall public shell.
+	preload("res://world/buildings/house_nav_ceiling.gd").after_mount(self)
+	add_to_group("town_hall_rooms")
 	set_process(false); set_physics_process(false)
 
 func inside() -> Vector3: return center()
 
 func contains(at: Vector3, lighting: bool = false) -> bool:
 	if super.contains(at, lighting): return true
+	# The original navigation rectangle excludes both wings of the
+	# ground floor. Treat the uninterrupted boards between the two
+	# pairs of pillars as indoors too. Keep the front steps separate.
+	var point := to_local(at) * 26.
+	if absf(point.x) <= 5.35 and absf(point.z) <= 2.52 and point.y >= .736 and point.y <= 4.0: return true
 	if not lighting: return false
 	# Placement recovery asks about supported surfaces with lighting=true. The
 	# open entrance's two authored ramps are walkable, not an accidental rooftop.

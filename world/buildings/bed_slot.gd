@@ -13,3 +13,14 @@ static func on_mattress(target: Node3D, point: Vector3, fallback: Vector3) -> bo
 	var top := float(target.get_meta("mattress_top", .6))
 	var size: Vector3 = target.get_meta("bed_size", fallback)
 	return absf(local.y - top) <= .4 and absf(local.x) < size.x * .5 + .12 and absf(local.z) < size.z * .5 + .12
+
+## The bed key in `house` that names `bed` (a sleeper's id, or "" for its first bed), or null-like
+## "\n" when none of its keys does.
+static func bed_key_for(house: Node3D, bed: Node3D) -> String:
+	if not is_instance_valid(house) or not house.has_method("ensure_bed"): return "\n"
+	var sleepers: Variant = house.get("_sleepers")
+	var keys: Array = [""]
+	if sleepers is Array: keys.append_array(sleepers as Array)
+	for key: Variant in keys:
+		if house.ensure_bed(str(key)) == bed: return str(key)
+	return "\n"

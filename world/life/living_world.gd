@@ -26,6 +26,11 @@ var _lease_serial := 0
 var _outcomes: Array = []
 var _accumulator := 0.0
 var _cursor := 0
+## Reviews of the current second still to run, and its sorted residents. A save between two of them
+## keeps the cursor (review_cursor), so the rest simply come first after loading.
+var _reviews := 0
+var _review_ids: Array = []
+var spread_reviews := false
 var transport_available := false
 ## Region id -> Rect2 (XZ) of the settled town: outside "explore", residents keep their
 ## outings inside it and head back into it when they have strayed (dev 2026-09-23).
@@ -144,7 +149,8 @@ static func advance_direct(resident: Dictionary) -> bool:
 	journey.progress = minf(float(journey.length), float(journey.progress) + float(journey.speed))
 	var t := float(journey.progress) / float(journey.length)
 	var at := point(journey.from).lerp(point(journey.to), t)
-	if t < 1.0 and is_instance_valid(WorldTerrain.instance):
+	const SKY := preload("res://world/cloudsdale/sky_day.gd")
+	if t < 1.0 and is_instance_valid(WorldTerrain.instance) and not (SKY.aloft(point(journey.from)) or SKY.aloft(point(journey.to))):
 		var h: float = WorldTerrain.instance.height_at(at)
 		if is_finite(h): at.y = h
 	resident.position = vector(at)
@@ -327,6 +333,7 @@ func advance(seconds: float, max_steps := 8) -> void:
 func pending_seconds() -> float: return _accumulator
 
 func _step() -> void:
+	while review_next(): pass   # a long frame: the last second's reviews before this one's
 	var tickets: Array = state.activities.keys()
 	tickets.sort()
 	for ticket in tickets:
@@ -342,14 +349,25 @@ func _step() -> void:
 				if activity.remaining <= 0:
 					_finish(activity)
 
-	var ids: Array = state.residents.keys()
-	ids.sort()
-	for i in mini(12, ids.size()):
-		_cursor = posmod(_cursor, ids.size())
-		var resident: Dictionary = state.residents[ids[_cursor]]
+	_review_ids = state.residents.keys()
+	_review_ids.sort()
+	_reviews = mini(12, _review_ids.size())
+	if not spread_reviews:
+		while review_next(): pass
+
+## The next due review of this second; false when none is left. With spread_reviews the runtime
+## calls it once per physics step: up to 12 residents used to choose an outing in the same step.
+func review_next() -> bool:
+	while _reviews > 0:
+		_reviews -= 1
+		_cursor = posmod(_cursor, _review_ids.size())
+		var resident: Dictionary = state.residents.get(_review_ids[_cursor], {})
 		_cursor += 1
+		if resident.is_empty(): continue   # left the roster since the second began
 		if _available(resident) and float(resident.next_review) <= float(state.elapsed):
 			_decide(resident.id)
+			return true
+	return false
 
 func _travel(activity: Dictionary) -> void:
 	if float(state.elapsed) > float(activity.deadline):
@@ -727,7 +745,7 @@ func restore(value: Dictionary) -> bool:
 	state=value.duplicate(true)
 	for key in ["seed", "serial", "revision"]: state[key] = int(state[key])
 	_accumulator=float(state.get("pending_seconds",0)); state.erase("pending_seconds")
-	_leases.clear(); _lease_serial+=1; _outcomes.clear(); _cursor=int(state.get("review_cursor",0))
+	_leases.clear(); _lease_serial+=1; _outcomes.clear(); _cursor=int(state.get("review_cursor",0)); _reviews=0
 	state.erase("review_cursor")
 	# Runtime interaction ownership is reconstructed from live actors, never saved Node state.
 	for r: Dictionary in state.residents.values(): r.paused=false

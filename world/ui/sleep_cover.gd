@@ -12,9 +12,25 @@ var _hint3d: Label3D
 var _moon: MoonMeter
 var _moon_view: SubViewport
 var _moon3d: Sprite3D
+var _epoch:=-1
+var _world_id:=0
+
+
+## A normal fade lasts two seconds. A world switch must interrupt
+## the wait on its next frame, including the wake-time picker.
+func same_world()->bool:
+	if not is_instance_valid(game) or not is_inside_tree() or is_queued_for_deletion():return false
+	var context:Node=game.get("world_context")
+	if not is_instance_valid(context):return _world_id==0
+	return context.get_instance_id()==_world_id and (_epoch<0 or int(context.get("epoch"))==_epoch)
+
 
 func setup(host: Node) -> void:
 	super.setup(host)
+	var context:Node=host.get("world_context")
+	if is_instance_valid(context):
+		_world_id=context.get_instance_id()
+		if "epoch" in context:_epoch=int(context.epoch)
 	set_process(false)
 	_use_plain_fade()
 	_set_closed(0.0)
@@ -39,7 +55,7 @@ func _fade(to: float, seconds: float) -> void:
 	var serial := _fade_serial
 	var from := _closed
 	var began := Time.get_ticks_usec()
-	while true:
+	while same_world():
 		var elapsed := float(Time.get_ticks_usec() - began) * .000001
 		_set_closed(lerpf(from, to, smoothstep(0.0, 1.0, minf(1.0, elapsed / maxf(.001, seconds)))))
 		if elapsed >= seconds: return

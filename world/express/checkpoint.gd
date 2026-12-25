@@ -41,6 +41,7 @@ static func save(line:Node,doc:Dictionary) -> void:
 		line.party.save(data,doc)
 		break
 	line.visits.save(data,doc)
+	if is_instance_valid(line.get("airship")):line.airship.save(data,doc)
 
 static func _flags(raw:Variant) -> Dictionary:
 	var clean:Dictionary={}
@@ -74,12 +75,16 @@ func restore(line:Node,raw:Variant,fallback:Vector3,residents:Dictionary={}) -> 
 	line.visits.reset()
 	saved_seat=null
 	landing=Vector3.INF
-	if not line.initialized or not raw is Dictionary or not line.sheet.restore(raw):return fallback
+	if not line.initialized or not raw is Dictionary or not line.sheet.restore(raw):
+		if is_instance_valid(line.get("airship")):line.airship.reset()
+		return fallback
 	line.rider.let_go()
 	if raw.get("rooms") is Array and raw.rooms.size()==2:
 		for train:TRAIN in line.trains:_restore_carriages(train,raw.rooms[train.id])
 	line.visits.restore(raw)
 	var spot:Variant=raw.get("passenger")
+	if is_instance_valid(line.get("airship")):
+		fallback=line.airship.restore(raw,fallback,not raw.has("passenger"))
 	if not spot is Dictionary:
 		line.refresh(fallback,true,.0)
 		return fallback

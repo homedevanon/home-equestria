@@ -1,6 +1,9 @@
 {
 	"version": 1,
 	"tags": {
+		"garden-bluebell": ["plant"],
+		"garden-poppy": ["plant"],
+		"garden-daisy": ["plant"],
 		"food:cupcake": ["party"],
 		"food:strawberry-cinnamon-cilantro-cupcake": ["party"],
 		"food:rainbow-pie": ["party"],
@@ -27,9 +30,13 @@
 		"goods:quill": ["tool"],
 		"food:cart-wheel": ["tool"],
 		"river-fish": ["fish"],
+		"snow-shovel": ["tool"],
 		"rake": ["tool"]
 	},
 	"values": {
+		"garden-bluebell": 0,
+		"garden-poppy": 0,
+		"garden-daisy": 0,
 		"notebook": 5,
 		"river-fish": 6,
 		"spray-bottle": 8,
@@ -37,6 +44,7 @@
 		"food:banana": 1,
 		"coal": 1,
 		"stick": 0,
+		"snow-shovel": 18,
 		"rake": 15
 	}
 }

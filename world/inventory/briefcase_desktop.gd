@@ -8,6 +8,7 @@ const ITEM_FOLEY := preload("res://world/audio/props_catalogue.gd")
 const FURNISHING := preload("res://world/housing/home_furnishing.gd")
 const COOKING := preload("res://world/cooking/cooking_input.gd")
 const BANANAS := preload("res://world/food/banana_boxes.gd")
+const NEAR := preload("res://world/inventory/near_things.gd")
 ## The view missed: the takeable thing nearest the aim within FORGIVE_DEGREES and FORGIVE_REACH,
 ## in plain sight (dev 2026-10-01: picking up "shouldnt be reliant on literally facing the thing
 ## and looking at it"). Shelf books still need the exact aim: they stand packed together.
@@ -72,7 +73,7 @@ func can_swap_take(look: Dictionary) -> bool:
 func swap_take() -> bool:
 	var look:=desktop_look_target()
 	if not can_swap_take(look) or not host._store_held("desktop"): return false
-	return _desktop_look_pick()
+	return _desktop_look_pick(look)
 
 
 ## E on a dropped item in view picks it up.
@@ -157,7 +158,13 @@ func _present_desktop_item(item:Node3D) -> void:
 		host.desktop_presentation.set_hold_target("right",BOOK_HOLD.cover_hand(grip,item.get_node("BookItem").get("is_scroll")==true),"hold")
 		host._desktop_pose_owned=true
 		return
+	# An equipped tool may animate its visible handle relative to the
+	# held body. This input only moves the hand that already owns it.
 	grip=grip*host.hold_local(str(item.get_meta("item_id",""))).affine_inverse()
+	if item.has_meta("held_tool_grip"):
+		var sampled:Variant=item.get_meta("held_tool_grip")
+		if sampled is Transform3D and sampled.is_finite() and absf(sampled.basis.determinant())>.01 and sampled.origin.distance_squared_to(host.camera.global_position)<3.75:
+			grip=sampled.orthonormalized()
 	host.desktop_presentation.set_hold_target("right",grip,kind)
 	host._desktop_pose_owned=true
 
@@ -202,16 +209,30 @@ func desktop_look_target()->Dictionary:
 			return {"target":banana_box,"kind":"banana_box","point":hit.position + (origin - hit.position).normalized() * .08}
 	if not hit.is_empty() and hit.collider.is_in_group("world_food"):return {"target":hit.collider,"kind":"food"}
 	if not hit.is_empty() and hit.collider.is_in_group("shop_items"):return {"target":hit.collider,"kind":"shop"}
+	# An owned garment remains a visible sample. Never buy the adjacent
+	# garment through it when a second click arrives.
+	if not hit.is_empty() and hit.collider.has_meta("shop_display"):return {}
 	if hit.is_empty() or hit.collider not in host.loose.values() or hit.collider in host.held.values():
 		return _forgiving_look(origin,-host.camera.global_basis.z,in_hand)
 	return {"target":hit.collider,"kind":"loose"}
+
+
+## Allow for slender products without turning a miss on a bare price card
+## into an order for a different item. Normal pickups keep the wide cone.
+static func _near_product(item:Node3D,origin:Vector3,forward:Vector3)->bool:
+	for child:Node in item.get_children():
+		if not child is CollisionShape3D or child.disabled or not child.shape is BoxShape3D:continue
+		var local:Transform3D=child.global_transform.affine_inverse()
+		var half:Vector3=child.shape.size*.5+Vector3.ONE*.024
+		if AABB(-half,half*2.).intersects_segment(local*origin,local*(origin+forward*FORGIVE_REACH))!=null:return true
+	return false
 
 
 func _forgiving_look(origin:Vector3,forward:Vector3,in_hand:Array[RID])->Dictionary:
 	# Visit each live group in pickup priority order. Most of the town is
 	# outside the cone. Avoid allocating a [node, kind] pair per item.
 	var tree := host.get_tree()
-	var groups := [tree.get_nodes_in_group("world_food"), tree.get_nodes_in_group("shop_items"), host.loose.values()]
+	var groups := [NEAR.of(tree, &"world_food", origin), NEAR.of(tree, &"shop_items", origin), host.loose.values()]
 	const KINDS := ["food", "shop", "loose"]
 	var held: Array = host.held.values()
 	var best:={};var best_score:=INF
@@ -225,7 +246,9 @@ func _forgiving_look(origin:Vector3,forward:Vector3,in_hand:Array[RID])->Diction
 			var distance:=to.length()
 			if distance>FORGIVE_REACH or distance<.05 or not node.is_visible_in_tree():continue
 			var angle:=rad_to_deg(forward.angle_to(to))
-			if angle>FORGIVE_DEGREES:continue
+			if angle>FORGIVE_DEGREES or node.is_queued_for_deletion():continue
+			if i==1 or (i==0 and node.get_meta("food_for_sale",false)):
+				if not _near_product(node,origin,forward):continue
 			var score:=angle+distance*4.
 			if score>=best_score:continue
 			var skip:=in_hand.duplicate()

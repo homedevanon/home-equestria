@@ -11,7 +11,7 @@ extends Node3D
 ## loudness when the binary is missing), plays it from her head and drives the
 ## PonyMouth modifier with the timed visemes while the body clip keeps playing.
 
-const CROWD_PROFILE := preload("res://tools/crowd_cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
+const CROWD_PROFILE := preload("res://world/performance/cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
 const MODEL := "res://world/characters/openpony/openpony.glb"
 @export var model_path := MODEL
 ## Fillies: bigger pupils and a third eye shine (openpony_eye_layer.gdshader).
@@ -30,8 +30,12 @@ const SHOW_IRIS := preload("res://world/characters/openpony/show_eyes/iris.gdsha
 const FACE_SCULPT := preload("res://world/characters/openpony/face_sculpt.gd")
 const AUDIO_MIX := preload("res://world/audio/audio_mix.gd")
 var face_sculpt: RefCounted
+var portrait_owner := ""
 var _sculpt_iris_shape := Vector2.ONE
 var _sculpt_amount := 0.0
+var _cheek_side:=""
+var _cheek_amount:=0.
+var _cheek_base:Dictionary={}
 var _sculpt_closure := 0.0
 var _show_eye_mesh: MeshInstance3D
 var _eye_head_bone := -1
@@ -59,6 +63,14 @@ signal speech_failed(message:String)
 var skeleton: Skeleton3D
 var player: AnimationPlayer
 var model: Node3D
+# The loader's scene cache is weak. Keep the source alive with its actors,
+# so the next resident can instantiate the same unmodified packed rig. Each
+# actor still owns its skeleton, animation, voice and material overrides.
+var _model_source: PackedScene
+# Keep the override resources through destruction of the child render
+# instances. A same-frame despawn can otherwise flush pending instance
+# updates after the surface material RID has already been returned.
+var _surface_materials: Array[Material] = []
 var mouth: PonyMouth
 var voice: AudioStreamPlayer3D
 var _eye_layers: Array[ShaderMaterial] = []
@@ -85,11 +97,11 @@ var _debug_mouth := "debugmouth" in preload("res://world/dev_tools.gd").user_arg
 static var _silent_driver := -1
 
 func _ready() -> void:
-	var packed: PackedScene = load(model_path)
-	if packed == null:
+	_model_source = load(model_path) as PackedScene
+	if _model_source == null:
 		push_error("OpenPony model missing: run tools/export_openpony.py")
 		return
-	model = packed.instantiate()
+	model = _model_source.instantiate()
 	model.name = "Model"
 	add_child(model)
 	for node in model.find_children("*", "Skeleton3D", true, false):
@@ -105,7 +117,7 @@ func _ready() -> void:
 	# need their own authored basis rather than transplanting a different sculpt.
 	if show_eyes_enabled and model_path == MODEL:
 		face_sculpt = FACE_SCULPT.new()
-		face_sculpt.bind(model)
+		face_sculpt.bind(model, not has_meta("custom_head"),portrait_owner)
 	_dress()
 	if face_sculpt != null:
 		_eye_head_bone = skeleton.find_bone("HEAD")
@@ -364,12 +376,16 @@ func _dress() -> void:
 				mesh.hide()
 				continue
 			if mesh.name == "Eye":
-				mesh.mesh = FACE_SCULPT.MESHES["Eye"] if face_sculpt != null else SHOW_EYE_SURFACE
+				# The paired sclera is already bound with the head and liner.
+				if face_sculpt == null: mesh.mesh = SHOW_EYE_SURFACE
+				elif face_sculpt.style.is_empty(): mesh.mesh = FACE_SCULPT.MESHES["Eye"]
 				_show_eye_mesh = mesh
 		for surface in mesh.mesh.get_surface_count():
 			var source := mesh.get_active_material(surface)
 			var name := (source.resource_name if source else "").to_lower()
-			mesh.set_surface_override_material(surface, _material_for(mesh.name, name))
+			var material := _material_for(mesh.name, name)
+			mesh.set_surface_override_material(surface, material)
+			_surface_materials.append(material)
 
 
 func _material_for(mesh_name: String, material_name: String) -> Material:
@@ -542,8 +558,31 @@ func _ready_show_lid() -> void:
 		material.set_shader_parameter("lid_coat", fill)
 		material.set_shader_parameter("lid_coat_shade", shade)
 
+## Physical contact is layered over the latest line drawing. Save
+## only during a squeeze so a new sentence can replace it immediately.
+func cheek_reaction(side:String,value:float)->void:
+	if face_sculpt==null or (_cheek_side==side and is_equal_approx(value,_cheek_amount)):return
+	if _cheek_side=="":_cheek_base=face_sculpt.get("_weights").duplicate()
+	_cheek_side=side
+	_cheek_amount=clampf(value,0.,1.)
+	set_face_sculpt(_cheek_base,_sculpt_iris_shape)
+	if side=="":_cheek_base={}
+
+
 func set_face_sculpt(weights: Dictionary, shape := Vector2.ONE) -> void:
 	if face_sculpt == null: return
+	if _cheek_side!="":
+		_cheek_base=weights.duplicate()
+		weights=weights.duplicate()
+		# The face sculpt names its halves in the front drawing. The
+		# cheek bone names refer to the sides of the rig itself.
+		var suffix:="_R" if _cheek_side=="left" else "_L"
+		# Blend through one closed stroke. Keep the current drawing on
+		# the far side, and avoid adding two lid closures on this one.
+		for stem:String in ["lid_angry","lid_sad","eye_wide","lid_flat","lid_low","upper","spur","rise"]:
+			if weights.has(stem+suffix):weights[stem+suffix]*=1.-_cheek_amount
+		weights["cheek_raise"+suffix]=lerpf(float(weights.get("cheek_raise"+suffix,0.)),.21,_cheek_amount)
+		weights["eye_smile"+suffix]=lerpf(float(weights.get("eye_smile"+suffix,0.)),1.,_cheek_amount)
 	face_sculpt.set_weights(weights)
 	if not _lid_coat_ready: _ready_show_lid()
 	var amount := 0.0

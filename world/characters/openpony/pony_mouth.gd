@@ -15,7 +15,7 @@ extends PonyMouthNative
 
 ## Bone name prefixes a mouth shape may touch. Eyes, brows and ears stay with
 ## the eye system; the nose stays still (sneeze wrinkles it).
-const CROWD_PROFILE := preload("res://tools/crowd_cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
+const CROWD_PROFILE := preload("res://world/performance/cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
 const MOUTH := ["mFaceJaw", "mFaceChin", "mFaceTeethLower", "mFaceTeethUpper", "mFaceLip", "mFaceCheekLower"]
 const TONGUE := ["mFaceTongue"]
 

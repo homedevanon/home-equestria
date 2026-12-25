@@ -15,6 +15,7 @@ static func parts(entry: Dictionary) -> Array:
 	material.set_shader_parameter("atlas",load(DIRECTORY+id+".res"))
 	# The older sakura foliage impostor blossoms too (W2-SEAS-D H3).
 	if preload("res://world/foliage/vegetation_materials.gd").is_blossom(id):material.set_shader_parameter("blossom_tree",1.0)
+	preload("res://world/foliage/boughs/seasonal_wood.gd").masks(material, id, "_copse")
 	var mesh := QuadMesh.new();mesh.size=Vector2.ONE*float(spec.diameter);mesh.material=material
 	# Conservative bounds for a camera-facing quad, including overhead views.
 	mesh.custom_aabb=AABB(-Vector3.ONE*float(spec.diameter)*.5,Vector3.ONE*float(spec.diameter))

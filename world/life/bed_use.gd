@@ -22,3 +22,9 @@ static func choose_time(body: Node) -> bool:
 	if not body.get_meta(&"couch_sleeping", false) and not body.toggle_couch_sleep(): return false
 	sleeper.call(&"sleep")
 	return true
+
+
+static func quilt(body:Node)->bool:
+	if not is_instance_valid(body) or not mattress(body.get("seat")) or not body.get_meta("couch_sleeping",false):return false
+	var pose:Node=body.get("_couch_rest")
+	return is_instance_valid(pose) and pose.spread!=null and pose.spread.toggle(pose)

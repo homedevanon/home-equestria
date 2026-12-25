@@ -45,6 +45,7 @@ const FILLIES := {
 	"diamond_tiara": "horseville", "silver_spoon": "horseville", "dinky_doo": "horseville",
 	"ruby_pinch": "horseville", "archer": "horseville", "noi": "horseville", "spike": "horseville"}
 var assignments: Dictionary = {}
+var unavailable_assignments: Dictionary = {}
 var nearby_limit := 24
 var social_groups := true
 var error := ""
@@ -94,7 +95,8 @@ static func catalogue() -> Dictionary:
 	if ResourceLoader.exists(BARBIEPONE_SCENE): result[BARBIEPONE] = BARBIEPONE_SCENE
 	var path := "res://world/characters/background/catalog.json"
 	if FileAccess.file_exists(path):
-		var extra: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		var reader := JSON.new()
+		var extra: Variant = reader.data if reader.parse(FileAccess.get_file_as_string(path)) == OK else null
 		_catalogue_ok = extra is Dictionary
 		if not _catalogue_ok: push_warning("[population] background catalogue unreadable: residents are kept, not erased")
 		if extra is Dictionary:
@@ -112,6 +114,7 @@ static func pony_name(id: String) -> String:
 
 func defaults() -> void:
 	assignments.clear()
+	unavailable_assignments.clear()
 	for id: String in SIX: assignments[id] = "horseville"
 	for id: String in PRINCESSES: assignments[id] = "cantertown"
 	for id: String in STALLIONS:
@@ -156,7 +159,48 @@ func _add_default_background(available: Dictionary, override := false) -> void:
 	background_added = true
 
 func as_dict() -> Dictionary:
-	return {"version": 1, "assignments": assignments.duplicate(), "nearby_limit": nearby_limit, "social_groups": social_groups, "stallions_added": true, "stallion_roster_version": STALLION_ROSTER_VERSION, "filly_households_added": filly_households_added, "zecora_added": zecora_added, "spike_added": spike_added, "teacherlee_added": teacherlee_added, "barbiepone": barbiepone, "background_added": background_added, "newcomers_moved": newcomers_moved, "bonbon_moved": bonbon_moved}
+	var data := {"version": 1, "assignments": assignments.duplicate(), "nearby_limit": nearby_limit, "social_groups": social_groups, "stallions_added": true, "stallion_roster_version": STALLION_ROSTER_VERSION, "filly_households_added": filly_households_added, "zecora_added": zecora_added, "spike_added": spike_added, "teacherlee_added": teacherlee_added, "barbiepone": barbiepone, "background_added": background_added, "newcomers_moved": newcomers_moved, "bonbon_moved": bonbon_moved}
+	if not unavailable_assignments.is_empty(): data["unavailable_assignments"] = unavailable_assignments.duplicate()
+	return data
+
+## A character or destination can go missing for a single mod configuration.
+## Keep only identifiers, outside the live population, until both are back.
+## Explicit choices always win over an address from the unavailable set.
+static func reconcile_assignments(data: Dictionary) -> int:
+	var known := catalogue()
+	var regions_now := {}
+	for region: Dictionary in regions(): regions_now[str(region.id)] = true
+	var kept := {}
+	var waiting := _valid_unavailable(data)
+	var count := 0
+	for id: Variant in data.assignments:
+		var place: Variant = data.assignments[id]
+		waiting.erase(id)
+		if (known.has(id) or not catalogue_ok()) and place is String and regions_now.has(place):
+			kept[id] = place
+			continue
+		count += 1
+		if _can_remember(id,place): waiting[id] = place
+	for id: String in waiting.keys():
+		if known.has(id) and regions_now.has(waiting[id]):
+			kept[id] = waiting[id]
+			waiting.erase(id)
+	data.assignments = kept
+	if waiting.is_empty(): data.erase("unavailable_assignments")
+	else: data["unavailable_assignments"] = waiting
+	return count
+
+static func _valid_unavailable(data: Dictionary) -> Dictionary:
+	var waiting := {}
+	var raw: Variant = data.get("unavailable_assignments")
+	if raw is Dictionary:
+		for id: Variant in raw:
+			if _can_remember(id,raw[id]): waiting[id] = raw[id]
+	return waiting
+
+static func _can_remember(id: Variant, place: Variant) -> bool:
+	const ID := preload("res://world/ai/world_id.gd")
+	return id is String and place is String and id not in RETIRED and ID.valid_id(id) and ID.valid_id(place)
 
 func apply_data(data: Variant, available: Dictionary = {}) -> bool:
 	data = preload("res://world/names/id_alias.gd").canon_value(data)
@@ -189,6 +233,13 @@ func apply_data(data: Variant, available: Dictionary = {}) -> bool:
 	if not data.get("newcomers_moved", false) is bool: error = "Invalid Horseville newcomer migration flag."; return false
 	if not data.get("bonbon_moved", false) is bool: error = "Invalid Bon Bon migration flag."; return false
 	assignments = data.assignments.duplicate()
+	unavailable_assignments = _valid_unavailable(data)
+	for id: String in unavailable_assignments.keys():
+		if assignments.has(id):
+			unavailable_assignments.erase(id)
+		elif available.has(id) and region_ids.has(unavailable_assignments[id]):
+			assignments[id] = unavailable_assignments[id]
+			unavailable_assignments.erase(id)
 	barbiepone = data.get("barbiepone", false)
 	for id: String in RETIRED:
 		if not (id == BARBIEPONE and barbiepone): assignments.erase(id)
@@ -221,6 +272,8 @@ func apply_data(data: Variant, available: Dictionary = {}) -> bool:
 		for id: String in HORSEVILLE_MOVES_2026_10_23:
 			if available.has(id): assignments[id] = "horseville"
 		bonbon_moved = true
+	# Missing regions must not be replaced with an unrelated default address.
+	for id: String in unavailable_assignments: assignments.erase(id)
 	return true
 
 func _add_filly_households(available: Dictionary) -> void:
@@ -234,18 +287,20 @@ func _add_filly_households(available: Dictionary) -> void:
 	filly_households_added = true
 
 func load_file(path: String = LIVE_PATH) -> bool:
-	if not FileAccess.file_exists(path): defaults(); return true
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if data == null and FileAccess.file_exists(path + ".previous"):
-		data = JSON.parse_string(FileAccess.get_file_as_string(path + ".previous"))
-	data = preload("res://world/names/id_alias.gd").canon_value(data)
-	# An update may drop a pony or a region: forget those assignments, keep the rest.
+	var missing := not FileAccess.file_exists(path)
+	if missing and not FileAccess.file_exists(path + ".previous"): defaults(); return true
+	const FILE := preload("res://world/save_file.gd")
+	var data: Variant = FILE.parse(path)
+	if data == null: data = FILE.parse(path+".previous")
 	if data is Dictionary and data.get("assignments") is Dictionary:
-		var known := catalogue(); var region_ids := {}
-		for r: Dictionary in regions(): region_ids[str(r.id)] = true
-		for id in data.assignments.keys():
-			if (not known.has(id) and catalogue_ok()) or not region_ids.has(str(data.assignments[id])): data.assignments.erase(id)
+		reconcile_assignments(data)
 	if not apply_data(data): return false
+	# Rebuild a missing primary before migration copies it for the first time.
+	if missing:
+		var primary := ProjectSettings.globalize_path(path)
+		if preload("res://world/save_file.gd")._copy_atomic(primary + ".previous", primary) != OK:
+			error = "Could not recover the previous resident list."
+			return false
 	var needs_filly_save: bool = not data.get("filly_households_added", false)
 	var needs_zecora_save: bool = not data.get("zecora_added", false) and zecora_added
 	var needs_spike_save: bool = not data.get("spike_added", false) and spike_added
@@ -283,6 +338,7 @@ func load_file(path: String = LIVE_PATH) -> bool:
 	return true
 
 func assign(id: String, region_id: String) -> void:
+	unavailable_assignments.erase(id)
 	if region_id == "": assignments.erase(id)
 	else: assignments[id] = region_id
 
@@ -293,6 +349,16 @@ func residents(region_id: String) -> Array:
 	return result
 
 func save_file(path: String = LIVE_PATH) -> bool:
+	# The mirror can outlive an install. A newer primary or backup must not
+	# be replaced by a fresh roster after a downgrade.
+	for suffix in ["",".previous"]:
+		var old: Variant = preload("res://world/save_file.gd").parse(path + suffix)
+		if not old is Dictionary: continue
+		var version: Variant = old.get("version")
+		var revision: Variant = old.get("stallion_roster_version")
+		if ((version is float or version is int) and version > 1) or ((revision is float or revision is int) and revision > STALLION_ROSTER_VERSION):
+			error = "A newer game wrote the resident list. It was kept unchanged."
+			return false
 	# Validate before replacing anything, and rename only a fully flushed file.
 	if not apply_data(as_dict()): return false
 	if preload("res://world/save_file.gd").write(path, as_dict()) != OK:

@@ -32,7 +32,8 @@ static func space(place: String) -> int:
 	_read()
 	return int(_capacity.get(place, 0))
 
-static func assign(ids: Array, saved: Dictionary) -> bool:
+## `waiting`: residents missing for this session only; their addresses stay theirs.
+static func assign(ids: Array, saved: Dictionary, waiting: Dictionary = {}) -> bool:
 	_read()
 	var residents := {}
 	var groups := {}
@@ -57,6 +58,8 @@ static func assign(ids: Array, saved: Dictionary) -> bool:
 			taken[house] = true
 			assigned[group] = house
 			break
+	for id: String in waiting:
+		if str(saved.get(id, "")).begins_with(PREFIX): taken[str(saved[id])] = true
 	var streets := _capacity.keys()
 	streets.sort()
 	for group: String in order:
@@ -80,7 +83,7 @@ static func assign(ids: Array, saved: Dictionary) -> bool:
 		assigned[group] = choice
 	var changed := false
 	for id: String in saved.keys():
-		if str(saved[id]).begins_with(PREFIX) and not residents.has(id):
+		if str(saved[id]).begins_with(PREFIX) and not residents.has(id) and not waiting.has(id):
 			saved.erase(id)
 			changed = true
 	for group: String in assigned:

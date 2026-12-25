@@ -307,8 +307,11 @@ func kiss_face() -> bool:
 
 func _process_modification_with_delta(_delta: float) -> void:
 	if rig_batch_step > 0 and rig_batch_step == Engine.get_physics_frames() and Engine.is_in_physics_frame(): return
-	if not is_instance_valid(mare):return
+	# Skeleton notifications can be drained while a streamed character
+	# is leaving the tree. A valid reference may no longer have a world.
+	if not is_inside_tree() or not is_instance_valid(mare) or not mare.is_inside_tree():return
 	var sk := get_skeleton()
+	if not is_instance_valid(sk) or not sk.is_inside_tree():return
 	if head>=0 and _applied<=.001 and bind_mouth.is_finite():
 		var head_world := sk.global_transform*sk.get_bone_global_pose(head)
 		var to_head := head_world.affine_inverse()

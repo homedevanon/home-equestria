@@ -1,6 +1,7 @@
 extends RefCounted
 ## Map observations only; never instantiate a pony or load terrain for a marker.
 const ICON_INDEX := "res://world/ui/pony_map_icons.json"
+const WAYS := preload("res://world/cloudsdale/ways.gd")
 const ICON_ATLAS := "res://world/ui/pony_map_icons.png"
 static var icons: Dictionary = {}
 static var atlas: Texture2D
@@ -37,6 +38,8 @@ func sample(reference: Node3D, _force := false) -> Array:
 		var key: String="pony:"+id
 		if live_ids.has(id): key+="@"+str(actor.get_instance_id())
 		row.merge({"id":key,"kind":"pony","position":Vector2(actor.global_position.x,actor.global_position.z),"tracking":"Live"})
+		# Up in the sky city her height tells which street she is on.
+		if WAYS.here!=null and WAYS.plan(actor.global_position)!=null: row.merge({"sky":true,"landing":actor.global_position})
 		markers.append(row); live_ids[id]=true
 	# Only ponies actually out in the world (dev 2026-09-23: "ponies that literally are not
 	# there when I open the map"). Unloaded residents' simulated or saved spots are not shown.

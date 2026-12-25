@@ -20,9 +20,9 @@ extends Node
 ##    crowd tiers. Nothing extra runs in the game during this part except one edge node pair.
 ## 2. owners: the same with owner markers: callback and queued time per root/Game child, per pony
 ##    tier, navigators and mod nodes (marker cost measured and subtracted).
-## 3. labels: the CPU labels inside the pony step, crowd and services (tools/crowd_cpu_profile.gd).
+## 3. labels: the CPU labels inside the pony step, crowd and services (world/performance/cpu_profile.gd).
 const SLICES := preload("res://world/performance/step_slices.gd")
-const LABELS := preload("res://tools/crowd_cpu_profile.gd")
+const LABELS := preload("res://world/performance/cpu_profile.gd")
 const DEV := preload("res://world/dev_tools.gd")
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const RT := preload("res://world/perf/render_thread.gd")

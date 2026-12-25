@@ -70,14 +70,13 @@ func _borrow_tail_anchors() -> void:
 	if identity == null or not identity.has_meta(&"hair_source_id") or identity.get("filly") == true: return
 	var source := str(identity.get_meta(&"hair_source_id"))
 	var id := str(identity.get("id"))
-	var hair_scene := str(identity.get("hair_scene"))
 	for suffix: String in ["", "LOD1"]:
 		if ANCHORS.cache.has(id + suffix): continue
 		var path := "res://world/characters/background/support/" + source + suffix + ".res"
 		if not ResourceLoader.exists(path): continue
 		var anchored := load(path) as ArrayMesh
 		if anchored == null: continue
-		if anchored.get_meta("anchor_version", -1) != ANCHORS.VERSION or (OS.has_feature("editor") and int(anchored.get_meta("source_mtime", -1)) != FileAccess.get_modified_time(hair_scene)): continue
+		if not ANCHORS.fresh(anchored, identity): continue
 		ANCHORS.cache[id + suffix] = anchored
 		if suffix == "" and anchored.get_meta("contact_version", -1) == PHYSICS.CONTACT_VERSION:
 			PHYSICS._contact_cache[anchored.get_instance_id()] = anchored.get_meta("contacts")
@@ -141,7 +140,7 @@ func _attention_target() -> Node3D:
 	return look_target if is_instance_valid(look_target) else null
 
 
-## The base probe (pony_locomotion._safe_ahead). A rise keeps the base rule; a drop is refused
+## The base probe, with a grounded furniture check below. A drop is refused
 ## only when deeper than the base tolerance or PLAYER_MAX_DROP, whichever is larger. An empty
 ## probe is still refused. In the air the check is off: a jump off a roof already left the ledge
 ## behind, and refusing the empty ground ahead stopped her dead above the drop.
@@ -162,9 +161,33 @@ func _safe_ahead(speed: float) -> bool:
 			return false
 		var tolerance: float = profile.hip_height * 0.2 + rise
 		var step: float = float(hit.position.y) - global_position.y
-		if step > tolerance or -step > maxf(tolerance, PLAYER_MAX_DROP * body_scale):
-			return false
+		if -step > maxf(tolerance, PLAYER_MAX_DROP * body_scale):return false
+		if step>tolerance:
+			# A desk can stand on a level floor. The far probe sees the
+			# top before our body reaches it. Keep collision and the step
+			# solver authoritative and require real support underneath.
+			if fraction!=1. or lookahead>profile.hip_height*1.38 or not _floor_under_fixture(point,hit,forward,lookahead-profile.hip_height):return false
 	return true
+
+
+func _floor_under_fixture(point:Vector3,hit:Dictionary,forward:Vector3,braking:float)->bool:
+	if not is_on_floor() or get_floor_normal().y<.97:return false
+	var solid:=hit.get("collider") as StaticBody3D
+	if not is_instance_valid(solid) or not solid.is_inside_tree() or solid.is_queued_for_deletion():return false
+	if not solid.has_meta("fixture_id") or not solid.has_meta("action") or not (collision_mask & solid.collision_layer):return false
+	# Leave room for the front support pair and braking. If the
+	# near face reaches that envelope, stop before a hoof can land
+	# on the top and the support solver could pull the body upward.
+	var space:=get_world_3d().direct_space_state
+	var chest:=global_position+Vector3.UP*profile.hip_height*.49
+	var near:=PhysicsRayQueryParameters3D.create(chest,chest+forward*(profile.hip_height*.724+braking),floor_mask,[get_rid()])
+	near.hit_from_inside=true
+	if not space.intersect_ray(near).is_empty():return false
+	var limit:float=minf(.098*body_scale,profile.step_height*.72)
+	var ray:=PhysicsRayQueryParameters3D.create(point+Vector3.UP*limit,point-Vector3.UP*limit,floor_mask,[get_rid(),solid.get_rid()])
+	ray.hit_from_inside=true
+	var floor_hit:=space.intersect_ray(ray)
+	return not floor_hit.is_empty() and floor_hit.normal.y>=.97 and absf(floor_hit.position.y-global_position.y)<=limit
 
 
 ## The base support recovery (pony_support_recovery.gd) moves a pony more than 0.6 m above her

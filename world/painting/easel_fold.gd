@@ -21,6 +21,7 @@ static func unfold(inventory: Node, side: String) -> bool:
 	var token := str(item.get_meta("token", ""))
 	var camera: Camera3D = inventory.camera
 	if not inventory.inventory.loans.has(token) or camera == null: return false
+	if not preload("res://world/inventory/carried_parts.gd").ready(item): return false
 	var forward := -camera.global_basis.z; forward.y = 0.0
 	if forward.length_squared() < 0.01: forward = Vector3.FORWARD
 	forward = forward.normalized()

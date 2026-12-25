@@ -10,6 +10,10 @@ const GARMENTS := preload("res://world/customization/anon_garments.gd")
 const ROW := 116
 ## Cycles the starting suit and every outfit bought at Charity's Boutique (dev 2026-10-14).
 const OUTFIT := Rect2(404,22,200,68)
+## New Anon or Old Anon, the same choice as Settings → Appearance. Clothes mods made before
+## December 2026 are cut for the old one.
+const MODEL := Rect2(850,22,114,68)
+const FIT := preload("res://world/customization/anon_expressions.gd")
 const LOCKED_MESSAGE := "Locked: buy an outfit with it at Charity's Boutique."
 const PROFILE_ITEMS := "res://world/shop/shop_items.gd"
 var outfit_index := 0
@@ -19,7 +23,9 @@ var store: RefCounted
 ## Three garment buttons; a fourth, narrower set while Anon wears the cup scarf (take it off here).
 func scarf_worn() -> bool:return profile!=null and profile.pony_items(profile.saved).has(CLUB_SCARF)
 func wear_rect(index: int) -> Rect2:return Rect2(24+index*146,578,138,52) if scarf_worn() else Rect2(24+index*197,578,186,52)
-func shoe_rect(index: int) -> Rect2:return Rect2(164+index*164,578,152,52)
+func shoe_rect(index: int) -> Rect2:
+	if profile!=null and profile.can_remove_garments():return Rect2(1026+index*76,28,70,46)
+	return Rect2(164+index*164,578,152,52)
 var profile: RefCounted
 var message := ""
 func bind(settings: RefCounted):
@@ -39,7 +45,12 @@ func _draw():
 	draw_rect(OUTFIT,Color("505b52"));draw_rect(OUTFIT,Color("909889"),false,1)
 	text("Outfit  ›" if outfits.size()>1 else "Outfit",OUTFIT.position+Vector2(12,26),21,Color("f2e7d0"))
 	text(_outfit_name(outfits[outfit_index%outfits.size()]) if outfits.size()>1 else "Starting suit only",OUTFIT.position+Vector2(12,54),16,Color("cbd0c0"))
-	text("LIVE MIRROR",Vector2(821,55),25,Color("cbd0c0"))
+	text("LIVE MIRROR",Vector2(672,55),25,Color("cbd0c0"))
+	var prefs:=_prefs()
+	if prefs!=null:
+		draw_rect(MODEL,Color("505b52"));draw_rect(MODEL,Color("909889"),false,1)
+		text("Model  ›",MODEL.position+Vector2(12,26),21,Color("f2e7d0"))
+		text(FIT.title(prefs),MODEL.position+Vector2(12,54),16,Color("cbd0c0"))
 	for row in 4:
 		var part:String=profile.PARTS[row];var choice:Dictionary=profile.data[part];var y:=102+row*ROW
 		draw_rect(Rect2(24,y,580,112),Color("39413e"))
@@ -58,7 +69,7 @@ func _draw():
 		text("Pattern: "+profile.PATTERNS[int(choice.pattern)].capitalize()+"  ›",Vector2(48,y+103),21,Color("e1e2ce"))
 		text(["Large","Medium","Fine"][int(choice.scale)]+"  ›",Vector2(340,y+103),21,Color("e1e2ce"))
 		text("Reset",Vector2(513,y+103),21,Color("e1e2ce"))
-	for i in (GARMENTS.GARMENTS.size() if profile.can_remove_garments() else 0):
+	for i in (GARMENTS.GARMENTS.size() if not profile._managed and profile.can_remove_garments() else 0):
 		var garment:String=GARMENTS.GARMENTS[i];var on:bool=profile.is_worn(garment);var rect:=wear_rect(i)
 		var label:String=GARMENTS.LABELS[garment]
 		var state:="Wearing  ·  take off" if on else "Off  ·  put on"
@@ -74,18 +85,20 @@ func _draw():
 		draw_rect(rect,Color("ebce8d") if on else Color("909889"),false,2)
 		text(label,rect.position+Vector2(8 if narrow else 12,22),15 if narrow else 18,Color("f2e7d0"))
 		text(state,rect.position+Vector2(8 if narrow else 12,44),13 if narrow else 17,Color("cbd0c0"))
-	if scarf_worn() and profile.can_remove_garments():
+	if not profile._managed and scarf_worn() and profile.can_remove_garments():
 		var rect:=wear_rect(GARMENTS.GARMENTS.size())
 		draw_rect(rect,Color("667b5c"));draw_rect(rect,Color("ebce8d"),false,2)
 		text("/mlp/ cup scarf",rect.position+Vector2(8,22),15,Color("f2e7d0"))
 		text("On · take off",rect.position+Vector2(8,44),13,Color("cbd0c0"))
 	if profile.can_color_shoes():
-		text("Shoes",Vector2(38,610),27,Color("f2e7d0"))
+		var fitted:bool=profile.can_remove_garments()
+		text("Shoes",Vector2(975,57) if fitted else Vector2(38,610),17 if fitted else 27,Color("f2e7d0"))
 		for i in profile.SHOE_COLOURS.size():
 			var rect:=shoe_rect(i);var selected:bool=int(profile.data.get("shoe_color",0))==i
 			draw_rect(rect,Color("667b5c") if selected else Color("464d4b"))
 			draw_rect(rect,Color("ebce8d") if selected else Color("909889"),false,2)
-			text(profile.SHOE_COLOURS[i],rect.position+Vector2(28,34),25,Color("f2e7d0"))
+			text(profile.SHOE_COLOURS[i],rect.position+(Vector2(8,28) if fitted else Vector2(28,34)),17 if fitted else 25,Color("f2e7d0"))
+	if profile._managed:text("Put on or hang individual pieces at the rail.",Vector2(34,610),22,Color("cbd0c0"))
 	text(message,Vector2(34,661),21,Color("d9cfac"))
 	draw_rect(SAVE,Color("667b5c"));text("Save outfit",Vector2(78,721),27,Color("fff2d9"))
 	draw_rect(CANCEL,Color("515957"));text("Cancel",Vector2(375,721),27,Color("e0dfcf"))
@@ -93,6 +106,14 @@ func _draw():
 	if height_available:
 		draw_rect(HEIGHT,Color("667b5c"));text("Calibrate height",HEIGHT.position+Vector2(12,34),23,Color("fff2d9"))
 	text("‹",Vector2(703,719),34,Color("dfdccb"));text("Front",Vector2(780,717),24,Color("dfdccb"));text("›",Vector2(902,719),34,Color("dfdccb"))
+func _prefs() -> Node:
+	return get_node_or_null("/root/Settings") if is_inside_tree() else null
+
+## Changes at once on Anon and in the mirror. The setting keeps it; Cancel is for clothes only.
+func _next_model(prefs: Node) -> bool:
+	FIT.flip(prefs)
+	refresh();return true
+
 ## A small padlock over a colour still for sale.
 func _lock(at: Vector2) -> void:
 	draw_arc(at+Vector2(0,-3),5.5,PI,TAU,10,Color("cfc6ad"),2.0)
@@ -130,14 +151,15 @@ func _next_pattern(current: int) -> int:
 
 func choose(pixel: Vector2) -> bool:
 	if OUTFIT.has_point(pixel):return _next_outfit()
+	if MODEL.has_point(pixel) and _prefs()!=null:return _next_model(_prefs())
 	if profile.can_color_shoes():
 		for i in profile.SHOE_COLOURS.size():
 			if shoe_rect(i).has_point(pixel):return profile.choose_shoe_colour(i)
-	if scarf_worn() and profile.can_remove_garments() and wear_rect(GARMENTS.GARMENTS.size()).has_point(pixel):
+	if not profile._managed and scarf_worn() and profile.can_remove_garments() and wear_rect(GARMENTS.GARMENTS.size()).has_point(pixel):
 		# Back into the briefcase, saved at once like every pony-wear change.
 		message=profile.take_off_pony_item(store,CLUB_SCARF) if store!=null else "The briefcase is not here."
 		refresh();return true
-	for i in (GARMENTS.GARMENTS.size() if profile.can_remove_garments() else 0):
+	for i in (GARMENTS.GARMENTS.size() if not profile._managed and profile.can_remove_garments() else 0):
 		if wear_rect(i).has_point(pixel):
 			var garment:String=GARMENTS.GARMENTS[i]
 			if garment=="shoes" and profile.owns(profile.WING_SANDALS):

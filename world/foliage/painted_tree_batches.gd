@@ -3,7 +3,7 @@ extends Node3D
 ## tree_impostors.gd's hand-over (500 m) a baked two-triangle impostor where one exists.
 ## Each near batch and its far span share one range center, with no size multiplier.
 const SPAN := 32.0
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd")
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd")
 const FAR_SPAN := 512.0
 const FAR_REBUILD_MS := 2000
 const IMPOSTORS := preload("res://world/foliage/impostors/tree_impostors.gd")
@@ -215,7 +215,8 @@ func _refresh_details(eye: Vector3) -> void:
 func _add_level(holder:Node3D,group:Dictionary,level:Dictionary,shared_bounds:AABB,scale:float)->void:
 		for part: Array in level.parts:
 			var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=part[0];mm.instance_count=group.transforms.size()
-			mm.buffer=native.pack_transforms(group.transforms,part[1],true) if native!=null else _pack_placed(group.transforms,part[1])
+			var placement: PackedFloat32Array = native.pack_transforms(group.transforms,part[1],true) if native!=null else _pack_placed(group.transforms,part[1])
+			mm.buffer = placement
 			# Every representation uses the same center for range selection; source
 			# leaf/trunk bounds differ and would otherwise open holes at the boundary.
 			mm.custom_aabb=shared_bounds
@@ -235,6 +236,7 @@ func _add_level(holder:Node3D,group:Dictionary,level:Dictionary,shared_bounds:AA
 			if options.get("everfree_leaf",false): instance.set_meta("everfree_leaf",true)
 			instance.set_meta("painted_tree_id",group.entry.id)
 			instance.set_meta("painted_lod",level.get("lod",0))
+			preload("res://world/foliage/boughs/seasonal_wood.gd").watch(instance, str(group.entry.id), false, placement)
 			holder.add_child(instance)
 
 func _flush_far(fkey: Vector2i) -> void:

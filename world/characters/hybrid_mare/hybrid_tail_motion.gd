@@ -121,7 +121,7 @@ func reset_history() -> void:
 func _on_pose_updated() -> void:
 	_pose_dirty = true
 
-const PROFILE := preload("res://tools/crowd_cpu_profile.gd")
+const PROFILE := preload("res://world/performance/cpu_profile.gd")
 
 func _process_modification_with_delta(delta: float) -> void:
 	# Time the same modifier F4 would otherwise replace with its script fallback.

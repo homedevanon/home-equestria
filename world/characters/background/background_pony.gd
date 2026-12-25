@@ -65,7 +65,7 @@ func _ready()->void:
 			var path:String="res://world/characters/background/support/"+identity.id+suffix+".res"
 			if not ResourceLoader.exists(path):continue
 			var anchored:ArrayMesh=load(path)
-			if anchored.get_meta("anchor_version",-1)!=ANCHORS.VERSION or int(anchored.get_meta("source_mtime",-1))!=FileAccess.get_modified_time(identity.hair_scene):continue
+			if not ANCHORS.fresh(anchored,identity):continue
 			ANCHORS.cache[String(identity.id)+suffix]=anchored
 			if suffix=="" and anchored.get_meta("contact_version",-1)==PHYSICS.CONTACT_VERSION:
 				PHYSICS._contact_cache[anchored.get_instance_id()]=anchored.get_meta("contacts")
@@ -74,7 +74,11 @@ func _ready()->void:
 	if identity != null and identity.character() == "braeburn": _attach_braeburn_hat()
 	if tail_motion != null and tail_motion.springs != null:
 		var previous_springs = tail_motion.springs
-		var springs = preload("res://world/characters/background/background_tail_physics.gd").new()
+		var springs: PHYSICS
+		if identity != null and identity.tail_surface_floor:
+			springs = preload("res://world/characters/background/arched_tail_physics.gd").new()
+		else:
+			springs = preload("res://world/characters/background/background_tail_physics.gd").new()
 		for property in ["bone_names", "mount_name", "angle_limits", "terminal_length", "segment_radii"]:
 			springs.set(property, previous_springs.get(property))
 		springs.bind(self, hair_skeleton)

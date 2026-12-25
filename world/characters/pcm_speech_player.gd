@@ -53,6 +53,8 @@ var _rebuffering := false
 var _resume_frames := BURST_FRAMES
 var _pace_from_ms := -1
 var _pace_from_frames := 0
+var _pace_full_ms := -1
+var _pace_full_frames := 0
 var _drain_ms := -1
 var _last_data_ms := 0
 var _seen := 0
@@ -97,8 +99,14 @@ func _process(_delta: float) -> void:
 	var frames: int = source.pcm.size() / 2
 	if frames != _seen:
 		_seen = frames; _last_data_ms = Time.get_ticks_msec()
-		# Pace is read from the first sound seen to the last, without the first burst itself.
-		if _pace_from_ms < 0 and not source.done: _pace_from_ms = _last_data_ms; _pace_from_frames = frames
+		# Omit the initial prefill and remember the most recent full burst.
+		# The last partial packet can spend a complete interval in transit.
+		if not source.done:
+			if _pace_from_ms < 0:
+				_pace_from_ms = _last_data_ms
+				_pace_from_frames = frames
+			_pace_full_ms = _last_data_ms
+			_pace_full_frames = frames
 	if source.done and _pace_from_ms >= 0: _measure_pace(frames)
 	if not source.done and Time.get_ticks_msec() - _last_data_ms > STALL_MS:
 		_fail("PCM stream stalled"); return
@@ -162,8 +170,14 @@ static func _head_start() -> int:
 
 
 func _measure_pace(frames: int) -> void:
-	var waited := (Time.get_ticks_msec() - _pace_from_ms) / 1000.0
+	# An end-of-stream marker can land after the final sound. Do not
+	# count that silence or the missing tail of a short final burst.
+	var waited := (_last_data_ms - _pace_from_ms) / 1000.0
 	var sound := (frames - _pace_from_frames) / float(RATE)
+	var full := (_pace_full_ms - _pace_from_ms) / 1000.0
+	if full>=1.5 and full>=waited*.65 and _pace_full_frames>_pace_from_frames:
+		waited=full
+		sound=(_pace_full_frames - _pace_from_frames) / float(RATE)
 	_pace_from_ms = -1
 	if waited < 0.5 or sound <= 0.0: return
 	var pace := sound / waited

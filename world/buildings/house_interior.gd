@@ -184,7 +184,7 @@ func _ready() -> void:
 	_clear_ramp(house, terrain_ramp)
 	# Roof, attic and porch roof stop hiding the room floor from the walk grid (house_nav_ceiling.gd).
 	# Deferred: the house root is still adding its children here (before the bed and furniture).
-	if house is Node3D: Callable(preload("res://world/buildings/house_nav_ceiling.gd"), "apply").call_deferred(self)
+	if house is Node3D: preload("res://world/buildings/house_nav_ceiling.gd").after_mount(self)
 	_place_bed.call_deferred()
 	INTERIOR_RANGE.start_door_detail(self)
 	# The authored roof already has inward-facing surfaces. An extra flat sheet sampled
@@ -359,6 +359,13 @@ func _set_interior_range(open:bool) -> void:
 var _door_detail:Dictionary={}
 func _tend_door_detail() -> void:
 	INTERIOR_RANGE.tend_door_detail(self, _door_detail)
+
+## An elevated item may be resting on a table that has yet to stream in.
+## Check the full room height, including side rooms above the foot probe.
+func awaiting_surface(point: Vector3) -> bool:
+	if not furnish or furnish_done or is_queued_for_deletion(): return false
+	if global_position.distance_squared_to(point) > _reach_squared(): return false
+	return contains(point, true)
 
 func contains(at:Vector3,lighting:bool=false) -> bool:
 	var p:=to_local(at)

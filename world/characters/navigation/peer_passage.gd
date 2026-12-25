@@ -124,6 +124,10 @@ static func _owner_yields(nav: Node) -> bool:
 	if who.is_empty(): return true
 	for prefix: String in YIELDING_OWNERS:
 		if who.begins_with(prefix): return true
+	# Match the actual queue geometry, not every idle owner of this kind.
+	if nav.is_inside_tree():
+		for venue: Node in nav.get_tree().get_nodes_in_group("walk_in_interiors"):
+			if venue.has_method("waiting_in_passage") and venue.waiting_in_passage(nav.pony.global_position, who): return true
 	return false
 
 

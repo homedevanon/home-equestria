@@ -49,6 +49,9 @@ var _shut_for := 0.0
 ## The interior occluder of `house_interior` (made on first use), or null when it cannot be built.
 static func ensure(house_interior: Node3D) -> Node3D:
 	if not ENABLED or house_interior == null: return null
+	# These houses already use the fitted wall in both directions. Adding
+	# another shell based on a generic floor rectangle could close a window.
+	if house_interior.has_meta(&"cottage_plan"): return null
 	var have := house_interior.get_node_or_null("InteriorOccluder") as Node3D
 	if have != null: return have
 	var house := house_interior.get_parent()

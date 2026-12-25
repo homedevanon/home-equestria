@@ -9,8 +9,7 @@ extends HybridExpressionsNative
 ##   she is looking at the player.
 ## - Occasional bigger smiles, some of them relaxed (half-lidded), between quiet rests.
 ## This changes expression weights only; it never plays a body animation.
-## November 2: the approved expression sheet adds explicit real-teeth/open/tongue
-## poses. Surprised has a slight real opening; confused stays closed with a slight frown (dev 2026-11-03).
+## Tongue lifting belongs to speech. Expressions have their own smiles and jaw poses. Surprised has a slight real opening; confused stays closed with a slight frown (dev 2026-11-03).
 ##
 ## CPU port (2026-12-07, unit pony_face): the state advance() touches lives in the native base
 ## HybridExpressionsNative (native/pony_solver/src/pony_face_native.cpp) under the names it had
@@ -24,6 +23,9 @@ const EYE_POSES := POSES.EYE_POSES
 const MOUTH_POSES := POSES.MOUTH_POSES
 const LINE_FACES := POSES.LINE_FACES
 const LINE_MOUTH_SHAPES := ["gasp", "smile_big", "smile_teeth", "frown", "frown_big", "pout", "open_lips", "open_soft", "smirk", "yikes", "tongue", "round"]
+## Keep the same expression clocks, speech, blink, gaze and tactile owners.
+## A reserved character has a different range of displayed gestures.
+var subdued := false
 var _line_pupil := 1.0
 var _line_hearts := 0.0
 var _line_shines := 0.0
@@ -38,6 +40,8 @@ var _line_weights: Dictionary = {}
 var _line_sculpt: Dictionary = {}
 var _line_iris_shape := Vector2.ONE
 var _line_brows: Dictionary = {}
+var motion := preload("res://world/characters/hybrid_mare/expression_motion.gd").new()
+var _detached_written := 0.0
 # var brow_visuals: Array[MeshInstance3D] = []  # native (an Array: append in place reaches it)
 # var brow_amount := 0.0  # native
 
@@ -53,7 +57,8 @@ func _write_brow_ink(mesh: MeshInstance3D) -> void:
 	# Dummy RenderingServer has no spatial shader instance-parameter storage. The
 	# expression state remains available to behavior tests; Forward+ owns the ink.
 	if DisplayServer.get_name() == "headless" or mesh.is_queued_for_deletion(): return
-	mesh.set_instance_shader_parameter("brow_amount", brow_amount)
+	var joined := mesh.has_meta("joined_ink")
+	mesh.set_instance_shader_parameter("brow_amount", minf(brow_amount, motion.detached) if joined else brow_amount)
 
 func _apply_brow_ink() -> void:
 	# Pose weights are already eased. Match ink to that same transition, without a
@@ -61,7 +66,8 @@ func _apply_brow_ink() -> void:
 	brow_amount = 0.0
 	for weight: float in eyes.expression_brows.values(): brow_amount = maxf(brow_amount, weight)
 	if brow_amount < 0.0001: brow_amount = 0.0
-	if brow_amount == _brow_written: return
+	if brow_amount == _brow_written and motion.detached == _detached_written: return
+	_detached_written = motion.detached
 	_brow_written = brow_amount
 	for mesh: MeshInstance3D in brow_visuals:
 		if is_instance_valid(mesh): _write_brow_ink(mesh)
@@ -82,7 +88,95 @@ const EYE_ACCENT_COOLDOWN := 4.0
 # var _eye_accent_age := INF  # native
 # var _eye_accent_wait := 0.0  # native
 
+const FACE_TIMING := preload("res://world/ai/pony_dialogue_tags.gd")
+const MAX_REPLY_HOLD := 180.
+var _receiving := false
+var _sentence_face := ""
+var _hold_face := ""
+var _hold_left := 0.
+var _replies_left := 0
+var _masked := false
+## Presentation only. A repeated cue, even from a different speech chunk,
+## cannot volley a conspicuous reaction between normal lines.
+const WARM_ACCENT_GAP := 35.0
+const WARM_ACCENT_DURATION := 3.0
+var _warm_wait := 0.0
+
+
+## The same cue may be repeated by several speech chunks. Count only a
+## completed utterance by this speaker, never a new sentence or bystander.
+var _notice_revision:=0
+var _notice_live:=-1
+
+
+## Play a physical reaction only in an unoccupied face channel. Any
+## later line, held emotion or touch can take ownership immediately.
+func notice(face:String)->int:
+	if not dialogue_face.is_empty() or _receiving or _masked or _hold_left>0. or preview>=0 or not _touches.is_empty():return -1
+	if not LINE_FACES.has(face):return -1
+	_display_face(face)
+	_notice_revision+=1
+	_notice_live=_notice_revision
+	return _notice_live
+
+
+func end_notice(revision:int)->void:
+	if revision==_notice_live and revision>=0:
+		_notice_live=-1
+		if not _receiving and _hold_left<=0.:_display_face("")
+
+
+func begin_expression(value: String) -> void:
+	if _receiving and value==_sentence_face: return
+	_receiving=true
+	_sentence_face=value
+	if value.is_empty() or not FACE_TIMING.valid_face(value):
+		if _hold_face.is_empty() and not _masked:_display_face("")
+		return
+	if value=="mask":
+		_masked=true
+		_display_face("neutral")
+		return
+	_end_hold()
+	var name:=FACE_TIMING.plain_face(value)
+	if name == "affectionate":
+		if _warm_wait > 0.0:
+			_display_face("happy")
+			return
+		_warm_wait = WARM_ACCENT_GAP
+		_hold_face = name
+		_hold_left = WARM_ACCENT_DURATION
+		if value.ends_with("s"):
+			_hold_left = minf(_hold_left, float(value.get_slice(" ", 1).left(-1)))
+		elif value.ends_with("t"):
+			_replies_left = int(value.get_slice(" ", 1).left(-1))
+	elif value.contains(" "):
+		var amount:=int(value.get_slice(" ",1).left(-1))
+		_hold_face=name
+		_replies_left=amount if value.ends_with("t") else 0
+		_hold_left=MAX_REPLY_HOLD if _replies_left>0 else float(amount)
+	_display_face(name)
+
+
+func _end_hold() -> void:
+	_hold_face=""
+	_hold_left=0.
+	_replies_left=0
+	_masked=false
+
+
+func interrupted_expression()->void:
+	if _receiving:clear_dialogue()
+
+
 func set_dialogue(value: String) -> void:
+	_end_hold()
+	_receiving=false
+	_display_face(value)
+
+
+func _display_face(value: String) -> void:
+	_notice_live=-1
 	var was_accent: bool = LINE_FACES.get(dialogue_face, {}).has("eye_settle")
 	var is_accent: bool = LINE_FACES.get(value, {}).has("eye_settle")
 	if not is_accent:
@@ -91,15 +185,37 @@ func set_dialogue(value: String) -> void:
 		_eye_accent_age = 0.0 if _eye_accent_wait <= 0.0 else INF
 		if _eye_accent_wait <= 0.0: _eye_accent_wait = EYE_ACCENT_COOLDOWN
 	dialogue_face = value if LINE_FACES.has(value) else ""
+	motion.begin("neutral" if subdued else dialogue_face)
 	_line_release = -1.0
 
 ## The director finishes the whole spoken reply, not each synthesized sentence.
 ## A replacement face cancels this countdown; no timer/callback can clear a later turn.
 func finish_dialogue(delay := DIALOGUE_RELEASE_DELAY) -> void:
+	if not _receiving and not _hold_face.is_empty():return
+	_receiving=false
+	_sentence_face=""
+	if _replies_left>0:
+		_replies_left-=1
+		if _replies_left==0:
+			clear_dialogue()
+			return
+	if not _hold_face.is_empty():
+		if _masked:_display_face(_hold_face)
+		_masked=false
+		return
+	if _masked:
+		clear_dialogue()
+		return
 	if not dialogue_face.is_empty(): _line_release = maxf(0.0, delay)
 
+
 func clear_dialogue() -> void:
+	_notice_live=-1
+	_receiving=false
+	_sentence_face=""
+	_end_hold()
 	dialogue_face = ""
+	motion.begin("")
 	_line_release = -1.0
 	_eye_accent_age = INF
 
@@ -130,8 +246,9 @@ func stare(on: bool, lids := .5) -> void:
 	_stare_goal = 1.0 if on else 0.0
 	stare_lids = lids
 ## Touches whose half-lid is contentment (petting, scratching, flank, hoof hold): it gives way
-## while she talks. Boops, kisses, sleep, bed/couch and yawns keep their lids.
-const CONTENT_TOUCHES := ["pet", "scratch", "flank", "hoof"]
+## while she talks. True sleep, boops, kisses and yawns keep their lids.
+## Reclining awake should not mask a reply.
+const CONTENT_TOUCHES := ["pet", "scratch", "flank", "hoof", "couch", "rest_together"]
 const SPEAKING_TOUCH_LIDS := 0.15
 func touch(source:String,smile:float,lids:float) -> void:
 	_touches[source]=Vector2(clampf(smile,0,1),clampf(lids,0,1))
@@ -158,6 +275,16 @@ func set_preview(value: int) -> void:
 ## `resting`: standing still and not speaking. `interest`: 0..1 from HybridAttention.
 ## `speaking`: her voice is playing (the default face gives way to the mouth shapes).
 func advance(delta: float, resting: bool, interest: float = 0.0, speaking := false) -> void:
+	if _warm_wait > 0.0: _warm_wait = maxf(0.0, _warm_wait - maxf(delta, 0.0))
+	if _hold_left>0.:
+		_hold_left-=maxf(delta,0.)
+		if _hold_left<=0.:
+			# Keep the current sentence token to prevent an expired timer
+			# from restarting on its next synthesized chunk.
+			_end_hold()
+			_display_face("")
+	# Passing a quiet beat here would start the generic idle smile.
+	if subdued: resting = false
 	if NATIVE_ADVANCE and _native_advance(delta, resting, interest, speaking): return
 	_script_advance(delta, resting, interest, speaking)
 
@@ -190,6 +317,7 @@ func _script_advance(delta: float, resting: bool, interest: float = 0.0, speakin
 	_touch_weights=_touch_weights.lerp(tactile,1.0-exp(-delta/.22))
 	if dialogue_face.is_empty() and _line_mix < .0001:
 		brace_weight = 0.0
+		motion.pose = Vector2.ZERO
 		eyes.blink_strength = 1.0
 		if _line_mix > 0.0:
 			_line_mix=0.0;_line_lids=0.0;_line_smile=0.0;blush_weight=0.0;_line_iris=0.0
@@ -210,11 +338,12 @@ func _script_advance(delta: float, resting: bool, interest: float = 0.0, speakin
 		return
 	var active := not dialogue_face.is_empty()
 	var target: Dictionary = LINE_FACES.get(dialogue_face, {})
+	if subdued: target = POSES.RESTRAINED.get(dialogue_face, POSES.LINE_FACES.neutral)
 	var eye_target: Dictionary = target.get("eye_pose", target)
-	if target.has("eye_settle") and _eye_accent_age >= EYE_ACCENT_HOLD:
+	if target.has("eye_settle") and _eye_accent_age >= float(target.get("accent", EYE_ACCENT_HOLD)):
 		eye_target = target.eye_settle
 	var eye_strength := clampf(float(target.get("eye_strength", 1.0)), 0.0, 1.0)
-	var ease := 1.0 - exp(-delta / (.22 if active else .38))
+	var ease := 1.0 - exp(-delta / (motion.attack if active else .38))
 	_line_mix = lerpf(_line_mix, 1.0 if active else 0.0, ease)
 	# Retain the last requested face during its fade, but return every weight to zero.
 	var mouth_target: Dictionary = target.get("mouth", {})
@@ -228,6 +357,7 @@ func _script_advance(delta: float, resting: bool, interest: float = 0.0, speakin
 	_line_shines = lerpf(_line_shines, float(eye_target.get("shine_drop",0.0)) * eye_strength, ease)
 	var physical_smile := maxf(booped.x,_touch_weights.x)
 	var physical_lids := maxf(maxf(booped.y,kissed),_touch_weights.y)
+	motion.advance(delta, physical_lids)
 	brace_weight = lerpf(brace_weight, float(target.get("brace", 0.0)) * (1.0 - physical_lids), ease)
 	if brace_weight < .001 and not target.has("brace"): brace_weight = 0.0
 	if show_head != null:
@@ -245,6 +375,12 @@ func _script_advance(delta: float, resting: bool, interest: float = 0.0, speakin
 		for channel: String in _line_sculpt:
 			_line_sculpt[channel] = lerpf(float(_line_sculpt[channel]), float(sculpt_target.get(channel, 0.0)) * eye_strength, ease)
 			sculpt[channel] = float(_line_sculpt[channel]) * (1.0-physical_lids)
+		if motion.corner != Vector4.ZERO:
+			var corner := motion.corner * (1.0-physical_lids)
+			sculpt["rise_L"] = corner.x
+			sculpt["rise_R"] = corner.y
+			sculpt["spur_L"] = corner.z
+			sculpt["spur_R"] = corner.w
 		var iris_target: Array = eye_target.get("iris_shape", [1.0, 1.0])
 		var iris_shape := Vector2.ONE.lerp(Vector2(iris_target[0],iris_target[1]), eye_strength)
 		_line_iris_shape = _line_iris_shape.lerp(iris_shape, ease)
@@ -253,8 +389,11 @@ func _script_advance(delta: float, resting: bool, interest: float = 0.0, speakin
 	for shape in LINE_MOUTH_SHAPES:
 		_line_weights[shape] = lerpf(float(_line_weights.get(shape,0.0)),float(mouth_target.get(shape,0.0)),ease)
 		mouth.set_expression(shape,_line_weights[shape] * (1.0-physical_lids))
+	# Raise the brow before a quiet smile and let the eyes lead a sudden
+	# shock. Both poses ease back through the last drawing on release.
+	var brow_ease := 1.0 - exp(-delta / (.164 if active else .32))
 	for name in ["brows_happy_right","brows_sad","brows_angry","brows_wide","brows_confused_left"]:
-		_line_brows[name]=lerpf(float(_line_brows.get(name,0.0)),float(target.get("weight",0.0)) if target.get("brows","")==name else 0.0,ease)
+		_line_brows[name]=lerpf(float(_line_brows.get(name,0.0)),float(target.get("weight",0.0)) if target.get("brows","")==name else 0.0,brow_ease)
 		eyes.expression_brows[name]=_line_brows[name]*(1.0-physical_lids)
 	for name in ["eyes_sad","eyes_mad","eyes_wide"]:
 		_line_eyes[name]=lerpf(float(_line_eyes.get(name,0.0)),float(eye_target.get("eye_weight",0.0)) * eye_strength if eye_target.get("eyes","")==name else 0.0,ease)

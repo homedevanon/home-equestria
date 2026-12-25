@@ -4,24 +4,25 @@ extends Node
 signal stock_changed(state: Dictionary)
 const DISPLAY: Script = preload("res://world/food/food_display.gd")
 const MARKET_STREET := preload("res://world/food/cantertown_counters.gd")
-const COUNTERS := MARKET_STREET.SHELVES
+const SKY := preload("res://world/cloudsdale/stock.gd")
+const COUNTERS := MARKET_STREET.SHELVES + MARKET_STREET.ROOMS
 const TOWN: String = "Zones/HorsevilleTown/"
 ## Exact anchors from town.tscn, rnl_scenery build group names and Hayburger runtime.
 ## Market stock uses authored inclined counters; restaurant stock uses existing worktops.
 ## "indoor" stock stops drawing with its shut room (Sugarcube's interior range; Hayburger has none).
 const PLACEMENTS: Array[Dictionary] = [
-	{"id":"horseville:sugarcube:bakery", "anchor":"sugarcube_corner/BakeryRoom", "preset":"bakery", "columns":6, "at":Vector3(-1.40, 1.95, -0.85), "table":false, "indoor":true},
-	{"id":"horseville:sugarcube:pastries", "anchor":"sugarcube_corner/BakeryRoom", "preset":"pastries", "columns":5, "at":Vector3(1.49, 1.95, -0.85), "table":false, "indoor":true},
-	{"id":"horseville:sugarcube:drinks", "anchor":"sugarcube_corner/BakeryRoom", "preset":"drinks", "columns":3, "at":Vector3(2.98, 1.95, -0.85), "table":false, "indoor":true},
-	{"id":"horseville:sugarcube:cake", "anchor":"sugarcube_corner/BakeryRoom", "preset":"celebration", "columns":1, "at":Vector3(-3.95, 1.71, -1.10), "table":false, "indoor":true},
-	{"id":"horseville:hayburger:meals", "anchor":"Hayburger/RestaurantInterior", "preset":"restaurant", "columns":7, "at":Vector3(-1.15, 1.0575, -1.20), "table":false},
-	{"id":"horseville:market:produce", "anchor":"RNLScenery/Town/Market/kiosk_01_02", "preset":"produce", "columns":8, "at":Vector3(0, 1.217184, 0), "turn":PI, "tilt":0.23756, "margin":Vector2(0.04, 0.18), "table":false},
-	{"id":"horseville:market:bakery", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"bakery", "columns":5, "at":Vector3(-0.55, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
-	{"id":"horseville:market:loaves", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"loaves", "columns":1, "at":Vector3(.646, .930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "margin":Vector2(.06,.25), "table":false},
-	{"id":"horseville:market:celebration", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"celebration", "columns":1, "at":Vector3(1.04, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
-	{"id":"horseville:market:pantry", "anchor":"RNLScenery/Town/Market/cloudsdale_hotdogstand_02", "preset":"pantry", "columns":6, "at":Vector3(0, 1.011437, -1.684633), "turn":PI, "tilt":0.39051587, "table":false},
-	{"id":"horseville:market:cooking", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01", "preset":"cooking", "category":"Cooking", "columns":3, "at":Vector3(.854, .95, 6.362), "margin":Vector2(0.08, 0.16), "table":false},
-	{"id":"horseville:market:pony-feed", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01", "preset":"pony-feed", "category":"Pony feed", "columns":2, "at":Vector3(.285, .95, 5.77), "margin":Vector2(0.08, 0.16), "table":false},
+	{"place":"sugarcube_corner", "id":"horseville:sugarcube:bakery", "offset_meta":"counter_shift", "anchor":"sugarcube_corner/BakeryRoom", "preset":"bakery", "columns":6, "at":Vector3(-1.40, 1.95, -0.85), "table":false, "indoor":true},
+	{"place":"sugarcube_corner", "id":"horseville:sugarcube:pastries", "offset_meta":"counter_shift", "anchor":"sugarcube_corner/BakeryRoom", "preset":"pastries", "columns":5, "at":Vector3(1.49, 1.95, -0.85), "table":false, "indoor":true},
+	{"place":"sugarcube_corner", "id":"horseville:sugarcube:drinks", "offset_meta":"counter_shift", "anchor":"sugarcube_corner/BakeryRoom", "preset":"drinks", "columns":3, "at":Vector3(2.98, 1.95, -0.85), "table":false, "indoor":true},
+	{"place":"sugarcube_corner", "id":"horseville:sugarcube:cake", "anchor":"sugarcube_corner/BakeryRoom", "preset":"celebration", "columns":1, "at":Vector3(-3.95, 1.71, -1.10), "table":false, "indoor":true},
+	{"place":"hayburger", "id":"horseville:hayburger:meals", "anchor":"Hayburger/RestaurantInterior", "preset":"restaurant", "columns":7, "at":Vector3(-1.15, 1.0575, -1.4), "margin":Vector2(0.10, 0.095), "table":false},
+	{"place":"market", "id":"horseville:market:produce", "anchor":"RNLScenery/Town/Market/kiosk_01_02", "preset":"produce", "columns":8, "at":Vector3(0, 1.217184, 0), "turn":PI, "tilt":0.23756, "margin":Vector2(0.04, 0.18), "table":false},
+	{"place":"market", "id":"horseville:market:bakery", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"bakery", "columns":5, "at":Vector3(-0.55, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
+	{"place":"market", "id":"horseville:market:loaves", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"loaves", "columns":1, "at":Vector3(.646, .930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "margin":Vector2(.06,.25), "table":false},
+	{"place":"market", "id":"horseville:market:celebration", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"celebration", "columns":1, "at":Vector3(1.04, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
+	{"place":"market", "id":"horseville:market:pantry", "anchor":"RNLScenery/Town/Market/cloudsdale_hotdogstand_02", "preset":"pantry", "columns":6, "at":Vector3(0, 1.011437, -1.684633), "turn":PI, "tilt":0.39051587, "table":false},
+	{"place":"market", "id":"horseville:market:cooking", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01", "preset":"cooking", "category":"Cooking", "columns":3, "at":Vector3(.854, .95, 6.362), "margin":Vector2(0.08, 0.16), "table":false},
+	{"place":"market", "id":"horseville:market:pony-feed", "anchor":"RNLScenery/Town/Market/tent_friagram_lightbrown_01", "preset":"pony-feed", "category":"Pony feed", "columns":2, "at":Vector3(.285, .95, 5.77), "margin":Vector2(0.08, 0.16), "table":false},
 	{"id":"horseville:fair:drinks", "anchor":"RNLScenery/East/Fair/kiosk_02_01", "preset":"drinks", "columns":3, "at":Vector3(0, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
 	{"id":"horseville:fair:regional", "anchor":"RNLScenery/East/Fair/kiosk_01_01", "preset":"regional", "columns":3, "at":Vector3(0, 1.217184, 0), "turn":PI, "tilt":0.23756, "table":false},
 ]
@@ -71,6 +72,7 @@ func refresh() -> void:
 	var started: int = Time.get_ticks_usec() if _trace_startup else 0
 	var built := 0
 	var extra := MARKET_STREET.nearby(_game,_displays)
+	extra.append_array(SKY.racks(_game,_displays,SKY.FOOD))
 	for spec: Dictionary in PLACEMENTS if extra.is_empty() else PLACEMENTS+extra:
 		var id: String = spec.id
 		var current: Variant = _displays.get(id)
@@ -92,7 +94,14 @@ func refresh() -> void:
 		display.build_surface = spec.table
 		display.indoor = bool(spec.get("indoor", false))
 		display.spacing_margin = spec.get("margin", Vector2(0.10, 0.18))
+		if spec.has("surfaces"):
+			display.slot_transforms.assign(spec.surfaces)
+			display.card_transforms.assign(spec.cards)
+			display.queue.assign(spec.queue)
 		var at: Vector3 = spec.at
+		if spec.has("offset_meta"):
+			var offset: Vector3 = anchor.get_meta(spec.offset_meta, Vector3.ZERO)
+			at += offset
 		var surface: Transform3D = anchor.global_transform.orthonormalized()
 		surface.origin = anchor.to_global(at)
 		surface.basis *= Basis(Vector3.UP, float(spec.get("turn", 0.0))) * Basis(Vector3.RIGHT, float(spec.get("tilt", 0.0)))
@@ -157,11 +166,49 @@ static func valid_snapshot(value: Variant) -> bool:
 			seen[key] = true
 	return true
 
+## A counter that is not in this game now (a mod that is off, a street of a later version) used to
+## refuse the whole save. Its row leaves the checked part of a loaded document and travels beside it
+## under this key. It comes back as soon as the counter does. At a counter that is here, a portion
+## that is on no menu any more means nothing and is let go.
+const ELSEWHERE := "food_elsewhere"
+const MOST_ELSEWHERE := 256
+
+static func sort_counters(doc: Dictionary) -> void:
+	var food: Variant = doc.get("food")
+	if not food is Dictionary or not food.get("displays") is Dictionary:
+		return
+	var here: Dictionary = food.displays
+	var away: Dictionary = doc[ELSEWHERE] if doc.get(ELSEWHERE) is Dictionary else {}
+	var menus := _menus()
+	for id: Variant in away.keys():
+		if not menus.has(id):
+			continue
+		if not here.has(id):
+			here[id] = away[id]
+		away.erase(id)
+	for id: Variant in here.keys():
+		var row: Variant = here[id]
+		if not id is String or not row is Dictionary:
+			continue
+		if not menus.has(id):
+			if away.size() < MOST_ELSEWHERE and row.get("display_id") == id and row.get("taken") is Array and row.taken.size() <= MOST_ELSEWHERE:
+				away[id] = row
+			here.erase(id)
+		elif row.get("taken") is Array:
+			var keys: Array[String] = _keys(menus[id].current)
+			keys.append_array(_keys(menus[id].legacy))
+			row.taken = (row.taken as Array).filter(func(key: Variant) -> bool: return not key is String or keys.has(key))
+	if away.is_empty():
+		doc.erase(ELSEWHERE)
+	else:
+		doc[ELSEWHERE] = away
+
 static func _menus() -> Dictionary:
 	var menus := {}
 	for spec: Dictionary in PLACEMENTS:
 		menus[spec.id] = {"current":DISPLAY.PRESETS[spec.preset],"legacy":DISPLAY.LEGACY_PRESETS.get(spec.preset,[])}
-	for spec: Dictionary in COUNTERS:
+	# The menus of the sky city are always known, so a save with its counters loads without it.
+	for spec: Dictionary in COUNTERS + SKY.FOOD:
 		menus[spec.id] = {"current":spec.menu,"legacy":[]}
 	return menus
 

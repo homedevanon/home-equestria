@@ -48,7 +48,7 @@ const AUDIT_STEPS := 15
 const MIN_BATCH := 3
 ## The voice mount is set every step while the voice plays, otherwise every MOUNT_STEPS steps.
 const MOUNT_STEPS := 6
-const PROFILE := preload("res://tools/crowd_cpu_profile.gd")
+const PROFILE := preload("res://world/performance/cpu_profile.gd")
 const META := &"rig_threads_driver"
 
 ## Modifier scripts whose pass reads and writes only her own rigs, her own pony's plain values and

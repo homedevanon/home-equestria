@@ -7,12 +7,23 @@ const DOOR := preload("res://world/buildings/hinged_door.gd")
 const HOUSE := preload("res://world/buildings/house_interior.gd")
 const SOURCE_ID := "zecorahut_2_01"
 const FLOOR := .08
+## The land rebuild of 6 December raised this end of the forest by forty
+## metres. The scenery survey still has the hut in the old hollow, with its
+## door under the hill. It now stands on the nearest level shoulder, with the
+## door toward the trail. A hut that a mod has put elsewhere stays there.
+const OLD_SEAT := Vector3(-33.73, -39.0, 991.58)
+const SEAT := Vector3(-54.0, 9.2, 1030.0)
+const TURN := PI * 75.0 / 180.0
+## The plants that came with it, on the ground at their new places.
+const GROVE := {&"ss_everfree_shroom_01_02": 8.56, &"ss_everfree_shroom_01_huge_02": 10.0, &"ss_everfree_plant_02_02": 8.98,
+	&"ss_everfree_plant_01_02": 10.24, &"ss_everfree_thorns_01_02": 8.84}
 var home: Node3D
 
 static func attach(existing: Node3D) -> Node3D:
 	assert(existing != null and str(existing.name) == SOURCE_ID)
 	var installed := existing.get_node_or_null("UsableHut")
 	if installed != null: return installed
+	_seat(existing)
 	# Preload the replacement before disabling the source's fifteen filled boxes.
 	var shell: PackedScene = ASSET.scene("res://world/buildings/zecora/assets/shell.glb")
 	assert(shell != null)
@@ -26,6 +37,20 @@ static func attach(existing: Node3D) -> Node3D:
 	existing.add_child(hut)
 	existing.set_meta("zecora_interior", true)
 	return hut
+
+static func _seat(hut: Node3D) -> void:
+	if not hut.is_inside_tree(): return
+	var from := hut.global_position
+	if from.distance_to(OLD_SEAT) > 2.0: return
+	var turn := Basis(Vector3.UP, TURN)
+	var grove := hut.get_parent()
+	for id: StringName in GROVE:
+		var plant := grove.get_node_or_null(NodePath(id)) as Node3D
+		if plant == null: continue
+		var to := SEAT + turn * (plant.global_position - from)
+		to.y = GROVE[id]
+		plant.global_transform = Transform3D(turn * plant.global_basis, to)
+	hut.global_transform = Transform3D(turn * hut.global_basis, SEAT)
 
 func _ready() -> void:
 	var shell: Node3D = ASSET.scene("res://world/buildings/zecora/assets/shell.glb").instantiate()

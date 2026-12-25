@@ -67,6 +67,9 @@ static func _leaf(info: Dictionary, t: float) -> Transform3D:
 		"breadbox":target.basis=Basis(Vector3.RIGHT,-1.11*t)
 	return target
 
+static func pose_now(info: Dictionary, piece: StaticBody3D, open: bool) -> void:
+	_pose(info, piece, open, false)
+
 static func _pose(info:Dictionary,piece:StaticBody3D,on:bool,live:bool,delay:=.0)->void:
 	var m:Dictionary=info.part
 	var target:=_leaf(info,1. if on else .0)

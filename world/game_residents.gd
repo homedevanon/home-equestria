@@ -5,6 +5,7 @@ extends RefCounted
 
 const ROSTER_PLACEMENT := preload("res://world/navigation/roster_placement.gd")
 const NAVIGATOR := preload("res://world/characters/navigation/pony_navigator.gd")
+const SKY := preload("res://world/cloudsdale/sky_day.gd")
 
 var host: Node3D
 
@@ -21,7 +22,7 @@ func _population_busy(actor: Node3D) -> bool:
 
 func _resident_service(region_id: String, at: Vector3) -> WalkGridService:
 	var region := WorldLayout.region(region_id)
-	var zone_id := str(region.get("zone", ""))
+	var zone_id := region_id if SKY.home_region(region_id) else str(region.get("zone", ""))
 	if zone_id != "":
 		# Wait for the real zone's collision/water and navigation staging.
 		return ZoneManager.get_zone_navigation(zone_id)
@@ -93,7 +94,14 @@ func _spawn_resident(id: String, region_id: String, at: Vector3, packed: PackedS
 				break
 	# Each attempt is bounded (nine support rays plus clearance), spread over frames.
 	var misses := {"too far": 0, "no ground hit": 0, "no support": 0, "crowded": 0}
-	for attempt in (0 if selected.is_finite() else 36):
+	# The streets of the sky city are far above the ground the search below knows.
+	var clouds: bool = not aboard and not selected.is_finite() and SKY.aloft(at)
+	if clouds:
+		var street: Node = SKY.life()
+		var bodies: Array = host.mares.filter(func(other: Variant) -> bool: return is_instance_valid(other)).map(func(other: Node3D) -> Vector3: return other.global_position)
+		if street != null: selected = street.stand(at, bodies)
+		if not selected.is_finite(): misses["no street in the sky"] = 1
+	for attempt in (0 if clouds or selected.is_finite() else 36):
 		if not is_instance_valid(navigation): break
 		if camera != null and Vector2(at.x - camera.global_position.x, at.z - camera.global_position.z).length() > 260.0: misses["too far"] += 1; break
 		var radius := sqrt(float(attempt)) * 2.8

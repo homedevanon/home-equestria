@@ -289,8 +289,30 @@ static func _bed_on_floor(context: Node3D, xf:Transform3D,slack:=0.0) -> bool:
 			if not inside:return false
 	return true
 
+## A new placement reserves the entire double-bed footprint. Rechecking
+## an installed bed must measure that bed. Only match by both its current
+## transform and its own solid. The other single still blocks the query.
+static func _footprint(context: Node3D, xf: Transform3D, exclude: Array[RID]) -> Vector3:
+	if exclude.is_empty() or not context.has_meta("cottage_layout"): return BED_SIZE
+	for bed: Variant in [context.bed] + (context._extra_beds as Array[Node3D]):
+		if not is_instance_valid(bed) or not bed.is_inside_tree() or not xf.is_equal_approx(bed.global_transform): continue
+		var solid := bed.get_node_or_null("Solid") as StaticBody3D
+		if solid == null or solid.get_rid() not in exclude: continue
+		var extent: Vector3 = bed.get_meta("bed_size", BED_SIZE)
+		if not extent.is_finite() or extent.x<=.04 or extent.y<=.12 or extent.z<=.04: return BED_SIZE
+		for part: Node in solid.get_children():
+			if not (part is CollisionShape3D and part.shape is BoxShape3D) or part.disabled: continue
+			var box := part.shape as BoxShape3D
+			var bounds: AABB = solid.transform * part.transform * AABB(-box.size*.5,box.size)
+			var half := bounds.position.abs().max(bounds.end.abs())
+			extent = extent.max(Vector3(half.x*2.,bounds.end.y,half.z*2.))
+		return extent
+	return BED_SIZE
+
+
 static func bed_clear(context: Node3D, xf:Transform3D,exclude:Array[RID]=[]) -> bool:
-	var shape:=BoxShape3D.new();shape.size=Vector3(BED_SIZE.x-.04,BED_SIZE.y-.12,BED_SIZE.z-.04)
+	var extent := _footprint(context,xf,exclude)
+	var shape:=BoxShape3D.new();shape.size=Vector3(extent.x-.04,extent.y-.12,extent.z-.04)
 	var query:=PhysicsShapeQueryParameters3D.new();query.shape=shape;query.collision_mask=1;query.exclude=exclude
 	query.transform=xf*Transform3D(Basis.IDENTITY,Vector3(0,.1+shape.size.y*.5,0))
 	return context.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()

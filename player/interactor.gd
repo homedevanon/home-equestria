@@ -8,7 +8,7 @@ const FLIGHT_INPUT := preload("res://player/wing_flight.gd")
 ## API are identical either way, so M6 replaces the ray and keeps everything
 ## below it.
 
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 const REACH := 3.0
 ## Where a carried pony sits relative to the camera: low and forward, roughly
 ## where your arms would be. Carrying something at eye level looks like
@@ -20,11 +20,13 @@ const SOUNDS := preload("res://world/audio/interaction_sounds.gd")
 
 @export var pet_cooldown := 0.6
 
+const SUPPORT:=preload("res://player/carry_support.gd")
 var held: Node3D
+var coat_grip:RefCounted
 var _ray: RayCast3D
 var _hold: Node3D
 var _cooldown := 0.0
-var _following := false
+var _legacy_followers := {}
 ## Desktop semantic/presentation owner; null in XR and isolated older fixtures.
 var desktop_actions: Node
 ## Carrying a pony, G is a wind-up (dev 2026-10-14): a tap puts her down; held, a meter by the
@@ -88,6 +90,10 @@ var _lay_pitch := 0.0
 const SLEEPY_KISS_LEAN := .08
 const LEAN_RATE := .5 # Metres a second.
 var _lean := 0.0
+# Desktop contact shares the single eye-height writer used by bedtime.
+# The body collider, arm scale, rotation and XR origin stay independent.
+var contact_lean := 0.0
+var _straightening := false
 var _sleepy_kiss := false
 
 
@@ -112,6 +118,12 @@ func _physics_process(delta: float) -> void:
 	if started > 0: CPU_PROFILE.record("interactor", started)
 
 func _physics_step(delta: float) -> void:
+	if coat_grip!=null and (not is_instance_valid(held) or not held.is_inside_tree() or not held.is_held()):
+		coat_grip=null
+		held=null
+		_charge_from=-1.
+		_pick_from=-1.
+		if is_instance_valid(desktop_actions):desktop_actions.pony_released()
 	_cooldown = maxf(0.0, _cooldown - delta)
 	if IDLE_FAST and _idle():
 		# Nothing held and every carry state already at rest: the full step below would only
@@ -125,10 +137,32 @@ func _physics_step(delta: float) -> void:
 	if _laying >= 0.0: _update_laying(delta)
 	_update_lean(delta)
 	if is_instance_valid(held) and held.has_method("update_grab"):
-		held.update_grab(_hold.global_position + _heading() * _kiss_lift, global_position)
+		var target:=_hold.global_position + _heading() * _kiss_lift
+		if coat_grip!=null and _laying<0.:
+			var chest:Vector3=held.get_grip_transform("chest").origin
+			var adjusted:Vector3=coat_grip.assisted(held,self,chest,target,smoothstep(0.,1.,cradle_amount()),delta)
+			if coat_grip.release:
+				# An obstruction or a rebuilt rig ends this grip gently.
+				_charge_from=-1.
+				_pick_from=-1.
+				held.end_interaction()
+				held=null
+				coat_grip=null
+				cradled=false
+				if is_instance_valid(desktop_actions):desktop_actions.pony_released()
+				return
+			target=adjusted
+		held.update_grab(target, global_position)
 		if held.has_method("set_hold_yaw"):
 			# Cradled, she lies across his arms with her head to his left.
-			var turn := lerpf(PI * smoothstep(0.0, 1.0, _facing), CRADLE_YAW, smoothstep(0.0, 1.0, cradle_amount()))
+			var face := smoothstep(0.0, 1.0, _facing)
+			var upright := PI*face
+			# A high lifting hand should approach from the outside. Keep the
+			# chosen patch and make room for the muzzle beside the forearm.
+			if coat_grip!=null and coat_grip.patch.region in ["head","mane"]:
+				var side := 1.0 if coat_grip.side=="left" else -1.0
+				upright += side * deg_to_rad(52.0) * face * smoothstep(.04,.31,coat_grip.elapsed)
+			var turn := lerpf(upright, CRADLE_YAW, smoothstep(0.0, 1.0, cradle_amount()))
 			var yaw := global_basis.get_euler().y + turn
 			# Laid in bed, she turns to lie along it, head to the pillow.
 			if _laying >= 0.0:
@@ -144,7 +178,7 @@ func _physics_step(delta: float) -> void:
 const IDLE_FAST := true
 ## Empty-handed and settled: what _physics_step's helpers would all leave unchanged.
 func _idle() -> bool:
-	return not is_instance_valid(held) and _laying < 0.0 and _lean == 0.0 and _kiss_lift == Vector3.ZERO \
+	return not is_instance_valid(held) and _laying < 0.0 and _lean == 0.0 and contact_lean == 0.0 and _kiss_lift == Vector3.ZERO \
 		and _pick_from < 0.0 and _b_from < 0.0 and not facing_player and _facing == 0.0 and not cradled \
 		and not _drop_upright and not _sleepy_kiss and _cradle_bob == 0.0 \
 		and not (is_instance_valid(_meter) and _meter.visible)
@@ -221,7 +255,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				else: print("[interact] G: no pony in view (ray hit %s)" % (_ray.get_collider() if _ray.is_colliding() else "nothing"))
 			else: print("[interact] G refused: %s" % desktop_actions.call("refusal"))
 		KEY_R:
-			_toggle_follow()
+			if _toggle_follow(event.shift_pressed,event.ctrl_pressed,event.alt_pressed): get_viewport().set_input_as_handled()
 
 
 ## Sit or stand, open or close the door in view, else pet the pony in view. True when handled.
@@ -278,7 +312,9 @@ func _try_seat() -> bool:
 	while body != null and not body.has_method("sit_on"): body = body.get_parent()
 	if body == null: return false
 	if is_instance_valid(body.get("seat")):
-		if BED_USE.mattress(body.seat): return true
+		if BED_USE.mattress(body.seat):
+			if not is_instance_valid(held):BED_USE.quilt(body)
+			return true
 		body.stand_up()
 		return true
 	if not _ray.is_colliding() or _ray.get_collider() is CharacterBody3D: return false
@@ -353,11 +389,35 @@ func _try_pet() -> bool:
 
 
 func _try_pick_up() -> bool:
-	var pony := _looking_at_pony()
-	if pony == null:
-		return false
+	if is_instance_valid(held):return false
+	coat_grip=null
+	var offer:Dictionary={}
+	var uses_coat:=is_instance_valid(desktop_actions) and desktop_actions.has_method("carry_offer")
+	if uses_coat:
+		if not desktop_actions.can_accept_world_action():return false
+		offer=desktop_actions.carry_offer(REACH)
+	var pony:Node3D=offer.get("target") if not offer.is_empty() else _looking_at_pony()
+	if not SUPPORT.available(pony):return false
+	if uses_coat and is_instance_valid(pony.get("touch_body")):
+		var coat:Node=pony.touch_body
+		if coat.has_method("entries") and "mare" in coat:
+			# Once the rig is fitted a miss is a miss. The old centre
+			# approximation must not take someone behind a gap or wall.
+			if offer.is_empty() or not SUPPORT.clear(pony,global_position,offer.point):return false
+			var chest:Vector3=pony.get_grip_transform("chest").origin
+			var hand:="left" if (Vector3(offer.point)-chest).dot(global_basis.x)<-.01 else "right"
+			var hold:=SUPPORT.new()
+			if not hold.take(offer,hand):return false
+			coat_grip=hold
 	if pony.has_method("begin_grab"):
-		pony.begin_grab("chest", _hold.global_position, global_position)
+		var start:Vector3=coat_grip.start if coat_grip!=null else _hold.global_position
+		pony.begin_grab("chest", start, global_position)
+		# An actor or mod may decline, leave the tree or change state when
+		# asked. Only a committed pickup may claim hands or notify listeners.
+		if not is_instance_valid(pony) or not pony.is_inside_tree() or pony.is_queued_for_deletion() \
+				or (pony.has_method("is_held") and not pony.is_held()):
+			coat_grip=null
+			return false
 	else:
 		pony.pick_up(_hold)
 		pony.position = Vector3.ZERO
@@ -394,6 +454,7 @@ func _drop() -> bool:
 	if held.has_method("end_interaction"):
 		held.end_interaction()
 		held = null
+		coat_grip=null
 		if is_instance_valid(desktop_actions): desktop_actions.pony_released()
 		return true
 	# Drop at her feet in front of the player rather than at the hold point, so
@@ -410,6 +471,7 @@ func _drop() -> bool:
 	held.drop(at, world)
 	print("[interact] dropped %s" % held.name)
 	held = null
+	coat_grip=null
 	if is_instance_valid(desktop_actions): desktop_actions.pony_released()
 	return true
 
@@ -421,30 +483,32 @@ func _throw(power := 1.0) -> bool:
 	if held.throw_pony(momentum):
 		print("[interact] threw %s" % held.name)
 		held = null
+		coat_grip=null
 		if is_instance_valid(desktop_actions): desktop_actions.pony_released()
 		return true
 	return false
 
 
-func _toggle_follow() -> void:
+func _toggle_follow(secondary := false, regroup := false, travel := false) -> bool:
+	var company := get_tree().get_first_node_in_group("pony_companions")
+	if company != null and company.enabled:
+		company.controls.reach = self
+		return company.controls.command(secondary,regroup,travel)
+	# Legacy actors and projects which disable company keep their own toggle.
+	if secondary or regroup or travel or get_tree().paused: return false
 	var pony := _looking_at_pony()
-	if pony == null:
-		return
-	# Hybrid/background ponies route through their Navigator child; the old native
-	# mare and OpenPony actors answer follow()/stay() themselves.
+	if pony == null: return false
 	var mover: Node = pony if pony.has_method("follow") else pony.get_node_or_null("Navigator")
-	if mover == null or not mover.has_method("follow"):
-		print("[interact] %s cannot follow (no navigator)" % pony.name)
-		return
-	if mover == pony.get_node_or_null("Navigator"):
-		mover.command_owner = "player:desktop-follow:%d" % Time.get_ticks_usec()
-	_following = not _following
-	if _following:
-		mover.follow(get_parent().get_parent())
-		print("[interact] %s is following" % pony.name)
-	else:
+	if mover == null or not mover.has_method("follow"): return false
+	var key := mover.get_instance_id()
+	if mover != pony: mover.command_owner = "player:desktop-follow:%d" % Time.get_ticks_usec()
+	if _legacy_followers.has(key):
+		_legacy_followers.erase(key)
 		mover.stay()
-		print("[interact] %s will stay" % pony.name)
+	else:
+		_legacy_followers[key] = true
+		mover.follow(get_parent().get_parent())
+	return true
 
 
 func _update_kiss_lift(delta: float) -> void:
@@ -525,6 +589,7 @@ func _update_laying(delta: float) -> void:
 	_end_laying()
 	pony.end_interaction()
 	held = null
+	coat_grip=null
 	cradled = false
 	if is_instance_valid(desktop_actions): desktop_actions.pony_released()
 	if rest != null: rest.lay_down(spot_data)
@@ -544,7 +609,14 @@ func _update_lean(delta: float) -> void:
 	var reaching: bool = carry != null and carry.kiss_reach_goal.is_finite()
 	_sleepy_kiss = reaching and (_sleepy_kiss or carry.kiss_sleepy == true)
 	var want := LAY_LEAN * _lay_ease() if _laying >= 0.0 else (SLEEPY_KISS_LEAN if _sleepy_kiss else 0.0)
-	_lean = move_toward(_lean, want, delta * LEAN_RATE)
+	if contact_lean > 0.0 and not is_instance_valid(held) and _laying < 0.0:
+		want = maxf(want, contact_lean)
+		_straightening = true
+	var rate := LEAN_RATE
+	if _straightening:
+		rate = 1.20 if contact_lean > 0.0 else .91
+	_lean = move_toward(_lean, want, delta * rate)
+	if _lean == 0.0: _straightening = false
 	var body := _body()
 	if body == null: return
 	if _lean > 0.0: body.set_meta("lean_down", _lean)

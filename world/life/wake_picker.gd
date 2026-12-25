@@ -46,15 +46,19 @@ func pick(host: Node, cover: Node) -> Dictionary:
 	cover.drowse()
 	_refresh()
 	while not _done:
-		if not await SHUTDOWN.frame(self) or not is_instance_valid(_cover): return {}
+		if not await SHUTDOWN.frame(self) or not _still_here(): return {}
 		_tick(get_process_delta_time())
 	if _result.is_empty():
 		# Staying awake: the cancel button must be let go before the bed takes it as "get up".
 		while _cancel_pressed():
-			if not await SHUTDOWN.frame(self): return {}
+			if not await SHUTDOWN.frame(self) or not _still_here(): return {}
 	elif _night:
 		_remember(fposmod(snappedf(_wake, STEP_HOURS), 24.0))
 	return _result
+
+func _still_here()->bool:
+	return is_instance_valid(_cover) and (not _cover.has_method("same_world") or _cover.same_world())
+
 
 func _default_wake(now: float) -> float:
 	if _night:
@@ -141,7 +145,7 @@ static func spoken_time(hours: float) -> String:
 
 # ------------------------------------------------------------------ input
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and preload("res://world/ui/typing_guard.gd").active(): return  # typing never drives the game
+	if event is InputEventKey and preload("res://autoload/typing_guard.gd").active(): return  # typing never drives the game
 	if _done or game == null or _cover == null: return
 	if event is InputEventMouseButton and event.pressed:
 		var button := (event as InputEventMouseButton).button_index

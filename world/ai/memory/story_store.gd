@@ -13,6 +13,7 @@ const SCHEMA := [
 	"CREATE TABLE IF NOT EXISTS summary (key TEXT PRIMARY KEY, text TEXT, through INTEGER)",
 	"CREATE TABLE IF NOT EXISTS threads (id INTEGER PRIMARY KEY, pony TEXT, text TEXT, opened INTEGER, closed INTEGER DEFAULT 0)",
 	"CREATE INDEX IF NOT EXISTS threads_pony ON threads (pony, closed)",
+	"CREATE TABLE IF NOT EXISTS thread_pauses (thread INTEGER PRIMARY KEY, pony TEXT, opened INTEGER, since INTEGER, until_minute INTEGER)",
 	"CREATE TABLE IF NOT EXISTS usage (id INTEGER PRIMARY KEY, kind TEXT, input INTEGER, output INTEGER, day INTEGER, minute INTEGER)",
 ]
 
@@ -51,7 +52,8 @@ func close() -> void:
 func _rows(sql: String, bindings: Array = []) -> Array:
 	if db == null: return []
 	if not db.query_with_bindings(sql, bindings): error = str(db.error_message); return []
-	return (db.query_result as Array).duplicate(true)
+	# query_result is already a deep copy made for this read (gdsqlite get_query_result).
+	return db.query_result
 
 func _run(sql: String, bindings: Array = []) -> bool:
 	if db == null: return false
@@ -85,43 +87,51 @@ func last_line_id() -> int:
 	return int(rows[0].id) if not rows.is_empty() and rows[0].id != null else 0
 
 ## Lines this pony witnessed, newest last. `before` limits to ids below it (0 = no limit).
+## Asked by witnesses.line (the same number as lines.id), the (pony, line) index gives the newest
+## first and the read stops at `limit`. By lines.id every line she ever heard was read and sorted.
 func witnessed(pony: String, limit: int, before := 0, kinds: Array = []) -> Array:
 	var sql := "SELECT lines.* FROM witnesses JOIN lines ON lines.id = witnesses.line WHERE witnesses.pony = ?"
 	var bindings: Array = [pony]
-	if before > 0: sql += " AND lines.id < ?"; bindings.append(before)
+	if before > 0: sql += " AND witnesses.line < ?"; bindings.append(before)
 	if not kinds.is_empty():
 		sql += " AND lines.kind IN (%s)" % ",".join(kinds.map(func(_k): return "?"))
 		bindings.append_array(kinds)
-	sql += " ORDER BY lines.id DESC LIMIT ?;"
+	sql += " ORDER BY witnesses.line DESC LIMIT ?;"
 	bindings.append(clampi(limit, 1, 400))
 	var rows := _rows(sql, bindings)
 	rows.reverse()
 	return rows
 
-## Lines this pony witnessed today that are not speech: her day so far.
+## Lines this pony witnessed today that are not speech: her day so far. Nothing before the day's first
+## line is looked at.
 func day_events(pony: String, day: int, limit := 12) -> Array:
-	var rows := _rows("SELECT lines.* FROM witnesses JOIN lines ON lines.id = witnesses.line WHERE witnesses.pony = ? AND lines.day = ? AND lines.kind NOT IN ('say', 'brain') ORDER BY lines.id DESC LIMIT ?;", [pony, day, limit])
+	var rows := _rows("SELECT lines.* FROM witnesses JOIN lines ON lines.id = witnesses.line WHERE witnesses.pony = ? AND witnesses.line >= (SELECT MIN(id) FROM lines WHERE day = ?) AND lines.day = ? AND lines.kind NOT IN ('say', 'brain') ORDER BY witnesses.line DESC LIMIT ?;", [pony, day, day, limit])
 	rows.reverse()
 	return rows
 
 ## Older witnessed lines mentioning any of `words`, best (most words matched) first.
+## LIKE and NOCASE ignore the case of a-z themselves; lower() made four copies per word and line. The
+## score is worked out once per line: lines without a hit sort last and are left out here.
 func search(pony: String, words: Array, before: int, limit := 6) -> Array:
 	var clauses: Array[String] = []
 	var bindings: Array = []
 	for word in words.slice(0, 8):
-		clauses.append("(CASE WHEN lower(lines.text) LIKE ? OR lower(lines.speaker) = ? OR lower(lines.listener) = ? OR lower(lines.place) = ? THEN 1 ELSE 0 END)")
+		clauses.append("(CASE WHEN lines.text LIKE ? OR lines.speaker = ? COLLATE NOCASE OR lines.listener = ? COLLATE NOCASE OR lines.place = ? COLLATE NOCASE THEN 1 ELSE 0 END)")
 		var w := str(word).to_lower()
 		bindings.append_array(["%" + w + "%", w, w, w])
 	if clauses.is_empty(): return []
 	var score := " + ".join(clauses)
-	var sql := "SELECT lines.*, (%s) AS score FROM witnesses JOIN lines ON lines.id = witnesses.line WHERE witnesses.pony = ? AND lines.id < ? AND lines.kind != 'brain' AND (%s) > 0 ORDER BY score DESC, lines.id DESC LIMIT ?;" % [score, score]
-	var all_bindings: Array = bindings.duplicate()
-	all_bindings.append_array([pony, before])
-	all_bindings.append_array(bindings)
-	all_bindings.append(limit)
-	var rows := _rows(sql, all_bindings)
+	var sql := "SELECT lines.*, (%s) AS score FROM witnesses JOIN lines ON lines.id = witnesses.line WHERE witnesses.pony = ? AND witnesses.line < ? AND lines.kind != 'brain' ORDER BY score DESC, witnesses.line DESC LIMIT ?;" % score
+	bindings.append_array([pony, before, limit])
+	var rows := _rows(sql, bindings).filter(func(row: Dictionary) -> bool: return int(row.score) > 0)
 	rows.sort_custom(func(a, b): return int(a.id) < int(b.id))
 	return rows
+
+## [{line, pony}] of the lines after `after` up to `through`. The only index starts with the pony, so a
+## plain question by line read every witness of every line ever written; this asks pony by pony.
+func witnesses_between(after: int, through: int) -> Array:
+	return _rows("WITH RECURSIVE known(pony) AS (SELECT MIN(pony) FROM witnesses UNION ALL SELECT (SELECT MIN(pony) FROM witnesses WHERE pony > known.pony) FROM known WHERE known.pony IS NOT NULL)"
+		+ " SELECT seen.line AS line, seen.pony AS pony FROM known JOIN witnesses AS seen ON seen.pony = known.pony AND seen.line > ? AND seen.line <= ?;", [after, through])
 
 func lines_after(id: int, limit := 2000) -> Array:
 	return _rows("SELECT * FROM lines WHERE id > ? AND kind != 'brain' ORDER BY id LIMIT ?;", [id, limit])
@@ -153,6 +163,35 @@ const THREAD_COMMON := ["you", "want", "wants", "soon", "the", "and", "her", "hi
 	"this", "about", "from", "into", "will", "what", "anon", "some", "something", "they", "them", "then", "than", "are",
 	"was", "has", "have", "get", "got", "now", "still", "again"]
 
+## Only an explicit answer to a witnessed question can pause a topic.
+## Keep the current want and its original expiry. The pause is private to
+## this pony. Store neither a second copy of the question nor the answer.
+const PAUSE_MINUTES := 360
+const LATER := ["later","later please","later, please","maybe later","ask me later","ask me again later","some other time","another time","not right now","not now","let's talk about it later"]
+
+
+static func asks_for_later(raw: String) -> bool:
+	var words:=raw.strip_edges().to_lower().replace("’","'")
+	while words.ends_with(".") or words.ends_with("!"):words=words.left(-1).strip_edges()
+	return words in LATER
+
+
+func postpone(pony: String, question: String, answer: String, day: int, minute: int) -> int:
+	if db==null or pony.is_empty() or day<0 or minute<0 or minute>=1440 or not asks_for_later(answer):return 0
+	if not question.strip_edges().ends_with("?") and not question.strip_edges().ends_with("？"):return 0
+	var asked:=thread_words(question)
+	var paused:=0
+	for item: Dictionary in open_threads(pony,6,day,minute):
+		var shared:=0
+		for word:String in thread_words(item.text):
+			if asked.has(word):shared+=1
+		if shared<2:continue
+		var at:=day*1440+minute
+		if _run("INSERT OR REPLACE INTO thread_pauses (thread,pony,opened,since,until_minute) VALUES (?,?,?,?,?);",
+				[item.id,pony,item.opened,at,at+PAUSE_MINUTES]):paused+=1
+	return paused
+
+
 ## Open threads, newest last. With `now_day` >= 0, threads first opened more than THREAD_LIFE_MINUTES
 ## before that day/minute are left out; nothing is written, so loading an older save brings them back.
 func open_threads(pony: String, limit := 4, now_day := -1, now_minute := 0) -> Array:
@@ -160,7 +199,10 @@ func open_threads(pony: String, limit := 4, now_day := -1, now_minute := 0) -> A
 	var bindings: Array = [pony]
 	if now_day >= 0:
 		sql += " AND (lines.id IS NULL OR lines.day * 1440 + lines.minute > ?)"
-		bindings.append(now_day * 1440 + now_minute - THREAD_LIFE_MINUTES)
+		var at := now_day * 1440 + now_minute
+		bindings.append(at - THREAD_LIFE_MINUTES)
+		sql += " AND NOT EXISTS (SELECT 1 FROM thread_pauses p WHERE p.thread=threads.id AND p.pony=threads.pony AND p.opened=threads.opened AND p.since<=? AND p.until_minute>?)"
+		bindings.append_array([at,at])
 	sql += " ORDER BY threads.id DESC LIMIT ?;"
 	bindings.append(limit)
 	var rows := _rows(sql, bindings)
@@ -180,6 +222,10 @@ func add_thread(pony: String, text: String, opened: int) -> int:
 		live.append(int(at[0].t) - THREAD_LIFE_MINUTES)
 	for row: Dictionary in _rows(sql + ";", live):
 		if not similar(str(row.text), text): continue
+		# A restatement in the very next notes cannot undo "later".
+		if not at.is_empty() and at[0].t!=null and not _rows(
+				"SELECT 1 FROM thread_pauses WHERE thread=? AND pony=? AND opened=? AND since<=? AND until_minute>?;",
+				[row.id,pony,row.opened,at[0].t,at[0].t]).is_empty():return int(row.id)
 		if int(row.opened) > 0: first = mini(first, int(row.opened))
 		_run("DELETE FROM threads WHERE id = ?;", [int(row.id)])
 	if not _run("INSERT INTO threads (pony, text, opened) VALUES (?, ?, ?);", [pony, text.left(400), first]): return 0

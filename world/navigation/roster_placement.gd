@@ -7,9 +7,10 @@ static func recover_saved_depth(point: Vector3) -> Vector3:
 	var height := WorldTerrain.instance.height_at(point)
 	if is_finite(height) and point.y < height - 200.0: point.y = height + .02
 	return point
-## Spawn-only physics checks. Missing support returns INF, never a guessed y=0.
+## Standing space checks. Missing support returns INF, never a guessed y=0.
 const PROFILE := preload("res://world/characters/locomotion/pony_gait_profile.gd")
 const WATER := preload("res://world/water/water_contact.gd")
+const SKY_WAYS := preload("res://world/cloudsdale/ways.gd")
 
 ## 2026-11-18 perf (town street, 8 s: building 12 ms / 3619 calls, about 19 per support() call,
 ## whose nine floor rays and nine overhead rays mostly hit the same one or two colliders). The answer
@@ -52,7 +53,7 @@ static func select_service(services: Array, at: Vector3, preferred_zone := "") -
 	var selected: Node3D
 	var smallest := INF
 	for service in services:
-		if not is_instance_valid(service): continue
+		if not is_instance_valid(service) or service.has_method("serves") and not service.serves(at): continue
 		var box: AABB = service.bounds
 		if at.x < box.position.x or at.z < box.position.z or at.x > box.end.x or at.z > box.end.z: continue
 		if service.zone_id == preferred_zone: return service
@@ -65,15 +66,26 @@ static func separated(point: Vector3, others: Array[Vector3], spacing: float) ->
 		if Vector2(point.x - other.x, point.z - other.z).length() < spacing: return false
 	return true
 
-static func support(space: PhysicsDirectSpaceState3D, wanted: Vector3, profile: Resource, home:Node3D=null, exclude:Array[RID]=[]) -> Vector3:
+## Spawn and room callers require a physical floor. A short outdoor
+## detour on a verified walk-grid segment can also use the original
+## terrain samples beyond the streamed physics window.
+static func support(space: PhysicsDirectSpaceState3D, wanted: Vector3, profile: Resource, home:Node3D=null, exclude:Array[RID]=[], mapped:=false) -> Vector3:
 	var hits: Array[Vector3] = []
+	# The streets of the sky city are cloud. Everywhere else this is the ground layer alone.
+	var ground_mask: int = SKY_WAYS.mask_at(wanted)
 	for i in 9:
 		var offset: Vector3 = Vector3.ZERO if i == 0 else Vector3(cos(i * TAU / 8), 0, sin(i * TAU / 8)) * profile.radius
-		var query := PhysicsRayQueryParameters3D.create(wanted + offset + Vector3.UP * 0.5, wanted + offset - Vector3.UP * 3.0, 1)
+		var query := PhysicsRayQueryParameters3D.create(wanted + offset + Vector3.UP * 0.5, wanted + offset - Vector3.UP * 3.0, ground_mask)
 		query.exclude = exclude
 		var hit := space.intersect_ray(query)
+		if hit.is_empty() and mapped and home==null and is_instance_valid(WorldTerrain.instance):
+			var at:=wanted+offset
+			var height:=WorldTerrain.instance.height_at(at)
+			if not is_finite(height) or absf(height-at.y)>profile.step_height:return Vector3.INF
+			at.y=height
+			hit={"position":at,"normal":WorldTerrain.instance.normal_at(at),"collider":null}
 		if hit.is_empty() or hit.normal.y < cos(deg_to_rad(profile.max_slope_degrees)): return Vector3.INF
-		if building(hit.collider) and (not is_instance_valid(home) or not home.contains(hit.position)):return Vector3.INF
+		if hit.collider!=null and building(hit.collider) and (not is_instance_valid(home) or not home.contains(hit.position)):return Vector3.INF
 		var overhead:=space.intersect_ray(PhysicsRayQueryParameters3D.create(hit.position+Vector3.UP*.05,hit.position+Vector3.UP*30.0,1))
 		if not overhead.is_empty() and building(overhead.collider) and not is_instance_valid(home):return Vector3.INF
 		# Spawn on dry support across the whole footprint, even for wading profiles.

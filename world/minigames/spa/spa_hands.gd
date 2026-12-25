@@ -523,7 +523,7 @@ func _ray_segment(a: Vector3, b: Vector3) -> Dictionary:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and preload("res://world/ui/typing_guard.gd").active(): return  # typing never drives the game
+	if event is InputEventKey and preload("res://autoload/typing_guard.gd").active(): return  # typing never drives the game
 	if not is_instance_valid(inventory) or not bool(inventory.get("_desktop")): return
 	if (event is InputEventKey or event is InputEventMouseButton) and event.is_pressed() and _firewall(event):
 		get_viewport().set_input_as_handled()

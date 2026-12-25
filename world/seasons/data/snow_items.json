@@ -3,6 +3,7 @@
 	"items": {
 		"coal": {"name": "Lump of coal", "description": "Hold it to a snowman's face for an eye, or to its middle for a button.", "stack": 16, "scene": "res://world/props/seasons/coal.tscn", "value": 1, "tags": ["snowman_part"], "seasons": ["autumn", "winter"]},
 		"stick": {"name": "Stick", "description": "A bare twig. Hold it to a snowman's side for an arm.", "stack": 8, "scene": "res://world/props/seasons/stick.tscn", "value": 0, "tags": ["snowman_part"], "seasons": ["autumn", "winter"]},
+		"snow-shovel": {"name": "Snow shovel", "description": "Clear a strip of snow. Hold left click and move, or push the blade in VR. New snow will fill the path.", "stack": 1, "scene": "res://world/inventory/assets/snow-shovel.tscn", "value": 18, "tags": ["tool"], "seasons": ["winter"]},
 		"rake": {"name": "Leaf rake", "description": "Drag it through scattered leaves to rake them back into a pile. Desktop: hold click and sweep.", "stack": 1, "scene": "res://world/props/seasons/rake.tscn", "value": 15, "tags": ["tool"], "seasons": ["autumn"]}
 	},
 	"snowman_parts": {

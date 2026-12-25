@@ -12,6 +12,7 @@ extends Node
 ## unloaded stalls work too; a loaded stall's visible item leaves only when a pony really takes it.
 const SHOPS_PATH := "res://world/mechanics/data/shops.json"
 const DEFAULT_OWNER := "business:market"
+const SKY := preload("res://world/cloudsdale/stock.gd")
 static var _shops: Dictionary = {}
 
 static func shops() -> Dictionary:
@@ -156,20 +157,26 @@ static func _constants(node: Node) -> Dictionary:
 
 ## Every display's slots, keyed the way the displays key their saved stock ("%d:%s").
 func table() -> Dictionary:
-	if not _table.is_empty(): return _table
+	var sky := SKY.town() != null
+	if not _table.is_empty() and sky == _sky:
+		_sync_daily(_table)
+		return _table
 	var built := {}
 	var shops_node := _world("shop")
-	for spec: Variant in _constants(shops_node).get("PLACEMENTS", []):
+	var shop_constants:=_constants(shops_node)
+	for spec: Variant in shop_constants.get("PLACEMENTS", []) + shop_constants.get("COUNTERS", []) + SKY.goods():
 		if not spec is Dictionary: continue
 		var rows: Array = []
 		var items: Array = (spec as Dictionary).get("items", [])
 		for index: int in items.size(): rows.append(["%d:%s" % [index, items[index]], str(items[index])])
 		built[str(spec.id)] = {"world": "shop", "rows": rows}
+		if spec.get("daily_titles",false) and not str(spec.id) in _rotating:_rotating.append(str(spec.id))
+	_sync_daily(built)
 	var foods_node := _world("food")
 	var food_constants := _constants(foods_node)
 	var display: Variant = food_constants.get("DISPLAY")
 	var presets: Dictionary = (display as Script).get_script_constant_map().get("PRESETS", {}) if display is Script else {}
-	var displays: Array = food_constants.get("PLACEMENTS", []) + food_constants.get("COUNTERS", [])
+	var displays: Array = food_constants.get("PLACEMENTS", []) + food_constants.get("COUNTERS", []) + SKY.food()
 	for spec: Variant in displays:
 		if not spec is Dictionary: continue
 		var rows: Array = []
@@ -177,7 +184,9 @@ func table() -> Dictionary:
 		for index: int in slugs.size(): rows.append(["%d:food:%s" % [index, slugs[index]], "food:" + str(slugs[index])])
 		built[str(spec.id)] = {"world": "food", "rows": rows}
 	# Kept once both worlds exist (game.gd makes them right after the hub).
-	if shops_node != null and foods_node != null: _table = built
+	if shops_node != null and foods_node != null:
+		_table = built
+		_sky = sky
 	return built
 
 func _live_display(display_id: String) -> Node3D:
@@ -437,6 +446,7 @@ func pony_buy(pony_id: String, display_ids: Array, offscreen := false, witnesses
 		var item := ITEM_CATALOG.canonical(str(entry[2]))
 		var price := int(entry[3])
 		var seller := str(entry[4])
+		if not ITEM_CATALOG.has_tag(item,"food") and is_instance_valid(belongings) and belongings.has_method("can_add") and not belongings.can_add(pony_id,"shop"): continue
 		if not offscreen and not take_key(display, key): continue
 		var why := _transfer(pony_id, seller, price, "sale", {})
 		if not why.is_empty():
@@ -606,3 +616,23 @@ func ai_row(pony_id: String, actor: Node3D) -> Dictionary:
 			for id: String in holding: names.append(str(ITEM_CATALOG.definition(id).get("name", id)).to_lower())
 			result.lines.append("- Anon is holding: %s ([buy: ITEM, BITS] offer to buy it)." % ", ".join(names))
 	return result
+
+## Daily book displays change their slot keys, including on days
+## when nobody bought anything. Never leave yesterday's quote live.
+var _rotating:Array[String]=[]
+var _trade_day:=-999
+## Whether the table was built with the counters of the released sky city.
+var _sky:=false
+func _sync_daily(data:Dictionary)->void:
+	if _rotating.is_empty():return
+	var shop:=_world("shop")
+	if not is_instance_valid(shop) or not shop.has_method("print_stock"):return
+	for key:String in _rotating:
+		if not data.has(key) or not data[key].rows.is_empty() and _trade_day==shop.restocked_day:continue
+		var ids:PackedStringArray=shop.print_stock(key)
+		var rows:=[]
+		for i in ids.size():
+			if not ids[i].is_empty():rows.append(["%d:%s"%[i,ids[i]],ids[i]])
+		data[key].rows=rows
+	_trade_day=shop.restocked_day
+

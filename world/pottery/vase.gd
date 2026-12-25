@@ -3,7 +3,7 @@ extends Node3D
 const CLAY:=preload("res://world/pottery/wheel.res")
 const SHADE:=preload("res://world/pottery/ceramic.gdshader")
 const CODE:=preload("res://world/pottery/vase_code.gd")
-const KILN:=preload("res://world/pottery/kiln.gd")
+const STORE:=preload("res://world/pottery/vase_store.gd")
 var bounds:=AABB()
 var body:MeshInstance3D
 var material:ShaderMaterial
@@ -22,7 +22,7 @@ func configure_body(item:RigidBody3D,holder:CollisionShape3D)->void:
 	add_to_group("ai_observable")
 
 func reglaze(id:String)->void:
-	var canvas:=KILN.read(id)
+	var canvas:=STORE.read(id)
 	finish(ImageTexture.create_from_image(canvas) if canvas!=null else null)
 	set_meta("ai_id",id)
 	set_meta("ai_label","a hand-thrown vase" if canvas==null else "a hand-painted vase made by the player")
@@ -44,15 +44,20 @@ func apply(p:Array)->void:
 	height=CODE.height(p)
 	body.scale.y=height/CODE.H
 	material.set_shader_parameter("ground",CODE.COLOURS[p[5]])
-	var radius:=0.
 	profile.clear()
+	bounds=measure(p,profile)
+
+## Use the same authored profile for collision, placement and the mesh.
+static func measure(p:Array,rings:=PackedVector2Array())->AABB:
+	var radius:=0.
+	var h:=CODE.height(p)
 	for point:Array in CLAY.get_meta("section").rings:
 		var r:float=point[1]
 		for i in 4:r+=float(p[i])*float(point[2+i])
 		r*=.001
-		profile.append(Vector2(r,float(point[0])*height))
+		rings.append(Vector2(r,float(point[0])*h))
 		radius=maxf(radius,r)
-	bounds=AABB(Vector3(-radius,0,-radius),Vector3(radius*2,height,radius*2))
+	return AABB(Vector3(-radius,0,-radius),Vector3(radius*2,h,radius*2))
 
 # Intersect the outside of each section. Keeping the first forward hit prevents
 # marks from bleeding onto the back, through the lip or across empty space.

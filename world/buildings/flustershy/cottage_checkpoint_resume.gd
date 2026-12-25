@@ -98,6 +98,52 @@ static func is_legacy_floor(at: Vector3) -> bool:
 	if not at.is_finite() or not _load_certificate(): return false
 	return _on_old_floor(OLD_FIT.affine_inverse() * (_expected_transform().affine_inverse() * at))
 
+## The middle of the main room (cottage.gd room_center), in the room's own measure. The loft and the
+## entry were rebuilt when the room moved, so this is the one spot known to be open now.
+const MIDDLE := Vector3(2.6, .0533969, 1.4)
+const PLACE := "house:flustershy_cottage"
+
+## Residents of a checkpoint from before the room moved: whoever stood on its old floor starts in the
+## middle of the room as it is now, and a rest there is meant for the same place. The population
+## finds each of them her own spot around it. The file is not edited.
+static func moved_guests(doc: Dictionary) -> Dictionary:
+	if doc.has("cottage_layout_revision") or doc.has("cottage_guests_revision") or not _load_certificate(): return doc
+	var out := doc.duplicate(true)
+	var moved := false
+	for path: Array in [["residents"], ["life", "residents"]]:
+		var rows: Variant = out
+		for key: String in path: rows = rows.get(key, {}) if rows is Dictionary else {}
+		if not rows is Dictionary: continue
+		for id: Variant in rows:
+			if rows[id] is Dictionary and _move(rows[id], "position"): moved = true
+	var life: Variant = out.get("life", {})
+	if not life is Dictionary: return out if moved else doc
+	var places: Variant = life.get("places", {})
+	var place: Variant = places.get(PLACE) if places is Dictionary else null
+	if place is Dictionary and _move(place, "position"):
+		moved = true
+		var slots: Variant = place.get("slots", [])
+		if slots is Array:
+			for n in slots.size(): _move(slots, n, n)
+	var activities: Variant = life.get("activities", {})
+	if activities is Dictionary:
+		for key: Variant in activities:
+			var targets: Variant = activities[key].get("targets", {}) if activities[key] is Dictionary else {}
+			if not targets is Dictionary: continue
+			var n := 0
+			for id: Variant in targets:
+				if _move(targets, id, n): moved = true
+				n += 1
+	return out if moved else doc
+
+## A saved [x, y, z] on the old floor goes to the middle; the next one of a group stands beside it.
+static func _move(row: Variant, key: Variant, n := 0) -> bool:
+	var at: Variant = row.get(key) if row is Dictionary else row[key]
+	if not at is Array or at.size() != 3 or not is_legacy_floor(Vector3(at[0], at[1], at[2])): return false
+	var now: Vector3 = _expected_transform() * (CURRENT_FIT * MIDDLE) + Vector3([0., .8, -.8][n % 3], 0., 0.)
+	row[key] = [now.x, now.y, now.z]
+	return true
+
 static func _load_certificate() -> bool:
 	if _certificate.is_empty():
 		var value: Variant = JSON.parse_string(FileAccess.get_file_as_string(FLOOR_DATA))

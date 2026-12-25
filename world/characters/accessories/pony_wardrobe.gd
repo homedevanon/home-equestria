@@ -283,6 +283,7 @@ func wanted(id: String, season: String) -> Dictionary:
 	return result
 
 func dress(pony: Node3D, id: String, season: String) -> void:
+	if pony.has_meta("bathing_owner"): return
 	var want := wanted(id, season)
 	if not wears_socks(pony):
 		for kind: String in SOCK_KINDS: want.erase(kind)

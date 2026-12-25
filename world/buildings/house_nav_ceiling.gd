@@ -37,15 +37,30 @@ const BODY_NAME := "HouseNavigationCeiling"
 static var _splits: Dictionary = {}
 const SPLITS_KEPT := 64
 
+## A whole streamed area can retire before the message queue drains.
+## Resolve weakly before passing the argument through a typed Node3D call.
+static func after_mount(interior: Node3D) -> void:
+	_finish_mount.call_deferred(weakref(interior))
+
+static func _finish_mount(owner: WeakRef) -> void:
+	var interior := owner.get_ref() as Node3D
+	if is_instance_valid(interior) and interior.is_inside_tree() and not interior.is_queued_for_deletion():
+		apply(interior)
+
 ## Called deferred by house_interior.gd _ready (the house root is still adding its children
 ## there). Returns the world AABB of what moved (size zero when nothing did).
 static func apply(interior: Node3D) -> AABB:
 	if not ENABLED or not is_instance_valid(interior) or not interior.is_inside_tree(): return AABB()
 	var house := interior.get_parent() as Node3D
-	if house == null or house.has_node(BODY_NAME): return AABB()
+	return above(house, interior.to_global(Vector3(0, float(interior.floor_y), 0)).y)
+
+
+## Shared by permanent public halls and station canopies. The supplied
+## height is the walkable slab. A moving train never uses this path.
+static func above(house: Node3D, floor_world: float) -> AABB:
+	if not ENABLED or not is_instance_valid(house) or not house.is_inside_tree() or house.has_node(BODY_NAME): return AABB()
 	var started := Time.get_ticks_usec()
 	var to_house := house.global_transform.affine_inverse()
-	var floor_world: float = interior.to_global(Vector3(0, float(interior.floor_y), 0)).y
 	# One ceiling body per source layer, mask and physics material (in practice one per house).
 	var ceilings := {}
 	var bounds := AABB()
@@ -78,7 +93,8 @@ static func apply(interior: Node3D) -> AABB:
 				high = holder.shape
 				high_box = box
 				holder.disabled = true
-			var group := [body.collision_layer, body.collision_mask, body.physics_material_override]
+			var material: String = str(body.get_meta("audio_material",""))
+			var group := [body.collision_layer, body.collision_mask, body.physics_material_override, material]
 			var ceiling := ceilings.get(group) as StaticBody3D
 			if ceiling == null:
 				ceiling = StaticBody3D.new()
@@ -87,6 +103,7 @@ static func apply(interior: Node3D) -> AABB:
 				ceiling.collision_mask = body.collision_mask
 				ceiling.physics_material_override = body.physics_material_override
 				ceiling.set_meta("navigation_ceiling", true)
+				if not material.is_empty(): ceiling.set_meta("audio_material",material)
 				ceilings[group] = ceiling
 			var copy := CollisionShape3D.new()
 			copy.shape = high

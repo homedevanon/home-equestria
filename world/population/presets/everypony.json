@@ -3,6 +3,8 @@
 	"name": "Everypony",
 	"base": "default",
 	"homes": {
+		"coco_pommel": "cantertown",
+		"tree_hugger": "horseville",
 		"dr_fauna": "horseville",
 		"fiddly_twang": "appleloosa",
 		"photo_finish": "cantertown",

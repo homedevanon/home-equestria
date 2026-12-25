@@ -1,10 +1,12 @@
 extends Node3D
 ## Departments sharing one counter share one bell and one local attendant. The
 ## seller (and whose purse keeps the bits) still belongs to the economy.
+signal bell_rang(source:Node3D)
 const BELL := preload("res://world/shop/stalls/bell.res")
 const OPEN := 10.0
 const CLOSE := 15.0
 const GROUP := &"shop_counters"
+const SKY := preload("res://world/cloudsdale/shops.gd")
 # Work at the open ends. The apparent gap behind some counters is a solid canvas wall.
 # Each post is measured from the first display, flattened to the street.
 const PLAN := {
@@ -14,6 +16,8 @@ const PLAN := {
 		["golden_harvest","roseluck","lily_valley"],[]],
 	"horseville:market:bakery":["Market bakery",Vector3(-.627,0,.397),Vector3(1.48,-.92,1.12),
 		["sweetie_drops","cherry_berry","strawberry_sunrise"],["celebration","loaves"]],
+	"horseville:market:books":["Bookshop",Vector3(1.55,.949,.541),Vector3(0,0,-.782),
+		["lemon_hearts","minuette","amethyst_star"],[]],
 	"horseville:market:pantry":["Hot snacks",Vector3(1.38,0,.02),Vector3(2.12,-1.01,.83),
 		["caramel","berry_punch","pokey_pierce"],[]],
 	"horseville:market:furniture":["Cottage furnishings",Vector3(.83,0,.52),Vector3(-1.89,-.95,1.02),
@@ -36,6 +40,8 @@ var displays: Array[Node3D] = []
 var bell: MeshInstance3D
 var clerk: Node3D
 var staff_name := ""
+var _shift := Vector2(OPEN, CLOSE)
+var _shift_day := -1
 var post := Vector3.INF
 var _clerk_id := ""
 var _assigned_day := -1
@@ -57,6 +63,7 @@ static func primary_id(id: String) -> String:
 	if id in ["horseville:market:stationery","horseville:market:cooking","horseville:market:pony-feed"]:
 		return "horseville:market:goods"
 	if id in ["horseville:market:loaves","horseville:market:celebration"]:return "horseville:market:bakery"
+	if id=="cloudsdale:pie:side":return "cloudsdale:pie:front"
 	return id
 
 func setup(display: Node3D) -> void:
@@ -66,8 +73,15 @@ func setup(display: Node3D) -> void:
 	register(display)
 	add_to_group(GROUP)
 	_clock=get_node_or_null("/root/TimeOfDay")
-	title=OTHER.get(primary,"Market stall")
-	if not PLAN.has(primary):return
+	title=display.get_meta("counter_name",OTHER.get(primary,"Market stall"))
+	if not PLAN.has(primary):
+		if primary.begins_with("cantertown:"):
+			for row: Array in preload("res://world/cantertown/city_day.gd").DESKS.values():
+				if row[0] == primary:
+					title = str(row[1])
+					break
+		elif primary.begins_with(SKY.STOCK.PREFIX): title = SKY.STOCK.title(primary)
+		return
 	var row:Array=PLAN[primary]
 	title=row[0]
 	post=global_position + Basis(Vector3.UP,global_rotation.y)*(row[2] as Vector3)
@@ -113,6 +127,7 @@ func ring(at: Vector3) -> void:
 	_announced_at=Time.get_ticks_msec()
 	if is_instance_valid(_jingle):
 		_jingle.play()
+		bell_rang.emit(bell)
 		bell.scale.y=.82
 		create_tween().tween_property(bell,"scale:y",1.,.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if serving():greet(at)
@@ -128,9 +143,31 @@ func facing() -> Vector3:
 
 func serving() -> bool:
 	if not is_instance_valid(clerk) or not clerk.is_inside_tree() or not is_instance_valid(_clock):return false
-	if not is_open(float(_clock.hours)) or clerk.global_position.distance_squared_to(post)>2.25:return false
+	if _shift_day >= 0 and int(_clock.day) != _shift_day: return false
+	if float(_clock.hours) < _shift.x or float(_clock.hours) >= _shift.y: return false
+	if clerk.global_position.distance_squared_to(post)>2.25:return false
 	var nav:=clerk.get_node_or_null("Navigator")
 	return nav!=null and nav.get("command_owner")=="day:"+_clerk_id and not clerk.get("sleeping")
+
+## The room and display stream independently of the day card. A short
+## appointment at this exact counter is only visible after a real arrival.
+func attend(actor: Node3D, id: String, at: Vector3, day: int) -> bool:
+	const CITY := preload("res://world/cantertown/city_day.gd")
+	if not is_instance_valid(_clock) or int(_clock.day) != day or not at.is_finite(): return false
+	var row: Array = CITY.DUTIES.get(id, [])
+	if primary.begins_with(SKY.STOCK.PREFIX):
+		# In the sky city her own day card holds the duty. Here only the post and the hours count.
+		row = [primary] + SKY.post(primary, at)
+		if row.size() != 3: return false
+	elif row.is_empty() or not CITY.due(id, day, row[0]) or CITY.DESKS[row[0]][0] != primary: return false
+	if float(_clock.hours) < float(row[1]) or float(_clock.hours) >= float(row[2]): return false
+	if not is_inside_tree() or not is_instance_valid(actor) or not actor.is_inside_tree(): return false
+	if actor.global_position.distance_squared_to(at) > .81 or (is_instance_valid(clerk) and clerk != actor): return false
+	_clerk_id = id
+	post = at
+	_shift = Vector2(row[1], row[2])
+	_shift_day = day
+	return sign_in(actor, id)
 
 func sign_in(actor: Node3D, id: String) -> bool:
 	if _clerk_id!=id or (is_instance_valid(clerk) and clerk!=actor):return false
@@ -143,3 +180,8 @@ func sign_out(actor: Node3D) -> void:
 	if clerk.has_meta("counter_customer_at"):clerk.remove_meta("counter_customer_at")
 	clerk=null
 	staff_name=""
+	if _shift_day >= 0:
+		_shift_day = -1
+		_clerk_id = ""
+		post = Vector3.INF
+		_shift = Vector2(OPEN, CLOSE)

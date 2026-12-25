@@ -1,7 +1,7 @@
 extends RefCounted
 ## Mods (dev 2026-10-26: "anything moddable. ANYTHING"). A mod is a resource pack (.pck) that
 ## carries res://mods/<id>/mod.json and anything else. Settings._init calls boot() right after
-## the game's own packs (tools/build/packs.gd) and before any other game script loads, so a mod can:
+## the game's own packs (world/update/resource_packs.gd) and before any other game script loads, so a mod can:
 ## - replace any game file (a file in the pack at the game's own path; fragile across updates),
 ## - deep-merge JSON into game data (res://mods/<id>/merge/<path under res://>),
 ## - extend any game script (mod.json "extends": scripts that `extends "res://<game script>"`),
@@ -32,7 +32,7 @@ const SETTINGS := "user://mods/mods.cfg"
 const MERGED := "user://mods/.merged"
 const CHECK_DIR := "user://mods/.check"
 const MODS_ROOT := "res://mods"
-const PACKS := preload("res://tools/build/packs.gd")
+const PACKS := preload("res://world/update/resource_packs.gd")
 const BUNDLED := preload("res://world/modding/bundled_mods.gd")
 const ID_PATTERN := "^[a-z0-9_]{1,40}$"
 ## Marker the build tool adds to a mod's folder inside its pack.
@@ -371,13 +371,13 @@ static func _row(file: String) -> Dictionary:
 ## pack only runs an entry script: a pack first switched on mid-game is mounted without replacing
 ## game files, so its own res://mods/<id> files arrive now and any game-file replacements wait for
 ## the next launch. Packs that extend scripts, merge data, only replace game files or carry a patch
-## pack keep their current state until then. Returns true when the mods' enabled flags changed now;
+## pack (but see _patches_go_along()) keep their current state until then. Returns true when the mods' enabled flags changed now;
 ## the Mods autoload then starts or stops their entry scripts. `file` is a pack row's file
 ## ("bundled/<file>" for a bundled mod).
 static func switch(file: String, enabled: bool) -> bool:
 	set_enabled(file, enabled)
 	var row := _row(file)
-	if row.is_empty() or row.enabled == enabled or not switchable(row) or not (row.patched_by as Array).is_empty(): return false
+	if row.is_empty() or row.enabled == enabled or not switchable(row) or not _patches_go_along(row): return false
 	# A scenario changes how worlds start and which saves load: never mid-game.
 	if is_scenario_row(row): return false
 	if enabled and not row.mounted:
@@ -398,7 +398,20 @@ static func switch(file: String, enabled: bool) -> bool:
 	if list.is_empty() or not list.all(_entry_only): return false
 	row.enabled = enabled
 	for mod: Dictionary in list: mod.enabled = enabled
+	for entry: Dictionary in row.patched_by:
+		var patch := _row(str(entry.file))
+		patch.enabled = enabled and bool(patch.mounted)   # (not mounted: its parent was off at the start, so from the next one on)
+		for mod: Dictionary in mods:
+			if mod.file == patch.file: mod.enabled = patch.enabled
 	return true
+
+## A patch pack with "live_switch": true in its mod.json lives in its parent's own node and replaces
+## nothing of the game, so it stops and starts with the parent. With any other the change waits.
+static func _patches_go_along(row: Dictionary) -> bool:
+	return (row.patched_by as Array).all(func(entry: Dictionary) -> bool:
+		var patch := _row(str(entry.file))
+		return not patch.is_empty() and (patch.overrides as PackedStringArray).is_empty() and not (patch.declared as Dictionary).is_empty() \
+			and (patch.declared as Dictionary).values().all(func(info: Dictionary) -> bool: return info.get("live_switch", false)))
 
 static func _entry_only(mod: Dictionary) -> bool:
 	return (mod.extends as Array).is_empty() and not DirAccess.dir_exists_absolute(MODS_ROOT.path_join(mod.id).path_join("merge"))
@@ -466,7 +479,7 @@ static func switched_on(file: String) -> bool:
 ## Old mods that replace game files (/mlp/ thread 43671981, 2026-11-03: an old menu and subtitle
 ## overhaul still mounted after updates hid the spa and the pause menu's Journal button, and
 ## reinstalling did not help because the mods folder survived). Like an update pack made for
-## another version (tools/build/packs.gd patch_fits()), such a pack stays off until the player
+## another version (world/update/resource_packs.gd patch_fits()), such a pack stays off until the player
 ## switches it on in Settings → Mods; that choice holds until the next game version. A mod that
 ## replaces no game file, declares no version, or declares this one is never held back, and
 ## neither is a pack whose replaced game files are all covered by an enabled patch pack made for
@@ -544,7 +557,7 @@ static func _inspect(row: Dictionary) -> void:
 		if not version.is_empty() and (str(row.game_version).is_empty() or version_older(version, str(row.game_version))): row.game_version = version
 		if not doc is Dictionary: continue
 		var info := {"name": str(doc.get("name", id)), "version": str(doc.get("version", "")).strip_edges(), "author": str(doc.get("author", "")), "scenario": {}, "depends": {},
-			"api": maxi(0, api_number(doc.get("api", 0)))}
+			"api": maxi(0, api_number(doc.get("api", 0))), "live_switch": doc.get("live_switch") == true}
 		# The mods it needs, for the load order (_depends_first()); a wrong shape is reported later.
 		if doc.get("depends") is Dictionary: info.depends = (doc.depends as Dictionary).duplicate()
 		if doc.get("scenario") is Dictionary and doc.scenario.get("id") is String and RegEx.create_from_string(ID_PATTERN).search(str(doc.scenario.id)) != null:

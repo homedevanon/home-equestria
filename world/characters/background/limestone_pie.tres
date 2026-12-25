@@ -16,5 +16,6 @@ iris_color = Color(0.8666667, 0.8862745, 0.38039216, 1)
 flank_mark = ExtResource("2")
 hair_scene = "res://world/characters/background/limestone_pie_hair.scn"
 hair_prefix = "LimestonePie"
+tail_surface_floor = true
 tail_terminal_length = 0.118896388
 ai_profile = "res://world/characters/background/ai/limestone_pie.json"

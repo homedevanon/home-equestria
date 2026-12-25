@@ -9,7 +9,11 @@ extends RefCounted
 ## Rollback for a run: `--sim-core=off`.
 
 const MOD_LOADER := preload("res://world/modding/mod_loader.gd")
-static var enabled := "--sim-core=off" not in OS.get_cmdline_user_args()
+const SIMULATION := preload("res://world/performance/simulation.gd")
+static var enabled: bool:
+	get: return SIMULATION.enabled
+	set(value): SIMULATION.enabled = value
+
 const STOCK := ["res://world/characters/hybrid_mare/hybrid_mare.gd", "res://world/characters/background/background_pony.gd",
 	"res://world/characters/princesses/princess_hybrid.gd", "res://world/characters/locomotion/pony_locomotion.gd",
 	"res://world/characters/navigation/pony_navigator.gd"]

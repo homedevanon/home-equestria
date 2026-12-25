@@ -34,6 +34,7 @@ var night_rest: Node
 var clock: Node
 var _timer := 0.0
 var _beat := 0.0
+var _last_hour := -1.0
 var _lit: Dictionary = {}       # place id -> bool (current household state)
 var _walks: Dictionary = {}     # resident id -> {place, lit, lamp, t}
 var _synced: Dictionary = {}    # lamp -> true once it has taken its household's state
@@ -49,9 +50,15 @@ func _process(delta: float) -> void:
 	_beat += delta
 	if _beat < 0.25: return
 	delta = _beat; _beat = 0.0
-	if not _walks.is_empty(): _step_walks(delta)
 	_timer -= delta
-	if _timer > 0.0 or not is_instance_valid(population) or clock == null: return
+	if is_instance_valid(population) and is_instance_valid(clock):
+		var now := float(clock.day) * 24.0 + float(clock.hours)
+		var jumped := _last_hour >= 0.0 and (now < _last_hour or now - _last_hour >= 1.0)
+		_last_hour = now
+		if _timer <= 0.0 or jumped: _refresh(jumped)
+		if not _walks.is_empty(): _step_walks(delta, jumped)
+
+func _refresh(jumped: bool) -> void:
 	_timer = CHECK
 	var wanted := {}
 	for id: String in population.houses:
@@ -60,10 +67,13 @@ func _process(delta: float) -> void:
 		if place.is_empty(): continue
 		if not wanted.has(place): wanted[place] = false
 		if not wanted[place] and wants_light(id, place): wanted[place] = true
+	# Everypony moved out: the last evening's lamp does not burn on in an empty house.
+	for place: String in _lit:
+		if bool(_lit[place]) and not wanted.has(place): wanted[place] = false
 	for place: String in wanted:
 		var on: bool = wanted[place]
 		if _lit.has(place) and _lit[place] == on: continue
-		var first := not _lit.has(place)
+		var first := jumped or not _lit.has(place)
 		_lit[place] = on
 		_switch(place, on, first)
 	# Lamps that came in with a house since the last look take its current state.
@@ -93,7 +103,7 @@ func _lamp_hours(id: String) -> bool:
 	if daylight >= dusk: return false
 	# Evening: off a little before bed. A night counts from 16:00 to 16:00 (night_rest.gd).
 	var night := day - (1 if h < 16.0 else 0)
-	var times: Vector2 = NIGHT_REST.bedtime(id, night)
+	var times: Vector2 = night_rest.planned_hours(id,night) if is_instance_valid(night_rest) and night_rest.has_method("planned_hours") else NIGHT_REST.bedtime(id,night)
 	var off_at := times.x - lerpf(BEFORE_BED.x, BEFORE_BED.y, _roll(id, night, "bed"))
 	var bed_evening: bool = times.x > times.y   # an ordinary evening bedtime, wake next morning
 	if bed_evening:
@@ -188,7 +198,7 @@ static func _free(actor: Node3D) -> bool:
 	if is_instance_valid(actor.get("conversation_target")) or (actor.has_method("is_speaking") and actor.is_speaking()): return false
 	return true
 
-func _step_walks(delta: float) -> void:
+func _step_walks(delta: float, jumped := false) -> void:
 	for id: String in _walks.keys():
 		var walk: Dictionary = _walks[id]
 		walk.t = float(walk.t) + delta
@@ -196,8 +206,11 @@ func _step_walks(delta: float) -> void:
 		var nav: Node = actor.get_node_or_null("Navigator") if actor != null else null
 		var lamp: Node3D = walk.lamp if is_instance_valid(walk.lamp) else null
 		var mine: bool = nav != null and str(nav.command_owner) == OWNER + id
-		var there: bool = mine and lamp != null and Vector2(actor.global_position.x - lamp.global_position.x, actor.global_position.z - lamp.global_position.z).length() < 1.3
-		if not (there or not mine or lamp == null or float(walk.t) > WALK_SECONDS or nav.state in [nav.State.UNREACHABLE, nav.State.BLOCKED]): continue
+		# A trip begun before a night skip or a reversal of the light
+		# request can't occupy her until the original twenty-second timeout.
+		var stale := jumped or bool(walk.lit) != lit(str(walk.place))
+		var there: bool = mine and not stale and lamp != null and Vector2(actor.global_position.x - lamp.global_position.x, actor.global_position.z - lamp.global_position.z).length() < 1.3
+		if not (stale or there or not mine or lamp == null or float(walk.t) > WALK_SECONDS or nav.state in [nav.State.ARRIVED, nav.State.UNREACHABLE, nav.State.BLOCKED]): continue
 		_walks.erase(id)
 		# The house may have changed its mind meanwhile (she went to bed, somepony came home):
 		# the newest state wins.

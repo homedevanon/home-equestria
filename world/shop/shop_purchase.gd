@@ -24,8 +24,13 @@ const MESSAGE_SECONDS := 4.0
 
 static func take_world(inventory: Node, side: String, item: RigidBody3D, pose: Transform3D) -> bool:
 	if not is_instance_valid(item) or not item.is_in_group("shop_items") or bool(item.get_meta("shop_claiming", false)): return false
+	# An offered grip can outlive the room by a frame. A stale object
+	# formerly debited the case even after its shelf had left the tree.
+	if not item.is_inside_tree() or item.is_queued_for_deletion() or not item.is_visible_in_tree() or not pose.is_finite():return false
+	if item.has_meta("shop_display"):
+		var shelf:Variant=item.get_meta("shop_display")
+		if not is_instance_valid(shelf) or not available(shelf,str(item.get_meta("shop_key","")),item):return false
 	if ITEMS.wardrobe_only(str(item.get_meta("item_id", ""))): return _buy_for_wardrobe(inventory, side, item)
-	if not pose.is_finite(): return false
 	# These refusals used to be silent: a click on a good did nothing (thread report 2026-10-30).
 	if inventory.hand_busy(side) or inventory.held.has(side):
 		_say(inventory, "Hands full. Press E to buy it straight into the briefcase." if side == "desktop" else "That hand is full."); return false
@@ -70,6 +75,8 @@ static func take_world(inventory: Node, side: String, item: RigidBody3D, pose: T
 	if is_instance_valid(display): display.sold(str(item.get_meta("shop_key", "")))
 	item.remove_meta("shop_claiming"); item.remove_meta("for_sale")
 	item.set_meta("token", token)
+	item.collision_layer = 1 << 17
+	preload("res://world/inventory/carried_parts.gd").adopt(item)
 	item.reparent(inventory, true)
 	item.top_level = false
 	item.freeze = true
@@ -123,13 +130,17 @@ static func _say(inventory: Node, text: String) -> void:
 	if not is_instance_valid(bar) or not bar.has_method("set_message"): return
 	bar.set_message(text)
 	if not inventory.is_inside_tree(): return
+	# A shop can finish a sale just before a world reload. The timer
+	# belongs to the tree and can outlive that world's actual HUD.
+	var pending:=weakref(bar) as WeakRef
 	inventory.get_tree().create_timer(MESSAGE_SECONDS).timeout.connect(func() -> void:
-		if is_instance_valid(bar) and str(bar.get("message")) == text: bar.set_message(""))
+		var shown:Node=pending.get_ref()
+		if is_instance_valid(shown) and str(shown.get("message"))==text:shown.set_message(""))
 
 ## Counter orders use the exact shelf instance that was quoted. A paid order
 ## goes straight into the case. No temporary loose item or free hand required.
 static func available(display: Node, key: String, body: RigidBody3D) -> bool:
-	if not is_instance_valid(display) or not is_instance_valid(body) or body.is_queued_for_deletion():return false
+	if not is_instance_valid(display) or display.is_queued_for_deletion() or not is_instance_valid(body) or body.is_queued_for_deletion():return false
 	if not body.is_inside_tree() or not body.is_visible_in_tree() or body.get_parent()!=display:return false
 	if display._items.get(key)!=body or display._taken.has(key):return false
 	if bool(body.get_meta("shop_claiming",false)) or bool(body.get_meta("food_claiming",false)):return false

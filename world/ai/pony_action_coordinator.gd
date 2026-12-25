@@ -85,6 +85,17 @@ func context(id: String, targets: Dictionary) -> Dictionary:
 	return result
 
 func commit(id: String, actions: Array, targets: Dictionary, turn: int) -> String:
+	var service: Node = get_tree().get_first_node_in_group("pony_companions") if is_inside_tree() else null
+	if service != null and (not service.enabled or service.actions != self): service = null
+	for action:Dictionary in actions:
+		if not str(action.get("id","")).begins_with("routine_"):continue
+		if actions.size()!=1 or service==null or not service.has_method("claim_command") or not service.claim_command(id,action):
+			return "Expired or unknown program action"
+	if service != null and service.brain.revoked(id,turn):
+		# Direct stop/revision can happen between speakers in a group turn.
+		# Only the local runner may still issue actions against this turn.
+		actions = actions.filter(func(a: Dictionary) -> bool: return str(a.get("id","")).begins_with("routine_"))
+		if actions.is_empty(): return ""
 	var available := context(id, targets)
 	# A story encounter holds her (world/ai/encounters/encounter_runtime.gd): the model cannot
 	# send her away, cancel the story's command or hand her back to her routine. Story
@@ -113,6 +124,9 @@ func commit(id: String, actions: Array, targets: Dictionary, turn: int) -> Strin
 				action.house_id = str(other.location_id)
 	if not allowed.is_empty():
 		for action: Dictionary in allowed:
+			# A routine has its own recovery and interruption budget. Intermediate
+			# steps must not request a second speech turn on failure or arrival.
+			if str(action.get("id","")).begins_with("routine_"): continue
 			if str(action.get("type", "")) not in TOLD_MOVES: continue
 			# Always logged: a model trip and where it was meant to go, so a failed walk can be traced.
 			print("[ai] %s moves: %s %s" % [id, action.type, str(action.get("location_id", action.get("target_id", "")))])
@@ -125,7 +139,9 @@ func commit(id: String, actions: Array, targets: Dictionary, turn: int) -> Strin
 		for row: Array in refused:
 			allowed.erase(row[0])
 			executors[id]._report(row[0], "failed", "You're already in %s, with no single spot to show there. Name a listed place, or say you don't know where it is" % row[1])
-		if not allowed.is_empty(): executors[id].submit(allowed, targets, turn, true)
+		if not allowed.is_empty():
+			executors[id].submit(allowed, targets, turn, true)
+			if service != null: service.company.adopted(id,allowed,executors[id])
 	return ""
 
 ## The region's name when a model go_to/lead names a whole region she already stands in, else "".
@@ -144,7 +160,7 @@ func _place_labels() -> Dictionary:
 	var labels := {}
 	if not is_inside_tree(): return labels
 	for place: Dictionary in PLACES.entries(get_tree()):
-		labels[place.id] = str(place.label) + (" " + str(place.alt) if place.has("alt") else "")
+		labels[place.id] = str(place.get("lookup",place.label)) + (" " + str(place.alt) if place.has("alt") else "")
 	return labels
 
 ## The game root (pony populations' host), or null.
@@ -243,6 +259,12 @@ func _can_call(issuer: String, recipient: String) -> bool:
 	if not is_instance_valid(a) or not is_instance_valid(b) or a == b: return false
 	return a.is_inside_tree() and b.is_inside_tree() and awareness.can_hear(b, a, CALL_RANGE)
 
+func _thresholds() -> RefCounted:
+	var service: Node = get_tree().get_first_node_in_group("pony_companions") if is_inside_tree() else null
+	if service == null or service.get("actions") != self or service.get("neighbours") == null: return null
+	return service.neighbours.access
+
+
 func dispatch_pony(id: String, action: Dictionary, targets: Dictionary, turn: int) -> void:
 	var recipient := str(action.get("pony_id", ""))
 	var issuer: Node = executors.get(id)
@@ -253,8 +275,16 @@ func dispatch_pony(id: String, action: Dictionary, targets: Dictionary, turn: in
 	if not is_instance_valid(destination) or not destination.is_inside_tree(): issuer._report(action, "failed", "Destination pony disappeared"); return
 	if destination != issuer.actor and not awareness.can_hear(issuer.actor, destination, CALL_RANGE): issuer._report(action, "failed", "Destination is not locally present"); return
 	if destination == receiver.actor: issuer._report(action, "failed", "A pony cannot be sent to herself"); return
+	if receiver.actor.get("sleeping") == true:
+		issuer._report(action, "failed", "The other pony is asleep"); return
+	var access := _thresholds()
+	var offer: Dictionary = access.for_call(id, recipient, destination, action.type == "call_pony") if access != null else {}
+	if offer.get("blocked", false):
+		issuer._report(action, "failed", "That room requires the resident's invitation"); return
 	var gap: float = receiver.actor.global_position.distance_to(destination.global_position)
-	if gap <= 1.8:
+	if gap <= 1.8 and not offer.get("crossing", false):
+		if access != null and not access.grant_call(offer):
+			issuer._report(action, "failed", "Could not confirm permission to visit"); return
 		issuer._report(action, "completed", "Pony is already beside the requested target; existing ownership retained"); return
 	var runtime: Node = get_tree().get_first_node_in_group("encounters")
 	if runtime != null and runtime.claimed(recipient):
@@ -269,8 +299,34 @@ func dispatch_pony(id: String, action: Dictionary, targets: Dictionary, turn: in
 	var destination_targets := {"destination": destination}
 	receiver.submit([move], destination_targets, maxi(turn, int(receiver._latest_turn)))
 	if str(receiver.movement.get("id", "")) != str(move.id): issuer._report(action, "failed", "Movement request was refused"); return
-	_calls[recipient + "/" + str(move.id)] = {"issuer": weakref(issuer), "action": action}
+	if access != null:
+		if not access.grant_call(offer):
+			receiver._end_move("cancelled", "Visit permission changed", true)
+			issuer._report(action, "failed", "Could not confirm permission to visit"); return
+		receiver.movement.visit_policy = weakref(access)
+	_calls[recipient + "/" + str(move.id)] = {"issuer": weakref(issuer), "action": action,
+		"receiver":weakref(receiver),"move":move.id,"route":offer}
 	issuer._report(action, "accepted", "Asked %s to approach %s; arrival is not yet confirmed" % [recipient, id if action.type == "call_pony" else str(action.target_id)])
+
+## Stop only the linked command. Never cancel a subsequent order to
+## the same pony, or her independent work after she actually arrived.
+func cancel_pony_call(issuer:Node,action_id:String)->void:
+	for key:String in _calls.keys():
+		var row:Dictionary=_calls[key]
+		if row.issuer.get_ref()!=issuer or row.action.id!=action_id:continue
+		_calls.erase(key)
+		_drop_call_grant(row)
+		var receiver:Node=row.receiver.get_ref()
+		if receiver!=null and receiver.movement.get("id")==row.move:
+			receiver._end_move("cancelled","Request withdrawn",true)
+		return
+
+
+func _drop_call_grant(row:Dictionary)->void:
+	if not row.get("route",{}).has("grant_key"):return
+	var access:=_thresholds()
+	if access!=null:access.revoke_call(row.route)
+
 
 func _on_actor_outcome(event: Dictionary, recipient: String) -> void:
 	var key := recipient + "/" + str(event.get("id", ""))
@@ -287,7 +343,9 @@ func _on_actor_outcome(event: Dictionary, recipient: String) -> void:
 	var row: Dictionary = _calls[key]
 	var issuer: Node = (row.issuer as WeakRef).get_ref()
 	if is_instance_valid(issuer): issuer._report(row.action, str(event.status), "Requested pony: " + str(event.reason))
-	if str(event.status) in ["completed", "failed", "cancelled"]: _calls.erase(key)
+	if str(event.status) in ["completed", "failed", "cancelled"]:
+		if str(event.status)!="completed":_drop_call_grant(row)
+		_calls.erase(key)
 
 ## She says so herself instead of standing there (one generated line, only while Anon can hear
 ## her; stale after FAILURE_NOTICE_S). The outcome also stays in her prompt's action outcomes.
@@ -357,10 +415,15 @@ func invalidate_world() -> void:
 		executor._seen.clear(); executor._latest_turn = -1; executor.recent.clear()
 
 func forget(id: String) -> void:
+	var unit:Node=executors.get(id)
+	if is_instance_valid(unit):
+		for row:Dictionary in _calls.values():
+			if row.issuer.get_ref()==unit:cancel_pony_call(unit,row.action.id)
 	for key: String in _calls.keys():
 		if not key.begins_with(id + "/"): continue
 		var row: Dictionary = _calls[key]
 		var issuer: Node = (row.issuer as WeakRef).get_ref()
+		_drop_call_grant(row)
 		if is_instance_valid(issuer): issuer._report(row.action, "failed", "Requested pony left the loaded scene")
 		_calls.erase(key)
 	if executors.has(id) and is_instance_valid(executors[id]): executors[id].free()

@@ -20,7 +20,7 @@ extends PonyNavFollowDriverNative
 ## INPUT_STRIDE floats of inputs per row, COMMAND_STRIDE floats out per row (valid, forward speed,
 ## yaw rate, command mode). A deliberate stop is a valid zero command.
 const BACKEND := preload("res://world/navigation/native_navigation_backend.gd")
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd")
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd")
 const INPUT_STRIDE := 13
 const COMMAND_STRIDE := 4
 const STATE_STRIDE := 8

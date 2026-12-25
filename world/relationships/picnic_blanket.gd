@@ -36,6 +36,7 @@ func _build_cloth() -> void:
 	var shader := Shader.new()
 	shader.code = """shader_type spatial;
 render_mode cull_disabled;
+instance uniform float edge_amount = 0.0;
 void fragment() {
 	vec2 cells = floor(UV * vec2(12.0, 10.0));
 	float checked = mod(cells.x + cells.y, 2.0);
@@ -43,10 +44,19 @@ void fragment() {
 	vec3 red = vec3(0.58, 0.20, 0.18);
 	float border = step(0.035, UV.x) * step(0.035, UV.y) * step(UV.x, 0.965) * step(UV.y, 0.965);
 	ALBEDO = mix(cream, mix(cream, red, checked * 0.78), border);
+	// The interaction cue follows the cloth edge, even on a sloping lawn.
+	// UV derivatives keep an approximately three-pixel rim at play distance.
+	vec2 ends = min(UV, 1.0 - UV);
+	vec2 pixels = ends / max(fwidth(UV), vec2(0.00001));
+	float edge = 1.0 - smoothstep(2.0, 3.6, min(pixels.x, pixels.y));
+	float rim = edge_amount * edge;
+	ALBEDO *= 1.0 - rim;
+	EMISSION = vec3(0.107, 0.477, 1.0) * rim;
 	ROUGHNESS = 0.98;
 }
 """
 	var material := ShaderMaterial.new(); material.shader = shader
+	_cloth.set_meta(&"fabric_edge_hint",true)
 	mesh.surface_set_material(0, material); _cloth.mesh = mesh; add_child(_cloth)
 	# Collision follows the same tessellation: food and bodies use the draped surface.
 	_cloth_support = StaticBody3D.new(); _cloth_support.name = "BlanketSupport"; _cloth_support.collision_layer = 1; _cloth_support.collision_mask = 0

@@ -18,6 +18,7 @@ using namespace godot;
 using namespace pony;
 
 void PonySolverNative::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("surface_support", "points", "cloth", "indices", "seat", "scale"), &PonySolverNative::surface_support);
 	ClassDB::bind_method(D_METHOD("surface_skin", "starts", "slots", "points", "weights", "poses"), &PonySolverNative::surface_skin);
 	ClassDB::bind_method(D_METHOD("surface_envelope", "vertices", "normals", "witnesses", "rebuild"), &PonySolverNative::surface_envelope);
 	ClassDB::bind_method(D_METHOD("surface_query", "mesh", "posed", "overlaps", "cloth", "triangles", "adjacent",

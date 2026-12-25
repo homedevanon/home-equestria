@@ -12,6 +12,7 @@ const FURNISHING := preload("res://world/housing/home_furnishing.gd")
 const COOKING := preload("res://world/cooking/cooking_input.gd")
 const SHOP_ITEMS := preload("res://world/shop/shop_items.gd")
 const TIDY := preload("res://world/inventory/loose_tidy.gd")
+const EDGES := preload("res://world/cloudsdale/edges.gd")
 const SHOP_PURCHASE := preload("res://world/shop/shop_purchase.gd")
 ## Loaded only where an open owned easel exists (world/painting/).
 const EASEL_FOLD := "res://world/painting/easel_fold.gd"
@@ -31,7 +32,7 @@ func _init(owner_node: Node3D) -> void:
 func _make_item(token: String, id: String, visual: Node3D) -> RigidBody3D:
 	id = CATALOG.canonical(id)
 	var item:=RigidBody3D.new();item.name="InventoryItem";item.set_meta("token",token);item.set_meta("item_id",id)
-	item.mass=.15;item.collision_layer=1<<17;item.collision_mask=1;item.continuous_cd=true;item.freeze=true
+	item.mass=.15;item.collision_layer=1<<17;item.collision_mask=EDGES.ground_mask(host);item.continuous_cd=true;item.freeze=true
 	var shape:=CollisionShape3D.new()
 	if id=="apple":
 		var sphere:=SphereShape3D.new();sphere.radius=.042;shape.shape=sphere
@@ -127,8 +128,16 @@ func checkpoint_drops() -> bool:
 
 func _drop_supported(pose: Transform3D, id: String = "") -> bool:
 	var support:Vector3=pose.origin-Vector3.UP*FOOD.rest_height(id,pose.basis) if FOOD.has(id) else pose.origin
-	var query := PhysicsRayQueryParameters3D.create(support + Vector3.UP * .15, support + Vector3.DOWN * .4, 1)
+	var query := PhysicsRayQueryParameters3D.create(support + Vector3.UP * .15, support + Vector3.DOWN * .4, EDGES.ground_mask(host))
 	return not host.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func _loading_room(at: Vector3) -> bool:
+	# Ask only on an unsupported restore. Ordinary pickups and grounded items
+	# never search rooms. The regular inventory sweep retries once a second.
+	for room: Node in host.get_tree().get_nodes_in_group("house_interiors"):
+		if room.has_method("awaiting_surface") and room.awaiting_surface(at): return true
+	return false
 
 
 func _sync_dropped_items() -> void:
@@ -152,10 +161,18 @@ func _sync_dropped_items() -> void:
 		var furnished: bool = loan.has("furnishing_home")
 		if furnished and FURNISHING.home(host.get_tree(), str(loan.furnishing_home)) == null: continue
 		if not furnished and not _drop_supported(pose,loan.id):
+			# The floor can arrive seconds ahead of the furniture. Keep the saved
+			# transform intact until a ray can distinguish a missing table from a fall.
+			if _loading_room(pose.origin): continue
 			# A save can occur between release and the first floor contact. Resolve
 			# that short fall only when streamed collision exists underneath it.
-			var hit := host.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pose.origin,pose.origin+Vector3.DOWN*4.0,1))
-			if hit.is_empty(): continue
+			var hit := host.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(pose.origin,pose.origin+Vector3.DOWN*4.0,EDGES.ground_mask(host)))
+			if hit.is_empty():
+				# Let go over the edge of Cloudsdale: it comes back to the nearest street.
+				var street := EDGES.washed_up(host, pose.origin)
+				if not street.is_finite(): continue
+				pose.origin = street
+				hit.position = street
 			pose.origin.y = hit.position.y + (FOOD.rest_height(loan.id,pose.basis) if FOOD.has(loan.id) else .1)
 
 		var scene: PackedScene = CATALOG.scene(loan.id)

@@ -5,6 +5,7 @@
 
 [resource]
 script = ExtResource("1_script")
+stroll_energy = 0.35
 id = "applesack"
 display_name = "Applesack"
 race = 0

@@ -91,6 +91,8 @@ func _miniature(id: String, parent: Node3D) -> bool:
 	# must never run in the tray, even when a mod supplies its own item scene.
 	var item := scene.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED) as Node3D
 	if item==null: return false
+	if CATALOG.SEWN.valid(id) and item.has_method("fit"):
+		item.call("fit",id)
 	var leaves := item.find_children("*","MeshInstance3D",true,false)
 	if item is MeshInstance3D: leaves.push_back(item)
 	var copies: Array[MeshInstance3D] = []

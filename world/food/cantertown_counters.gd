@@ -12,6 +12,17 @@ const SHELVES := [
 		"menu":["bread-loaf","sprinkle-donut","apple-fritter","croissant","cinnamon-roll","sprinkle-donut","cherry-danish"]},
 ]
 
+# The service-tops travel with the furnished rooms. Each physical portion
+# is charged once through FoodDisplay, as at the outdoor market.
+const ROOMS := [
+	{"id":"cantertown:cafe:breakfast", "title":"Little Hooves", "place":"cafe", "board":"breakfast",
+		"menu":["croissant","pear-porridge","apricot-crepes","blueberry-muffin","sunflower-smoothie","nectar"]},
+	{"id":"cantertown:joes:diner", "title":"Joe’s Donuts", "place":"donuts", "board":"diner",
+		"menu":["diner-coffee","sprinkle-donut","cinnamon-roll","chocolate-chip-muffin","cherry-danish","apple-fritter","sprinkle-donut","diner-coffee"]},
+	{"id":"cantertown:tea:service", "title":"The Tea Garden", "place":"dining", "board":"teas",
+		"menu":["rosehip-tea","honey-tea","strawberry-cake-slice","chocolate-chip-cookie","orchard-cup","rosehip-tea","honey-tea"]},
+]
+
 static func supplier(ui: Node, slug: String) -> Dictionary:
 	if not is_instance_valid(ui) or not ui.is_inside_tree(): return {}
 	var eye := ui.get("camera") as Camera3D
@@ -51,5 +62,30 @@ static func nearby(world: Node, displays: Dictionary) -> Array[Dictionary]:
 		result.append({"id":spec.id,"parent":place.node,"at":Vector3(p[0]+float(spec.offset),p[2],-p[1]),
 			"columns":ids.size(),"table":false,"preset":spec.board,"ids":ids,
 			"margin":Vector2(spec.margin,.147),"for_sale":not spec.get("free",false)})
+	_inside(civic,displays,result)
 	return result
+
+
+static func _inside(civic:Node3D,displays:Dictionary,out:Array[Dictionary])->void:
+	var rooms:RefCounted=civic.get("venues")
+	if rooms==null:return
+	for spec:Dictionary in ROOMS:
+		var entry:Node=rooms.open.get(spec.place)
+		# The previous room can already be gone when this poll arrives.
+		# Godot raises an error even for an 'as' cast of a freed Node.
+		var current:Variant=displays.get(spec.id)
+		if is_instance_valid(current) and (not is_instance_valid(entry) or current.get_parent()!=entry.art or not current.is_inside_tree()):
+			current.queue_free()
+			current=null
+		if is_instance_valid(current):continue
+		displays.erase(spec.id)
+		if not is_instance_valid(entry) or not entry.is_inside_tree():continue
+		var counter:Dictionary=entry.doc.attrs.get("service",{}).get(spec.board,{})
+		if counter.is_empty():continue
+		var ids:=PackedStringArray()
+		for slug:String in spec.menu:ids.append("food:"+slug)
+		var p:Array=counter.p
+		out.append({"id":spec.id,"parent":entry.art,"at":Vector3(p[0],p[1],p[2]),"turn":float(counter.yaw),
+			"columns":ids.size(),"table":false,"preset":spec.board,"ids":ids,"indoor":true,
+			"margin":Vector2(.165,.18),"for_sale":true})
 

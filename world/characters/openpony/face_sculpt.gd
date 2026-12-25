@@ -6,10 +6,15 @@ extends RefCounted
 ## native skin binds; each runtime instance owns only expression weights.
 
 const MESHES := {
-	"Head": preload("res://world/characters/openpony/face_sculpt/head.res"),
-	"Eyelashes": preload("res://world/characters/openpony/face_sculpt/eyelashes.res"),
-	"Eye": preload("res://world/characters/openpony/face_sculpt/eye.res"),
+	"Head": preload("res://world/characters/openpony/eye_styles/face_sculpt-head.res"),
+	"Eyelashes": preload("res://world/characters/openpony/eye_styles/face_sculpt-eyelashes.res"),
+	"Eye": preload("res://world/characters/openpony/eye_styles/face_sculpt-eye.res"),
 	"Eyebrows": preload("res://world/characters/openpony/face_sculpt/eyebrows.res"),
+}
+const ORIGINAL := {
+	"Head": "res://world/characters/openpony/face_sculpt/head.res",
+	"Eye": "res://world/characters/openpony/face_sculpt/eye.res",
+	"Eyelashes": "res://world/characters/openpony/face_sculpt/eyelashes.res",
 }
 var _meshes: Array[MeshInstance3D] = []
 var _weights: Dictionary = {}
@@ -18,6 +23,82 @@ var _lid_materials: Array[ShaderMaterial] = []
 var _permanent_eyeshadow := false
 var _lid_projection := Transform3D.IDENTITY
 var _lid_projection_active := false
+## Paired cuts on the Blender-authored meshes. Ordinary actors share the
+## base opening. Only the current pair is driven on any given resident.
+const PORTRAITS := ["purple_smart", "applesack", "blue_fast", "charity", "flustershy", "ponka_po"]
+const CORNERS := ["rise_L", "rise_R", "spur_L", "spur_R"]
+# A sculpted neutral basis carries into the static distance mesh. Loading it
+# only on its owner avoids extra blend channels across the whole population.
+const INDIVIDUAL := {
+	"maud_pie": {
+		"Head":"res://world/characters/openpony/eye_styles/slate-head.res",
+		"Eyelashes":"res://world/characters/openpony/eye_styles/slate-eyelashes.res",
+		"Eye":"res://world/characters/openpony/eye_styles/slate-eye.res",
+	},
+}
+var style := ""
+var portrait := ""
+var _portrait_channels := {}
+
+
+func select_eyes(who: String) -> void:
+	portrait = who if who in PORTRAITS or (who == style and INDIVIDUAL.has(who)) else ""
+	rebind_eyes()
+	_apply()
+
+
+func frame() -> Vector2:
+	match portrait:
+		"purple_smart": return Vector2(1.22,.029)
+		"applesack": return Vector2(1.21,.026)
+		"blue_fast": return Vector2(1.26,.039)
+		"charity": return Vector2(1.31,.04)
+		"flustershy": return Vector2(1.16,.022)
+		"ponka_po": return Vector2(1.29,.028)
+		"maud_pie": return Vector2(.92,.0)
+	return Vector2.ZERO
+
+
+func rebind_eyes() -> void:
+	_portrait_channels.clear()
+	for mi: MeshInstance3D in _meshes: _register_eyes(mi)
+
+
+func _register_eyes(mi: MeshInstance3D) -> PackedInt32Array:
+	var asset := mi.mesh
+	# The renderer combines the head and keeps the shape names in order.
+	# It does not copy metadata. Stop the ordinary expression clear before
+	# the portrait channels on both the original and the combined copy.
+	var limit := int(asset.get_meta("expression_channels", -1))
+	if limit < 0:
+		limit = mi.find_blend_shape_by_name("cut_purple_smart_L")
+		if limit < 0: limit = asset.get_blend_shape_count()
+	var indices := PackedInt32Array([limit])
+	for key: String in CORNERS:
+		indices.append(mi.find_blend_shape_by_name(key))
+	for stem in ["cut_", "fan_"]:
+		for side in ["_L","_R"]:
+			indices.append(mi.find_blend_shape_by_name(stem+portrait+side) if portrait!="" else -1)
+	_portrait_channels[asset] = indices
+	return indices
+
+
+## Ease the portrait into the existing closed-eye contact pose. The fan
+## keeps its own corner root through a squint and yields to the full blink.
+func _feature_mix(suffix: String, visible: float) -> Vector2:
+	var flat := maxf(float(_weights.get("lid_flat"+suffix,0.)),float(_weights.get("lid_angry"+suffix,0.)))
+	flat = maxf(flat,float(_weights.get("lid_sad"+suffix,0.))*.8)
+	var smile := float(_weights.get("eye_smile"+suffix,0.))
+	var cheek := float(_weights.get("cheek_raise"+suffix,0.))
+	var opening := 1.0-smoothstep(.08,.9,maxf(maxf(flat,smile),cheek*.73))
+	var fan := 1.0-smoothstep(.44,.94,maxf(smile,flat*.46))
+	return Vector2(opening,fan)*visible
+
+
+func _set_pair(mi: MeshInstance3D, indices: PackedInt32Array, start: int, left: float, right: float) -> void:
+	if indices[start] >= 0: mi.set_blend_shape_value(indices[start],left)
+	if indices[start+1] >= 0: mi.set_blend_shape_value(indices[start+1],right)
+
 
 ## Called after the head's normal coat dressing, including a later quality re-dress.
 func set_lid_color(color: Color, permanent: bool) -> void:
@@ -74,11 +155,16 @@ func _apply_lid_color() -> void:
 		if waking: material.set_shader_parameter(&"eyelid_rest_from_pose", _lid_projection)
 		material.set_shader_parameter(&"eyelid_weights", amount)
 
-func bind(model: Node) -> void:
+func bind(model: Node, stock := true, who := "") -> void:
+	style = who if stock and INDIVIDUAL.has(who) else ""
+	var personal:Dictionary=INDIVIDUAL.get(style,{})
 	for node in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
 		if MESHES.has(String(mesh.name)):
-			mesh.mesh = MESHES[String(mesh.name)]
+			var part:=String(mesh.name)
+			if personal.has(part): mesh.mesh = load(personal[part])
+			elif stock or not ORIGINAL.has(part): mesh.mesh = MESHES[part]
+			else: mesh.mesh = load(ORIGINAL[part])
 			_meshes.append(mesh)
 
 func set_weights(weights: Dictionary) -> void:
@@ -96,8 +182,22 @@ func _apply() -> void:
 	# Native blinks/boops own full closure. Yield the sculpt as those bones close,
 	# avoiding applying a second squint on top of a shut eyelid.
 	var visible := 1.0 - smoothstep(0.0, .85, _closure)
-	for mesh in _meshes:
-		for i in mesh.mesh.get_blend_shape_count():
+	var left := _feature_mix("_L",visible) if portrait != "" else Vector2.ZERO
+	var right := _feature_mix("_R",visible) if portrait != "" else Vector2.ZERO
+	for mesh: MeshInstance3D in _meshes:
+		var keys: PackedInt32Array
+		if _portrait_channels.has(mesh.mesh):
+			keys = _portrait_channels[mesh.mesh]
+		else:
+			keys = _register_eyes(mesh)
+		if keys[1] >= 0:
+			for j in 4:
+				var stroke := clampf(float(_weights.get(CORNERS[j],0.)),0.,1.)
+				mesh.set_blend_shape_value(keys[j+1], stroke*visible)
+		if portrait != "":
+			_set_pair(mesh,keys,5,left.x,right.x)
+			_set_pair(mesh,keys,7,left.y,right.y)
+		for i in keys[0]:
 			var channel: StringName = mesh.mesh.get_blend_shape_name(i)
 			if channel == &"Lid clearance": continue
 			# The fan follows the same closure clock while keeping its authored

@@ -122,7 +122,7 @@ func _process(_delta: float) -> void:
 		_loading = request
 		_worker = Thread.new()
 		# Static decoder, bound path only: no worker accesses this Node or its cache.
-		if _worker.start(_decode_png.bind(str(request.key))) != OK:
+		if _worker.start(_decode_tile.bind(str(request.key))) != OK:
 			_worker = null
 			_failed[request.key] = true
 			_loading = {}
@@ -204,6 +204,13 @@ static func _image_path(relative: String) -> String:
 		var variant := ROOT + "density/" + density + "/" + relative
 		if FileAccess.file_exists(variant): return variant
 	return ROOT + relative
+
+## The card keeps four bytes for a pixel. Made here in the worker: with the upload they took the main
+## thread a millisecond a tile. The pictures stay opaque.
+static func _decode_tile(path: String) -> Image:
+	var decoded := _decode_png(path)
+	if decoded != null: decoded.convert(Image.FORMAT_RGBA8)
+	return decoded
 
 static func _decode_png(path: String) -> Image:
 	var decoded := Image.new()

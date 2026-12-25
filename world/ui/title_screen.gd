@@ -7,7 +7,7 @@ const BAKED := preload("res://world/ui/baked_vistas.gd")
 const GAME := "res://world/main.tscn"
 const SAVE_FILE := preload("res://world/save_file.gd")
 const SAVES_PATH := "res://world/game_saves.gd"
-const PACKS := preload("res://tools/build/packs.gd")
+const PACKS := preload("res://world/update/resource_packs.gd")
 ## Save discovery shared with the in-game saved games panel (headers and screenshots only).
 const CATALOGUE := preload("res://world/saves/save_catalogue.gd")
 const PREVIEW := preload("res://world/saves/save_preview.gd")

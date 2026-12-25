@@ -6,7 +6,9 @@ const PLACEMENT := preload("res://world/navigation/roster_placement.gd")
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const OWNER := preload("res://player/desktop_action_owner.gd")
 const DEV := preload("res://world/dev_tools.gd")
-const HELP := "spawn <pony id or name> — bring that pony nearby (spawn alone lists every id)\nbits [amount] — add that many bits (no amount: set balance to 999999)\nnoclip — fly through walls and ground (again: walk)\nfly — fly with collisions (again: walk)\nunstuck — stand on the ground where you are\nhome — back to the Horseville spawn\ntime <hour> — set the clock (0–24, e.g. time 7.5)\nshow [tomorrow] — Trixie puts on a stage show at the schoolhouse now (or tomorrow at 17:00)\nseason <spring|summer|autumn|winter|next> — change the season now\nweather <kind|next> — change the weather now (weather alone: next kind)\nlightning — a lightning strike\ntextures — texture lab: try pack textures on the grass, mountains and snow live\nhelp — show commands\nclear — clear output\nclose — close console"
+const CITY := preload("res://world/cloudsdale/city.gd")
+const DIRECTORY := preload("res://world/navigation/place_directory.gd")
+const HELP := "spawn <pony id or name> — bring that pony nearby (spawn alone lists every id)\nbits [amount] — add that many bits (no amount: set balance to 999999)\nnoclip — fly through walls and ground (again: walk)\nfly — fly with collisions (again: walk)\nunstuck — stand on the ground where you are\nhome — back to the Horseville spawn\ntime <hour> — set the clock (0–24, e.g. time 7.5)\nshow [tomorrow] — Trixie puts on a stage show at the schoolhouse now (or tomorrow at 17:00)\nseason <spring|summer|autumn|winter|next> — change the season now\nweather <kind|next> — change the weather now (weather alone: next kind)\nlightning — a lightning strike\ntextures — texture lab: try pack textures on the grass, mountains and snow live\ncompany — inspect outings and movement owners\nhelp — show commands\nclear — clear output\nclose — close console"
 var game: Node
 var player_body: Node
 var field: LineEdit
@@ -162,6 +164,9 @@ func execute(text: String) -> String:
 	var argument := text.substr(command.length()).strip_edges()
 	match command:
 		"help": return HELP + "\nPonies: " + ", ".join(shown_pony_keys())
+		"company":
+			var local: Node = game.get("companions") if is_instance_valid(game) else null
+			return local.describe() if is_instance_valid(local) else "No current outings."
 		"clear": output.clear(); return ""
 		"close", "exit": close(); return ""
 		"bits":
@@ -261,12 +266,66 @@ func _body_position() -> Vector3:
 
 func _place(at: Vector3, reply: String) -> String:
 	if not is_instance_valid(player_body) or not player_body is Node3D: return "No player body."
+	at = _in_the_clouds(_above_ground(at), reply)
 	if player_body.has_method("teleport"): player_body.teleport(at)
 	else:
 		if player_body.get("seat") != null and is_instance_valid(player_body.get("seat")) and player_body.has_method("stand_up"): player_body.stand_up()
 		(player_body as Node3D).global_position = at
 		if "velocity" in player_body: player_body.velocity = Vector3.ZERO
+	_hold_aloft(at)
 	return reply
+
+
+## Whoever asks for a place in Cloudsdale by name was sent to the land hundreds of metres below
+## it: the ground there is looked up on the lowland's map. A named place, or a pony, up here keeps
+## its own height, and a balloon on the harbour pad is stepped round.
+func _in_the_clouds(at: Vector3, reply: String) -> Vector3:
+	var city := CITY.of(self)
+	if city == null: return at
+	var low: float = city.data.root.y
+	var found := at if at.y > low else Vector3.INF
+	if reply.begins_with("At ") and not found.is_finite():
+		for entry: Dictionary in DIRECTORY.entries(get_tree()):
+			if reply != "At %s." % str(entry.label): continue
+			var place: Vector3 = DIRECTORY.resolve(get_tree(), str(entry.id))
+			if place.is_finite() and place.y > low and Vector2(place.x - at.x, place.z - at.z).length() < 1.0:
+				found = place + Vector3.UP * 0.1
+				break
+	elif reply.begins_with("Next to ") and not found.is_finite():
+		for pony: Variant in game.mares:
+			if not is_instance_valid(pony) or pony.global_position.y < low or Vector2(pony.global_position.x - at.x, pony.global_position.z - at.z).length() > 4.0: continue
+			found = Vector3(at.x, pony.global_position.y + 0.1, at.z)
+			if city.floor_at(found) == "": found = pony.global_position + Vector3.UP * 0.1
+	if not found.is_finite(): return at
+	var quay: Node = city.part("quay")
+	return quay.foothold(found) if quay != null else found
+
+
+## Cloudsdale's floor streams in after the arrival, and Anon fell through the place where
+## it would be. He hovers there until the city is ready, as on the headset map.
+func _hold_aloft(at: Vector3) -> void:
+	if not "flying" in player_body or player_body.flying: return
+	var zone := ZoneManager.zone_contains(at, true)
+	if zone == "" or ZoneManager.is_ready(zone) or not bool(ZoneManager._defs[zone].get("flight_only", false)): return
+	var body := player_body as Node3D
+	ZoneManager.prioritize_zone(zone)
+	player_body.flying = true
+	var until := Time.get_ticks_msec() + 45000
+	while Time.get_ticks_msec() < until and not ZoneManager.is_ready(zone):
+		if not await SHUTDOWN.physics_frame(self) or not is_instance_valid(body): return
+		# Another command, or Anon himself, has taken over.
+		if not player_body.flying or body.global_position.distance_to(at) > 30.0: break
+	if str(ZoneManager.get("_priority_zone")) == zone: ZoneManager.prioritize_zone("")
+	if not ZoneManager.is_ready(zone) or not player_body.flying or body.global_position.distance_to(at) > 30.0: return
+	# The solver sees the new floor on its next step.
+	for i in 2:
+		if not await SHUTDOWN.physics_frame(self) or not is_instance_valid(body): return
+	# The harbour knows its free places once every collider has been tried.
+	var city := CITY.of(self)
+	while city != null and Time.get_ticks_msec() < until and not city.settled():
+		if not await SHUTDOWN.physics_frame(self) or not is_instance_valid(body) or not player_body.flying: return
+	player_body.flying = false
+	if player_body.has_method("teleport"): player_body.teleport(_in_the_clouds(at, ""))
 
 
 func _spawn(id: String) -> String:
@@ -328,3 +387,19 @@ func _register_resident(id: String, actor: Node3D, region: String) -> void:
 	game.life._sync_roster()
 	if game.life.core.state.residents.has(id): game.life.core.state.residents[id].region = region
 	game.life.attach(id, actor, true)
+
+## A far place is named before its land is loaded, so its height was a guess: read
+## that land first. Loaded ground needs no help; a cellar or a tunnel stays below it.
+## The survey gives most regions no height at all, so a region is entered on its own
+## ground; a bridge, a floor or an authored high arrival keeps the height it came with.
+static func _above_ground(at: Vector3) -> Vector3:
+	var land := WorldTerrain.instance
+	if not is_instance_valid(land) or is_finite(land.height_at(at)): return at
+	land.focus(at)
+	var h := land.height_at(at)
+	if not is_finite(h): return at
+	at.y = maxf(at.y, h + 0.5)
+	for r: Dictionary in WorldLayout.regions():
+		if r.has("spawn_height"): continue
+		if WorldLayout.spawn(str(r.id)).distance_to(Vector2(at.x, at.z)) < 1.0: at.y = h + 0.5
+	return at

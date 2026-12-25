@@ -1,7 +1,7 @@
 extends Node
 const SOUNDS := preload("res://world/audio/interaction_sounds.gd")
 ## Holding the button arms one kiss, fired when the player's mouth touches a mare's face.
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 ## His lips from the headset camera (the midpoint between his eyes): about 7 cm below and 2 cm in
 ## front, the front surface where the lips meet (round 11, dev 2026-09-28: "her mouth WRAPPED around
 ## mine"). Until then it sat 8 cm in front of his face, so her lips met his in mid-air, in view.
@@ -23,6 +23,8 @@ var _used_hold := false
 var _next_kiss_ms := 0
 var kisses := 0
 var _active: Node
+const HUG_CONTACT:=preload("res://player/hug_contact.gd")
+var hug:=HUG_CONTACT.new()
 var _hug_down := false
 var _hug_used := false
 var _hug_absent := 0.0
@@ -103,14 +105,21 @@ func _input(event: InputEvent) -> void:
 		_down = false
 		if not _deep_kiss() and not _her_kiss: _end_contact()
 	if controller == null and event is InputEventKey and event.physical_keycode == KEY_H and not event.pressed:
-		_hug_down=false;_hug_used=false;_end_contact()
+		if _hug_down and is_instance_valid(_active) and _active.kind=="hug":_end_contact()
+		_hug_down=false
+		_hug_used=false
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if controller != null or not event is InputEventKey: return
 	if event.physical_keycode==KEY_H and not event.echo:
-		_hug_down=event.pressed
-		if not event.pressed:_hug_used=false;_end_contact()
+		if event.pressed and hug.requested:
+			_end_contact()
+			_hug_down=false
+			_hug_used=true
+		else:
+			_hug_down=event.pressed
+			if not event.pressed:_hug_used=false
 		get_viewport().set_input_as_handled();return
 	if event.physical_keycode != KEY_K or event.echo: return
 	if not event.pressed:
@@ -136,6 +145,7 @@ func _physics_process(_delta: float) -> void:
 func _physics_step(_delta: float) -> void:
 	_hug_absent+=_delta
 	if not is_instance_valid(camera):_end_contact();return
+	if hug.active and not is_instance_valid(_active):_end_contact()
 	if is_instance_valid(body) and (body.get("controls_locked")==true or body.get_meta("knocked_down",false)):
 		_down=false;_hug_down=false;_end_contact();return
 	if controller!=null and controller.has_method("get_is_active") and not controller.get_is_active():
@@ -146,11 +156,19 @@ func _physics_step(_delta: float) -> void:
 		var actor:Node3D=_active.mare
 		var deep:=_deep_kiss()
 		var stay:bool=(_down or deep or _her_kiss) if _active.kind=="kiss" else (_hug_down if controller==null else _embracing(actor))
+		if not is_instance_valid(actor) or not actor.is_inside_tree():
+			_end_contact()
+			return
+		if _active.kind=="hug" and hug.active:
+			stay=(stay or hug.requested) and hug.update(self,actor,_delta)
 		var gap:float=actor.kiss_contact_distance(mouth_world(),-camera.global_basis.z.normalized())
 		# The kiss IK brings her lips to his; a clear pull-back ends a light kiss. A deep kiss
 		# follows him instead (her neck, then her body) until he is well out of reach.
 		if _active.kind=="kiss" and not deep and not _her_kiss and not actor.is_held() and gap>.2 and not _touching_heads(mouth_world()).has(actor.get_instance_id()):stay=false
-		if actor.global_position.distance_to(camera.global_position)>1.8:stay=false
+		# Hug contact checks the listener's head and horizontal reach.
+		# The kiss guard measures from her hooves and would immediately
+		# release a valid hug for a tall player.
+		if _active.kind!="hug" and actor.global_position.distance_to(camera.global_position)>1.8:stay=false
 		if not stay or _active.kind.is_empty():_end_contact()
 		elif _cradled(actor):
 			var face:=_steady_face()
@@ -185,7 +203,7 @@ func _physics_step(_delta: float) -> void:
 		if _deep_kiss():body.set_meta("kiss_hold",true)
 		elif body.has_meta("kiss_hold"):body.remove_meta("kiss_hold")
 	_attempt_held_kiss()
-	if not is_instance_valid(_active):_attempt_hug()
+	if not is_instance_valid(_active):_attempt_hug(_delta)
 
 
 func _attempt_held_kiss() -> void:
@@ -299,30 +317,61 @@ func _embracing(pony: Node3D) -> bool:
 		sides.append(at.x)
 	return sides[0]*sides[1]<-.01
 
-func _attempt_hug() -> void:
-	if _down:return # A kiss button hold must not also count as an unsolicited hug.
-	# No keyboard intent gives the same absence/rearm as finding nobody.
-	# A tracked hug still checks both hands on every physics tick.
+func _attempt_hug(dt:=1./60.) -> void:
+	if _down or is_instance_valid(_active):return
 	if controller==null and not _hug_down:
 		if _hug_absent>.5:_hug_used=false
 		return
 	var candidate:Node3D
-	for pony:Node3D in ponies:
-		if not is_instance_valid(pony) or not pony.is_inside_tree() or not pony.is_visible_in_tree():continue
-		var intent:bool=_hug_down and pony.listen_point().distance_to(camera.global_position)<.85 if controller==null else _embracing(pony)
-		if intent:candidate=pony;break
-	if candidate==null:
-		if _hug_absent>.5:_hug_used=false
-		return
-	_hug_absent=0.0
-	if _hug_used:return
+	if controller==null:
+		if _hug_used:return
+		candidate=HUG_CONTACT.aimed(self)
+		# Holding H through a missed reach is never permission to
+		# pick up the next passer-by.
+		_hug_used=true
+	else:
+		for item:Variant in ponies:
+			if is_instance_valid(item) and item.is_inside_tree() and item.is_visible_in_tree() and _embracing(item):
+				candidate=item
+				break
+		if candidate==null:
+			hug.reset_gesture()
+			if _hug_absent>.5:_hug_used=false
+			return
+		_hug_absent=0.
+		if _hug_used or not hug.settled(candidate,dt):return
+		_hug_used=true
+	if candidate==null or not hug.begin(self,candidate,false):return
+	_hug_absent=0.
+	SOUNDS.play_at(candidate,"prop_contact_cloth")
+	var joining:int=_hug_group().gather(_active,ponies,camera,GROUP_HUG_REACH)
+	if joining>0:print("[hug] group hug: %d walk in to %s"%[joining,candidate.name])
+
+
+## Only a current, addressed player request and the resident's spoken
+## acceptance can enter here. This is one hug, not a group invitation.
+func spoken_hug(pony:Node3D)->bool:
+	if is_instance_valid(_active) or _down or not hug.begin(self,pony,true):return false
+	_hug_absent=0.
 	_hug_used=true
-	var affection:=candidate.get_node_or_null("Affection")
-	if affection!=null and affection.begin("hug",mouth_world()):
-		_active=affection
-		SOUNDS.play_at(candidate,"prop_contact_cloth")
-		var joining:int=_hug_group().gather(affection,ponies,camera,GROUP_HUG_REACH)
-		if joining>0:print("[hug] group hug: %d walk in to %s"%[joining,candidate.name])
+	SOUNDS.play_at(pony,"prop_contact_cloth")
+	return true
+
+
+func let_go_hug(pony:Node3D)->bool:
+	if not is_instance_valid(_active) or _active.mare!=pony or _active.kind!="hug":return false
+	_end_contact()
+	_hug_down=false
+	_hug_used=true
+	return true
+
+
+func cancel_desktop_activity()->void:
+	if hug.active:
+		_hug_down=false
+		_hug_used=true
+		_end_contact()
+
 
 ## The group hug around the pony he hugs (world/relationships/group_hug.gd), made on first use.
 func _hug_group() -> Node:
@@ -370,6 +419,7 @@ func _looked_away() -> bool:
 	return rad_to_deg((-now.z).angle_to(-_cradle_face.z)) > CRADLE_LOOK_AWAY
 
 func _end_contact() -> void:
+	hug.finish(self)
 	if is_instance_valid(_active):_active.end()
 	for joined:Node in _group_hug:
 		if is_instance_valid(joined) and joined.kind=="hug":joined.end()

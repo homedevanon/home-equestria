@@ -269,7 +269,7 @@
 			"source": "http://fav.me/dafcpik",
 			"contributor": "redacted"
 		},
-		"status": "blocked: rig validation failed after bounded fitting; see validation.json",
+		"status": "built, fitted tail and pose checks, appearance review pending",
 		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
@@ -1039,7 +1039,7 @@
 			"source": "http://fav.me/dbky1u6",
 			"contributor": "redacted"
 		},
-		"status": "blocked: rig validation failed after bounded fitting; see validation.json",
+		"status": "built, fitted tail and pose checks, appearance review pending",
 		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
@@ -1213,7 +1213,7 @@
 			"source": "http://fav.me/dbl0kwr",
 			"contributor": "redacted"
 		},
-		"status": "blocked: rig validation failed after bounded fitting; see validation.json",
+		"status": "built, fitted tail and pose checks, appearance review pending",
 		"voice_status": "temporary shared Teacherlee voice",
 		"fit_overrides": {
 			"tail_fit_scale": 0.82
@@ -1475,7 +1475,7 @@
 	{
 		"id": "fleur_dis_lee",
 		"display_name": "Fleur Dis Lee",
-		"status": "blocked: Source flank mark needs a verified UV layout",
+		"status": "built, visual review pending",
 		"fingerprint": "fb734858b26140f395d8c092b74ecfd41ca3cfd5d0efd72fd55cd25caf2dc076",
 		"runner_ups": [
 			"src_revamped_sourcefile_factory_2_0_sfw/fleur"
@@ -1488,7 +1488,25 @@
 			"fleur_Tail"
 		],
 		"triangles": 17616,
-		"race": "unicorn"
+		"race": "unicorn",
+		"aliases": [
+			"Fleur de Lis",
+			"Fleur de Lys",
+			"Fleur"
+		],
+		"guide": "MLP Vector Club 128",
+		"palette_method": "show colour guide",
+		"mark_source": {
+			"booru_id": 635792,
+			"method": "Cutie mark chart. Three fleurs-de-lis, two violet above one yellow.",
+			"crop_pixels": [
+				101,
+				569,
+				133,
+				599
+			]
+		},
+		"voice_status": "Ponese. No dedicated TTS speaker."
 	},
 	{
 		"id": "sassy_saddles",

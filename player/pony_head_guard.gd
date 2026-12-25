@@ -1,6 +1,6 @@
 extends Node
 ## Keep the viewpoint outside skulls. Carried ponies yield before the player's rig does.
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 const QUERY=preload("res://player/head_contact_query.gd")
 const EYE_RADIUS:=.035
 var camera:Camera3D
@@ -115,9 +115,21 @@ func resolve()->void:
 	if not _kissing.is_empty():
 		# Her kissing head against each real eye, with a small ball: normally never touched.
 		var side:=camera.global_basis.x.normalized()*EYE_HALF
-		for at:Vector3 in [safe-side,safe+side]:
-			var out:=_query.project(space,at,at,KISS_EYE_RADIUS,others)
-			if out.distance_squared_to(at)>.0000001:correction+=out-at;safe+=out-at
+		# Test the path of each eye. An end-point overlap alone can push a
+		# moving camera through to the far side while the pose is easing out.
+		for offset:Vector3 in [-side,side]:
+			var at:=safe+offset
+			var out:=_query.project(space,from+offset,at,KISS_EYE_RADIUS,others)
+			if out!=at:
+				# The sweep returns a fraction at contact. Leave the engine's
+				# query margin along the incoming path so rounding the shared
+				# rig transform cannot put the first eye back on the surface.
+				var travel:=at-from-offset
+				var slip:Vector3=out-(from+offset)
+				if travel.dot(slip)>0. and slip.length_squared()<travel.length_squared():
+					out-=slip.limit_length(_query.query.margin)
+				safe+=out-at
+				correction=safe-eye
 	if correction.length_squared()>.0000001:
 		var hit:=_query.touching(space,eye,EYE_RADIUS)
 		var collider:Object=instance_from_id(int(hit.get("collider_id",0))) if not hit.is_empty() else null

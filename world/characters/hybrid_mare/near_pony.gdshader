@@ -34,9 +34,12 @@ varying flat int pal;
 // other merged parts near the flank stay still.
 uniform float jiggle_entry[ENTRIES];
 
+#include "res://world/characters/hybrid_mare/hair_support.gdshaderinc"
+
 void vertex() {
 	pal = int(CUSTOM1.x + 0.5);
 	VERTEX += flank_jiggle(VERTEX) * jiggle_entry[pal];
+	VERTEX = resting_hair(VERTEX, MODEL_MATRIX);
 	base_uv = UV;
 }
 

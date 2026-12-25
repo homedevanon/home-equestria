@@ -1,6 +1,6 @@
 extends Node
 ## Low-frequency shared intentions. Navigator retains steering, feet and avoidance.
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 const DAILY := preload("res://world/ai/pony_daily_activity.gd")
 const MAX_MEMBERS := 3
 const JOIN_DISTANCE := 16.0
@@ -464,6 +464,12 @@ func offer_visit(actor: Node3D) -> Dictionary:
 		if not nav.command_target_visible(actors[other]): continue
 		var toward: Vector3 = actor.global_position-actors[other].global_position; toward.y=0.0
 		var goal: Vector3 = actors[other].global_position+toward.normalized()*3.5
+		var service := get_tree().get_first_node_in_group("pony_companions")
+		if service != null and service.get("neighbours") != null:
+			var access: RefCounted = service.neighbours.access
+			if not access.call_still_allowed(id, actors[other]): continue
+			var room: Node3D = access.at(actor, goal)
+			if not access.may_enter(id, room, access.level(room, goal)): continue
 		visits[other] = {"visitor":id,"until":_clock+100.0}
 		# Give the visitor a chance to arrive. Both ponies previously picked unrelated
 		# routes while the visitor walked toward an already abandoned snapshot.

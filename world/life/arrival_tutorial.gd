@@ -90,7 +90,7 @@ func _text(id: String) -> String:
 				"stash": return "Grip an apple. Click the left stick and choose Briefcase. Release the apple over the tray."
 				"briefcase": return "Click the left stick. Tilt to Briefcase and let the stick centre. Choose Close lid when you're ready."
 				"eat": return "Choose Briefcase on the wheel. Point at the apple and pull the trigger, then lift it to your mouth."
-				"clothes": return "Choose Wardrobe on the wheel. Try a colour, then save or cancel."
+				"clothes": return "Choose Wardrobe on the wheel. Check what you’re wearing, then choose Done."
 				"inspect": return "Choose Inspect on the wheel, point at Purple Smart and pull the trigger."
 		match id:
 			"walk": return "Walk to the apples with the left stick. Turn with the right."
@@ -99,7 +99,7 @@ func _text(id: String) -> String:
 			"eat":
 				if _apple_slot() >= 5: return "Open your briefcase with your left palm up. Select the apple, then lift it to your mouth."
 				return "Turn your right palm up. Point at the apple and squeeze GRIP, then lift it to your mouth."
-			"clothes": return "Turn your left palm up. Touch the shirt, try a colour, then save or cancel."
+			"clothes": return "Turn your left palm up. Touch the shirt, check what you’re wearing, then choose Done."
 			"inspect": return "Turn your left palm up. Touch the eye, point at Purple Smart and pull the trigger."
 			"talk": return "Hold B or Y on a controller while you speak."
 	match id:
@@ -110,7 +110,7 @@ func _text(id: String) -> String:
 			var slot := _apple_slot()
 			if slot >= 0 and slot < 5: return "Take out your apple, then hold the left mouse button to eat."
 			return "Open the case and click an apple to equip it."
-		"clothes": return "Try a colour in the wardrobe, then save or cancel."
+		"clothes": return "Check what you’re wearing, then choose Done. Use a wardrobe to save outfits."
 		"inspect": return "Click Purple Smart to see how she feels. Press J again to close."
 		"talk": return "Hold %s to speak or press %s to type a reply." % [_binding("voice_talk", "T"), _binding("chat_open", "Enter")]
 	return ""

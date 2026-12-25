@@ -13,8 +13,8 @@ static func at(v: Array) -> Vector3:
 static func size(v: Array) -> Vector3:
 	return Vector3(v[0],v[2],v[1])
 
-static func body(parent: Node3D, label: String, layer := WALL, pose := Transform3D.IDENTITY) -> StaticBody3D:
-	var node := StaticBody3D.new()
+static func body(parent: Node3D, label: String, layer := WALL, pose := Transform3D.IDENTITY, supplied:StaticBody3D=null) -> StaticBody3D:
+	var node := supplied if supplied!=null else StaticBody3D.new()
 	node.name = label
 	node.collision_layer = layer
 	node.collision_mask = 0
@@ -161,11 +161,13 @@ static func fixture(piece: StaticBody3D, spec: Dictionary) -> void:
 		return
 	box(piece,Vector3.UP*h*.5,Vector3(.948*w,h,.944*d))
 
-static func connect_piece(home: Node3D, o: Dictionary) -> StaticBody3D:
+static func connect_piece(home: Node3D, o: Dictionary, control:StaticBody3D=null) -> StaticBody3D:
 	var pose := Transform3D(Basis(Vector3.UP,o.angle),at(o.p))
-	var piece := body(home,"Use_"+str(o.group),TOUCH,pose)
+	var piece := body(home,"Use_"+str(o.group),TOUCH,pose,control)
 	piece.set_meta("fixture_id",o.group)
 	piece.set_meta("action",o.action)
+	if o.action in ["pottery","piano","harp","bath","basin","sink","shower","towel","hob"]:
+		piece.add_to_group("household_"+str(o.action))
 	if "fixture" in o: fixture(piece,o)
 	else: joinery(piece,o)
 	return piece

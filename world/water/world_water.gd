@@ -71,8 +71,10 @@ func _ready() -> void:
 		# Keep live support checks for custom, unpaired river data.
 		var survey := preload("res://world/terrain/stream_ground.gd").survey()
 		var fitted := str(survey.rivers_md5) == FileAccess.get_md5(RIVERS)
+		var ground := get_tree().get_first_node_in_group("world_terrain") if not fitted else null
+		var height_at := Callable(ground, "height_at") if ground != null else Callable()
 		for river in rivers_doc.get("rivers", []):
-			_build_river(river, fitted)
+			_build_river(river, fitted, height_at)
 	var canals_doc: Variant = _load_json(CANALS)
 	if canals_doc is Dictionary:
 		_build_canals(canals_doc)
@@ -272,7 +274,7 @@ func _build_lake(lake: Dictionary) -> void:
 
 
 ## A ribbon along the river's surface polyline (points carry the surface height).
-func _build_river(river: Dictionary, fitted := false) -> void:
+func _build_river(river: Dictionary, fitted := false, height_at := Callable()) -> void:
 	var points: Array = river.points
 	if points.size() < 2:
 		return
@@ -280,8 +282,8 @@ func _build_river(river: Dictionary, fitted := false) -> void:
 	var strips: Array = [points]
 	if fitted:
 		river_audit[river.id] = {"accepted_segments": points.size()-1, "unsupported_segments": 0, "fitted": true}
-	elif is_instance_valid(WorldTerrain.instance):
-		var result := RIVER_SUPPORT.sections(points, half, WorldTerrain.instance.height_at)
+	elif height_at.is_valid():
+		var result := RIVER_SUPPORT.sections(points, half, height_at)
 		strips = result.strips
 		river_audit[river.id] = {"accepted_segments": result.accepted, "unsupported_segments": result.rejected}
 		if result.rejected > 0:

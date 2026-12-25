@@ -7,6 +7,7 @@ extends RefCounted
 
 const DIR := "user://books/"
 const STORIES := "res://world/books/editions/stories.zip"
+const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const JACKETS := "res://world/books/editions/jackets.zip"
 static var _stories: ZIPReader
 static var _jackets: ZIPReader
@@ -70,6 +71,17 @@ static func restore(value: Dictionary) -> bool:
 	# An unsuccessful loan also rolls back here. Leave the other hand's
 	# open reader alive until open_world actually switches sessions.
 	return _publish({"progress":progress_by_title,"shelves":value.get("shelves",{}).duplicate(true)})
+
+## Used after the whole-world writer commits a shelf and its matching
+## borrower together. A failed mirror write may be retried, never mistaken
+## for a second available copy in the live library.
+static func publish_checkout(value: Dictionary) -> void:
+	if not valid_state(value): return
+	var next := {"progress":_state.progress,"shelves":value.shelves.duplicate(true)}
+	if not _publish(next):
+		_state = next
+		_pending = true
+		push_warning("Book checkout saved in the world. Will refresh the shelf file on the next write.")
 
 static func _queue_pages() -> void:
 	if _writer != null or not _pending: return
@@ -234,6 +246,8 @@ static func books() -> Array:
 ## The six original books keep their own ID range. A borrowed original
 ## remains readable even after installing a personal collection.
 const HOUSE_LIBRARY := true
+const COPY_VALUE := 12
+const BOUND_SIZE := Vector3(.28,.036,.32)
 const HOUSE_FILE := "res://world/books/house_library.json"
 const HOUSE_FIRST_ID := 1900000001
 static var _house: Array = []
@@ -258,6 +272,26 @@ static func _load_house() -> void:
 		row.erase("chapters")
 		_house.append(row)
 		_house_by_id[id] = row
+
+## Market stock is drawn exclusively from the shipped archive. A private
+## copy may have the same numeric ID. In that case local reading wins and
+## this ID is withheld from commerce. Older purchases remain readable.
+static func in_print(item: String) -> bool:
+	if not item.begins_with("book:"):return false
+	var id:=id_of(item)
+	if id<0 or id>=HOUSE_FIRST_ID or item_id(id)!=item:return false
+	_load()
+	return _sources.get(id,"")==STORIES and _by_id.has(id)
+
+
+static func public_editions(rolls:bool)->PackedStringArray:
+	_load()
+	var ids:=PackedStringArray()
+	for row:Dictionary in _edition_index.get("scrolls" if rolls else "books",[]):
+		var id:=int(row.id)
+		if _sources.get(id,"")==STORIES and (row.get("kind","")=="scroll")==rolls:
+			ids.append(item_id(id))
+	return ids
 
 static func item_id(id: int) -> String: return "book:%d" % id
 
@@ -328,6 +362,9 @@ static func icon(which: Variant) -> Texture2D:
 static var _covers := {}
 static var _shelf_covers := {}
 const SHELF_COVER_MAX := 256
+const COVER_MAX := 1024
+const COVERS := 3         # full covers kept
+const SHELF_COVERS := 12
 
 static func _below(root: String, relative: String) -> String:
 	if relative.is_empty() or relative.is_absolute_path() or relative.contains("\\"): return ""
@@ -344,37 +381,72 @@ static func _art(which: Variant, limit: int, cache: Dictionary, capacity: int) -
 	if not meta.has("cover"): return null
 	var id: int = int(meta.id)
 	if cache.has(id): return cache[id]
-	var img := Image.new()
+	var source := _cover_source(id, meta)
+	if source.is_empty(): return null
+	return _keep_cover(id, _shrunk(source, limit), cache, capacity)
+
+## Where a cover's picture comes from; {} when there is none. The archive has one reader: its bytes are taken on the main thread.
+static func _cover_source(id: int, meta: Dictionary) -> Dictionary:
 	var relative := str(meta.cover)
-	var loaded: Error
-	if _sources.get(id) == STORIES:
-		if _jackets == null:
-			_jackets = ZIPReader.new()
-			if _jackets.open(JACKETS) != OK:
-				_jackets = null
-				return null
-		var bytes := _jackets.read_file(relative)
-		loaded = img.load_png_from_buffer(bytes) if relative.ends_with(".png") else img.load_jpg_from_buffer(bytes)
-	else:
+	if _sources.get(id) != STORIES:
 		var path := _library_path(id,relative)
-		if path.is_empty() or not FileAccess.file_exists(path): return null
-		loaded = img.load(ProjectSettings.globalize_path(path))
-	var texture: Texture2D
-	if loaded == OK and not img.is_empty():
-		var factor := float(limit) / maxi(img.get_width(), img.get_height())
-		if factor < 1.0:
-			img.resize(maxi(1, roundi(img.get_width() * factor)), maxi(1, roundi(img.get_height() * factor)), Image.INTERPOLATE_LANCZOS)
-		img.generate_mipmaps()
-		texture = ImageTexture.create_from_image(img)
+		if path.is_empty() or not FileAccess.file_exists(path): return {}
+		return {"path": ProjectSettings.globalize_path(path)}
+	if _jackets == null:
+		_jackets = ZIPReader.new()
+		if _jackets.open(JACKETS) != OK:
+			_jackets = null
+			return {}
+	return {"bytes": _jackets.read_file(relative), "png": relative.ends_with(".png")}
+
+## Unpacked, shrunk and with mipmaps; null when it cannot be read. Shares nothing, so a worker may run it.
+static func _shrunk(source: Dictionary, limit: int) -> Image:
+	var img := Image.new()
+	var loaded: Error
+	if source.has("path"): loaded = img.load(str(source.path))
+	elif bool(source.png): loaded = img.load_png_from_buffer(source.bytes)
+	else: loaded = img.load_jpg_from_buffer(source.bytes)
+	if loaded != OK or img.is_empty(): return null
+	var factor := float(limit) / maxi(img.get_width(), img.get_height())
+	if factor < 1.0:
+		img.resize(maxi(1, roundi(img.get_width() * factor)), maxi(1, roundi(img.get_height() * factor)), Image.INTERPOLATE_LANCZOS)
+	img.generate_mipmaps()
+	return img
+
+static func _keep_cover(id: int, img: Image, cache: Dictionary, capacity: int) -> Texture2D:
+	var texture: Texture2D = null
+	if img != null: texture = ImageTexture.create_from_image(img)
 	if cache.size() >= capacity: cache.erase(cache.keys()[0])
 	cache[id] = texture
 	return texture
 
+## Reads a cover on a worker while the frames go on (3 to 11 ms stood in one frame before);
+## cover_texture() or shelf_cover_texture() then finds it. False when `owner` left meanwhile.
+static func fetch_cover(which: Variant, shelf: bool, owner: Node) -> bool:
+	var cache := _shelf_covers if shelf else _covers
+	var meta := book(which)
+	if not meta.has("cover") or cache.has(int(meta.id)): return true
+	var id: int = int(meta.id)
+	var source := _cover_source(id, meta)
+	if source.is_empty(): return true
+	var edition := revision
+	var limit := SHELF_COVER_MAX if shelf else COVER_MAX
+	var box := {"image": null}
+	var task := WorkerThreadPool.add_task(func() -> void: box.image = _shrunk(source, limit), false, "Book cover")
+	var here := true
+	while here and not WorkerThreadPool.is_task_completed(task):
+		here = await SHUTDOWN.frame(owner)
+	WorkerThreadPool.wait_for_task_completion(task)
+	# Another world's library may have come meanwhile: its book of this number is not this one.
+	if here and edition == revision and not cache.has(id):
+		_keep_cover(id, box.image as Image, cache, SHELF_COVERS if shelf else COVERS)
+	return here
+
 static func cover_texture(which: Variant) -> Texture2D:
-	return _art(which, 1024, _covers, 3)
+	return _art(which, COVER_MAX, _covers, COVERS)
 
 static func shelf_cover_texture(which: Variant) -> Texture2D:
-	return _art(which, SHELF_COVER_MAX, _shelf_covers, 12)
+	return _art(which, SHELF_COVER_MAX, _shelf_covers, SHELF_COVERS)
 
 
 # --- reading position -------------------------------------------------------------------------

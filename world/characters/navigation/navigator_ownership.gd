@@ -12,12 +12,12 @@ static func admit_owner(nav: Node, value: String) -> bool:
 	var denied: Array = nav.denied_owners
 	denied.append(value)
 	if denied.size() > 16: denied.pop_front()
-	# Logged once per reservation and owner: her routine asks again every tick while a scene holds
-	# her (Anon 2026-12-03: "[presence] Skataloo is reserved by scootaloo_scooter:18: refused
-	# life:skataloo spammed in console").
-	var key := "%s|%s" % [str(nav.reserved_by), value]
-	if str(nav.get_meta(&"presence_refusal_logged", "")) == key: return false
-	nav.set_meta(&"presence_refusal_logged", key)
+	# Sleep and daytime routines can alternate every tick. Remember each
+	# refused owner once per reservation, bounded like the recent history above.
+	var logged: Dictionary = nav.get_meta(&"presence_refusal_logged", {})
+	if logged.has(value) or logged.size() >= 16: return false
+	logged[value] = true
+	nav.set_meta(&"presence_refusal_logged", logged)
 	var pony: Variant = nav.pony
 	print("[presence] %s is reserved by %s: refused %s" % [pony.name if is_instance_valid(pony) else "?", nav.reserved_by, value])
 	return false
@@ -40,6 +40,7 @@ static func reserve(nav: Node, encounter: String, owners: Array) -> void:
 		nav._reserved_owners = owners.duplicate()
 		return
 	if String(nav.reserved_by).is_empty(): nav._reserved_wander = nav.wander_enabled
+	nav.remove_meta(&"presence_refusal_logged")
 	nav.reserved_by = encounter
 	nav._reserved_owners = owners.duplicate()
 	nav.wander_enabled = false
@@ -53,6 +54,7 @@ static func reserve(nav: Node, encounter: String, owners: Array) -> void:
 
 static func release_reservation(nav: Node, encounter: String) -> void:
 	if nav.reserved_by != encounter: return
+	nav.remove_meta(&"presence_refusal_logged")
 	nav.reserved_by = ""
 	nav._reserved_owners = []
 	nav.wander_enabled = nav._reserved_wander

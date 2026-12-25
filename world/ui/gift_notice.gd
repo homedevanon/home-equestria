@@ -16,6 +16,11 @@ var _bill:Sprite3D
 var _screen:CanvasLayer
 var _camera:Camera3D
 var _side:=""
+var below_book := false:
+	set(value):
+		if below_book==value: return
+		below_book = value
+		if is_instance_valid(_screen): _fit()
 
 func attach(owner_node:Node, camera:Camera3D, stereo:bool) -> void:
 	_camera=camera
@@ -57,7 +62,7 @@ func _fit() -> void:
 	var space:=get_viewport_rect().size
 	var k:=clampf(minf(space.y/924.,space.x/682.),.59,1.23)
 	scale=Vector2.ONE*k
-	position=Vector2((space.x-SIZE.x*k)*.5,space.y*.116-SIZE.y*k*.52).round()
+	position=Vector2((space.x-SIZE.x*k)*.5,space.y*(.87 if below_book else .116)-SIZE.y*k*.52).round()
 
 func present(label:String, line:String, icon:String, side:String, progress:=-1.) -> void:
 	headline=label

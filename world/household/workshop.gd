@@ -174,14 +174,14 @@ static func _optics(r:Node3D,key:String,live:bool)->void:
 		beam.rotation=Vector3(-.238,-.402*(angle-3.),0.)
 		beam.visible=shine>0 or r.state.has("#angle")
 
-static func _glass(r:Node3D,key:String)->void:
+static func adjust_glass(r:Node3D,key:String,notify:=true)->void:
 	var kind:String=r.rows[key].action
 	if kind=="ground_lens":
 		r.state["#polish"]=mini(3,int(r.state.get("#polish",0))+1)
-		r.notice(key,["","Coarse polish","Fine polish","Lens clear"][int(r.state["#polish"])])
+		if notify:r.notice(key,["","Coarse polish","Fine polish","Lens clear"][int(r.state["#polish"])])
 	else:
 		r.state["#angle"]=posmod(int(r.state.get("#angle",0))+1,7)
-		r.notice(key,["Red","Amber","Gold","Green","Blue-green","Blue","Violet"][int(r.state["#angle"])])
+		if notify:r.notice(key,["Red","Amber","Gold","Green","Blue-green","Blue","Violet"][int(r.state["#angle"])])
 	AUDIO.play_at(r.items[key],"select")
 	for other:String in r.rows:
 		if r.rows[other].action in ["ground_lens","optical","prism"]:_optics(r,other,true)
@@ -194,7 +194,7 @@ static func use_fitting(r:Node3D,key:String,ui:Node,side:String,point:Vector3)->
 		if DISPLAY.owned_prints(ui).is_empty():_fold(r,key)
 		else:DISPLAY.print_on_wall(r,key,true)
 	elif action in DYES:_fold(r,key)
-	elif action in ["prism","ground_lens","optical"]:_glass(r,key)
+	elif action in ["prism","ground_lens","optical"]:adjust_glass(r,key)
 	elif action in LEAVES:
 		return bool(load(PAINT).open(ui,body,r,key))
 	else:

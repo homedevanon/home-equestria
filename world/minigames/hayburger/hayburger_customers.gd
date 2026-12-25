@@ -187,6 +187,28 @@ func request_day_visit(id: String, actor: Node3D, owner: String, eat_seconds: fl
 	visit.eat_seconds = maxf(10.0, eat_seconds)
 	return ""
 
+## A guest who's already inside goes straight to the kiosk. Finishing her
+## meal hands walking back to her outing, without a second trip to the street.
+func companion_visit(id: String, actor: Node3D, token: String) -> String:
+	if not _open or _working or not is_instance_valid(_restaurant): return "The kiosk is closed."
+	if not is_instance_valid(_population()) or _population().live.get(id,{}).get("actor") != actor: return "We lost each other."
+	if token.is_empty() or _visitors.size() >= MAX_VISITORS: return "The restaurant is full."
+	var here := _restaurant.to_local(actor.global_position)
+	if absf(here.x) > preload("res://world/buildings/hayburger/dining_room.gd").HALF_WIDTH or here.z < -1.4 or here.z > 5.4 or absf(here.y) > .3: return "Let’s meet inside by the counter."
+	var why := _eligibility_reason(id,actor,"",true)
+	if not why.is_empty(): return "I’m not ready to order just now."
+	if not _claim(id,actor,true,"",token): return "I can’t reach the kiosk right now."
+	return ""
+
+
+func has_companion_visit(id: String, token: String) -> bool:
+	return not token.is_empty() and _visitors.get(id,{}).get("companion") == token
+
+
+func end_companion_visit(id: String, token: String, reason: String) -> void:
+	if has_companion_visit(id,token): _release(id,reason)
+
+
 func has_visit(id: String) -> bool:
 	return _visitors.has(id)
 
@@ -317,10 +339,10 @@ func _eligible(id: String, actor: Node3D) -> bool:
 	return _eligibility_reason(id, actor).is_empty()
 
 ## `day_owner`: her own day step's owner ("day:<id>", request_day_visit) counts as free.
-func _eligibility_reason(id: String, actor: Node3D, day_owner := "") -> String:
+func _eligibility_reason(id: String, actor: Node3D, day_owner := "", invited := false) -> String:
 	if _visitors.has(id): return "already visiting"
 	if float(_cooldowns.get(id, 0.0)) > _clock: return "cooldown"
-	if _interrupted(actor): return "interaction, sleep or unsupported"
+	if _interrupted(actor,invited): return "interaction, sleep or unsupported"
 	if not actor.global_position.is_finite() or actor.global_position.distance_to(_restaurant.global_position) > VISIT_RADIUS: return "outside visit radius"
 	var nav := actor.get_node_or_null("Navigator")
 	var owner := str(nav.get("command_owner"))
@@ -335,7 +357,14 @@ func _eligibility_reason(id: String, actor: Node3D, day_owner := "") -> String:
 	var life: Node = _game.get("life") as Node
 	if is_instance_valid(life) and life.get("core") != null:
 		var resident: Dictionary = life.core.state.residents.get(id, {})
-		if resident.get("paused", false): return "living world paused"
+		# The life observer last saw the companion's own follow command.
+		# The checks above already rejected current foreign control, grabs,
+		# sleep and other interruptions. An agreed handover can precede the
+		# next observer tick. A routine walk-in cannot use this exception.
+		if resident.get("paused", false):
+			var company:Node=_game.get("companions")
+			if not invited or not is_instance_valid(company) or not company.company.handed_over(id,actor):
+				return "living world paused"
 		var activity: Dictionary = life.core.state.activities.get(resident.get("activity", ""), {})
 		if activity.get("members", []).size() > 1: return "group activity"
 	if not nav.has_method("command_destination") or not is_instance_valid(nav.get("_service")): return "navigation unavailable"
@@ -371,7 +400,7 @@ func _recruit(self_service: bool) -> bool:
 	return _claim(candidate, live[candidate].actor, self_service)
 
 ## Takes this resident's navigator for one visit, after checking both restaurant markers.
-func _claim(candidate: String, actor: Node3D, self_service: bool, owner := "") -> bool:
+func _claim(candidate: String, actor: Node3D, self_service: bool, owner := "", companion := "", booking := false) -> bool:
 	var nav := actor.get_node("Navigator")
 	var occupied := []
 	for visit: Dictionary in _visitors.values(): occupied.append(visit.slot)
@@ -387,12 +416,32 @@ func _claim(candidate: String, actor: Node3D, self_service: bool, owner := "") -
 		"pending": "", "pending_phase": "", "door_hold": false}
 	# Destination checks happen before claiming anything. No actor is instantiated.
 	var found_slot := false
-	for slot in MAX_VISITORS:
+	# Keep the lateral order of the walk in. No crossing an arriving
+	# neighbour to reach the far counter slot. A kiosk user still has
+	# to reach the one kiosk through the original public aisle.
+	var order := [0,1,2]
+	var street := _restaurant.to_local(actor.global_position)
+	var finish: Node3D = _markers.get("CustomerPoint")
+	if not self_service and _two_tracks() and is_instance_valid(finish) and absf(street.x) > .35:
+		var side_sign := (actor.global_position - finish.global_position).dot(finish.global_basis.x)
+		order = [1,0,2] if side_sign < 0.0 else [2,0,1]
+	for slot: int in order:
 		if slot in occupied: continue
 		visit.slot = slot
 		if _destination(visit, "EntrySpawn").is_finite() and _destination(visit, "SelfServePoint" if self_service else "CustomerPoint").is_finite():
 			found_slot = true
 			break
+	# During the clock-in fade a second group can include customers
+	# still leaving the previous counter. Bodies may still be at their
+	# old broad-phase positions until the physics tick. Reserve the
+	# floor only, then require an empty spot again on the actual route.
+	if not found_slot and booking and not self_service and _destination(visit,"EntrySpawn").is_finite():
+		for slot: int in order:
+			if slot in occupied: continue
+			visit.slot = slot
+			if _destination(visit,"CustomerPoint",false).is_finite():
+				found_slot = true
+				break
 	if not found_slot:
 		_cooldowns[candidate] = _clock + FAILED_VISIT_COOLDOWN
 		_last_reason = "Restaurant markers need supported, clear floor"
@@ -411,7 +460,11 @@ func _claim(candidate: String, actor: Node3D, self_service: bool, owner := "") -
 		if not self_service: opts["nav_metas"] = {"player_waiting_route": visit.owner}
 		# A refused owner leaves the visit unowned; _route then releases it.
 		_lease_queue().claim(candidate, actor, {"hayburger_customer": visit.owner}, opts)
-	_route(visit, "entry", "EntrySpawn")
+	if not companion.is_empty():
+		visit.companion = companion
+		visit.eat_seconds = 15.
+		_route(visit, "service", "SelfServePoint")
+	else: _route(visit, "entry", "EntrySpawn")
 	if not _last_recruit.is_empty(): _last_recruit.result = "recruited " + candidate if _visitors.has(candidate) else _last_reason
 	return _visitors.has(candidate)
 
@@ -457,12 +510,17 @@ func book_group(count: int) -> Array[String]:
 		if not placed: break
 		# A booking that fails puts her straight back (2026-10-25 player report: each bell press
 		# left the failed ones standing in the street, and Horseville emptied).
-		if _claim(str(entry[1]), actor, false):
+		if _claim(str(entry[1]), actor, false, "", "", true):
 			booked.append(str(entry[1]))
 		else:
 			_send_back(str(entry[1]), actor, origin)
 	_recruit_at = _clock + RECRUIT_SECONDS
 	return booked
+
+## Single-marker restaurant adapters do not describe the two sides of
+## an entrance. Keep the original centred approach in those rooms.
+func _two_tracks() -> bool:
+	return is_instance_valid(_markers.get("EntryClearance")) and is_instance_valid(_markers.get("ExitPoint"))
 
 func _destination(visit: Dictionary, marker_name: String, ponies := true) -> Vector3:
 	var marker: Node3D = _markers.get(marker_name)
@@ -473,13 +531,40 @@ func _destination(visit: Dictionary, marker_name: String, ponies := true) -> Vec
 	var spacing := maxf(1.4, float(profile.radius) * 2.0 + 0.3)
 	var side := [0.0, -1.0, 1.0][int(visit.slot)] as float
 	var wanted := marker.global_position + marker.global_basis.x.normalized() * side * spacing
+	if marker_name in ["EntrySpawn","EntryClearance"] and _two_tracks() and not visit.get("self_service", false):
+		# The two entry tracks fit the sill. Counter spacing is wider
+		# than the doorway. Choose the nearer track again on the way
+		# out, as a visit to a table may have taken her across the room.
+		var field := "lane" if marker_name == "EntrySpawn" else "out_lane"
+		var lane: float = visit.get(field, INF)
+		if not is_finite(lane):
+			var from := _restaurant.to_local(actor.global_position)
+			var direction := signf(from.x) if absf(from.x) > .12 else side
+			var offset := clampf(float(profile.radius) + .18, .56, .68)
+			lane = direction * offset
+			var track: Vector3 = marker.global_position + _restaurant.global_basis.x.normalized() * lane
+			if not _supported(actor, track, 0., false).is_finite(): lane = 0.
+			visit[field] = lane
+		wanted = marker.global_position + _restaurant.global_basis.x.normalized() * lane
+		return _supported(actor, wanted, 0., ponies)
 	if marker_name == "DeparturePoint":
-		# A previous visitor may still be beside the door. Pick a supported free
-		# spot on either side, always outside the central incoming lane.
-		for offset: float in [0.0, spacing, spacing * 2.0, -6.0, -6.0 - spacing]:
-			var candidate: Vector3 = marker.global_position + marker.global_basis.x.normalized() * offset
-			var supported: Vector3 = _supported(actor, candidate, .2, ponies)
-			if supported.is_finite(): return supported
+		# Keep moving to the nearer pavement. Allow simultaneous exits
+		# without aiming at a spot another walker is already heading for.
+		var local := _restaurant.to_local(marker.global_position)
+		var width := absf(local.x) * _restaurant.global_basis.x.length()
+		var near_side := signf(_restaurant.to_local(actor.global_position).x)
+		if near_side == 0.: near_side = 1.
+		for offset: float in [width, width + spacing, width + spacing * 2., -width, -width - spacing]:
+			var candidate := marker.global_position + _restaurant.global_basis.x.normalized() * (near_side * offset - signf(local.x) * width)
+			var taken := false
+			for other: Dictionary in _visitors.values():
+				if other == visit or other.phase != "leaving": continue
+				if candidate.distance_to(other.goal) < spacing - .01:
+					taken = true
+					break
+			if taken: continue
+			var free := _supported(actor, candidate, .2, ponies)
+			if free.is_finite(): return free
 		return Vector3.INF
 	var supported := _supported(actor, wanted, 0.0, ponies)
 	# The street beside the door is narrow: a group lines up through the doorway's centre
@@ -563,7 +648,28 @@ func _route(visit: Dictionary, phase: String, marker: String) -> void:
 		# Leave turning room in front of the kiosk's projecting counter edge.
 		inside.z = kiosk_local.z - .8
 		var actor_local: Vector3 = _restaurant.to_local(actor.global_position)
-		if (marker == "SelfServePoint" and actor_local.z > inside.z + .55) or phase == "exiting":
+		# From the pavement at the side of the building the direct
+		# diagonal brushes the facade and any departing customers.
+		# Approach from the street, leaving a full stride to turn.
+		if marker == "EntrySpawn" and visit.has("lane") and absf(actor_local.x)>1.9 and actor_local.z<9.45:
+			var out := _restaurant.to_global(Vector3(visit.lane,actor_local.y,10.6))
+			var point := _supported(actor,out)
+			if point.is_finite() and not _near(visit,point,.8): visit.via = point
+		if marker == "CustomerPoint" and visit.has("lane") and actor_local.z > inside.z + 2.65:
+			# Keep the same side through the sill. The far marker only
+			# starts the final approach once the shoulders have cleared
+			# the frame. Ordinary route certification and avoidance apply.
+			var crossing := _restaurant.to_global(Vector3(visit.lane,inside.y,inside.z+1.25))
+			var line := _supported(actor,crossing,0.,false)
+			if line.is_finite(): visit.via = line
+		if phase == "exiting" and visit.has("out_lane"):
+			inside.x = float(visit.out_lane) / _restaurant.global_basis.x.length()
+		# A customer at the kiosk is already beyond the aisle marker in
+		# depth, but still a full body width off the door line. Line up on
+		# the clear side of the shelf before asking for the outward leg.
+		var at_kiosk := bool(visit.get("self_service", false)) and actor_local.z < kiosk_local.z + .55
+		var exit_approach := phase == "exiting" and (actor_local.z < inside.z + .55 or at_kiosk)
+		if (marker == "SelfServePoint" and actor_local.z > inside.z + .55) or exit_approach:
 			var via: Vector3 = _supported(actor, _restaurant.to_global(inside))
 			if not via.is_finite() and _supported(actor, _restaurant.to_global(inside), 0.0, false).is_finite():
 				_wait(visit, phase, marker, false); return
@@ -635,12 +741,17 @@ func _advance(id: String) -> void:
 	if nav.state in [nav.State.UNREACHABLE, nav.State.BLOCKED]: _release(id, "No safe route: " + str(nav.reason)); return
 	# Waiting for the doorway or for a pony on her spot: try the leg again.
 	if not str(visit.pending).is_empty():
+		# A courtesy step is still a wait for this spot. Reissuing stay()
+		# every half second otherwise freezes her halfway out of the lane.
+		var passage: Variant = visit.nav.get("peer_passage")
+		if passage != null and passage.active(): return
 		_route(visit, str(visit.pending_phase), str(visit.pending)); return
 	var via: Vector3 = visit.get("via", Vector3.INF)
 	if via.is_finite():
 		# The aisle point only lines the doorway up: stopped beside a pony standing on it (the
 		# navigator's arrival at the nearest reachable spot), she walks on to the leg's goal.
-		if not _at_position(visit, via) and not _stopped_short(visit): return
+		var through: bool = visit.phase in ["entry","service"] and not visit.self_service and _near(visit,via,.95)
+		if not through and not _at_position(visit, via) and not _stopped_short(visit): return
 		visit.via = Vector3.INF
 		if not nav.command_destination(visit.goal, "trot"):
 			_release(id, "Navigator refused destination")
@@ -683,6 +794,10 @@ func _advance(id: String) -> void:
 			else: return
 			if _clock >= float(visit.until): _eat(visit)
 		"eating":
+			# The same visible bites as a day meal. The kiosk has already
+			# served this customer. Never bill Anon or add inventory here.
+			if visit.has("companion") and not visit.has("snack") and (not _in_booth(visit) or _seating_phase(visit.actor)=="seated"):
+				visit.snack = preload("res://world/life/day/pony_snack.gd").attach(visit.actor,"hayburger")
 			if _clock >= float(visit.until):
 				# Stay seated while a customer is still on her way in through the door.
 				if _crossing(visit, true):
@@ -691,6 +806,7 @@ func _advance(id: String) -> void:
 					return
 				if _in_booth(visit):
 					# Up from the booth first: the seating service hops her down to the aisle.
+					if is_instance_valid(visit.get("snack")): visit.snack.queue_free()
 					visit.actor.request_posture("stand")
 					visit.phase = "rising"
 					visit.deadline = _clock + 15.0
@@ -712,7 +828,12 @@ func _advance(id: String) -> void:
 				else: _release(id, "Back to the daily routine")
 			elif _stopped_short(visit): _route(visit, "exiting", "EntryClearance" if is_instance_valid(_markers.get("EntryClearance")) else "EntrySpawn")
 		"leaving":
-			if _at_goal(visit) or _near(visit, visit.goal, 1.2): _release(id, "Back to the daily routine")
+			# A bystander can take the pavement spot mid-route. Once
+			# the walker is clear of the approach there is no need to
+			# push through her, or to return towards the doorway.
+			var street := _restaurant.to_local((visit.actor as Node3D).global_position)
+			var alternative: bool = nav.state == nav.State.ARRIVED and street.z > 8. and absf(street.x) > 1.6
+			if alternative or _at_goal(visit) or _near(visit, visit.goal, 1.2): _release(id, "Back to the daily routine")
 			elif _stopped_short(visit): _route(visit, "leaving", "DeparturePoint")
 
 func _eat(visit: Dictionary) -> void:
@@ -740,6 +861,9 @@ func _withdraw(visit: Dictionary) -> void:
 	customer_departed.emit(visit.id)
 
 func _leave(visit: Dictionary, reason: String) -> void:
+	if visit.has("companion"):
+		_release(visit.id, reason)
+		return
 	_last_reason = reason
 	visit.phase = "leaving"
 	_withdraw(visit)
@@ -751,6 +875,7 @@ func _release(id: String, reason: String) -> void:
 	if not _visitors.has(id): return
 	var visit: Dictionary = _visitors[id]
 	_visitors.erase(id)
+	if is_instance_valid(visit.get("snack")): visit.snack.queue_free()
 	if _in_booth(visit) and is_instance_valid(visit.actor) and visit.actor.get("sleeping") != true: visit.actor.request_posture("stand")
 	_left_booth(visit)
 	_clear_priority(visit)

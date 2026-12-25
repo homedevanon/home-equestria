@@ -2,7 +2,7 @@ extends RefCounted
 ## The easel's wet pigment mixing, pencil, scraper, and undo history in a curved UV.
 const SESSION:=preload("res://world/painting/core/paint_session.gd")
 const CODE:=preload("res://world/pottery/vase_code.gd")
-const KILN:=preload("res://world/pottery/kiln.gd")
+const STORE:=preload("res://world/pottery/vase_store.gd")
 const TOOLS:=[&"brush",&"pencil",&"sponge"]
 var session:RefCounted
 var canvas:Image
@@ -19,7 +19,7 @@ var missing:=false
 func begin(id:String)->void:
 	session=SESSION.new(CODE.DIMS.x,CODE.DIMS.y)
 	session.name_dips=false
-	var layer:=KILN.read(id)
+	var layer:=STORE.read(id)
 	missing=layer==null and not CODE.glaze(id).is_empty()
 	if layer:session.load_image(layer)
 	canvas=session.canvas.get_image()

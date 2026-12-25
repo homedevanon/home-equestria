@@ -11,6 +11,7 @@ var _deposit_time := -1.0
 var _deposit_from := Transform3D.IDENTITY
 var _deposit_target := Vector3.ZERO
 var _deposit_basket: Node3D
+var _drop_over_rim := false
 const DEPOSIT_SECONDS := .35
 
 func setup(orchard: Node3D, ui: Node) -> void:
@@ -109,14 +110,22 @@ func basket_offer() -> Dictionary:
 	var fruit: RigidBody3D = held.desktop
 	var id: String = str(fruit.get_meta("tree_id", ""))
 	var basket: Node3D = activity.baskets.get(id)
-	if not is_instance_valid(basket): return {}
+	if not is_instance_valid(basket) or activity.basket_moving(id): return {}
 	var camera: Camera3D = inventory.camera
-	if camera.global_position.distance_to(activity.basket_for(id)) > _arm_reach():return {}
+	var target: Vector3 = activity.basket_for(id)
+	var drop := camera.global_position.distance_to(target) > _arm_reach()
+	if drop:
+		# From standing height the interior may be below the player's reach.
+		# Reach over the centre of the opening and let gravity make the deposit.
+		var release_y := maxf(target.y + .24, camera.global_position.y - _arm_reach() * .52)
+		if release_y > target.y + 1.22: return {}
+		target.y = release_y
+		if camera.global_position.distance_to(target) > _arm_reach(): return {}
 	var excluded: Array[RID] = [fruit.get_rid()]
 	if inventory.player_body is CollisionObject3D: excluded.append(inventory.player_body.get_rid())
 	var hit: Dictionary = activity.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(camera.global_position, camera.global_position-camera.global_basis.z*2.5, 1, excluded))
-	if hit.get("collider") != basket: return {}
-	return {"target":basket,"point":activity.basket_for(id),"text":"Click / E / Shift+Q · Put apple in basket","visible_pick":true}
+	if hit.get("collider") != basket or not _clear(camera.global_position, target, fruit): return {}
+	return {"target":basket,"point":target,"drop":drop,"text":"Click / E / Shift+Q · Put apple in basket","visible_pick":true}
 
 func deposit_desktop() -> bool:
 	if _deposit_time >= 0.0:return true
@@ -126,6 +135,7 @@ func deposit_desktop() -> bool:
 	_deposit_from = fruit.global_transform
 	_deposit_target = offer.point
 	_deposit_basket = offer.target
+	_drop_over_rim = offer.drop
 	_deposit_time = 0.0
 	return true
 
@@ -137,12 +147,18 @@ func _physics_process(delta: float) -> void:
 		if not _available(): release(side); continue
 		if side == "desktop":
 			if _deposit_time >= 0.0:
-				if not is_instance_valid(_deposit_basket) or inventory.camera.global_position.distance_to(_deposit_target) > _arm_reach():
+				var id := str(fruit.get_meta("tree_id",""))
+				if not is_instance_valid(_deposit_basket) or activity.baskets.get(id) != _deposit_basket or activity.basket_moving(id) \
+						or inventory.camera.global_position.distance_to(_deposit_target) > _arm_reach() \
+						or not _clear(inventory.camera.global_position,_deposit_target,fruit):
 					_deposit_time = -1.0; continue
 				_deposit_time += delta
 				var target := Transform3D(_deposit_from.basis,_deposit_target)
 				fruit.global_transform = _deposit_from.interpolate_with(target,smoothstep(0.0,1.0,minf(1.0,_deposit_time/DEPOSIT_SECONDS)))
 				if _deposit_time >= DEPOSIT_SECONDS:
+					if _drop_over_rim:
+						if release(side): inventory._haptic(side)
+						continue
 					if activity.deposit(fruit,self):
 						_clear_hand("desktop");inventory._haptic("desktop");continue
 					else:_deposit_time = -1.0
@@ -152,8 +168,9 @@ func _physics_process(delta: float) -> void:
 			var sample: Dictionary = inventory.hand_sample(side)
 			var pose: Transform3D = sample.get("pose", Transform3D.IDENTITY)
 			if not sample.get("active", false) or not pose.is_finite(): release(side); continue
-			fruit.global_transform = pose
-			fruit.global_position = sample.get("grip_position", pose.origin)
+			var grip: Vector3 = sample.get("grip_position",pose.origin)
+			if not grip.is_finite(): release(side); continue
+			fruit.global_transform = Transform3D(pose.basis,grip)
 			if float(sample.get("grip", 0.0)) < .25:
 				if activity.deposit(fruit, self): _clear_hand(side)
 				else: release(side)

@@ -35,7 +35,15 @@ const COTTAGE_RESUME := preload("res://world/buildings/flustershy/cottage_checkp
 ## Continue and Load game (stage), in-game Load and F8 (load_save), another world's save
 ## (load_world_save) and the resume itself (take_resume) all ask scenario_problem().
 const SCENARIO := preload("res://world/modding/scenario.gd")
+const EDGES := preload("res://world/cloudsdale/edges.gd")
 const FORMAT:=5
+## The release that wrote a checkpoint ("edition", additive, absent before 0.5.0). FORMAT says who can
+## read a document, this says whose it is: a world played on here may hold counters, homes and
+## garments an older game refuses. So the first save over an older checkpoint keeps that one whole in
+## the archive (_keep_older), where 0.4 lists it under Load game too. Raise it when a release again
+## writes what the one before cannot open.
+const EDITION:=50
+const EDITION_NAME:="0.5.0"
 static var MIGRATIONS:Dictionary={1:_from_1,2:_from_2,3:_from_3,4:_from_4}
 const MAX_BYTES:=CONTEXT.MAX_BYTES*2
 ## Longest the quit may wait for the final autosave to reach the disk.
@@ -69,7 +77,7 @@ static func stage(entry:Dictionary)->bool:
 	var problem:=scenario_problem(opened.doc)
 	if problem!="":last_problem=problem;push_warning("[saves] %s not loaded: %s"%[str(entry.path).get_file(),problem]);return false
 	# The same journal copy an in-game Load uses (load_save), so both paths restore alike.
-	opened.doc["story_source"]=str(entry.path).get_basename()+".story.db"
+	opened.doc["story_source"]=opened.story_source
 	# What loading had to repair or drop reaches the player after the restore (_restore), as on
 	# the in-game Load path (read()).
 	if not (opened.notes as Array).is_empty():opened.doc["load_notes"]=opened.notes
@@ -113,6 +121,26 @@ var _resume_source:=""
 var _keep_autosave:=false
 var _loaded_at:=0.0
 ## Successful unmarked restore only; scenic title poses must not consume this request.
+const COTTAGE_CABINETS := preload("res://world/interiors/horseville/cabinets.gd")
+var cottage_pulls := {}
+## Stock of food counters that are not in this game now (food_world.gd sort_counters).
+var other_food := {}
+## Every section this game writes or has written. Anything else in a loaded save belongs to a mod that
+## is off or gone. It is saved again as it came, so the mod finds it when it is back.
+const SECTIONS := ["format","version","edition","world_id","saved_at","clock","life","population","position","yaw","hours","day",
+	"residents","context","story_through","inventory","books","paintings","clothes","cloudsdale","scenario","cottage_layout_revision",
+	"cottage_guests_revision","cottage_pulls","cantertown_homes","express","railway","companions","balloon","food","food_elsewhere",
+	"shops","needs","wing_flight","harvest","day_plans","sky_visits","summary","load_notes","story_source","empty"]
+const CASE_SECTIONS := ["version","slots","checked_out","bits","parked","tailoring"]
+const MOST_OTHER := 64
+var other_sections := {}
+var other_case := {}
+
+static func _others(doc:Dictionary,known:Array)->Dictionary:
+	var found:={}
+	for key:Variant in doc:
+		if key is String and key not in known and found.size()<MOST_OTHER:found[key]=doc[key]
+	return found.duplicate(true)
 var pending_cottage_feet := Vector3.INF
 var _quit_saved:=false
 var _quit_thread:Thread
@@ -128,6 +156,7 @@ var _bucket_poll:=2.0
 
 func setup(game:Node,folder:String)->void:
 	host=game;directory=folder
+	add_to_group(COTTAGE_CABINETS.ADDRESS_BOOK)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory.path_join("archive")))
 	for i in 3:
@@ -199,6 +228,14 @@ static func _adopt_bought_clothes(doc: Dictionary) -> void:
 	if INVENTORY.valid_document(doc.get("inventory")): CLOTHES.adopt_items(doc.clothes, doc.inventory, true)
 	else: doc.clothes["owned"] = CLOTHES.legacy_owned(doc.clothes)
 
+## One gate for load, overwrite and recovery, including the nested tailoring inventory.
+static func _newer_checkpoint(doc:Variant)->bool:
+	if not doc is Dictionary:return false
+	var inventory:Variant=doc.get("inventory")
+	var roster:Variant=doc.get("population")
+	if roster is Dictionary and (_number(roster.get("version"))>1 or _number(roster.get("stallion_roster_version"))>POPULATION.STALLION_ROSTER_VERSION):return true
+	return format_of(doc)>FORMAT or INVENTORY.RAIL.future(inventory) or (inventory is Dictionary and _number(inventory.get("version"))>1)
+
 ## Parsed JSON -> {verdict, doc, notes}. verdict "" = usable (doc migrated, optional parts
 ## that no longer validate dropped and listed in notes), SAVE_FILE.NEWER = made by a newer
 ## build, anything else = why it cannot be used. An empty slot is usable with doc {}.
@@ -208,7 +245,7 @@ static func prepare(raw:Variant,world_id:String)->Dictionary:
 	if not raw is Dictionary:return {"verdict":"not a save document","doc":{},"notes":[]}
 	if raw.get("empty",false):return {"verdict":"","doc":{},"notes":[]}
 	var format:=format_of(raw)
-	if format>FORMAT:return {"verdict":SAVE_FILE.NEWER,"doc":{},"notes":[]}
+	if _newer_checkpoint(raw):return {"verdict":SAVE_FILE.NEWER,"doc":{},"notes":[]}
 	var doc:=migrate(raw)
 	if doc.is_empty():return {"verdict":"unknown save format %d"%format,"doc":{},"notes":[]}
 	# Bad briefcase entries no longer reject the whole save (docs/THREAD_FIX_SAVES_2026_11_19.md);
@@ -246,13 +283,12 @@ static func _tolerate(doc:Dictionary,world_id:String)->Array[String]:
 	if not doc.get("population") is Dictionary:doc.population={}
 	if not doc.population.is_empty():
 		if doc.population.get("assignments") is Dictionary:
-			var known:=POPULATION.catalogue();var regions:={}
-			for region:Dictionary in POPULATION.regions():regions[str(region.id)]=true
-			var kept:={}
-			for id in doc.population.assignments:
-				if (known.has(id) or not POPULATION.catalogue_ok()) and regions.has(str(doc.population.assignments[id])):kept[id]=doc.population.assignments[id]
-			doc.population.assignments=kept
+			var absent:=POPULATION.reconcile_assignments(doc.population)
+			var waiting:Variant=doc.population.get("unavailable_assignments")
+			var kept:=" The save keeps their places." if waiting is Dictionary and not waiting.is_empty() else ""
+			if absent>0:notes.append(("1 resident or home is" if absent==1 else "%d residents or homes are"%absent)+" not in the game now."+kept)
 		if not POPULATION.new().apply_data(doc.population):doc.population={};notes.append("The resident list was reset.")
+	FOOD_WORLD.sort_counters(doc)
 	# Older saves may carry a "railway" entry (trains were removed 2026-11-30); it means nothing now.
 	doc.erase("railway")
 	if not doc.get("life") is Dictionary:doc.life={}
@@ -276,6 +312,7 @@ static func invalid_reason(doc:Variant,world_id:String)->String:
 	if not valid_vector(doc.get("position")):return "player position"
 	if not CONTEXT._valid_state(doc.get("context"),world_id):return "world context"
 	if not INVENTORY.valid_document(doc.get("inventory")):return "inventory"
+	if not INVENTORY.RAIL.world_unique(doc.inventory,doc.context):return "garment ownership"
 	if not CLOTHES.valid(doc.get("clothes")):return "clothes"
 	if not BOOKS.valid_state(doc.get("books", {})): return "books"
 	if not REGISTRY.valid_state(doc.get("paintings", {})): return "paintings"
@@ -306,7 +343,7 @@ static func invalid_reason(doc:Variant,world_id:String)->String:
 ## every refused checkpoint so; save_catalogue.gd rescue_set_aside brings those back to the archive). A file that needed briefcase repairs is first copied, as it was,
 ## to "archive/<name>_before_repair_<time>.json". Adds "problem": short words for the menus.
 static func open_save(path:String,world_id:String)->Dictionary:
-	var result:={"doc":{},"status":"missing","message":"","notes":[],"problem":""}
+	var result:={"doc":{},"status":"missing","message":"","notes":[],"problem":"","story_source":path.get_basename()+".story.db"}
 	var has_main:=FileAccess.file_exists(path)
 	if not has_main and not FileAccess.file_exists(path+".previous"):return result
 	var name:=path.get_file()
@@ -331,10 +368,13 @@ static func open_save(path:String,world_id:String)->Dictionary:
 	var why:=str(first.get("reason",first.verdict))
 	var archived:=path.get_base_dir().get_file()=="archive"
 	if second.verdict=="":
-		var kept:=""
-		if has_main:kept=_set_aside_file(path,keepable)
-		# If setting it aside failed, the original evidence stays untouched and so does the save.
-		var repair:Error=ERR_CANT_CREATE if has_main and kept.is_empty() else SAVE_FILE._copy_atomic(ProjectSettings.globalize_path(path+".previous"),ProjectSettings.globalize_path(path))
+		var aside:=_set_aside_file(path,keepable) if has_main else ""
+		var kept:=aside.get_file()
+		# The JSON and its journal form one generation. Never pair a recovered
+		# balance with a conversation from the branch that failed to load.
+		var repair:Error=ERR_CANT_CREATE
+		if not has_main or not aside.is_empty():repair=_recover_generation(path,aside)
+		if repair!=OK:result.story_source+=".previous"
 		result.status="recovered";result.doc=second.doc;result.notes=second.notes
 		if not has_main:result.message="%s was missing; loaded its previous copy."%name
 		elif not keepable:result.message="%s was damaged (%s); loaded its previous copy. Damaged file kept as %s."%[name,why,kept if not kept.is_empty() else name]
@@ -379,10 +419,25 @@ static func _aside_target(path:String)->String:
 ## not JSON -> `.corrupt-<time>` beside it; readable -> the archive (renamed in place when it already
 ## is there). The new file name, "" when it could not be moved.
 static func _set_aside_file(path:String,readable:bool)->String:
-	if not readable:return SAVE_FILE.quarantine(path).get_file()
+	if not readable:return SAVE_FILE.quarantine(path)
 	var target:=_aside_target(path)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(target.get_base_dir()))
-	return target.get_file() if DirAccess.rename_absolute(ProjectSettings.globalize_path(path),ProjectSettings.globalize_path(target))==OK else ""
+	return target if DirAccess.rename_absolute(ProjectSettings.globalize_path(path),ProjectSettings.globalize_path(target))==OK else ""
+
+static func _recover_generation(path:String,aside:String)->Error:
+	var target:=ProjectSettings.globalize_path(path)
+	var journal:=target.get_basename()+".story.db"
+	if FileAccess.file_exists(journal):
+		var kept:=ProjectSettings.globalize_path(aside) if not aside.is_empty() else _aside_target(target)
+		var old_journal:=(kept.get_basename() if kept.ends_with(".json") else kept)+".story.db"
+		var folder:=DirAccess.make_dir_recursive_absolute(old_journal.get_base_dir())
+		if folder!=OK:return folder
+		var moved:=DirAccess.rename_absolute(journal,old_journal)
+		if moved!=OK:return moved
+	if FileAccess.file_exists(journal+".previous"):
+		var copied:=SAVE_FILE._copy_atomic(journal+".previous",journal)
+		if copied!=OK:return copied
+	return SAVE_FILE._copy_atomic(target+".previous",target)
 
 ## A checkpoint that needed briefcase repairs is copied as it was into the archive, once per
 ## version of the file, before a later save of the same name can overwrite it.
@@ -398,6 +453,8 @@ func read(path:String)->Dictionary:
 	if not _owned(path):return {}
 	var opened:=open_save(path,host.context_world_id)
 	if opened.message!="":message=opened.message;push_warning("[saves] "+message)
+	# Only use a journal beside this checkpoint, including direct autosave resume.
+	if not opened.doc.is_empty():opened.doc["story_source"]=opened.story_source
 	if not opened.notes.is_empty():opened.doc["load_notes"]=opened.notes
 	return opened.doc
 
@@ -416,6 +473,7 @@ func snapshot()->Dictionary:
 	var at:=Vector3(camera.global_position.x,body.global_position.y,camera.global_position.z)
 	var yaw := camera.global_rotation.y
 	if _flat_rig(body):at=body.global_position;yaw=body.rotation.y
+	if body.has_meta("bathing_exit"): at=body.get_meta("bathing_exit")
 	var dream: Node = host.get("luna_dream")
 	if is_instance_valid(dream):
 		var waking: Dictionary = dream.waking_pose()
@@ -441,13 +499,41 @@ func snapshot()->Dictionary:
 	REGISTRY.flush_live()
 	var inv:RefCounted=host.inventory.inventory
 	var life_state: Dictionary = host.life.checkpoint() if "life" in host and is_instance_valid(host.life) else {}
+	# The tub, temporary clothing changes and invitation are local to a
+	# session. Old readers also get two supported, distinct floor spots.
+	if is_instance_valid(host.population):
+		for id in host.population.live:
+			var guest: Node3D=host.population.live[id].actor if is_instance_valid(host.population.live[id].actor) else null
+			if guest==null or not residents.has(id): continue
+			var safe:Array=[]
+			var dropped_off:=false
+			if guest.has_meta("player_rider") and "companions" in host and is_instance_valid(host.companions) and "passengers" in host.companions:
+				var ride:Dictionary=host.companions.passengers.checkpoint(body,guest,id)
+				if not ride.is_empty() and valid_vector(vector(ride.origin)) and valid_vector(vector(ride.feet)):
+					at=ride.origin
+					safe=vector(ride.feet)
+					dropped_off=true
+			elif guest.has_meta("bathing_exit"):safe=vector(guest.get_meta("bathing_exit"))
+			if safe.is_empty():continue
+			if not valid_vector(safe): continue
+			residents[id].position=safe
+			residents[id].state={"disembarked":true} if dropped_off else {}
+			var record: Dictionary=life_state.get("residents",{}).get(id,{})
+			if not record.is_empty():
+				record.position=safe.duplicate()
+				record.paused=false
+				record.journey={}
+	# Up in Cloudsdale the save keeps a floor to come back to, also from a seat, a bed or a fall.
+	var aloft := EDGES.stamp(body, at)
+	if not aloft.is_empty(): at = aloft.feet
 	var roster: Dictionary = host.population.config.as_dict() if is_instance_valid(host.population) and "config" in host.population else {}
-	var result := {"format":FORMAT,"version":2,"world_id":host.context_world_id,"saved_at":Time.get_unix_time_from_system(),
+	var result := {"format":FORMAT,"version":2,"edition":EDITION,"world_id":host.context_world_id,"saved_at":Time.get_unix_time_from_system(),
 		"clock":clock.snapshot(),"life":life_state,"population":roster,
 		"position":vector(at),"yaw":yaw,"hours":clock.hours,"day":clock.day,
 		"residents":residents,"context":host.world_context.snapshot_state(),"story_through":_story_through(),
 		"inventory":inv.document(),"books":BOOKS.snapshot(),"paintings":REGISTRY.snapshot(),
 		"clothes":host.inventory.clothing.saved.duplicate(true)}
+	EDGES.mark(body, result, aloft)
 	# The world's scenario stamp (world/modding/scenario.gd), read by menus and load checks.
 	var stamp:=SCENARIO.of_doc(result.context)
 	if not stamp.is_empty():result["scenario"]=stamp
@@ -455,14 +541,19 @@ func snapshot()->Dictionary:
 	# remains eligible next load; ordinary movement or successful repair stamps it.
 	if not pending_cottage_feet.is_finite() or at.distance_to(pending_cottage_feet) > .001:
 		result["cottage_layout_revision"] = COTTAGE_RESUME.REVISION
+	# Everypony else is already where the room is now, even while the player's own repair waits.
+	result["cottage_guests_revision"] = COTTAGE_RESUME.REVISION
 	if "express" in host and is_instance_valid(host.express):host.express.checkpoint.save(host.express,result)
+	if "companions" in host and is_instance_valid(host.companions): result["companions"]=host.companions.checkpoint()
 	if "balloon" in host and is_instance_valid(host.balloon):result["balloon"]=host.balloon.checkpoint()
 	if "food_world" in host and is_instance_valid(host.food_world): result["food"] = host.food_world.snapshot()
+	if not other_food.is_empty(): result[FOOD_WORLD.ELSEWHERE]=other_food.duplicate(true)
 	if "shop_world" in host and is_instance_valid(host.shop_world): result["shops"] = host.shop_world.snapshot()
 	if "needs" in host and is_instance_valid(host.needs): result["needs"] = host.needs.snapshot()
 	if "wing_flight" in body: result["wing_flight"] = body.wing_flight.snapshot()
 	var homes:=get_tree().get_first_node_in_group("cantertown_homes")
 	if homes!=null:result["cantertown_homes"]=homes.snapshot()
+	if not cottage_pulls.is_empty():result["cottage_pulls"]=cottage_pulls.duplicate(true)
 	if "apple_bucking" in host and is_instance_valid(host.apple_bucking): result["harvest"] = host.apple_bucking.snapshot()
 	# Each resident's place in today's day card (world/life/day/day_runner.gd). Additive, like the
 	# residents' "live"/"state": older saves lack them and load as before.
@@ -480,6 +571,8 @@ func snapshot()->Dictionary:
 		if not taken.is_empty():result["sky_visits"]=taken
 	# What the save menus say about it (world/saves/save_catalogue.gd). Additive: no format bump.
 	result["summary"] = {"kind":"autosave","place":_place_text(at)}
+	result.merge(other_sections.duplicate(true))
+	result.inventory.merge(other_case.duplicate(true))
 	return result
 
 ## What a pony out in the world was doing that her own systems would not rebuild on load: a follow
@@ -495,6 +588,10 @@ func _resident_state(id:String,actor:Node3D)->Dictionary:
 		var found:Variant=director.actions.executors.get(id)
 		if is_instance_valid(found) and (found as Node).get("movement") is Dictionary:movement=(found as Node).movement
 	var owner:=str(nav.command_owner)
+	# A companion's safe resume point has one owner. Never restore a
+	# second legacy follow on top of a current session or a train seat.
+	var company: Node = host.get("companions")
+	if is_instance_valid(company) and (company.paired(id) or owner.begins_with("routine_")): return {}
 	if owner!="rest_after_command" and (movement.is_empty() or owner!=str(movement.get("id",""))):return {}
 	if str(movement.get("type",""))=="follow" and str(movement.get("target_id",""))=="player":
 		return {"follow":{"formation":str(movement.get("formation","right")),"distance_m":float(movement.get("distance_m",1.5))}}
@@ -558,6 +655,7 @@ static func _place_id_ok(place:String)->bool:
 static func _resume_of(row:Dictionary)->Dictionary:
 	var state:Variant=row.get("state",{})
 	if not state is Dictionary:return {}
+	if state.size()==1 and state.get("disembarked") is bool and state.disembarked:return {"disembarked":true}
 	var moved:=_clean_move(state.get("move"))
 	if not moved.is_empty():return {"move":moved}
 	var follow:Variant=state.get("follow")
@@ -663,7 +761,7 @@ func _preview_frame(blocking:bool)->Variant:
 ## Rare per-tree transaction: make payout and paid receipt durable in ONE world
 ## document before publishing the wallet balance. Busy autosaves defer the retry.
 func commit_harvest(receipt:String,amount:int,proposed:Dictionary)->bool:
-	if busy or restoring or not ready_to_save or not is_instance_valid(host):return false
+	if busy or restoring or _quit_writing() or not ready_to_save or not is_instance_valid(host):return false
 	if not ("apple_bucking" in host) or not is_instance_valid(host.apple_bucking):return false
 	if host.world_context._read_only or not host.inventory.inventory.writable or not host.inventory.clothing.writable:return false
 	# The basket pay is the ledger's own (REWARD, or the town calendar's Applebuck Season pay).
@@ -679,15 +777,12 @@ func commit_harvest(receipt:String,amount:int,proposed:Dictionary)->bool:
 		found=true
 		break
 	if not found or expected!=proposed:return false
-	_preserve_autosave(directory.path_join("autosave.json"))
 	var doc:Dictionary=snapshot()
 	doc.harvest=proposed.duplicate(true)
 	busy=true
 	var persist:Callable=func(next_inventory:Dictionary)->bool:
 		doc.inventory=next_inventory
-		_result=OK
-		_save_task(directory.path_join("autosave.json"),doc,host.context_world_id)
-		return not _invalid and _result==OK
+		return _commit_checkpoint(doc)
 	# One pay path (world/mechanics/ledger.gd): the same checkpointed credit, plus a receipt, a
 	# "paid" fact and the "harvested" fact (counters only; shared_activity owns the memory), all
 	# staged into doc.context so the one checkpoint holds them. The town pays until the jobs core
@@ -710,6 +805,38 @@ func commit_harvest(receipt:String,amount:int,proposed:Dictionary)->bool:
 		changed.emit()
 	return paid
 
+## Build against a detached snapshot. No dialog, physics or autosave can
+## interleave with the final inventory, keepsake and receipt write.
+func commit_companion(prepare: Callable) -> String:
+	if busy or restoring or _quit_writing(): return "busy"
+	if not ready_to_save or not is_instance_valid(host) or not prepare.is_valid() or directory.is_empty(): return "save_failed"
+	if host.world_context._read_only or not host.inventory.inventory.writable or not host.inventory.clothing.writable: return "save_failed"
+	var doc := snapshot()
+	var error: Variant = prepare.call(doc)
+	if not error is String: return "save_failed"
+	if not error.is_empty(): return error
+	busy = true
+	var saved := _commit_checkpoint(doc)
+	busy = false
+	if not saved: return "save_failed"
+	_timer = 0.
+	return ""
+
+## Wallet payouts and companion transfers publish on this call. Stage their
+## story copy only after the transaction has passed its gameplay checks.
+func _commit_checkpoint(doc: Dictionary) -> bool:
+	var path := directory.path_join("autosave.json")
+	if not _preserve_autosave(path): return false
+	var journal := _stage_story(path)
+	if not journal.ok: return false
+	# A payment or a trade puts in a briefcase document of its own, without what absent mods had in it.
+	if doc.get("inventory") is Dictionary: doc.inventory = doc.inventory.merged(other_case)
+	_invalid = false
+	_result = OK
+	_save_task(path, doc, host.context_world_id, null, journal.path)
+	_name_kept()
+	return not _invalid and _result == OK
+
 func save_slot(index:int)->bool:return save_to(slot_path(index),"Slot %d"%(index+1),"manual")
 
 ## A new manual save beside the others (the saves browser's "New save", dev 2026-10-27: no more
@@ -724,22 +851,20 @@ func save_new(title:="")->bool:
 ## using the same synchronous wallet seam as orchard payments. Completed food grants
 ## already have per-item story receipts, so a rejected payment never respawns them.
 func commit_arrival_welcome(proposed: Dictionary) -> bool:
-	if busy or restoring or not ready_to_save or not is_instance_valid(host): return false
+	if busy or restoring or _quit_writing() or not ready_to_save or not is_instance_valid(host): return false
 	var arrival: Node = host.get("arrival")
-	if not is_instance_valid(arrival) or arrival.stage() != "home" or bool(arrival.data.get("furnished", false)): return false
+	if not is_instance_valid(arrival) or bool(arrival.data.get("furnished",false)):return false
+	if arrival.stage()!="home" and (not arrival.has_method("first_welcome_here") or not arrival.first_welcome_here()):return false
 	if host.world_context._read_only or not host.inventory.inventory.writable or not host.inventory.clothing.writable: return false
 	var expected: Dictionary = arrival.data.duplicate(true)
 	expected.furnished = true
 	if proposed != expected or int(proposed.get("welcome_items_granted", 0)) != arrival.BASKET.size(): return false
-	_preserve_autosave(directory.path_join("autosave.json"))
 	var doc: Dictionary = snapshot()
 	doc.context.arrival = proposed.duplicate(true)
 	busy = true
 	var persist: Callable = func(next_inventory: Dictionary) -> bool:
 		doc.inventory = next_inventory
-		_invalid = false; _result = OK
-		_save_task(directory.path_join("autosave.json"), doc, host.context_world_id)
-		return not _invalid and _result == OK
+		return _commit_checkpoint(doc)
 	var paid: bool = LEDGER.transfer(host, "town", "player", arrival.STARTING_BITS, "reward", {"persist": persist}).is_empty()
 	busy = false
 	if paid: _timer = 0.0
@@ -749,7 +874,7 @@ func save_to(path:String,label:String,kind:="")->bool:
 	if busy or restoring or _quit_writing() or not _owned(path):return false
 	if host.world_context._read_only or not host.inventory.inventory.writable or not host.inventory.clothing.writable:
 		message="Cannot save while existing state is unreadable.";changed.emit();return false
-	_preserve_autosave(path)
+	if not _preserve_autosave(path):return false
 	var doc:=snapshot()
 	doc.summary.kind=kind if kind in CATALOGUE.KINDS else ("autosave" if path.get_file()=="autosave.json" else "manual")
 	# SQLite stays on the main thread; its detached copy is only published with an accepted
@@ -824,9 +949,11 @@ func _write_checkpoint(path:String,doc:Dictionary,world_id:String,frame:Variant,
 	if _invalid:return
 	# Never replace a file a newer build wrote; the player may go back to that build.
 	var current:Variant=SAVE_FILE.parse(path,MAX_BYTES)
-	if current is Dictionary and format_of(current)>FORMAT:_result=ERR_ALREADY_EXISTS;return
+	if _newer_checkpoint(current):_result=ERR_ALREADY_EXISTS;return
 	var previous:Variant=SAVE_FILE.parse(path+".previous",MAX_BYTES)
-	if previous is Dictionary and format_of(previous)>FORMAT:_result=ERR_ALREADY_EXISTS;return
+	if _newer_checkpoint(previous):_result=ERR_ALREADY_EXISTS;return
+	_result=_keep_older(path,current)
+	if _result!=OK:return
 	var journal:=path.get_basename()+".story.db"
 	var rollback:=journal_path+".previous"
 	var had_journal:=FileAccess.file_exists(journal)
@@ -852,6 +979,41 @@ func _write_checkpoint(path:String,doc:Dictionary,world_id:String,frame:Variant,
 			_story_error=" The previous journal remains in a recovery file beside the save."
 	if frame!=null:PREVIEW.store(frame,path)
 	CATALOGUE.write_meta(path,SCENARIO.stamp_header(CATALOGUE.header_from_doc(doc,path),doc))
+
+## [path, copy] of each older checkpoint kept by the running save. Filled on its worker, read here
+## after it has ended (_name_kept).
+var _kept_older:Array=[]
+
+## The checkpoint an older release left at `path` is copied into the archive, byte for byte with its
+## journal and picture, before this release writes there for the first time. The document comes last:
+## a list never shows it without its journal. An error leaves the old save where it is, unsaved over.
+func _keep_older(path:String,current:Variant)->Error:
+	if not current is Dictionary or current.get("empty",false) or format_of(current)<1 or _number(current.get("edition"))>=EDITION:return OK
+	var folder:=path.get_base_dir()
+	if folder.get_file()!="archive":folder=folder.path_join("archive")
+	var made:=DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
+	if made!=OK:return made
+	var stem:="%s_before_%s_%s"%[path.get_file().get_basename(),EDITION_NAME.replace(".","_"),SAVE_FILE.stamp()]
+	var target:=folder.path_join(stem+".json")
+	var n:=2
+	while FileAccess.file_exists(target):
+		target=folder.path_join("%s_%d.json"%[stem,n]);n+=1
+	for end:String in [".story.db",".preview.jpg",".json"]:
+		var source:=path.get_basename()+end
+		if not FileAccess.file_exists(source):continue
+		var copied:=SAVE_FILE._copy_atomic(ProjectSettings.globalize_path(source),ProjectSettings.globalize_path(target.get_basename()+end))
+		if copied!=OK:return copied
+	CATALOGUE.write_meta(target,SCENARIO.stamp_header(CATALOGUE.header_from_doc(current,target),current))
+	_kept_older.append([path,target])
+	return OK
+
+## Names the kept copies in the saves browser. Main thread: the shelf is one file for the world.
+func _name_kept()->void:
+	for pair:Array in _kept_older:
+		var own:=str(SHELF.save_info(pair[0]).get("name",""))
+		SHELF.set_save(pair[1],{"name":"Before version "+EDITION_NAME if own.is_empty() else own.left(40)+" (before "+EDITION_NAME+")"})
+		print("[saves] %s as the older version left it is kept as archive/%s"%[str(pair[0]).get_file(),str(pair[1]).get_file()])
+	_kept_older.clear()
 
 func _restore_journal(source:String,target:String)->void:
 	if DirAccess.rename_absolute(ProjectSettings.globalize_path(source),ProjectSettings.globalize_path(target))!=OK:
@@ -907,7 +1069,6 @@ func load_save(path:String)->bool:
 	if problem!="":message=problem+".";push_warning("[saves] %s not loaded: %s"%[path.get_file(),problem]);changed.emit();return false
 	# Preserve the outfit draft until the player explicitly saves/cancels it.
 	if host.inventory.customizer.opened:message="Close the wardrobe with Save or Cancel before loading.";changed.emit();return false
-	doc["story_source"]=path.get_basename() + ".story.db"
 	# The reloaded game.gd opens the world named here; without it a session entered by
 	# --world-id or the title's Continue reopened "default", rejected this checkpoint and
 	# started a new world with the character creator (player board #50; F8 too).
@@ -986,6 +1147,8 @@ func restore(doc:Dictionary)->bool:
 func _restore(doc:Dictionary)->bool:
 	pending_cottage_feet = Vector3.INF
 	if not valid(doc,host.context_world_id):return false
+	doc=COTTAGE_RESUME.moved_guests(doc)
+	doc=EDGES.moved(self,doc)
 	var notes:Array=doc.get("load_notes",[]).duplicate()
 	if host.world_context._read_only or not host.inventory.inventory.writable or not host.inventory.clothing.writable:return false
 	if not host.world_context.restore_checkpoint(doc.context):return false
@@ -1021,14 +1184,22 @@ func _restore(doc:Dictionary)->bool:
 	var destination := unvector(doc.position)
 	if "express" in host and is_instance_valid(host.express) and doc.has("express"):
 		destination=host.express.checkpoint.restore(host.express,doc.express,destination,doc.residents)
+	if "companions" in host and is_instance_valid(host.companions): host.companions.restore(doc.get("companions",{}))
 	var homes:=get_tree().get_first_node_in_group("cantertown_homes")
 	if homes!=null:homes.restore(doc.get("cantertown_homes",{}),destination,host.inventory)
+	COTTAGE_CABINETS.restore(get_tree(),cottage_pulls,doc.get("cottage_pulls",{}))
 	if preload("res://world/life/luna_dream.gd").is_moon_position(destination):
 		# The old dream scene is not rebuilt on load. Use the normal supported spawn;
 		# preserve the inventory, clock and story instead of rejecting the checkpoint.
 		var spawn: Node3D = host.get("spawn")
 		destination = spawn.global_position if is_instance_valid(spawn) else Vector3(camera.global_position.x, body.global_position.y, camera.global_position.z)
 		notes.append("Returned to town from an interrupted Luna dream.")
+	var streets := EDGES.recall(self, doc, destination)
+	if streets.is_finite(): destination = streets
+	else:
+		var town: Node3D = host.get("spawn")
+		if is_instance_valid(town): destination = town.global_position
+		notes.append("Cloudsdale is not here. Returned to town.")
 	if host.xr_active:
 		body.get_node("XROrigin").rotate_y(float(doc.yaw)-camera.global_rotation.y)
 	else:body.rotation.y=float(doc.yaw)
@@ -1042,6 +1213,10 @@ func _restore(doc:Dictionary)->bool:
 	# optional positional repair; it never rejects an otherwise valid checkpoint.
 	if not doc.has("cottage_layout_revision") and destination == unvector(doc.position) and COTTAGE_RESUME.is_legacy_floor(destination):
 		pending_cottage_feet = destination
+	other_food=doc[FOOD_WORLD.ELSEWHERE].duplicate(true) if doc.get(FOOD_WORLD.ELSEWHERE) is Dictionary else {}
+	other_sections=_others(doc,SECTIONS)
+	# A briefcase a mod extends has read its own section and writes it itself, also when it is used up.
+	other_case=_others(doc.inventory,CASE_SECTIONS+inv.document().keys())
 	message="Game loaded."+(" "+" ".join(notes) if not notes.is_empty() else "");return true
 
 ## What loading repaired in the briefcase is written on the briefcase's own panel, where the player
@@ -1078,6 +1253,7 @@ func restore_residents(doc:Dictionary)->void:
 func _process(delta:float)->void:
 	if _task>=0 and WorkerThreadPool.is_task_completed(_task):
 		WorkerThreadPool.wait_for_task_completion(_task);_task=-1;busy=false;_preview_pending=null
+		_name_kept()
 		if _story_stale:
 			# The journal moved on while its copy was taken (STORY_COPY_ON_WORKER). First time: the
 			# same save again on the worker after STORY_RETRY_SECONDS (a conversation's burst of
@@ -1098,6 +1274,9 @@ func _process(delta:float)->void:
 		# The result of a finished save (0.3.3.5 fix: these two lines sat inside the retry block below,
 		# so a normal save never said "saved" or emitted `changed`; the save menu stayed on "Saving…"
 		# and its list never showed the new save, though the file was written).
+		# A timer expiring during a manual write used to start an autosave
+		# on the same frame and overwrite the result, including rejections.
+		_timer=0.0
 		if _invalid:push_warning("[saves] state could not be saved: invalid %s"%_invalid_reason)
 		message=("State could not be saved." if _invalid else (_saved_label+" saved." if _result==OK else ("Not saved: that file is from a newer version of the game." if _result==ERR_ALREADY_EXISTS else "Save failed; previous file preserved.")))+_story_error;changed.emit()
 	if _story_retry_in>0.0 and _task<0:
@@ -1115,8 +1294,9 @@ func _process(delta:float)->void:
 	if not _bucket_given and not restoring:
 		_bucket_poll-=delta
 		if _bucket_poll<=0.0:_bucket_poll=2.0;_bucket_given=BUCKET.grant_once(host)
+	if busy or restoring or _quit_writing():return
 	_timer+=delta
-	if _timer>=60.0 and not busy and not restoring:
+	if _timer>=60.0:
 		_timer=0.0;save_to(directory.path_join("autosave.json"),"Autosave")
 
 ## Write the autosave now, synchronously, bounded by QUIT_BUDGET_MS. Call before any quit
@@ -1126,43 +1306,84 @@ func save_before_quit()->bool:
 	if _quit_writing():return false
 	if _quit_thread!=null and _quit_thread.is_started():_quit_thread.wait_to_finish()
 	_join_task()
+	# The save it waited for found a stale journal copy: give it its ordinary second try, which the
+	# writes below take over. A quit that is refused further down leaves that try in place.
+	if _story_stale:_story_stale=false;_story_retried=true;_story_retry_in=STORY_RETRY_SECONDS;busy=true
 	if host.world_context._read_only or not host.inventory.inventory.writable or not host.inventory.clothing.writable:return false
 	var started:=Time.get_ticks_msec()
 	var path:=directory.path_join("autosave.json")
-	_preserve_autosave(path)
+	if not _preserve_autosave(path):return false
 	var doc:=snapshot()
 	doc.summary.kind="quit"
 	var journal:=_stage_story(path)
 	if not journal.ok:return false
+	var owed:=_owed_save(path)
 	var frame:Variant=_preview_frame(true)
 	_invalid=false;_result=OK
 	_quit_thread=Thread.new()
-	_quit_thread.start(_save_task.bind(path,doc,host.context_world_id,frame,journal.path))
+	if _quit_thread.start(_quit_task.bind(path,doc,host.context_world_id,frame,journal.path,owed))!=OK:
+		_result=FAILED
+		for staged:String in [journal.path,str(owed.get("journal",""))]:
+			if staged!="":DirAccess.remove_absolute(ProjectSettings.globalize_path(staged))
+		return false
 	while _quit_thread.is_alive() and Time.get_ticks_msec()-started<QUIT_BUDGET_MS:OS.delay_msec(5)
 	if _quit_thread.is_alive():
 		# The write goes to autosave.json.tmp first; if the process ends before the rename,
 		# the previous autosave is still intact.
 		push_warning("[saves] autosave on quit still writing after %d ms; not waiting"%QUIT_BUDGET_MS);return false
 	_quit_thread.wait_to_finish()
+	_name_kept()
 	var saved:=not _invalid and _result==OK
 	_quit_saved=saved
 	print("[saves] autosave on quit: %s in %d ms"%["saved" if saved else "FAILED (%s)"%("invalid "+_invalid_reason if _invalid else error_string(_result)),Time.get_ticks_msec()-started])
 	return saved
 
+## A save of the player's still waiting for its second try at the journal copy (STORY_COPY_ON_WORKER)
+## when he quits: {path, kind, journal}, else {}. Nothing is left to try it later, so the quit
+## writes it too, with the same moment as its autosave.
+func _owed_save(autosave:String)->Dictionary:
+	if _story_retry_in<=0.0:return {}
+	_story_retried=false;_story_retry_in=0.0;busy=false
+	if _save_path==autosave or not _owned(_save_path):return {}
+	var staged:=_stage_story(_save_path)
+	return {"path":_save_path,"kind":_save_kind,"journal":staged.path} if staged.ok else {}
+
+## The quit's writes, one after the other: the autosave first, whose result is the quit's own, then
+## the save it interrupted.
+func _quit_task(path:String,doc:Dictionary,world_id:String,frame:Variant,journal_path:String,owed:Dictionary)->void:
+	_save_task(path,doc,world_id,frame,journal_path)
+	if owed.is_empty():return
+	var own:=[_invalid,_result,_invalid_reason,_story_error]
+	doc=doc.duplicate();doc.summary=(doc.summary as Dictionary).duplicate()
+	doc.summary.kind=owed.kind if owed.kind in CATALOGUE.KINDS else "manual"
+	_save_task(owed.path,doc,world_id,frame,owed.journal)
+	if _invalid or _result!=OK:push_warning("[saves] %s could not be finished while quitting"%str(owed.path).get_file())
+	_invalid=own[0];_result=own[1];_invalid_reason=own[2];_story_error=own[3]
+
 static func _same_file(a:String,b:String)->bool:
 	return ProjectSettings.globalize_path(a).simplify_path()==ProjectSettings.globalize_path(b).simplify_path()
 
-## Called on the main thread before anything writes autosave.json (rolling, quit and the two
-## commit paths). Once per session; only when the file on disk is newer than the loaded save.
-func _preserve_autosave(path:String)->void:
-	if not _keep_autosave or path.get_file()!="autosave.json":return
-	_keep_autosave=false
-	if not FileAccess.file_exists(path) or float(FileAccess.get_modified_time(path))<=_loaded_at+1.0:return
+## One check after loading a different slot. The checkpoint timestamp has
+## fractions of a second. File mtime loses them and can change on a copy.
+func _preserve_autosave(path:String)->bool:
+	if not _keep_autosave or path.get_file()!="autosave.json":return true
 	var current:Variant=SAVE_FILE.parse(path,MAX_BYTES)
-	# A newer build's autosave keeps its existing protection (the write is refused instead).
-	if not current is Dictionary or format_of(current)>FORMAT or _number(current.get("saved_at"))<=_loaded_at:return
+	var previous:Variant=SAVE_FILE.parse(path+".previous",MAX_BYTES)
+	# _write_checkpoint refuses either newer format. Leave both paths alone.
+	if _newer_checkpoint(current) or _newer_checkpoint(previous):return true
+	var newest:=_number(current.get("saved_at")) if current is Dictionary else 0.0
+	if previous is Dictionary:newest=maxf(newest,_number(previous.get("saved_at")))
+	if newest<=_loaded_at:
+		_keep_autosave=false
+		return true
 	var target:=directory.path_join("archive").path_join("autosave_before_load_%s_%d.json"%[SAVE_FILE.stamp(),Time.get_ticks_usec()])
-	if _archive_checkpoint(path,target):print("[saves] the newer autosave was kept in the archive as ",target.get_file())
+	if not _archive_checkpoint(path,target):
+		message="Could not keep the newer autosave. Nothing was overwritten."
+		changed.emit()
+		return false
+	_keep_autosave=false
+	print("[saves] the newer autosave was kept in the archive as ",target.get_file())
+	return true
 
 func _quit_writing()->bool:
 	return _quit_thread!=null and _quit_thread.is_alive()
@@ -1175,10 +1396,14 @@ func _join_task()->void:
 	if _task<0:return
 	if _preview_pending!=null:_preview_pending.cancel()
 	WorkerThreadPool.wait_for_task_completion(_task);_task=-1;busy=false;_preview_pending=null
+	_name_kept()
 
 func _exit_tree()->void:
 	_join_task()
-	if _quit_thread!=null and _quit_thread.is_started() and not _quit_thread.is_alive():_quit_thread.wait_to_finish()
+	# The quit caller has a short UI budget, but a scene teardown cannot
+	# destroy a running Thread or the script that still owns its file writes.
+	if _quit_thread!=null and _quit_thread.is_started():_quit_thread.wait_to_finish()
+	_name_kept()
 
 
 func _story_through()->int:

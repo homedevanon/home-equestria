@@ -17,6 +17,7 @@ extends Node3D
 ##   rules), turns through a long letter's sides, then folds it. Desktop: the wheel brings it closer
 ##   and right click goes back a side. Her letter's first opening is recorded (post.set_status
 ##   "opened").
+const SLOT := preload("res://world/letters/courier/post_slot.gd")
 const STATIONERY := preload("res://world/letters/stationery.gd")
 const BOOK_HOLD := preload("res://world/books/book_hold.gd")
 const LETTER_ITEM := "res://world/letters/paper/letter_item.tscn"
@@ -232,7 +233,7 @@ func send(inventory: Node, side: String) -> bool:
 	if paper != null and bool(paper.call("typing")): paper.call("end_typing")
 	var sheet := letter_sheet()
 	if sheet != null: sheet.fold()
-	var result: Dictionary = courier.call("collect", id, item, side, _taken.bind(weakref(inventory)))
+	var result: Dictionary = courier.call("collect", id, item, side, _taken.bind(weakref(inventory),id,side))
 	if not bool(result.get("ok", false)):
 		say(str(result.get("reason", "Derpy can't come right now"))); return false
 	_sending = true
@@ -254,8 +255,10 @@ func _mailbox() -> Node:
 ## within reach, VR the hand at its letter spot.
 func can_post(inventory: Node, side: String) -> bool:
 	if not is_draft() or _sending or not bool(_send_status().get("ok", false)): return false
+	if not is_instance_valid(inventory) or inventory.held.get(side)!=item or item.is_queued_for_deletion():return false
+	if SLOT.target(inventory,side)!=null:return true
 	var box := _mailbox()
-	if box == null or not is_instance_valid(inventory): return false
+	if box == null:return false
 	if side == "desktop": return bool(box.call("aimed_at", inventory.get("camera")))
 	var sample: Dictionary = inventory.call("hand_sample", side)
 	return _near_post(box, sample)
@@ -269,7 +272,9 @@ func _near_post(box: Node, sample: Dictionary) -> bool:
 
 ## Posts this draft in his mailbox: it leaves the hand and the briefcase (letter_courier.gd
 ## post_in_mailbox calls _taken once). False, with the reason shown, when it cannot.
-func post_in_mailbox(inventory: Node) -> bool:
+func post_in_mailbox(inventory: Node, side := "desktop") -> bool:
+	if not can_post(inventory,side):return false
+	var desk:=SLOT.target(inventory,side)
 	var id := letter_id()
 	var courier: Node = get_tree().get_first_node_in_group("letter_courier") if is_inside_tree() else null
 	if courier == null or id.is_empty():
@@ -278,30 +283,39 @@ func post_in_mailbox(inventory: Node) -> bool:
 	if paper != null and bool(paper.call("typing")): paper.call("end_typing")
 	var sheet := letter_sheet()
 	if sheet != null and sheet.opened: sheet.fold()
-	var result: Dictionary = courier.call("post_in_mailbox", id, _taken.bind(weakref(inventory)))
+	var take:=_taken.bind(weakref(inventory),id,side)
+	var result:Dictionary
+	if desk!=null:result=courier.call("post_at_counter",id,desk,side,take)
+	else:result=courier.call("post_in_mailbox",id,take)
 	if not bool(result.get("ok", false)):
 		say(str(result.get("reason", "It won't go in"))); return false
+	if desk!=null and is_instance_valid(inventory.get("hotbar")):
+		inventory.hotbar.set_message("Posted to "+str(result.get("recipient","the addressee")))
 	return true
 
 ## The courier's grab or the mailbox: the letter leaves the hand and the briefcase (called once by
 ## collect or post_in_mailbox).
-func _taken(inventory_ref: WeakRef) -> void:
+func _taken(inventory_ref: WeakRef, expected: String, side: String) -> bool:
 	var inventory: Node = inventory_ref.get_ref()
-	if not is_instance_valid(item): return
+	if not is_instance_valid(item) or item.is_queued_for_deletion() or letter_id()!=expected:return false
+	if not is_instance_valid(inventory) or inventory.held.get(side)!=item:return false
 	var token := str(item.get_meta("token", ""))
-	if is_instance_valid(inventory):
-		var store: Object = inventory.get("inventory")
-		if store != null: store.call("consume", token)
-		var held: Dictionary = inventory.get("held")
-		for hand: String in held.keys():
-			if held[hand] == item:
-				held.erase(hand)
-				if inventory.get("_track") is Dictionary: (inventory.get("_track") as Dictionary).erase(hand)
-				if inventory.has_method("_claim"): inventory.call("_claim", hand, false)
-		var loose: Variant = inventory.get("loose")
-		if loose is Dictionary: (loose as Dictionary).erase(token)
-		if inventory.has_method("_refresh_holding"): inventory.call("_refresh_holding")
+	var store: Object = inventory.get("inventory")
+	if token.is_empty() or store==null:return false
+	var loans:Variant=store.get("loans")
+	if loans is Dictionary and loans.get(token,{}).get("id")!="letter:"+expected:return false
+	if not bool(store.call("consume",token)):return false
+	var held: Dictionary = inventory.get("held")
+	for hand: String in held.keys():
+		if held[hand] == item:
+			held.erase(hand)
+			if inventory.get("_track") is Dictionary: (inventory.get("_track") as Dictionary).erase(hand)
+			if inventory.has_method("_claim"): inventory.call("_claim", hand, false)
+	var loose: Variant = inventory.get("loose")
+	if loose is Dictionary: (loose as Dictionary).erase(token)
+	if inventory.has_method("_refresh_holding"): inventory.call("_refresh_holding")
 	item.queue_free()
+	return true
 
 func say(text: String, seconds := NOTICE_SECONDS) -> void:
 	_notice = text
@@ -390,11 +404,11 @@ func _vr_post_step(inventory: Node, side: String, sample: Dictionary) -> bool:
 	_vr_grip[side] = grip
 	if not is_draft(): return false
 	var box := _mailbox()
-	var near := box != null and _near_post(box, sample)
+	var near := SLOT.target(inventory,side)!=null or (box != null and _near_post(box, sample))
 	if grip: _vr_grip_far[side] = not near
 	var posting := near and (grip or bool(_vr_grip_far.get(side, false)))
 	if not posting or not can_post(inventory, side): return false
-	return post_in_mailbox(inventory)
+	return post_in_mailbox(inventory,side)
 
 func _show_ring(fill: float, visible_: bool) -> void:
 	if not visible_:
@@ -438,7 +452,8 @@ func hint(side: String) -> Dictionary:
 			if bool(check.get("ok", false)): text += "   Hold %s · Send to %s" % [click.to_lower() if desktop else "trigger", str(check.get("to_name", ""))]
 			var bag := _inventory if is_instance_valid(_inventory) else _courier_briefcase()
 			if bag != null and can_post(bag, side):
-				text = ("Click / E · Post letter" if desktop else "Let go of grip · Post letter") + "   " + text
+				var action:="Click / E" if desktop else ("Let go of grip" if _vr_grip.get(side,false) else "Grip")
+				text="%s · Post letter to %s"%[action,str(check.get("to_name",""))]
 	else:
 		var opened: bool = sheet != null and sheet.opened
 		text = "%s · %s" % [click, "Read" if not opened else ("Next page" if sheet.more_pages() else "Fold")]

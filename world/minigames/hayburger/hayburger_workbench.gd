@@ -10,6 +10,10 @@ const ASSETS: Dictionary = {
 	"patty":"hay-patty", "cheese":"cheese-slice", "tomato":"tomato-slice", "lettuce":"lettuce-leaf",
 }
 const GRILL: Vector3 = Vector3(-4.55, 1.12, -4.32)
+const GRILL_LEFT := GRILL + Vector3.LEFT * .59
+const GRILL_RIGHT := GRILL + Vector3.RIGHT * .59
+const SPOTS := [GRILL, GRILL_LEFT, GRILL_RIGHT]
+const BAR_NAMES := ["centre", "left", "right"]
 const PREP: Vector3 = Vector3(2.2, 1.155, -4.4)
 const PASS: Vector3 = Vector3(1.65, 1.06, -1.40)
 const BIN: Vector3 = Vector3(3.10, 0.86, -2.1)
@@ -22,10 +26,12 @@ var restaurant: Node
 var held: Dictionary = {}
 var loose: Array[RigidBody3D] = []
 var sources: Dictionary = {}
-var _grill: RigidBody3D
+var _patties: Array[RigidBody3D] = [null, null, null]
+var _grill: RigidBody3D:
+	get: return _patties[0]
 var _stack: RigidBody3D
 var _last_tray: Array = []
-var _last_grill: String = ""
+var _last_grill: Array[String] = ["", "", ""]
 var _tickets: Array[Label3D] = []
 var _sign_label: Label3D
 var _status: Label3D
@@ -82,8 +88,8 @@ func setup(host: Node) -> void:
 	# Picture sign instead of three lines of instructions (dev 2026-09-30): raw patty, arrow,
 	# golden patty, arrow, finished hayburger, on the board over the build tray.
 	var guide: Node3D = Node3D.new(); guide.name = "RecipeGuide"; add_child(guide)
-	guide.position = Vector3(2.0,1.74,-4.87)
-	var steps: Array = [["raw", -.9], ["arrow", -.55], ["patty", -.2], ["arrow", .15], ["burger", .6]]
+	guide.position = Vector3(2.0,1.762,-4.87)
+	var steps: Array = [["raw", -.8], ["arrow", -.4], ["patty", 0.0], ["arrow", .4], ["burger", .8]]
 	for step: Array in steps:
 		if step[0] == "arrow":
 			_box(guide,Vector3(.16,.03,.02),Vector3(float(step[1]) - .02,0,.02),Color("f4e2bd"))
@@ -92,16 +98,23 @@ func setup(host: Node) -> void:
 				head.rotation.z = -tip * .7
 			continue
 		var holder: Node3D = Node3D.new(); guide.add_child(holder)
-		holder.position = Vector3(float(step[1]),-.1,.07); holder.rotation.x = PI * .5
+		# Keep the lower band clear for the current instruction. The full
+		# stack reads from the side, both patties show their cooking face.
 		if step[0] == "burger":
+			holder.position = Vector3(float(step[1]), -.089, .128)
+			holder.scale = Vector3.ONE * .62
+			holder.rotation.x = .13
 			var height: float = 0.0
 			for kind: String in ["bun","patty","lettuce","lid"]:
 				var layer: Node3D = _visual(holder,kind); layer.position.y += height
 				height += float(layer.get_meta("height", .03)) * .8
 		else:
+			holder.position = Vector3(float(step[1]), 0., .02)
+			holder.scale = Vector3.ONE * .68
+			holder.rotation.x = PI * .5
 			var piece: Node3D = _visual(holder,"patty")
 			if step[0] == "raw": _tint(piece,Color("c4b46b"))
-	_next_step = _label(self,"",Vector3(2.0,1.56,-4.875),.0016)
+	_next_step = _label(self,"",Vector3(2.0,1.568,-4.875),.00185)
 	# A tangible mat identifies the serving spot; no panel or menu owns movement.
 	
 	_label(self,"Serve",PASS+Vector3(0,.025,0),.0022).rotation = Vector3(-PI/2,PI,0)
@@ -210,17 +223,24 @@ func refresh() -> void:
 				var visual: Node3D = _visual(_stack,kind)
 				visual.position.y += height
 				height += float(visual.get_meta("height",.03))
-	var grill: String = data.grill_state
-	_sync_grill_audio(active and grill in ["cooking", "ready", "burnt"])
-	if grill != _last_grill:
-		_last_grill = grill
-		if is_instance_valid(_grill): _remove(_grill)
-		_grill = null
-		if grill in ["cooking","ready","burnt"]:
-			_grill = _piece("patty"); _grill.position = GRILL
-			_grill.set_meta("kitchen_role","grill")
-			if grill != "ready": _tint(_grill,Color("39281b") if grill == "burnt" else Color("c4b46b"))
-	_status.text = ("GRILL: %.0fs" % data.grill_ready_in if grill == "cooking" else "GOLDEN — READY" if grill == "ready" else "BURNT — DISCARD" if grill == "burnt" else "PLACE HAY PATTY HERE") if active else ""
+	var sizzling := false
+	for slot: int in SHIFT.GRILL_COUNT:
+		var heat: String = data.grills[slot].state
+		var hot := heat in ["cooking", "ready", "burnt"]
+		sizzling = sizzling or hot
+		if heat == _last_grill[slot]: continue
+		_last_grill[slot] = heat
+		if is_instance_valid(_patties[slot]): _remove(_patties[slot])
+		_patties[slot] = null
+		if hot:
+			var piece := _piece("patty")
+			_patties[slot] = piece
+			piece.position = SPOTS[slot]
+			piece.set_meta("kitchen_role", "grill")
+			piece.set_meta("grill_slot", slot)
+			if heat != "ready": _tint(piece, Color("39281b") if heat == "burnt" else Color("c4b46b"))
+	_sync_grill_audio(active and sizzling)
+	_status.text = _hotplate_text(data.grills) if active else ""
 	for index: int in range(_tickets.size()):
 		var ticket: Label3D = _tickets[index]
 		ticket.get_parent().visible = index == 0 or (active and index < data.orders.size())
@@ -246,8 +266,38 @@ func refresh() -> void:
 		_next_step.text = ""
 
 
+func grill_piece(slot: int) -> RigidBody3D:
+	return _patties[slot] if slot >= 0 and slot < _patties.size() else null
+
+func _slot_at(at: Vector3) -> int:
+	if not _over(at, GRILL, Vector2(.89, .34), .32): return -1
+	return 1 if at.x < GRILL.x - .295 else 2 if at.x > GRILL.x + .295 else 0
+
+func _hotplate_text(grills: Array) -> String:
+	# Read in the same order as the food, left to right from the aisle.
+	var rows := PackedStringArray()
+	for slot: int in [1, 0, 2]:
+		var bar: Dictionary = grills[slot]
+		match bar.state:
+			"cooking": rows.append("%ds" % ceili(bar.ready_in))
+			"ready": rows.append("READY" if bar.burn_in > 3.0 else "NOW!")
+			"burnt": rows.append("BURNT")
+			"held": rows.append("LIFTED")
+			_: rows.append("—")
+	return "GRILL  ·  3 SPOTS" if rows.count("—") == 3 else "  |  ".join(rows)
+
+func _bar_state(item: Node3D) -> String:
+	var slot: int = item.get_meta("grill_slot", -1)
+	if not is_instance_valid(item) or item.is_queued_for_deletion() or item != grill_piece(slot): return ""
+	return restaurant.shift.snapshot().grills[slot].state
+
+func _at_grill(action: String, slot: int) -> bool:
+	if slot < 0 or slot >= SHIFT.GRILL_COUNT: return false
+	# Keep the original single-argument centre call for existing kitchens.
+	return restaurant.work_action(action) if slot == 0 else restaurant.work_action(action, slot)
+
 func take(side: String, item: Node3D) -> bool:
-	if held.has(side) or not is_instance_valid(item): return false
+	if held.has(side) or not is_instance_valid(item) or item.is_queued_for_deletion(): return false
 	if item.get_meta("kitchen_role","") == "sign":
 		# Clock in or out needs a clear yes: the sign asks, the bell beside it confirms.
 		if not working() and restaurant.get("business_open") == false: return false
@@ -273,13 +323,14 @@ func take(side: String, item: Node3D) -> bool:
 		var stock_pose: Transform3D = item.global_transform
 		item = _piece(str(item.get_meta("ingredient"))); item.global_transform = stock_pose; loose.append(item)
 	elif role == "grill":
-		var state: String = restaurant.shift.snapshot().grill_state
+		var state := _bar_state(item)
+		var slot: int = item.get_meta("grill_slot", -1)
 		if state == "ready":
-			if not restaurant.work_action("lift_patty"): return false
-			item = _piece("patty"); item.position = GRILL; item.set_meta("cooked",true); loose.append(item)
+			if not _at_grill("lift_patty", slot): return false
+			item = _piece("patty"); item.position = SPOTS[slot]; item.set_meta("grill_slot",slot); item.set_meta("cooked",true); loose.append(item)
 		elif state == "burnt":
-			if not restaurant.work_action("discard_patty"): return false
-			item = _piece("raw"); item.position = GRILL; _tint(item,Color("39281b")); item.set_meta("burnt",true); loose.append(item)
+			if not _at_grill("discard_patty", slot): return false
+			item = _piece("raw"); item.position = SPOTS[slot]; _tint(item,Color("39281b")); item.set_meta("burnt",true); loose.append(item)
 		else: return false
 	elif role != "burger" and item not in loose: return false
 	# An unfinished burger may be carried too, to the scraps bin: before, a half-built stack whose
@@ -303,17 +354,19 @@ func release(side: String, intentional: bool = true) -> bool:
 	if working() and intentional:
 		if _in_bin(at):
 			if role == "burger": accepted = restaurant.work_action("discard_tray")
-			elif item.get_meta("cooked",false): accepted = restaurant.work_action("discard_patty")
+			elif item.get_meta("cooked",false): accepted = _at_grill("discard_patty", item.get_meta("grill_slot", -1))
 			else: accepted = true
 		elif role == "burger":
 			if _over(at,PASS,Vector2(.34,.29),.38): accepted = restaurant.work_action("serve")
-		elif kind == "raw" and not item.get_meta("burnt",false) and _over(at,GRILL,Vector2(.65,.34),.32):
-			accepted = restaurant.work_action("grill")
+		elif kind == "raw" and not item.get_meta("burnt",false) and _slot_at(at) >= 0:
+			accepted = _at_grill("grill", _slot_at(at))
 		elif not item.get_meta("burnt",false) and _over(at,PREP,Vector2(.30,.26),.45):
-			accepted = restaurant.work_action("take_patty" if kind == "patty" and item.get_meta("cooked",false) else kind)
+			if kind == "patty" and item.get_meta("cooked",false):
+				accepted = _at_grill("take_patty", item.get_meta("grill_slot", -1))
+			else: accepted = restaurant.work_action(kind)
 	held.erase(side)
 	if accepted:
-		var event := "prop_harvest_deposit" if _in_bin(at) else "prop_grill" if kind == "raw" and _over(at,GRILL,Vector2(.65,.34),.32) else "prop_serve"
+		var event := "prop_harvest_deposit" if _in_bin(at) else "prop_grill" if kind == "raw" and _slot_at(at) >= 0 else "prop_serve"
 		SFX.play_event(self, event, {"intensity": .65}, item.global_position)
 		_remove(item)
 	elif role == "burger" and (not intentional or side == "desktop"):
@@ -340,9 +393,12 @@ func reset_food() -> void:
 	_sync_grill_audio(false)
 	held.clear()
 	for item: RigidBody3D in loose.duplicate(): _remove(item)
-	if is_instance_valid(_grill): _remove(_grill)
+	for slot: int in SHIFT.GRILL_COUNT:
+		if is_instance_valid(_patties[slot]): _remove(_patties[slot])
+		_patties[slot] = null
+		_last_grill[slot] = ""
 	if is_instance_valid(_stack): _remove(_stack)
-	_grill = null; _stack = null; _last_tray = []; _last_grill = ""
+	_stack = null; _last_tray = []
 
 func reachable(point: Vector3, reach: float = .23) -> Node3D:
 	var nearest: Node3D
@@ -404,6 +460,12 @@ func _visual(parent: Node3D, kind: String) -> Node3D:
 	for mesh: GeometryInstance3D in visual.find_children("*", "GeometryInstance3D", true, false):
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if visual is GeometryInstance3D: visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# A normal rim on every straw fills the whole patty with blue when
+	# selected. The bun and the plate retain their full reach indication.
+	if kind in ["patty", "raw"]:
+		for piece: GeometryInstance3D in visual.find_children("*", "GeometryInstance3D", true, false):
+			piece.set_meta(&"interaction_ink", .16)
+		if visual is GeometryInstance3D: visual.set_meta(&"interaction_ink", .16)
 	return visual
 
 func _bounds(node: Node3D, origin: Node3D) -> AABB:
@@ -462,7 +524,17 @@ func next_step(data: Dictionary) -> String:
 	var wanted := str(recipe[tray.size()])
 	if wanted == "bun" and tray.is_empty(): return "Place a bottom bun on the green BUILD tray."
 	if wanted == "patty":
-		match str(data.grill_state):
+		var heat := str(data.grill_state)
+		if data.has("grills"):
+			var states: Array = []
+			for bar: Dictionary in data.grills: states.append(bar.state)
+			for state: String in ["held", "ready", "cooking", "burnt", "empty"]:
+				if state in states:
+					heat = state
+					break
+			if heat == "cooking" and "empty" in states and recipe.count("patty") - tray.count("patty") > states.count("cooking"):
+				return "Use another empty spot for the next patty."
+		match heat:
 			"empty": return "Take a raw hay patty to the grill on your left."
 			"cooking": return "Patty cooking — wait until GOLDEN."
 			"ready": return "Move the golden patty onto the bottom bun." if tray.size() == 1 and str(tray[0]) == "bun" else "Move the golden patty onto the build board."
@@ -488,9 +560,11 @@ func pickup_text(item: Node3D) -> String:
 			"finish": return "Ring the bell: finish and get paid"
 		return "Ring the bell"
 	if not working(): return ""
-	if role == "grill" and restaurant.shift.snapshot().grill_state not in ["ready","burnt"]: return ""
+	if role == "grill":
+		var heat := _bar_state(item)
+		if heat == "burnt": return "Remove burnt patty"
+		if heat != "ready": return ""
 	if role == "burger": return "Pick up finished hayburger" if _finished(restaurant.shift.snapshot()) else "Pick up unfinished burger"
-	if role == "grill" and restaurant.shift.snapshot().grill_state == "burnt": return "Remove burnt patty"
 	return "Pick up " + str(INGREDIENT_NAMES.get(item.get_meta("ingredient",""),"hay patty"))
 
 func release_hint(side: String, world_point: Vector3 = Vector3.INF) -> Dictionary:
@@ -501,7 +575,11 @@ func release_hint(side: String, world_point: Vector3 = Vector3.INF) -> Dictionar
 	if _in_bin(at): return {"target":stations.bin,"text":"Discard in scraps"}
 	if item.get_meta("kitchen_role","") == "burger":
 		if _over(at,PASS,Vector2(.34,.29),.38) and _finished(restaurant.shift.snapshot()): return {"target":stations.pass,"text":"Serve hayburger"}
-	elif kind == "raw" and _over(at,GRILL,Vector2(.65,.34),.32): return {"target":stations.grill,"text":"Place patty on grill"}
+	elif item.get_meta("burnt", false): return {"target":item,"text":"Discard in scraps"}
+	elif kind == "raw" and _slot_at(at) >= 0:
+		var slot := _slot_at(at)
+		if restaurant.shift.snapshot().grills[slot].state != "empty": return {"target":stations.grill,"text":"This spot is busy"}
+		return {"target":stations.grill,"text":"Grill patty on the " + BAR_NAMES[slot]}
 	elif _over(at,PREP,Vector2(.30,.26),.45): return {"target":stations.prep,"text":"Add to burger"}
 	return {"target":item,"text":"Place / drop"}
 
@@ -525,7 +603,12 @@ func _process(delta: float) -> void:
 		var active := false
 		if is_instance_valid(restaurant) and restaurant.shift != null:
 			var data: Dictionary = restaurant.shift.snapshot()
-			active = data.state == "playing" and str(data.grill_state) in ["cooking", "ready", "burnt"]
+			active = false
+			if data.state == "playing":
+				for bar: Dictionary in data.grills:
+					if bar.state in ["cooking", "ready", "burnt"]:
+						active = true
+						break
 		_sync_grill_audio(active)
 
 func _exit_tree() -> void:

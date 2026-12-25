@@ -36,6 +36,10 @@ func situation_block(id: String) -> String:
 	if not is_instance_valid(node) or not node.is_inside_tree(): return "Situation: character unavailable."
 	var observation: Dictionary = host.awareness.sample(id, node, host.characters, host.player_head, host._now(), host._earshot(id), true)
 	lines.append_array(host.awareness.describe(observation, str(host.config.get_value("player_name", "Anon")), host._now()))
+	# Never add this private block to the combined group request.
+	if host.awareness.has_method("social_note"):
+		var notice: String = host.awareness.social_note(id, node)
+		if notice != "": lines.append("Recently observed, recheck before addressing anyone. " + notice)
 	lines.append(preload("res://world/characters/accessories/pony_wardrobe.gd").situation_line(node))
 	if is_instance_valid(host.world_context): lines.append(preload("res://world/ai/bit_payments.gd").situation_line(host.world_context, id))
 	# What human Anon has on (clothing_profile.gd): without it a pony denies his suit and tie.
@@ -141,6 +145,13 @@ func _encounter_frame(id: String) -> String:
 	return runtime.frame_for(id) if runtime != null else ""
 
 
+## Story conditions a figment put on this character or on the player (world/figments/effects.gd).
+func _figment_frame(id: String) -> String:
+	var service: Node = host.get_tree().get_first_node_in_group("pony_companions") if host.is_inside_tree() else null
+	if service == null or not service.has_method("allowed") or not service.allowed("figments"): return ""
+	return service.adapters.figments.frame(id)
+
+
 func _encounter_claimed(id: String) -> bool:
 	var runtime: Node = host.get_tree().get_first_node_in_group("encounters") if host.is_inside_tree() else null
 	return runtime != null and runtime.claimed(id)
@@ -203,27 +214,30 @@ static func heard_transcript(events: Array) -> String:
 ## 15 KB fixed rules sat behind the changing Situation): the fixed head first (shared rules, reply
 ## format, every tag rule, player body), then what changes rarely (player directions, her persona),
 ## then the live part (situation, memories, heard speech, what she can do now and where she can go).
-func system_prompt(id: String) -> String:
+func system_prompt(id: String, program_turn := false) -> String:
 	var entry: Dictionary = host.characters[id]
 	var situation: String = host.situation_block(id)
 	var frame := _encounter_frame(id)
 	if frame != "": situation = frame + "\n\n" + situation
 	var intent: String = host._generated_intent_frame(id)
 	if intent != "": situation = intent + "\n\n" + situation
+	var story_state := _figment_frame(id)
+	if story_state != "": situation += "\n" + story_state
 	if is_instance_valid(host.world_context) and is_instance_valid(host.world_context.impressions):
 		var impressions: Node = host.world_context.impressions
 		situation += "\n" + (impressions.standing_line(id) if impressions.has_method("standing_line") else impressions.prompt_for(id))
 	# Stable for this pony (head, player directions, persona), then the live part, which the client
 	# sends after the conversation history so the stable part and the history can be cached.
-	var prompt: String = solo_head() + LLM.HEAD_END + host.feedback.prompt([id]) + "\n\n" + persona_text(str(entry.prompt)) + LLM.LIVE_START + situation
+	var head:String=_program_head() if program_turn else solo_head()
+	var prompt: String = head + LLM.HEAD_END + host.feedback.prompt([id]) + "\n\n" + persona_text(str(entry.prompt)) + LLM.LIVE_START + situation
 	var durable := _durable_context(id)
 	if durable != "": prompt += "\n\n" + durable
 	var story := _story()
 	if story == null:
 		prompt += "\n\nCompleted speech you personally heard (labelled by speaker, never private thoughts): " + heard_transcript(entry.heard.slice(maxi(0, entry.heard.size() - 8)))
-	var actions: String = host._action_prompt(id)
+	var actions: String = "" if program_turn else host._action_prompt(id)
 	if actions != "": prompt += "\n\n" + actions
-	if story != null and host.get("_brain_due") == true:
+	if not program_turn and story != null and host.get("_brain_due") == true:
 		prompt += "\n\n" + MEMORY.BRAIN_INSTRUCTION
 		# Real off-screen ponies for ELSEWHERE (town_talk.gd, thread report 2026-11-03); "" costs nothing.
 		var town: String = story.town_note(host.get_tree(), _present(id)) if host.is_inside_tree() else ""
@@ -260,6 +274,19 @@ static func persona_text(text: String) -> String:
 ## player's body stay the same, so it is the shared prefix a provider cache can reuse. Each rule is
 ## stated once here (the reply protocol, format rules, tag rules and relationship help used to
 ## repeat each other in three places).
+## The stock solo header directs the model to use ordinary action tags
+## and forbids structured output. Only swap that protocol on opted-in
+## turns. Keep the character, player, memory and relationship boundaries.
+func _program_base()->String:
+	var base:String=host._system_base.strip_edges()
+	base=base.replace("or described actions; never JSON. [silence] alone is comfortable silence (do not narrate your silence), never a dodge of a direct question you can answer.","or described actions in the spoken part.")
+	return base
+
+
+func _program_head()->String:
+	return _program_base()+LLM.HEAD_END+"\n\nSpoken words and the program are separate. Only the program can act. Do not put tags in speech. Respond to the current speaker. Never invent acceptance, access or consent. Either friend can refuse or withdraw. An agreement is no proof of completion. Use the live reply format below.\n"+_anon_pony_line().trim_prefix("- ")
+
+
 func solo_head() -> String:
 	return "%s%s\n\n%s\n%s\n%s\n\n%s\n%s\n\n%s" % [host._system_base.strip_edges(), LLM.HEAD_END, SOLO_FORMAT, FACE_TAGS.PROMPT, BOND_PROMPT.head(IMPRESSIONS.PROMPT), BOND_PROMPT.actions(SOLO_ACTIONS), BOND_PROMPT.rules(RELATIONSHIP_RULES), _anon_pony_line().trim_prefix("- ")]
 
@@ -279,12 +306,12 @@ const SOLO_ACTIONS := """ACTION TAGS: use at most one movement or posture tag pl
 - [step: DIRECTION] take a few steps: forward, back, left, right, away (from the player) or aside (out of someone's way, e.g. a doorway); [step: back, 2] for 1-6 metres
 - [stay: SECONDS] stay put for 0.5-600 seconds ([stay] = 30); never instead of a story route
 - [cancel] stop; [resume_routine] back to your day; [go_home] head home to rest a while (say goodbye first)
-- [sit], [stand], [lie_down]; [sit_on_seat] sit on the nearest free bench or seat; [wake_up] wake, or get out of a bed or off a couch
+- [sit], [stand], [lie_down]; [sit_on_seat] sit on the nearest free bench or seat ([sit_on_seat: sideways], edge for forelegs over the front, table for your chin on it, or upright; also changes how you sit there); [wake_up] wake, or get out of a bed or off a couch
 - [go_to_bed] walk to your own bed, climb in and lie down (asleep at night) until [wake_up]; [go_to_bed: here] uses the bed in the house where Anon is. If he is lying in a bed, [cuddle] joins him
 - [call_pony: PONY_ID] ask a nearby pony who can hear you to come; [send_pony: PONY_ID, TARGET] ask her to go to a nearby pony or the player. No remote summons, and asking is not arrival
 - [relationship_offer: KIND, ACTIVITY] make an eligible offer to Anon; ACTIVITY is walk/meal/visit/orchard/fishing, or place plus a LOCATION ([relationship_offer: KIND, place, LOCATION])
 - [relationship_answer: OFFER_ID, yes] or no: answer ONLY an existing invitation from Anon
-- [agreed: KIND] Anon just asked you for a step in his own words (be my marefriend, go out with me, marry me, move in...) and you say yes, or he just said yes to your own offer. KIND is dating/date/outing/move_in/engagement/marriage, only from your eligible offers. Without it nothing changes
+- [agreed: KIND] accept the matching pending offer from Anon in this reply only. When the meaning is unclear, ask in your own words and wait. A warm moment need not change anything
 - [request_space] withdraw physical permission for three minutes; say you want space
 - [buck_player] kick Anon back with your hind legs as your line ends. Only for real, lasting anger at unwelcome contact, never boops or petting you secretly enjoy
 - [cuddle] walk over and rest with Anon where he lies (bed, couch, supported grass, blanket), only if you want to
@@ -516,19 +543,56 @@ static func _share_group_facts(parts: Array[String], memories: Array[Dictionary]
 	return 0
 
 
+## Compress only byte-identical, owner-generated knowledge. Participants
+## with different encounters, names or familiarity keep distinct lines.
+## Never substitute text inside a persona, journal, letter or observation.
+static func _knowledge_for(parts:Array[String],known:Dictionary,id:String,statement:String)->void:
+	var line:="Participant %s's player knowledge: %s"%[id,statement]
+	if statement.length()<96:
+		parts.append(line)
+		return
+	if not known.has(statement):
+		known[statement]={"index":parts.size(),"ids":PackedStringArray([id])}
+		parts.append(line)
+		return
+	var entry:Dictionary=known[statement]
+	entry.ids.append(id)
+	parts[entry.index]="Player knowledge for %s only. Each independently knows the following.\n%s"%[", ".join(entry.ids),statement]
+
+
+## A permission list is shared only if every listed operation matches.
+## Targets, places, observers and validation remain per participant.
+static func _speaker_actions(lists:Dictionary,allowed:Array)->String:
+	var text:=", ".join(allowed)
+	if text.length()<120:return text
+	if lists.has(text):return lists[text]
+	var key:="List "+str(lists.size()+1)
+	lists[text]=key
+	return key+" = "+text
+
+
 func _player_group_prompt(scale := 1.0) -> String:
 	# Fixed rules first (shared rules, expression and feeling tags), the output protocol stays last.
 	# The shared rules and tag rules are the cacheable head (LLM.HEAD_END after each); the rest changes per call.
 	var parts: Array[String] = [host._system_base + LLM.HEAD_END, FACE_TAGS.PROMPT + "\n" + BOND_PROMPT.head(IMPRESSIONS.PROMPT, true) + " Each line may carry its own feeling tags. Only its speaker supplies that private reaction." + LLM.HEAD_END, host.feedback.prompt(host.group.members)]
+	var programs:Variant=host.get("companion_brain")
+	var writing:bool=programs!=null and programs.has_method("group_program") and programs.group_program()
+	if writing:
+		parts[0]=_program_base()+LLM.HEAD_END
+		parts[1]=FACE_TAGS.PROMPT+LLM.HEAD_END
 	var memories: Array[Dictionary] = []
+	var known:={}
 	var shared_capabilities: Array = []
+	var action_lists:={}
 	parts.append(("Player body facts (shared observation, not shared personal knowledge):\n" + _anon_pony_line() + "\n" + _anon_outfit_line()).strip_edges())
 	for id in host.group.members:
 		var facts: Array = []
 		memories.append({"id": id, "index": parts.size(), "facts": facts})
 		parts.append(_durable_context(id,host.group.members,scale,facts))
 		if is_instance_valid(host.world_context) and is_instance_valid(host.world_context.player_bonds) and host.world_context.player_bonds.has_method("knowledge_line"):
-			parts.append("Participant %s's player knowledge: %s" % [id, host.world_context.player_bonds.knowledge_line(id)])
+			var knowledge:String=host.world_context.player_bonds.knowledge_line(id)
+			if _story()!=null:_knowledge_for(parts,known,id,knowledge)
+			else:parts.append("Participant %s's player knowledge: %s"%[id,knowledge])
 		var node: Node3D = host.characters[id].node
 		var observation: Dictionary = host.awareness.sample(id, node, host.characters, host.player_head, host._now(), host._earshot(id), true).duplicate(true)
 		observation["your_current_clothing"] = preload("res://world/characters/accessories/pony_wardrobe.gd").situation_line(node)
@@ -545,13 +609,15 @@ func _player_group_prompt(scale := 1.0) -> String:
 		var notes := _prompt_notes(id)
 		if not notes.is_empty(): observation["your_letters_and_meetings"] = notes
 		if node.has_meta("social_group"): observation["walking_company_intention"] = node.get_meta("social_group")
-		var context: Dictionary = host.actions.context(id, host._action_targets(id))
+		var context: Dictionary = {"capabilities":[]} if writing else host.actions.context(id, host._action_targets(id))
 		for capability: String in context.capabilities:
 			if capability not in shared_capabilities: shared_capabilities.append(capability)
 		var pending_purpose: String = host._generated_intent_frame(id)
 		if pending_purpose != "": parts.append("Participant %s only: %s" % [id, pending_purpose])
 		var frame := _encounter_frame(id)
 		if frame != "": parts.append("Participant %s's current encounter (for %s's lines only):\n%s" % [id, id, frame])
+		var story_state := _figment_frame(id)
+		if story_state != "": parts.append("Participant %s only:\n%s" % [id, story_state])
 		var seen: String = JSON.stringify(observation)
 		if _story() != null:
 			var described := Array(host.awareness.describe(observation, str(host.config.get_value("player_name", "Anon")), host._now()))
@@ -561,8 +627,13 @@ func _player_group_prompt(scale := 1.0) -> String:
 			if observation.has("your_letters_and_meetings"): described.append("- " + str(observation.your_letters_and_meetings))
 			seen = "\n" + "\n".join(described)
 		seen = _clip_lines(seen, maxi(600, int(5000 * scale)))
+		if writing:
+			parts.append("Participant %s (%s)\n%s\nObservations for this speaker only\n%s" % [id,host.characters[id].profile.get("name",id),persona_text(str(host.characters[id].prompt)),seen])
+			continue
 		var places: int = maxi(3, int(10 * scale))
-		parts.append("Participant %s (%s):\n%s\nCurrent observations for this participant only: %s\nPonies this speaker may ask to come or go (PONY_ID): %s\nAllowed action types for %s only: %s\nTARGETS for %s: %s\n%s's %s" % [id, host.characters[id].profile.get("name", id), persona_text(str(host.characters[id].prompt)), seen, ", ".join(context.get("callable_ponies", [])), id, ", ".join(BOND_PROMPT.listed(context.capabilities)), id, ", ".join(context.targets.keys()), id, _location_block(id, context, places, places)])
+		var permissions:Array=BOND_PROMPT.listed(context.capabilities)
+		var allowed:=_speaker_actions(action_lists,permissions) if _story()!=null else ", ".join(permissions)
+		parts.append("Participant %s (%s):\n%s\nCurrent observations for this participant only: %s\nPonies this speaker may ask to come or go (PONY_ID): %s\nAllowed action types for %s only: %s\nTARGETS for %s: %s\n%s's %s" % [id, host.characters[id].profile.get("name", id), persona_text(str(host.characters[id].prompt)), seen, ", ".join(context.get("callable_ponies", [])), id, allowed, id, ", ".join(context.targets.keys()), id, _location_block(id, context, places, places)])
 	_group_saved_bytes = _share_group_facts(parts, memories)
 	# Only the explanations of tags some participant has; never a single-speaker reply format here.
 	var commands: PackedStringArray = []
@@ -577,6 +648,12 @@ func _player_group_prompt(scale := 1.0) -> String:
 		parts.append(MEMORY.FEEL_INSTRUCTION)
 	else:
 		parts.append("Only this completed conversation history was heard by EVERY participant: " + heard_transcript(host.group.shared_heard(host.characters)))
+	if writing:
+		parts.append("""Group exchange protocol
+Write one line per spoken beat in this form
+speaker_id: spoken words
+An optional [to: participant_id] addresses another participant. Each speaker knows only their own observations and the shared conversation. Keep their voices distinct. Anyone may stay silent. Never speak for the player or claim work is already done. Only a separate numbered program can act. Use the program format below after all the spoken lines.""")
+		return "\n\n".join(parts)
 	parts.append("""Group exchange protocol overrides all earlier output-format instructions. You voice several ordinary ponies, not a staged performance. Each speaker knows only her own observations, public knowledge, the commonly heard history and the lines before hers; public background reveals no private thoughts or conversations. Each speaker keeps her own voice and dialect: one pony's accent or dropped endings stay in her own lines. Never invent a player response, completed action, object, shared secret or offscreen event. Nobody has to speak; no recurring pet names or theatrical name-addressing.
 REPLY FORMAT (plain text, never JSON): one line per spoken beat, written as
 speaker_id: spoken words [tags]
@@ -598,6 +675,7 @@ func _ambient_prompt(scale := 1.0) -> String:
 	var offered: Array = AMBIENT_ACTIONS + (AMBIENT_WALK_ACTIONS if walking else [])
 	var parts: Array[String] = [host._system_base + LLM.HEAD_END, FACE_TAGS.PROMPT + LLM.HEAD_END, host.feedback.prompt(host.group.members)]
 	var memories: Array[Dictionary] = []
+	var known:={}
 	parts.append(("Player body facts (shared observation, not shared personal knowledge):\n" + _anon_pony_line() + "\n" + _anon_outfit_line()).strip_edges())
 	var shared: Array = []
 	for id in members:
@@ -605,7 +683,9 @@ func _ambient_prompt(scale := 1.0) -> String:
 		memories.append({"id": id, "index": parts.size(), "facts": facts})
 		parts.append(_durable_context(id, members, scale, facts))
 		if is_instance_valid(host.world_context) and is_instance_valid(host.world_context.player_bonds) and host.world_context.player_bonds.has_method("knowledge_line"):
-			parts.append("Participant %s's player knowledge: %s" % [id, host.world_context.player_bonds.knowledge_line(id)])
+			var knowledge:String=host.world_context.player_bonds.knowledge_line(id)
+			if _story()!=null:_knowledge_for(parts,known,id,knowledge)
+			else:parts.append("Participant %s's player knowledge: %s"%[id,knowledge])
 		var node: Node3D = host.characters[id].node
 		var observation: Dictionary = host.awareness.sample(id, node, host.characters, host.player_head, host._now(), host._earshot(id), true).duplicate(true)
 		observation["your_current_clothing"] = preload("res://world/characters/accessories/pony_wardrobe.gd").situation_line(node)
@@ -625,6 +705,8 @@ func _ambient_prompt(scale := 1.0) -> String:
 		if pending_purpose != "": parts.append("Participant %s only: %s" % [id, pending_purpose])
 		var frame := _encounter_frame(id)
 		if frame != "": parts.append("Participant %s's current encounter (for %s's lines only):\n%s" % [id, id, frame])
+		var story_state := _figment_frame(id)
+		if story_state != "": parts.append("Participant %s only:\n%s" % [id, story_state])
 		var seen: String = JSON.stringify(observation)
 		if _story() != null:
 			var described := Array(host.awareness.describe(observation, str(host.config.get_value("player_name", "Anon")), host._now()))

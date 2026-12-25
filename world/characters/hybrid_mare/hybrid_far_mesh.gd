@@ -94,20 +94,38 @@ static func _stamp() -> String:
 static func _disk_path(id: String, part: String) -> String:
 	return DISK_DIR.path_join("%s_%s_%s.res" % [id.sha256_text().substr(0, 20), _stamp(), part])
 
+## Identity id -> its files on a loader thread. Read in place, the three files (up to a second on a busy
+## disk in the players' hitch logs) stopped the frame that first saw her far away.
+static var _disk_loading: Dictionary = {}
+## The dummy renderer's mesh list is not thread safe (pony_population.gd _spawn): headless reads in place.
+static var _disk_threads := DisplayServer.get_name() != "headless"
+
 ## Loads a saved far mesh into the session caches; false when there is none (remembered, so a miss
-## costs one file check per identity per session). Paced like the builds (one per frame).
+## costs one file check per identity per session) and while a loader thread still reads it
+## (`_disk_loading`: request() must not gather then). Taken over at the pace of the builds, one per frame.
 static func _load_disk(id: String) -> bool:
 	if not _disk_on or _disk_missing.has(id): return false
-	var path := _disk_path(id, "far")
-	if not FileAccess.file_exists(path):
-		_disk_missing[id] = true
-		return false
+	if not _disk_loading.has(id):
+		var path := _disk_path(id, "far")
+		if not FileAccess.file_exists(path):
+			_disk_missing[id] = true
+			return false
+		var paths := [path, _disk_path(id, "shadow"), _disk_path(id, "eyes")]
+		if not FileAccess.file_exists(paths[2]): paths[2] = ""
+		_disk_loading[id] = paths
+		if _disk_threads:
+			for part: String in paths:
+				if not part.is_empty(): ResourceLoader.load_threaded_request(part, "ArrayMesh", false, ResourceLoader.CACHE_MODE_IGNORE)
+			return false
+	var files: Array = _disk_loading[id]
+	for part: String in files:
+		if _disk_threads and not part.is_empty() and ResourceLoader.load_threaded_get_status(part) == ResourceLoader.THREAD_LOAD_IN_PROGRESS: return false
 	if not _take_step(): return false
 	preload("res://world/debug/hitch_monitor.gd").mark("far mesh disk " + id)
-	var far := ResourceLoader.load(path, "ArrayMesh", ResourceLoader.CACHE_MODE_IGNORE) as ArrayMesh
-	var shadow := ResourceLoader.load(_disk_path(id, "shadow"), "ArrayMesh", ResourceLoader.CACHE_MODE_IGNORE) as ArrayMesh
-	var eyes_path := _disk_path(id, "eyes")
-	var eyes: ArrayMesh = ResourceLoader.load(eyes_path, "ArrayMesh", ResourceLoader.CACHE_MODE_IGNORE) as ArrayMesh if FileAccess.file_exists(eyes_path) else null
+	_disk_loading.erase(id)
+	var far := _loaded(files[0])
+	var shadow := _loaded(files[1])
+	var eyes := _loaded(files[2])
 	if far == null or shadow == null:
 		_disk_missing[id] = true
 		return false
@@ -115,6 +133,12 @@ static func _load_disk(id: String) -> bool:
 	shadow_cache[id] = shadow
 	eyes_cache[id] = eyes
 	return true
+
+static func _loaded(path: String) -> ArrayMesh:
+	if path.is_empty(): return null
+	if not _disk_threads: return ResourceLoader.load(path, "ArrayMesh", ResourceLoader.CACHE_MODE_IGNORE) as ArrayMesh
+	if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE: return null
+	return ResourceLoader.load_threaded_get(path) as ArrayMesh
 
 ## The three meshes of a finished build into the session caches, and onto disk. Saved on the main
 ## thread: saving reads the surfaces back from the RenderingServer, which a worker may not do safely
@@ -135,6 +159,10 @@ static func discard_pending() -> void:
 	for pending: Dictionary in _pending.values():
 		WorkerThreadPool.wait_for_task_completion(pending.task)
 	_pending.clear()
+	if _disk_threads:
+		for id: String in _disk_loading.keys():
+			for part: String in _disk_loading[id]: _loaded(part)
+	_disk_loading.clear()
 
 
 ## The shadows-only proxy for `pony`'s identity: the far mesh's surfaces merged into one (two
@@ -158,6 +186,7 @@ static func request(pony: Node) -> ArrayMesh:
 	var id := _id(pony)
 	if cache.has(id) or _load_disk(id):
 		return cache[id]
+	if _disk_loading.has(id): return null
 	if _pending.has(id):
 		var pending: Dictionary = _pending[id]
 		if WorkerThreadPool.is_task_completed(pending.task) and _take_step():
@@ -192,6 +221,8 @@ static func harvest() -> int:
 		_pending.erase(id)
 		preload("res://world/debug/hitch_monitor.gd").mark("far mesh assemble " + id)
 		_remember(id, pending.job)
+	for id: String in _disk_loading.keys():
+		if not _load_disk(id) and _disk_loading.has(id): left += 1
 	return left
 
 

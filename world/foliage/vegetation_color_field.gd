@@ -163,11 +163,19 @@ static func _fingerprint(revision: String) -> String:
 	var keys:=["vegetation-color-v2",revision]
 	for path in ["res://world/foliage/terrain_surface_color.gd",
 			"res://world/terrain/gaea_material.gd","res://world/terrain/grass_palette.json",WorldTerrain.TEXTURES,
-			"res://world/world_layout.json","res://world/terrain/gaea/materials.f32","res://world/terrain/gaea/surfaces.res",
+			"res://world/terrain/gaea/materials.f32","res://world/terrain/gaea/surfaces.res",
 			"res://world/terrain/streams/index.json", "res://world/biomes/authored/surface_index.json"]:
 		keys.append(FileAccess.get_md5(path) if FileAccess.file_exists(path) else "missing")
+	keys.append(_grass_home())
 	keys.append("gaea-off" if "--gaea-materials-off" in preload("res://world/dev_tools.gd").user_args() else "gaea-on")
 	return str(keys).sha256_text()
+
+## All that the colours take from the world's layout: the extent of the grass palette's own region
+## (gaea_material.load_grass_palette). With the whole layout file in the fingerprint, a moved spawn
+## point threw the baked map away, and the game painted the continent again while it was played.
+static func _grass_home() -> String:
+	var palette: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://world/terrain/grass_palette.json"))
+	return str(WorldLayout.footprint(WorldLayout.region(str(palette.region)))) if palette is Dictionary and palette.has("region") else "missing"
 
 func invalidate(changed: Array) -> void:
 	# Streaming re-applies the published controls after bind accepted the baked map.
@@ -192,7 +200,7 @@ func _flush_dirty() -> void:
 	if not pending.is_empty(): set_process(true)
 
 func _process(delta: float) -> void:
-	var profiling := preload("res://tools/crowd_cpu_profile.gd")
+	var profiling := preload("res://world/performance/cpu_profile.gd")
 	if not profiling.enabled:
 		_profiled_process(delta)
 		return

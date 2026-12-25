@@ -117,4 +117,9 @@ func situation_line() -> String:
 		return ""
 	var where := location_id.replace("_", " ")
 	var painted := layers != null and not layers.hot_spot(location_id).is_empty()
+	# These lead to the city in the sky, once it is there.
+	var aloft: String = preload("res://world/cloudsdale/sky_day.gd").stage(location_id)
+	if aloft != "":
+		where = aloft
+		painted = true
 	return "- What you plan to do: %s (%s%s). This is only a plan, so it doesn't mean you got there or did it." % [activity, where, "" if painted else ", though that place is not on the map yet"]

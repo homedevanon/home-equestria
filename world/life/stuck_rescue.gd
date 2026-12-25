@@ -4,24 +4,22 @@ extends Node
 const DAY_HOURS := 24.0
 const MOVED_SQUARED := 1.25*1.25
 const PLACEMENT := preload("res://world/navigation/roster_placement.gd")
-const HOUSE := preload("res://world/buildings/house_interior.gd")
 const VIEW := preload("res://world/player_view.gd")
-## No progress toward a goal (tester 2026-10-20: Purple Smart wedged between her bed's foot and the
-## loft rail, unable to route out or follow him). House travel's short swept departure needs
-## full-radius standing room within 0.8 m and gives up after 15 s, its retry starts from the same
-## spot, and the day rule above waits a whole day and then puts her beside her bed, the same aisle.
-## So: a pony trying to reach a goal at least GOAL_FAR away that has not moved PROGRESS metres in
-## STALL_SECONDS, while the player cannot see her, is set down on the nearest point that still has
-## a route (a room walk point or the door inside a house; the next point of her certified route
-## outdoors). Her command, owner and goal stay; only where she stands changes.
+## The ordinary route watchdog never touches a transform. After a pause
+## with no progress it asks the current navigator for a short detour.
+## The under-bridge and full-day emergency recoveries are separate.
 const STALL_SECONDS := 12.0
+# A persistent refusal from the path follower is stronger evidence
+# than general inactivity. Give the motor one earlier attempt to walk
+# around an obstruction. Do not shorten the retry or failure windows.
+const EARLY_RELEASE := 2.4
 const PROGRESS := 1.0
 const GOAL_FAR := 2.0
 const RETRY_SECONDS := 30.0
 const SEEN_DISTANCE := 45.0
 ## How far above her a bridge deck counts as the one she fell under.
 const DECK_REACH := 6.0
-const WALK_POINT_KEYS := ["ground_walk_points", "loft_walk_points", "upper_walk_points"]
+var _review:bool="--review-day" in OS.get_cmdline_user_args()
 var population: Node
 var clock: Node
 var _records := {}
@@ -34,11 +32,20 @@ var _clock := 0.0
 func setup(people: Node) -> void:
 	population = people; clock = get_node("/root/TimeOfDay")
 
+## Hours the clock may move between two checks of one pony (at the fastest day, 15 real minutes, a check every 20 s
+## or so is half an hour); more is a night slept or a wait, which does not count toward her day (Horseville overhaul,
+## 2026-11-24 log: Anon slept 23.9 h through a school day, and the whole class and seven others were sent home
+## "after a full day stuck", from their desks).
+const SKIPPED_HOURS := 3.0
+
 func stationary(id: String, actor_id: int, at: Vector3, hour: float, exempt := false) -> bool:
 	var previous: Dictionary = _records.get(id,{})
 	if exempt or previous.is_empty() or previous.actor!=actor_id or hour<float(previous.hour) or at.distance_squared_to(previous.at)>MOVED_SQUARED:
-		_records[id] = {"actor":actor_id,"at":at,"hour":hour}
+		_records[id] = {"actor":actor_id,"at":at,"hour":hour,"seen":hour}
 		return false
+	var seen := float(previous.get("seen", previous.hour))
+	if hour - seen > SKIPPED_HOURS: previous.hour = float(previous.hour) + hour - seen
+	previous.seen = hour
 	return hour-float(previous.hour)>=DAY_HOURS
 
 func _physics_process(delta: float) -> void:
@@ -58,6 +65,8 @@ func _physics_process(delta: float) -> void:
 	var actor: CharacterBody3D = population.live[id].get("actor") as CharacterBody3D
 	if not is_instance_valid(actor): _records.erase(id); return
 	var exempt: bool = actor.get("_held")==true or actor.get("motion_paused")==true or actor.has_meta("seated")
+	var nav:=actor.get_node_or_null("Navigator")
+	if nav!=null and (not str(nav.get("reserved_by")).is_empty() or not str(nav.get("command_owner")).is_empty()):exempt=true
 	var hour: float = float(clock.day)*24.0+float(clock.hours)
 	if not stationary(id,actor.get_instance_id(),actor.global_position,hour,exempt): return
 	var home: Node3D = population.home_house(id)
@@ -126,9 +135,12 @@ func _check_stall(id: String) -> void:
 	var goal := _goal(nav) if nav != null and "profile" in actor and _trying(actor, nav) else Vector3.INF
 	var at := actor.global_position
 	var row: Dictionary = _stalls.get(id, {})
-	var far := goal.is_finite() and (Vector2(at.x - goal.x, at.z - goal.z).length() > GOAL_FAR or absf(at.y - goal.y) > 1.2)
+	var braking:bool=goal.is_finite() and nav.get("_native_wait")=="no_safe_arc" and actor.get("actual_speed")!=null and actor.actual_speed<.12
+	var reach:=.9 if braking else GOAL_FAR
+	var far := goal.is_finite() and (Vector2(at.x - goal.x, at.z - goal.z).length() > reach or absf(at.y - goal.y) > 1.2)
 	if row.is_empty() or int(row.actor) != actor.get_instance_id() or at.distance_to(row.at) >= PROGRESS:
-		_stalls[id] = {"actor": actor.get_instance_id(), "at": at, "since": _clock, "still": _clock, "retry": float(row.get("retry", 0.0))}
+		_stalls[id] = {"actor":actor.get_instance_id(),"at":at,"since":_clock,"still":_clock,"goal":goal,
+			"owner":str(nav.command_owner) if nav!=null else "","tries":0,"route":-1,"progress":0.}
 		return
 	# Under a bridge a pony may well have given up or dozed off by now, so this asks for neither
 	# a goal nor that she is awake.
@@ -143,16 +155,52 @@ func _check_stall(id: String) -> void:
 			print("[pony] %s was trapped under a bridge; set back on its deck at %s" % [actor.name, deck.round()])
 			return
 		row.deck_retry = _clock + RETRY_SECONDS
+	if not far or not braking:row.erase("arc_since")
 	if not far:
-		row.since = _clock
+		row.since=_clock
 		return
-	if _clock - float(row.since) < STALL_SECONDS or _clock < float(row.retry) or not _unseen(actor, at): return
-	row.retry = _clock + RETRY_SECONDS
-	var spot := _reachable_spot(actor, nav, goal)
-	if not spot.is_finite(): return
-	_set_down(actor, nav, spot)
-	row.at = spot; row.since = _clock
-	print("[pony] %s made no progress for %.0f s out of sight; set down on a route point at %s" % [actor.name, STALL_SECONDS, spot.round()])
+	if not nav.has_method("avoid_obstruction"):return
+	if row.owner!=nav.command_owner or (row.goal.is_finite() and row.goal.distance_to(goal)>1.4):
+		row.tries=0
+		row.erase("arc_since")
+		row.since=_clock
+		row.owner=nav.command_owner
+		row.goal=goal
+		return
+	if not row.goal.is_finite():row.goal=goal
+	# Follow progress along a corridor, including legs that lead away
+	# from the goal. Changing corridors alone buys no time.
+	if nav._native_active and nav._detour==null:
+		if row.route!=nav._native_route:
+			row.route=nav._native_route
+			row.progress=nav._native_progress
+		elif nav._native_progress>float(row.progress)+.36:
+			row.progress=nav._native_progress
+			row.since=_clock
+			row.erase("arc_since")
+	if braking and not row.has("arc_since"):row.arc_since=_clock
+	var blocked:bool=braking and row.tries==0 and _clock-float(row.arc_since)>=EARLY_RELEASE
+	if not blocked and _clock-float(row.since)<(STALL_SECONDS if row.tries==0 else 7.):return
+	var last_reason:String=nav.reason
+	var wait:String=nav._native_wait
+	var remaining:int=maxi(0,nav.path.size()-int(nav._waypoint))
+	var step:int=row.tries
+	if not nav.avoid_obstruction(goal,step):return
+	# A failure callback can transfer ownership or release the actor.
+	row.tries=step+1
+	row.erase("arc_since")
+	row.since=_clock
+	if _review and is_instance_valid(actor) and is_instance_valid(nav):
+		var other:Node
+		for i in actor.get_slide_collision_count():
+			var hit:=actor.get_slide_collision(i)
+			if absf(hit.get_normal().y)>.75:continue
+			other=hit.get_collider() as Node
+			break
+		var culprit:=""
+		if is_instance_valid(other) and other.is_inside_tree():culprit=String(other.get_path()).right(88)
+		var aim:Vector3=nav._detour.point if nav._detour!=null else Vector3.INF
+		print("STALL ",id," owner ",row.owner," try ",step," at ",at," to ",goal," via ",aim," remaining ",remaining," state ",last_reason," wait ",wait," shape ",culprit," tier ",actor.sim_tier)
 
 ## Nopony else's to place: not held, seated, flying or thrown.
 func _placeable(actor: CharacterBody3D) -> bool:
@@ -189,7 +237,7 @@ func _on_bridge(node: Variant) -> bool:
 		node = (node as Node).get_parent()
 	return false
 
-## Trying to get somewhere on her own legs: a route, a follow, or a route that just failed.
+## Trying to get somewhere on her own legs: a route, a follow, or a live detour.
 ## Waiting at a door, for a pony to step aside or for ground support is progress of its own.
 func _trying(actor: CharacterBody3D, nav: Node) -> bool:
 	if not _placeable(actor) or actor.get("sleeping") == true: return false
@@ -197,8 +245,7 @@ func _trying(actor: CharacterBody3D, nav: Node) -> bool:
 	# A story scene places her itself (placement_recovery.gd leaves reserved ponies alone too).
 	if str(nav.get("reserved_by")) != "": return false
 	if bool(nav.house_travel.waiting_for_ticket) or str(nav.reason).begins_with("Waiting") or str(nav.reason) == "Opening house door": return false
-	if bool(nav.get("_has_target")) or is_instance_valid(nav.get("_follow_target")): return true
-	return nav.state in [nav.State.UNREACHABLE, nav.State.BLOCKED]
+	return bool(nav.get("_has_target")) or is_instance_valid(nav.get("_follow_target"))
 
 func _goal(nav: Node) -> Vector3:
 	var live: Vector3 = nav.get("_live_goal")
@@ -218,43 +265,7 @@ func _unseen(actor: CharacterBody3D, at: Vector3) -> bool:
 	var ray := PhysicsRayQueryParameters3D.create(eye, chest, 1, [actor.get_rid()])
 	return not actor.get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
-## The nearest standable point, other than where she is, from which her goal (or, for a goal
-## outside, the house's door) has a route; also out of sight. INF when there is none.
-func _reachable_spot(actor: CharacterBody3D, nav: Node, goal: Vector3) -> Vector3:
-	var at := actor.global_position
-	var space := actor.get_world_3d().direct_space_state
-	var exclude: Array[RID] = [actor.get_rid()]
-	var home := HOUSE.at(get_tree(), at)
-	if home != null:
-		var toward: Vector3 = goal if HOUSE.at(get_tree(), goal) == home else home.inside()
-		var candidates: Array[Vector3] = [home.inside()]
-		var furniture: Variant = home.get("furniture")
-		if is_instance_valid(furniture) and furniture is Node:
-			for key: String in WALK_POINT_KEYS:
-				if not (furniture as Node).has_meta(key): continue
-				for point: Variant in (furniture as Node).get_meta(key):
-					if point is Vector3: candidates.append(home.to_global(point))
-		candidates.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.distance_squared_to(at) < b.distance_squared_to(at))
-		for candidate: Vector3 in candidates:
-			if candidate.distance_to(at) < .3 or not _routes_on(home, actor, candidate, toward): continue
-			var spot := PLACEMENT.support(space, candidate, actor.profile, home, exclude)
-			if spot.is_finite() and _unseen(actor, spot): return spot
-		return Vector3.INF
-	# Outdoors only her own certified route counts as reachable ground.
-	var path: PackedVector3Array = nav.get("path")
-	for i in range(clampi(int(nav.get("_waypoint")), 0, path.size()), path.size()):
-		if path[i].distance_to(at) < PROGRESS: continue
-		var spot := PLACEMENT.support(space, path[i], actor.profile, null, exclude)
-		if spot.is_finite() and _unseen(actor, spot): return spot
-	return Vector3.INF
-
-static func _routes_on(home: Node3D, actor: CharacterBody3D, from: Vector3, to: Vector3) -> bool:
-	if from.distance_to(to) < .5: return true
-	var next: Vector3 = home.local_waypoint_for(actor, from, to) if home.has_method("local_waypoint_for") else home.local_waypoint(from, to)
-	return next.distance_to(from) > .05
-
-## Same heading, new spot; the navigator plans again from there (house travel restarts its
-## passage from the room she is now in). Owner, command and goal are untouched.
+## Emergency only, for a body physically underneath the deck.
 func _set_down(actor: CharacterBody3D, nav: Node, spot: Vector3) -> void:
 	nav.house_travel.clear(actor)
 	actor.reset_motion(Transform3D(actor.global_basis, spot))

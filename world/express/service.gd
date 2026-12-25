@@ -2,6 +2,7 @@ extends Node3D
 ## The two consists, stops and both external approaches share a clock.
 ## Car frames come first in each locomotion tick. Terrain, sky and room
 ## streaming keep their normal anchors, including a tracked XR camera.
+const TUNNEL := preload("res://world/express/tunnel_cover.gd")
 const GRADE := preload("res://world/express/easement.gd")
 const DIAGRAM := preload("res://world/express/diagram.gd")
 const WORK := preload("res://world/express/timetable.gd")
@@ -14,6 +15,8 @@ const CLOUD := preload("res://world/express/plume.gd")
 const BOARD := preload("res://world/express/departures.gd")
 const KIT := preload("res://world/express/workshop.gd")
 const VIEW := preload("res://world/player_view.gd")
+const SUNDROP := preload("res://world/vehicles/sundrop/line.gd")
+var airship:SUNDROP
 const ACTIONS := preload("res://world/express/passage.gd")
 var game:Node
 var tracked:=false
@@ -46,6 +49,8 @@ var booted:=false
 var checkpoint:=preload("res://world/express/checkpoint.gd").new()
 const TICKET:=preload("res://world/express/seat_ticket.gd")
 var seat_ticket:TICKET
+const HALT:=preload("res://world/express/halt.gd")
+var halt:HALT
 const RAIL_SOUND:=preload("res://world/express/acoustics.gd")
 var sound:RAIL_SOUND
 
@@ -73,6 +78,7 @@ func setup(owner_game:Node,town:Node,terrain:Node3D) -> void:
 	track=WAY.new(self)
 	works=(load(WAY.PATH+"engineering.scn") as PackedScene).instantiate()
 	add_child(works)
+	add_child((load(WAY.PATH+"headwalls.scn") as PackedScene).instantiate())
 	stops.attach(self,town,district)
 	for key in ["linden","palisade"]:signals.append(CROSS.new(works,key))
 	var kits:=TRAIN.stock()
@@ -89,8 +95,19 @@ func setup(owner_game:Node,town:Node,terrain:Node3D) -> void:
 		plume.setup(kits.links)
 	sound=RAIL_SOUND.new()
 	sound.setup(self)
+	if is_instance_valid(district):
+		airship=SUNDROP.new()
+		add_child(airship)
+		if not airship.setup(self,district):
+			airship.queue_free()
+			airship=null
+	TUNNEL.install(diagrams)
+	halt=HALT.new()
+	halt.open(self)
+	stops.panels.append(halt)
 	initialized=true
 	add_to_group("express_service")
+	add_to_group("public_transport")
 	refresh(view.global_position,true,.0)
 
 func _process(dt:float) -> void:
@@ -113,17 +130,24 @@ func _tick(dt:float) -> void:
 	var lens:=VIEW.camera(self)
 	var eye:=rider.camera.global_position if not is_instance_valid(lens) else lens.global_position
 	if not eye.is_finite():return
+	if is_instance_valid(airship):airship.tick(dt,eye)
 	var local:=rider.feet()
 	var fast:=rider.train>=0
 	var blocked:=false
 	if fast or trains[0].close or trains[1].close:
 		rider.hitch(trains)
 		fast=rider.train>=0
-		if sheet.seconds<.0 and sheet.seconds>=WORK.READY-.55:
+		if sheet.standing!=0 or (sheet.seconds<.0 and sheet.seconds>=WORK.READY-.55):
 			for train in trains:blocked=blocked or train.in_door(local)
 	var peak:=maxf(trains[0].speed,trains[1].speed)/maxf(.001,sheet.pace)
 	var prior:=sheet.seconds
+	var stood:=sheet.standing
+	var waited:=sheet.waited
 	sheet.step(minf(.237,dt),peak,blocked,fast)
+	if sheet.standing!=0 and stood==0:effect(halt.unit(sheet.standing>0),"arrive")
+	elif stood!=0 and waited<WORK.STAY-2.2 and sheet.waited>=WORK.STAY-2.2:
+		ring(halt.unit(stood>0))
+		effect(halt.unit(stood>0),"closing")
 	if sheet.changed or (prior<WORK.SHUT and sheet.seconds>=WORK.SHUT):
 		for i in 2:
 			if not sheet.changed: ring(i)
@@ -153,7 +177,8 @@ func refresh(eye:Vector3,jump:bool,dt:float) -> void:
 	for i in 2:
 		var train:=trains[i]
 		train.assign(diagrams[(i+int(first))%2])
-		train.seek(sheet.seconds,sheet.pace,desired,eye,tier,rider.train==i,jump)
+		var gap:=sheet.halt_gap() if sheet.halted(train.road.up) else desired
+		train.seek(sheet.seconds,sheet.pace,gap,eye,tier,rider.train==i,jump)
 		if not train.active:
 			if steam[i].visible:steam[i].clear()
 			sound.far(train)
@@ -171,6 +196,28 @@ func refresh(eye:Vector3,jump:bool,dt:float) -> void:
 		var train:=trains[0 if up==trains[0].road.up else 1]
 		if guard.tick(train.road,train.chain,train.speed,dt,jump or sheet.changed) and eye.distance_squared_to(guard.at)<12544.:
 			effect(train.id,"crossing",guard.signal_at)
+
+## A timetable exists even outside the train's draw and collision radius.
+## Reuse the booking clock. Never stream a coach or expose its seating plan.
+func transport_markers()->Array[Dictionary]:
+	var fleet:Array[Dictionary]=[]
+	if not initialized or not booted:return fleet
+	var status:String
+	if sheet.blocked:status="Doors held"
+	elif sheet.brake:status="Brakes on"
+	elif sheet.standing!=0:status="Calling at "+HALT.TITLE
+	elif sheet.seconds<0.:
+		status="Departs in "+BOARD.clock_text(ceili(-sheet.seconds)) if sheet.open() else ("Doors closing" if sheet.seconds>=WORK.READY else "Doors opening")
+	else:
+		status="Arrives in ~"+BOARD.clock_text(ceili((DIAGRAM.RUN-sheet.seconds)/(WORK.SLOW if sheet.slow else 1.)))
+	for i in trains.size():
+		var unit:=trains[i]
+		if not is_instance_valid(unit) or unit.road==null:continue
+		var pose:=unit.road.vehicle(unit.chain,2)
+		fleet.append({"id":"express_"+str(i),"name":"Express → "+KIT.station(unit.road.up),
+			"at":pose.origin,"tracking":status,"symbol":"rail"})
+	return fleet
+
 
 func _seat_desk()->void:
 	var chosen:=rider.current_seat() if rider.train>=0 and rider.on_chair else null
@@ -210,9 +257,16 @@ func _update_cab(i:int,signs:bool) -> void:
 		elif not sheet.open():
 			status="Opening doors" if sheet.seconds< -4. else "Closing doors"
 			primary="Hold doors"
+	elif sheet.halted(unit.road.up):
+		status=HALT.TITLE+", "+BOARD.clock_text(ceili(sheet.leaving()))
+		primary="Depart" if sheet.boarding(unit.road.up) else "Hold doors"
+		secondary="Step off"
+	elif sheet.standing!=0:status="Waiting for the line"
 	elif sheet.brake:
 		status="Brakes on"
 		primary="Resume"
+	elif sheet.called(unit.road.up):
+		status=HALT.TITLE+" in "+BOARD.clock_text(ceili(halt.lead(unit.road.up)))
 	elif unit.road.next_view(sheet.seconds).id=="dock":
 		primary="Approach"
 	unit.dashboard(sheet.pace,sheet.slow,sheet.brake,bells[i],calls[i],sheet.elapsed,status,primary,secondary)
@@ -256,16 +310,17 @@ func welcome(id:String,actor:Node3D)->void:
 	if party.owns(id):party.welcome(id,actor)
 	else:visits.welcome(id,actor)
 
-func situation(pony:Node3D)->String:
+func situation(pony:Node3D,id:="")->String:
 	for guest in party.members.values():
 		if guest.actor==pony:return party.situation()
-	return visits.situation(pony)
+	return visits.situation(pony,id)
 
 func _exit_tree() -> void:
 	party.reset()
 	visits.reset()
 	rider.let_go()
 	if initialized:
+		TUNNEL.release(diagrams[0])
 		track.close()
 		stops.detach()
 
@@ -279,6 +334,7 @@ func advance_to(moment:float) -> void:
 	var estimate:=trains[id].road.point(trains[id].road.distance(moment))
 	sheet.regulate(false,false)
 	sheet.pace=1.
+	sheet.standing=0
 	if moment>=DIAGRAM.RUN:
 		sheet.arrive()
 	else:sheet.seconds=moment

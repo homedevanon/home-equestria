@@ -61,6 +61,55 @@ var _edition := -1
 var _readers := {}
 var _fonts := {}
 
+# A stand can be in another room or town. Share one low-rate check across
+# unopened displays. Don't pull a whole chapter through the text renderer
+# on a flyover. Prioritise real readers and a single nearby stand at a time.
+const STAND_DISTANCE := 3.25
+var _stands: Array[Node3D] = []
+var _stand_poll: Timer
+var _stand_candidate: Node3D
+
+func wait_for_view(stand: Node3D) -> void:
+	if not is_instance_valid(_stand_poll):
+		_stand_poll=Timer.new()
+		_stand_poll.wait_time=.25
+		_stand_poll.process_callback=Timer.TIMER_PROCESS_PHYSICS
+		_stand_poll.timeout.connect(_near_stand)
+		add_child(_stand_poll)
+	if not _stands.has(stand): _stands.append(stand)
+	if _stand_poll.is_stopped(): _stand_poll.start()
+
+func forget_stand(stand: Node3D) -> void:
+	_stands.erase(stand)
+	if _stand_candidate==stand: _stand_candidate=null
+	if _stands.is_empty() and is_instance_valid(_stand_poll): _stand_poll.stop()
+
+func _near_stand() -> void:
+	if _busy or not _queue.is_empty(): return
+	var camera := preload("res://world/player_view.gd").camera(self)
+	if not is_instance_valid(camera):
+		_stand_candidate=null
+		return
+	var nearest: Node3D
+	var best := STAND_DISTANCE*STAND_DISTANCE
+	for item: Node3D in _stands:
+		if not is_instance_valid(item) or item.is_queued_for_deletion() or not item.is_visible_in_tree(): continue
+		var d := item.global_position.distance_squared_to(camera.global_position)
+		if d<best and camera.is_position_in_frustum(item.global_position):
+			best=d
+			nearest=item
+	if nearest==null or nearest!=_stand_candidate:
+		_stand_candidate=nearest
+		return
+	var at:=nearest.global_position
+	var space:=nearest.get_world_3d().direct_space_state
+	var ray:=PhysicsRayQueryParameters3D.create(camera.global_position,at,1)
+	var hit:=space.intersect_ray(ray)
+	if not hit.is_empty() and (hit.position as Vector3).distance_squared_to(at)>.09: return
+	forget_stand(nearest)
+	nearest.print_pages()
+
+
 ## The one typesetter, made on first use under the scene root.
 static func get_instance(tree: SceneTree) -> Node:
 	var existing := tree.root.get_node_or_null("BookTypesetter")
@@ -334,6 +383,22 @@ func _layout(c: int) -> Dictionary:
 			_store_counts.call_deferred()
 	_layouts[c] = {"starts": starts, "heights": heights, "offsets":offsets, "characters":_body.get_total_character_count()}
 	return _layouts[c]
+
+## A reader can describe only the ink on a witnessed spread. Use the
+## stored line breaks of this typesetting, including across chapters.
+func passage(id: int, page: int, limit := 120) -> String:
+	if not use_book(id) or page<0 or limit<=0: return ""
+	var text := ""
+	for i in [page,page+1]:
+		var pos := locate(i)
+		if pos.x<0: continue
+		var layout := _layout(pos.x)
+		_set_chapter(pos.x)
+		var start: int = layout.offsets[pos.y]
+		var stop: int = layout.offsets[pos.y+1] if pos.y+1<layout.offsets.size() else layout.characters
+		text += _body.get_parsed_text().substr(start,maxi(0,stop-start)).strip_edges()+" "
+		if text.length() >= limit: break
+	return text.strip_edges().left(limit)
 
 func _show_chapter_page(c: int, p: int) -> void:
 	var layout := _layout(c)

@@ -11,6 +11,8 @@ const STATE := preload("res://world/minigames/apple_bucking/harvest_state.gd")
 const COLLECTOR := preload("res://world/minigames/apple_bucking/applesack_collector.gd")
 const HANDS := preload("res://world/minigames/apple_bucking/apple_bucking_hands.gd")
 const APPLE: PackedScene = preload("res://world/inventory/assets/apple.tscn")
+const BASKET := preload("res://world/props/farm/harvest_basket.res")
+const CARRY := preload("res://world/minigames/apple_bucking/basket_carry.gd")
 const CELL: float = 16.0
 const MAX_LOOSE: int = 72
 var host: Node
@@ -24,6 +26,9 @@ var hands: Node
 var trees: Dictionary = {}
 var loose: Dictionary = {}
 var baskets: Dictionary = {}
+var carrier: Node
+# Tree-relative offsets of safe, settled positions only. A held basket itself is transient.
+var _sites: Dictionary = {}
 var _basket_navigation: Dictionary = {}
 var _stored_drops: Dictionary = {}
 var _cells: Dictionary = {}
@@ -54,6 +59,10 @@ func setup(game: Node) -> void:
 	add_child(collector); collector.setup(self)
 	hands = HANDS.new(); hands.name = "BuckingHands"
 	add_child(hands); hands.setup(self)
+	carrier = CARRY.new()
+	carrier.name = "BasketCarry"
+	add_child(carrier)
+	carrier.setup(self, host.get("inventory") as Node)
 	_find_orchard()
 
 func _find_orchard() -> void:
@@ -110,6 +119,8 @@ func _remove_row(tree_id: String) -> void:
 	if not trees.has(tree_id): return
 	var cell: Vector2i = _cell(trees[tree_id].position)
 	if _cells.has(cell): (_cells[cell] as Array).erase(tree_id)
+	_remove_basket(tree_id)
+	_sites.erase(tree_id)
 	trees.erase(tree_id)
 	if _bound: refresh()
 
@@ -201,11 +212,15 @@ func refresh() -> void:
 	var when: float = day()
 	var length: int = season_days()
 	var count: int = 0
+	# Trees nobody has picked have no row in the ledger, and it gives the same two answers for each of them: asked once
+	# (the empty name never has a row). Only calls that every copy of the ledger has; the overhaul brings its own.
+	var untouched_growth: float = snappedf(ledger.growth("", when, length), 1.0 / 128.0)
+	var untouched_ripe: bool = ledger.available("", when, length)
 	for id: String in trees:
-		var growth: float = snappedf(ledger.growth(id, when, length), 1.0 / 128.0)
 		var record: Dictionary = ledger.trees.get(id, {})
+		var growth: float = untouched_growth if record.is_empty() else snappedf(ledger.growth(id, when, length), 1.0 / 128.0)
 		orchard.set_fruit_state(id, growth, record.get("released", []) if not record.get("paid", true) else [])
-		if ledger.available(id, when, length): count += 1
+		if (untouched_ripe if record.is_empty() else ledger.available(id, when, length)): count += 1
 	if count != _ripe_count:
 		_ripe_count = count
 		markers_changed.emit()
@@ -342,6 +357,7 @@ func _materialize_pending() -> void:
 		for index: int in ledger.outstanding(id): _spawn_drop(id, index)
 
 func _suspend_drops() -> void:
+	if is_instance_valid(carrier) and not carrier.tree_id.is_empty(): carrier.cancel_carry()
 	_release_claims()
 	for key: String in loose.keys():
 		var body: RigidBody3D = loose[key]
@@ -357,7 +373,7 @@ func next_apple(from: Vector3) -> RigidBody3D:
 	var best: RigidBody3D
 	var distance: float = INF
 	for body: RigidBody3D in loose.values():
-		if not apple_available(body): continue
+		if not apple_available(body) or basket_moving(str(body.get_meta("tree_id", ""))): continue
 		if body.linear_velocity.length() > .5: continue
 		var gap: float = from.distance_squared_to(body.global_position)
 		if gap < distance: best = body; distance = gap
@@ -367,12 +383,40 @@ func basket_for(id: String) -> Vector3:
 	var basket: Node3D = baskets.get(id)
 	return basket.global_position + Vector3.UP * .28 if is_instance_valid(basket) else Vector3.INF
 
+func basket_moving(id: String) -> bool:
+	return is_instance_valid(carrier) and carrier.tree_id == id
+
+func _unregister_basket(id: String) -> void:
+	for entry: Dictionary in _basket_navigation.values():
+		if not entry.ids.has(id): continue
+		var navigation: Node = entry.service.get_ref()
+		if is_instance_valid(navigation): navigation.remove_blocker(entry.ids[id])
+		entry.ids.erase(id)
+
+func _remove_basket(id: String) -> void:
+	if not baskets.has(id): return
+	if basket_moving(id): carrier.cancel_carry()
+	_unregister_basket(id)
+	var body: StaticBody3D = baskets.get(id) as StaticBody3D
+	if is_instance_valid(body):
+		body.collision_layer = 0
+		body.hide()
+		body.queue_free()
+	baskets.erase(id)
+
 func _ensure_basket(id: String) -> bool:
 	if baskets.has(id): return true
 	if not trees.has(id): return false
 	var origin: Vector3 = trees[id].position
 	var place: Vector3 = Vector3.INF
+	var saved := Transform3D.IDENTITY
+	if _sites.has(id):
+		var spot: Array = _sites[id]
+		saved = CARRY.ground(self, id, origin + Vector3(spot[0], 0, spot[1]), spot[2])
+		if saved.origin.is_finite(): place = saved.origin
+		else: _sites.erase(id)
 	for direction: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
+		if place.is_finite(): break
 		var guess: Vector3 = origin + direction * 1.6
 		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(guess + Vector3.UP * 1.0, guess - Vector3.UP * 2.0, 1))
 		if hit.is_empty() or Vector3(hit.normal).y < .8: continue
@@ -384,9 +428,14 @@ func _ensure_basket(id: String) -> bool:
 	if not place.is_finite(): return false
 	var basket: StaticBody3D = StaticBody3D.new(); basket.name = "HarvestBasket"
 	basket.collision_layer = 1; basket.collision_mask = 0; add_child(basket)
-	basket.global_position = place
+	basket.global_transform = saved if _sites.has(id) else Transform3D(Basis.IDENTITY, place)
+	var tray := MeshInstance3D.new()
+	tray.name = "FieldTray"
+	tray.mesh = BASKET
+	tray.visibility_range_end = 72.0
+	tray.visibility_range_end_margin = 5.0
+	basket.add_child(tray)
 	for spec: Array in [[Vector3(0,.03,0),Vector3(.65,.06,.55)], [Vector3(-.32,.17,0),Vector3(.045,.32,.55)], [Vector3(.32,.17,0),Vector3(.045,.32,.55)], [Vector3(0,.17,-.26),Vector3(.65,.32,.045)], [Vector3(0,.17,.26),Vector3(.65,.32,.045)]]:
-		_box(basket, spec[0], spec[1], Color("a77743"))
 		var shape: CollisionShape3D = CollisionShape3D.new()
 		var box: BoxShape3D = BoxShape3D.new(); box.size = spec[1]
 		shape.shape = box; shape.position = spec[0]; basket.add_child(shape)
@@ -404,9 +453,9 @@ func _register_basket_navigation() -> void:
 			_basket_navigation[service_id] = {"service":weakref(navigation), "ids":{}}
 		var registered: Dictionary = _basket_navigation[service_id].ids
 		for id: String in baskets:
-			if registered.has(id): continue
+			if registered.has(id) or basket_moving(id): continue
 			var basket: Node3D = baskets[id]
-			var occupied: AABB = AABB(basket.global_position - Vector3(.35, .05, .30), Vector3(.70, .45, .60))
+			var occupied: AABB = basket.global_transform * AABB(Vector3(-.35, -.05, -.30), Vector3(.70, .45, .60))
 			if not navigation.bounds.intersects(occupied): continue
 			var token: StringName = StringName("apple-basket:%d:%s" % [get_instance_id(), id])
 			# A shallow open basket is occupied, even if grid rays hit its bottom.
@@ -422,6 +471,8 @@ func _update_basket(id: String) -> void:
 		var sample: Node3D = APPLE.instantiate()
 		var source: MeshInstance3D = sample.get_node("Body") as MeshInstance3D
 		_drop_mesh = source.mesh; sample.free()
+		batch.visibility_range_end = 38.0
+		batch.visibility_range_end_margin = 4.0
 		batch.multimesh = MultiMesh.new(); batch.multimesh.transform_format = MultiMesh.TRANSFORM_3D; batch.multimesh.mesh = _drop_mesh
 	var record: Dictionary = ledger.trees.get(id, {})
 	var count: int = record.get("collected", []).size()
@@ -491,7 +542,7 @@ func _basket_contains(id: String, point: Vector3) -> bool:
 	return absf(local.x) <= .275 and absf(local.z) <= .215 and local.y >= .08 and local.y <= .43
 
 func deposit(body: RigidBody3D, owner: Node = null) -> bool:
-	if not _registered_apple(body): return false
+	if not _registered_apple(body) or basket_moving(str(body.get_meta("tree_id", ""))): return false
 	var claimant: Node = claim_owner(body)
 	if claimant != null and claimant != owner: return false
 	if claimant == null and owner != null: return false
@@ -541,12 +592,15 @@ func snapshot() -> Dictionary:
 	for key: String in loose:
 		var body: RigidBody3D = loose[key]
 		if is_instance_valid(body): drops[key] = _drop_state(body)
-	return {"version":2, "ledger":ledger.snapshot(), "drops":drops}
+	var result := {"version":2, "ledger":ledger.snapshot(), "drops":drops}
+	if not _sites.is_empty(): result.basket_sites = _sites.duplicate(true)
+	return result
 
 ## Pure data validation. Never access nodes, autoloads, servers or mutable statics:
 ## GameSaves calls this on its worker thread with a detached snapshot.
 static func valid_snapshot(value: Variant) -> bool:
 	if not value is Dictionary or (value.get("version") != 1 and value.get("version") != 2) or not STATE.valid(value.get("ledger")) or not value.get("drops") is Dictionary: return false
+	if not CARRY.valid_sites(value.get("basket_sites", {}), value.ledger.trees): return false
 	if value.drops.size() > 65536: return false
 	for key: Variant in value.drops:
 		if not key is String or key.length() > 160: return false
@@ -574,7 +628,8 @@ func restore(value: Variant) -> bool:
 	loose.clear()
 	if not ledger.restore(value.ledger): return false
 	_stored_drops = value.drops.duplicate(true)
-	for id: String in baskets: _update_basket(id)
+	for id: String in baskets.keys(): _remove_basket(id)
+	_sites = value.get("basket_sites", {}).duplicate(true)
 	refresh()
 	return true
 

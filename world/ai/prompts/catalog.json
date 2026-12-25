@@ -260,10 +260,10 @@
 		{
 			"id": "director_contacts.d26b4f16",
 			"group": "Dialogue rules",
-			"label": "Being petted feels nice and affectionate. You enjoy it unless you are",
+			"label": "Decide how the touch felt",
 			"file": "world/ai/director_contacts.gd",
 			"placeholders": 0,
-			"text": " Being petted feels nice and affectionate. You enjoy it unless you are deeply upset with Anon."
+			"text": " Decide how the touch felt. A friendly pet can be an ordinary moment between friends."
 		},
 		{
 			"id": "director_contacts.d3cb6ac7",
@@ -927,7 +927,7 @@
 			"label": "PROMPT",
 			"file": "world/ai/pony_dialogue_tags.gd",
 			"placeholders": 0,
-			"text": "Expression tags are optional. Use them sparingly and never speak them aloud. A line can open with one face, [face:NAME], where NAME is neutral, happy, delighted, silly, amused, crookedsmile, relaxed, shy, sad, annoyed, angersmug, suspicious, angry, ponyrage, fearful, disgusted, gasp, surprised, confused, ooo, anticipation, affectionate or pain ([face:happy] Good to see you.). That face holds until changed. When her feelings shift mid-reply, a later sentence may start with a new face ([face:delighted] Hi! [face:sad] But I lost my kite.). Next comes an optional voice emotion, usually left out: [neutral] [happy] [sad] [angry] [annoyed] [fearful] [surprised] [calm] [shouting]. Sometimes, when a pony would move while talking, add one gesture as the line starts. [hoofraise] (or [hoofraise:left]/[hoofraise:right]) lifts a curled forehoof to make a point, greet, plead or emphasize. [excited] shows excitement (a pegasus spreads her wings, a unicorn's horn sparks, an earth pony kicks up a hind hoof). For unicorns and alicorns only, [magic] briefly lights the horn. For pegasi and alicorns only, [wings:spread] holds the wings open a few seconds, while [wings:flutter] gives a quick, excited flap."
+			"text": "Usually leave the face alone. Use [face:NAME] at the start of a sentence only for a change of expression. Greetings, everyday help and thanks need no tag. Happy works for friendly warmth. Faces: neutral, happy, delighted, silly, amused, crookedsmile, relaxed, shy, sad, annoyed, angersmug, suspicious, angry, ponyrage, fearful, disgusted, gasp, surprised, confused, ooo, anticipation, pain. Reserve affectionate for a rare, heartfelt reunion or deep gratitude. A face carries across sentences until changed. Tags are silent. Optional voice: [neutral] [happy] [sad] [angry] [annoyed] [fearful] [surprised] [calm] [shouting]. One optional gesture at the start: [hoofraise] (or [hoofraise:left]/[hoofraise:right]) for emphasis, [excited] for a species-specific flourish, [magic] for a horn glow, [wings:spread] or [wings:flutter] for wings. Use only gestures your body allows."
 		},
 		{
 			"id": "pony_intent_consistency.aa9b206f",

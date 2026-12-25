@@ -80,7 +80,9 @@ var inventory: Node
 var world_context:Node
 ## world/ai/encounters/encounter_runtime.gd: story purposes that survive interruptions.
 var encounters: Node
+var companions: Node
 var relationship_runtime: Node
+var first_walk:=preload("res://world/life/first_walk.gd").new()
 var picnic_runtime: Node
 var saves:Node
 var life:Node
@@ -172,8 +174,10 @@ func _ready() -> void:
 	preload("res://world/painting/painting_registry.gd").open_world(world_context.path.get_base_dir())
 	if OS.has_feature("android") or "--perf-ticker" in preload("res://world/dev_tools.gd").user_args():
 		var ticker := preload("res://world/debug/perf_ticker.gd").new(); ticker.name = "PerfTicker"; get_tree().root.add_child.call_deferred(ticker)
-	WorldTerrain.ensure(zones)
+	WorldTerrain.ensure(zones, preload("res://world/cantertown/district.gd"))
 	WorldTerrain.instance.focus(spawn.position)  # windowed tiers load the regions around the spawn first
+	# The Public House stands on the ground itself, so it waits for the terrain.
+	if town!=null: preload("res://world/buildings/public_house/public_house.gd").attach(self,town)
 	fishing=preload("res://world/minigames/fishing/fishing_runtime.gd").new()
 	fishing.name="RiverFishing";add_child(fishing)
 	fishing.prepare(self,WorldTerrain.instance.height_at)
@@ -218,6 +222,9 @@ func _ready() -> void:
 	apple_bucking.name="AppleBucking";add_child(apple_bucking)
 	saves=preload("res://world/game_saves.gd").new();saves.name="GameSaves";add_child(saves)
 	saves.setup(self,world_context.path.get_base_dir().path_join("saves"))
+	companions=preload("res://world/companions/sessions.gd").new()
+	companions.name="Companions";add_child(companions);companions.setup(self)
+	if director != null and "companion_brain" in director: director.companion_brain=companions.brain
 	var resumed:Dictionary=saves.take_resume()
 	if not resumed.is_empty() and not saves.restore(resumed):
 		push_warning("Could not restore the saved game.");resumed={}
@@ -319,6 +326,8 @@ func _ready() -> void:
 		var trixie_show := preload("res://world/events/trixie_show/show_runtime.gd").new()
 		trixie_show.name = "TrixieShow"; add_child(trixie_show); trixie_show.setup(self)
 	if not await _load_everything(cover): return
+	if is_instance_valid(relationship_runtime):relationship_runtime.open_register()
+	first_walk.bind(self)
 	cover.show_text("Almost there…")
 	cover.set_progress(0.9)
 	var timberwolves := preload("res://world/creatures/everfree_timberwolves.gd").new()
@@ -332,6 +341,7 @@ func _ready() -> void:
 	fishing.setup()
 	if is_instance_valid(balloon):balloon.setup(self)
 	food_world.setup(self)
+	shop_world.counters_ready.connect(preload("res://world/ai/awareness_events/audible.gd").connect_stands)
 	shop_world.setup(self)
 	apple_bucking.commit_harvest=saves.commit_harvest
 	apple_bucking.markers_changed.connect(_refresh_activity_markers)
@@ -522,7 +532,7 @@ func _exit_tree() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and preload("res://world/dev_tools.gd").enabled():
 		# Page Up/Down are a text field's own keys and pass the typing guard: not while typing.
-		if preload("res://world/ui/typing_guard.gd").active(): return
+		if preload("res://autoload/typing_guard.gd").active(): return
 		if (event as InputEventKey).physical_keycode == KEY_PAGEUP: Settings.cycle("ponies/size", 1)
 		elif (event as InputEventKey).physical_keycode == KEY_PAGEDOWN: Settings.cycle("ponies/size", -1)
 		elif (event as InputEventKey).physical_keycode == KEY_F3 and event.shift_pressed: _debug_magic()

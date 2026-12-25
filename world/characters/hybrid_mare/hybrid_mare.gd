@@ -7,7 +7,7 @@ extends "res://world/characters/locomotion/pony_locomotion.gd"
 ## OpenPonyMare (materials, mouth, lip-sync, eyes), body meshes hidden, placed at the fitted rest
 ## offset and linked bone-to-bone by HybridNeckLink.
 
-const CROWD_PROFILE := preload("res://tools/crowd_cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
+const CROWD_PROFILE := preload("res://world/performance/cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
 const HEAD_SCENE := preload("res://world/characters/openpony/openpony_mare.tscn")
 const NECK_LINK := preload("res://world/characters/hybrid_mare/hybrid_neck_link.gd")
 const OUTLINE_EXCLUSION := preload("res://world/post_outline_exclusion.gd")
@@ -125,6 +125,14 @@ var _boop_eye := Vector3.INF
 const BOOP_EYE_EASE := .16
 var _action_gaze_point: Node3D
 var _conversation_gaze_point: Node3D
+var social_look:RefCounted
+
+
+func notice_point(at:Vector3,why:String,seconds:float)->bool:
+	if sim_tier==SimTier.FAR or head==null or eye_motion==null or _rest_frozen:return false
+	if social_look==null:social_look=preload("res://world/ai/awareness_events/glance.gd").new()
+	return social_look.start(self,at,why,seconds)
+
 var boop_node: Node
 var touch_body: Node3D
 var excitement: Node
@@ -206,7 +214,8 @@ var _near_waiting := true:
 ## (tools/profile/skin_bench.gd, noisy; nothing measurable on a FAR crowd).
 ## A rig mesh that is not visible in the tree lets go of its skeleton and takes it back the moment
 ## it shows (visibility_changed). Covers the never-shown OpenPony body parts, the rig meshes behind
-## the near mesh and the whole rig behind the far mesh. `--park-hidden off` or `set_rig_parking`.
+## the near mesh, the whole rig behind the far mesh, and inactive generated meshes
+## (far body, eyes, shadow proxy). Rollback with `--park-hidden off` or `set_rig_parking`.
 @export var park_hidden_rig_meshes := "--park-hidden" not in preload("res://world/dev_tools.gd").user_args()
 ## unicorn_magic.gd reads the horn's skeleton path at its first cast; it keeps its skeleton.
 const KEEP_SKELETON := ["Unicorn Horn"]
@@ -216,6 +225,8 @@ var _rig_watched: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
+	# Building her is this frame's piece of pony work: no mesh gather or assembly on top of it.
+	FAR_MESH._take_step()
 	if identity != null and identity.stallion:
 		model_scene = STALLION_BODY
 	if identity != null and identity.filly and not identity.stallion and ResourceLoader.exists(FILLY_BODY):
@@ -227,7 +238,7 @@ func _ready() -> void:
 		return
 	expression_stance.pony = self
 	var lod_clock := Timer.new(); lod_clock.name = "LodClock"; lod_clock.wait_time = 0.25
-	lod_clock.timeout.connect(func() -> void: _lod_timer = 0.0)
+	lod_clock.timeout.connect(_on_lod_clock)
 	add_child(lod_clock)
 	lod_clock.start(randf_range(0.02, 0.25))   # spread the ponies' passes over the quarter second
 	lod_clock.timeout.connect(func() -> void: lod_clock.wait_time = 0.25, CONNECT_ONE_SHOT)
@@ -253,6 +264,7 @@ func _ready() -> void:
 		ai_profile = identity.ai_profile
 	head = HEAD_SCENE.instantiate()
 	head.name = "OpenPonyHead"
+	if has_meta("custom_head"): head.set_meta("custom_head", true)
 	if identity.stallion: head.model_path = "res://world/characters/openpony/openpony_stallion.glb"
 	if reference_face_enabled:
 		head.model_path = "res://world/characters/openpony/reference_%s.scn" % ("stallion" if identity.stallion else "mare")
@@ -260,6 +272,8 @@ func _ready() -> void:
 	head.coat_color = identity.coat_fill
 	head.line_color = identity.coat_line
 	head.iris_color = identity.iris_color
+	if not has_meta("custom_head") and not reference_face_enabled:
+		head.portrait_owner = identity.id
 	if identity.filly:
 		head.pupil_scale = FILLY_PUPIL_SCALE; head.third_shine = true
 	if reference_face_enabled: head.pupil_scale = 1.12 if identity.filly else 1.07
@@ -313,7 +327,11 @@ func _ready() -> void:
 		reference_face.bind(head_model, head_skeleton)
 	expressions = EXPRESSIONS.new()
 	expressions.bind(head.mouth, eye_motion)
+	var head_pose := skeleton.get_node_or_null("FillyProportions") as FILLY_PROPORTIONS
+	if head_pose and not reference_face_enabled and head.model_path == head.MODEL and not has_meta("custom_head"):
+		head_pose.expression_motion = expressions.motion
 	if head.show_eyes_enabled: expressions.show_head = head
+	expressions.subdued = head.face_sculpt != null and head.face_sculpt.style == "maud_pie"
 	expressions.rest_smile = identity.rest_smile
 	expressions.interest_smile = identity.interest_smile
 	if reference_face_enabled or head.show_eyes_enabled:
@@ -341,6 +359,11 @@ func _ready() -> void:
 		head.speech_started.connect(func(): speech_started.emit())
 		head.speech_failed.connect(func(why:String):speech_failed.emit(why))
 	add_to_group("ai_characters")
+	if head.face_sculpt != null and not reference_face_enabled and not has_meta("custom_head"):
+		head.face_sculpt.select_eyes(identity.id)
+		if not head.face_sculpt.portrait.is_empty():
+			for material: ShaderMaterial in head._iris_materials():
+				material.set_shader_parameter("portrait_frame", head.face_sculpt.frame())
 	_dress_lashes(head_model)
 	_restore_eyebrows(head_model)
 	# LOD simplification independently collapses the closely layered cards.
@@ -355,9 +378,14 @@ func _ready() -> void:
 		_dress_head()
 	_attach_devkit_hair()
 	preload("res://world/characters/hybrid_mare/hybrid_dock.gd").apply(self)
-	var flank:=preload("res://world/characters/hybrid_mare/pony_flank_touch.gd").new()
-	flank.name="FlankTouch";add_child(flank);flank.setup(self)
-	_flank = flank
+	# Gate the shared owner, including VR palms and scripted input.
+	# The ordinary coat touch, nose and supported pickup remain available.
+	if not identity.filly:
+		var flank:=preload("res://world/characters/hybrid_mare/pony_flank_touch.gd").new()
+		flank.name="FlankTouch"
+		add_child(flank)
+		flank.setup(self)
+		_flank=flank
 	_exclude_world_ink()
 	if identity.character() == "ponka_po":
 		pinkie_bounce = PINKIE_BOUNCE.new()
@@ -475,6 +503,25 @@ func _coat_ao(mi: MeshInstance3D) -> Texture2D:
 ## Rollback: IMPOSTOR_ON_PHYSICS = false (animated in _process as before).
 const IMPOSTOR_ON_PHYSICS := true
 
+## LodClock's quarter-second distance pass, run at the timeout when nothing keeps _process on
+## (performance overhaul 2026-11-21, lane services): waking _process for one frame every 0.25 s
+## took 45 ponies out of the engine's frame and step lists and put them back about 360 times a
+## second, so the engine re-sorted both lists in every step and every frame (census:
+## tools/profile/services_probe.gd --svc-churn). With _process off, nothing animates and no mesh
+## waits (their setters switch _process on), so only the parking check and the pass remain.
+## Rollback: LOD_PASS_DIRECT = false (the Timer wakes _process as before).
+const LOD_PASS_DIRECT := true
+
+func _on_lod_clock() -> void:
+	if not LOD_PASS_DIRECT or is_processing():
+		_lod_timer = 0.0
+		return
+	if park_hidden_rig_meshes and _rig_watched.is_empty() and _tick >= 3:
+		set_rig_parking(true)
+	_lod_timer = 0.25
+	_lod_pass()
+
+
 func _unprofiled_process(delta: float) -> void:
 	var animate := _impostor_shown and not IMPOSTOR_ON_PHYSICS
 	if animate: _animate_impostor(delta)
@@ -489,6 +536,11 @@ func _unprofiled_process(delta: float) -> void:
 		return
 	_lod_timer = 0.25
 	if not (animate or _far_mesh_waiting or _near_waiting): set_process(false)
+	_lod_pass()
+
+
+## The distance pass (render detail by camera distance), from _process or LodClock.
+func _lod_pass() -> void:
 	var camera := preload("res://world/player_view.gd").camera(self)
 	if camera == null: return
 	var distance := global_position.distance_to(camera.global_position)
@@ -532,17 +584,76 @@ func _notification(what: int) -> void:
 	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		mi.mesh = null
 
+## FAR off-beat skip (pony_locomotion.gd TICK_SKIP): per-step work of her own that an asleep FAR pony must not
+## skip. A picture's flip-book counts every step while she moves; standing on its first frame with
+## its clock at zero it changes nothing.
+func _clock_extra_sleepable() -> bool:
+	if pinkie_bounce != null or expression_stance.amount > 0.0: return false
+	if _held or _carry_reaction.active or _carry_reaction.struggle.busy(): return false
+	if _impostor_shown and IMPOSTOR_ON_PHYSICS and (_impostor_pose != 0 or _impostor_clock != 0.0 \
+			or actual_speed / maxf(body_scale, 0.01) > 0.1):
+		return false
+	return true
+
+
 ## Physics time the clip tier's face logic has skipped since its last 20 Hz logic tick.
 var _face_delta := 0.0
 var _carry_reaction := preload("res://world/characters/locomotion/carry_reaction.gd").new()
 
+## Crowd batch (pony_locomotion.gd CROWD_BATCH): she is a member of the bodies batch, which steps her
+## (her own _physics_process is off), or she tried to join once.
+var _crowd_batched := false
+var _crowd_tried := false
+
+## The engine's call: a pony that is not in the crowd batch, or her first step (she joins, and the
+## batch steps her from the next step on). A member whose own processing something switched on
+## again leaves the batch and is stepped here, as before.
 func _physics_process(delta: float) -> void:
+	if _crowd_batched:
+		var batch: Node = _crowd_batches[0] if is_instance_valid(_crowd_batches[0]) else null
+		if batch == null or batch.is_node_ready(): _crowd_leave()
+	elif not _crowd_tried and not _in_his_hands():
+		_crowd_join()
+	_crowd_full_step(delta)
+
+
+## Carried, or a hoof held: she steps herself, not in the batch. The hands (pony_grabber.gd,
+## pony_hoof_grabber.gd, interactor.gd) write this step's target at priority 0 and she follows it in the
+## same step; the batch runs before them (-1), so there she was one step behind the hand (2026-12-24).
+func _in_his_hands() -> bool:
+	return _held or hoof_hold.leg_index >= 0
+
+
+func _crowd_join() -> void:
+	_crowd_tried = true
+	if not crowd_batch_on or not crowd_batch_script(self): return
+	var batch: Node = crowd_batch(get_tree(), 0, {"impostor_on_physics": IMPOSTOR_ON_PHYSICS})
+	if batch != null and batch.add(self): _crowd_batched = true
+
+
+func _crowd_leave() -> void:
+	var batch: Node = _crowd_batches[0] if is_instance_valid(_crowd_batches[0]) else null
+	if batch != null: batch.remove(self)
+	_crowd_batched = false
+
+
+## One physics step (the old _physics_process body). The crowd batch calls it for every step it
+## does not run natively (pony_crowd_batch_native.cpp fast_body() repeats its off-beat paths).
+func _crowd_full_step(delta: float) -> void:
+	if _crowd_batched and _in_his_hands():
+		_crowd_leave()
+		_crowd_tried = false  # she joins again on her first step out of the hands
+		set_physics_process(true)
+	# FAR off-beat skip (pony_locomotion.gd TICK_SKIP): an asleep step only adds the step's time.
+	if _clock_asleep and _clock_skip(delta): return
 	if _impostor_shown and IMPOSTOR_ON_PHYSICS: _animate_impostor(delta)
 	if not CROWD_PROFILE.enabled:
 		_hybrid_physics(delta)
+		if _clock_gate and sim_tier == SimTier.FAR: _clock_after_step()
 		return
 	var started := Time.get_ticks_usec()
 	_hybrid_physics(delta)
+	if _clock_gate and sim_tier == SimTier.FAR: _clock_after_step()
 	CROWD_PROFILE.record("hybrid_physics_tier%d" % sim_tier, started)
 
 func _hybrid_physics(delta: float) -> void:
@@ -556,6 +667,11 @@ func _hybrid_physics(delta: float) -> void:
 	# The face work below is the tier label minus this one.
 	if started > 0: CROWD_PROFILE.record("hybrid_loco_total", started)
 	if eye_motion == null or motion_paused or sim_tier == SimTier.FAR: return
+	_hybrid_face(delta)
+
+
+## Also used by the native crowd batch if a FAR clip callback changed her tier mid-step.
+func _hybrid_face(delta: float) -> void:
 	# Clip tiers: attention, expressions and eye timers on the pony's 20 Hz logic beat, which
 	# the NEAR eye and mouth modifiers share (docs/CLIP_TIER_2026_09_25.md).
 	_face_delta += delta
@@ -568,6 +684,7 @@ func _hybrid_physics(delta: float) -> void:
 		if sleeping: _update_snore(delta)
 		return
 	_update_contact_rules()
+	expressions.motion.locked = sleeping or _held or carry.active or has_meta("affection_active")
 	eye_motion.advance(delta)
 	var conversing: bool = is_instance_valid(conversation_target) or is_instance_valid(action_gaze_target) or head.is_speaking()
 	_keep_partner_in_view(delta)
@@ -580,6 +697,11 @@ func _hybrid_physics(delta: float) -> void:
 			expressions.touch("sleep", 0.0, 1.0)
 			expressions.advance(delta, true)
 		return
+	if HIDDEN_FACE_SKIP and _hidden_face_idle(conversing) and _hidden_face_clocks(delta):
+		# Only the eyes' head-turn lead stays current (the line near the end of this function).
+		var lead: Vector3 = secondary.gaze_velocity * 0.05
+		eye_motion.gaze = Vector2(lead.y, lead.x)
+		return
 	var resting: bool = velocity.length() < 0.12 and not head.is_speaking()
 	# Held: the carry pose owns her head and eyes; otherwise she watches the player when
 	# they are near and fills quiet moments with small head looks.
@@ -591,7 +713,15 @@ func _hybrid_physics(delta: float) -> void:
 	var booping: bool = listener == _action_gaze_point and is_instance_valid(action_gaze_target) and action_gaze_target.has_meta("boop_finger")
 	attention.min_distance = .015 if booping else .05
 	attention.head_hold = (booping or boop_node.finger_near) and not _held
-	attention.advance(delta, self, listener if conversing or not _held else null, resting, conversing)
+	var glance:Node3D
+	if social_look!=null and social_look.where.is_finite():
+		glance=social_look.target(self,delta)
+	if glance!=null:
+		# The native controller already owns gaze easing and the joint
+		# limits. Do not install a speaker, pause navigation or unfreeze rigs.
+		attention.advance(delta,self,glance,resting,true)
+	else:
+		attention.advance(delta, self, listener if conversing or not _held else null, resting, conversing)
 	if hoof_hold.active() and hoof_hold.gesture_left <= 0.0:
 		expressions.touch("hoof",.6,.42)
 		if not has_meta("spa_client"): boop_node.sustain_blush()   # spa care never blushes
@@ -635,6 +765,58 @@ func _hybrid_physics(delta: float) -> void:
 		eye_motion.target_world = _boop_eye
 		eye_motion.target_weight = 0.0 if sleeping and not conversing else attention.interest
 
+## Hidden NEAR face skip (CPU port 2026-12-07, unit pony_face). While PonyCrowd hides her, nothing
+## of her draws and her rigs are parked (pony_locomotion.gd HIDDEN_RIG_PARK), yet her 20 Hz face beat
+## still ran attention, expressions and idle twitches. When nothing in her face is under way, the
+## beat now only counts down the helpers' clocks (next idle look, next smile, next ear flick and
+## tail swish) exactly as the full beat would, and keeps "movement does not bank a smile". Anything
+## in flight or due runs the full beat as before: the player inside notice_distance, a look at him
+## or an idle look, a clock that runs out this beat, a smile, a touch, a boop, fluster, a line face
+## or the time it is held, a passing glance (awareness_events/glance.gd), a hold, a carry, sleep or
+## a conversation. Each output the skipped part writes is already at the value it would write again
+## (zero blush, zero target weight), except the eyes' head-turn lead, which the skip keeps writing.
+## Rollback: HIDDEN_FACE_SKIP = false.
+const HIDDEN_FACE_SKIP := true
+
+func _hidden_face_idle(conversing: bool) -> bool:
+	return sim_tier == SimTier.NEAR and has_meta(PonyCrowd.HIDDEN) and not conversing and not _held \
+		and not sleeping and not carry.active and _boop_asleep <= 0.0 and _fluster_seconds == 0.0 \
+		and not boop_node.finger_near and not hoof_hold.active() \
+		and not (social_look != null and social_look.where.is_finite()) and expressions._hold_left <= 0.0 \
+		and not (pinkie_bounce != null and pinkie_bounce.active()) and expressions.blush_weight == 0.0 \
+		and attention.native_quiet() and expressions.native_quiet() and idle_twitches.settled()
+
+
+## The part of a skipped beat that still changes state: the countdowns attention, expressions and
+## idle_twitches would run, in the same arithmetic. False, with nothing changed, when the full beat
+## must run: the player inside notice_distance (she may turn to him even off screen, and her _yaw
+## tracks him for the behind-her clamp), or a clock that runs out this beat.
+func _hidden_face_clocks(delta: float) -> bool:
+	var target := _attention_target()
+	if target != null and is_instance_valid(target) \
+			and (target.global_position - listen_point()).length() < attention.notice_distance:
+		return false
+	# As the full beat computes them; head.is_speaking() is false (it makes `conversing`), and
+	# sleeping, _held and carry.active are false (_hidden_face_idle).
+	var resting: bool = velocity.length() < 0.12
+	var quiet: bool = resting and not has_meta("affection_active") and is_in_group("sim_ponies")
+	var face: bool = expressions.preview < 0   # a preview face stops advance() at its first line
+	var smiles: bool = resting and not expressions.subdued   # hybrid_expressions.gd advance()
+	if (resting and attention._idle_wait - delta <= 0.0) or (face and smiles and expressions._wait - delta <= 0.0):
+		return false
+	if quiet and idle_twitches.due(delta):
+		return false
+	if resting: attention._idle_wait -= delta
+	if expressions._warm_wait > 0.0: expressions._warm_wait = maxf(0.0, expressions._warm_wait - delta)
+	if face:
+		expressions._eye_accent_age += delta
+		# Movement does not bank a smile (hybrid_expressions.gd _episode).
+		if smiles: expressions._wait -= delta
+		else: expressions._wait = maxf(expressions._wait, 3.0)
+	if quiet: idle_twitches.count_down(delta)
+	return true
+
+
 ## A settled clip-tier sleep freezes the head and hair rigs with the body.
 func _rest_skeletons() -> Array[Skeleton3D]:
 	var rigs: Array[Skeleton3D] = [skeleton]
@@ -659,6 +841,12 @@ func _rigs_unparked() -> void:
 
 ## A slow "z Z z" drifting up from a sleeping pony.
 func _update_snore(delta: float) -> void:
+	# Sleep owns the blink during descent. Wait for the actual lie-down
+	# before drawing the first sound, without changing sleep in arms.
+	if not _held and not carry.active and posture != null and posture.requested=="lie_down" and not posture.settled():
+		if _snore != null: _snore.visible=false
+		_snore_time=0.
+		return
 	if _snore == null:
 		_snore = Label3D.new(); _snore.text = "z"; _snore.font_size = 64; _snore.pixel_size = .004
 		_snore.billboard = BaseMaterial3D.BILLBOARD_ENABLED; _snore.outline_size = 10
@@ -776,9 +964,7 @@ func _show_far_mesh(mesh: ArrayMesh, show: bool) -> void:
 			far_mesh = MeshInstance3D.new()
 			far_mesh.name = "FarMesh"
 			var body_mesh: MeshInstance3D = _model.find_child("MareBody", true, false)
-			skeleton.add_child(far_mesh)
-			far_mesh.skin = body_mesh.skin
-			far_mesh.skeleton = far_mesh.get_path_to(skeleton)
+			_attach_lod_skin(far_mesh, body_mesh.skin)
 			far_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		far_mesh.mesh = mesh
 		far_mesh.visible = not _impostor_shown
@@ -789,9 +975,7 @@ func _show_far_mesh(mesh: ArrayMesh, show: bool) -> void:
 			if far_eyes == null:
 				far_eyes = MeshInstance3D.new()
 				far_eyes.name = "FarEyes"
-				skeleton.add_child(far_eyes)
-				far_eyes.skin = far_mesh.skin
-				far_eyes.skeleton = far_eyes.get_path_to(skeleton)
+				_attach_lod_skin(far_eyes, far_mesh.skin)
 				far_eyes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			far_eyes.mesh = eyes
 			# FAR collapses face bones onto pony_head; its cached brow pose cannot express
@@ -823,11 +1007,17 @@ func _show_far_mesh(mesh: ArrayMesh, show: bool) -> void:
 
 
 ## Impostor past the hand-over distance, only over a shown far mesh and nothing holding her.
+## CPU port 2026-12-07 (unit pony_face): the settings read and the atlas lookup (an identity key
+## string per call) only run where they can change the answer: the distance setting only for a FAR
+## pony over a shown far mesh, and the atlas only while no picture shows (a shown picture's atlas
+## stays in the bank, so _set_impostor(true, ...) would return at once).
 func _update_impostor(distance: float) -> void:
-	var from := IMPOSTORS.distance()
 	var entry := {}
-	var want := sim_tier == SimTier.FAR and _far_mesh_shown and from > 0.0 and distance > from and not _held
+	var want := sim_tier == SimTier.FAR and _far_mesh_shown and not _held
 	if want:
+		var from := IMPOSTORS.distance()
+		want = from > 0.0 and distance > from
+	if want and not _impostor_shown:
 		entry = IMPOSTORS.bank(get_tree()).atlas_for(self)
 		want = not entry.is_empty()
 	_set_impostor(want, entry)
@@ -930,9 +1120,7 @@ func set_lip_tone(tone: float) -> void:
 func _near_detach() -> void:
 	if _near.is_empty(): return
 	for mi in NEAR_MESH.instances(_near):
-		if mi in _rig_watched:
-			mi.visibility_changed.disconnect(_park_rig_mesh.bind(mi))
-			_rig_watched.erase(mi)
+		_forget_rig_mesh(mi)
 	NEAR_MESH.detach(_near, _far_mesh_shown, _model)
 	_near = {}
 	_apply_hair_lod()
@@ -949,6 +1137,7 @@ func refresh_geometry_variant(variant: String) -> void:
 	_near_detach()
 	set_meta(&"geometry_variant", variant)
 	if shadow_proxy != null:
+		_forget_rig_mesh(shadow_proxy)
 		shadow_proxy.visible = false
 		shadow_proxy.queue_free()
 		shadow_proxy = null
@@ -980,9 +1169,24 @@ func set_rig_parking(on: bool) -> void:
 		if root == null: continue
 		for node in root.find_children("*", "MeshInstance3D", true, false):
 			var mi := node as MeshInstance3D
-			if mi != far_mesh and mi != far_eyes and mi != shadow_proxy and not mi.skeleton.is_empty() \
-					and not String(mi.name) in KEEP_SKELETON:
+			if not mi.skeleton.is_empty() and not String(mi.name) in KEEP_SKELETON:
 				_watch_rig_mesh(mi)
+
+
+## A cached LOD can arrive before or after the normal rig scan. Earlier
+## arrivals live under _model and join the scan. Later ones join here.
+## The same visibility signal handles pivot culls, impostors and tier swaps.
+func _attach_lod_skin(mi: MeshInstance3D, skin: Skin) -> void:
+	skeleton.add_child(mi)
+	mi.skin = skin
+	mi.skeleton = mi.get_path_to(skeleton)
+	if not _rig_watched.is_empty(): _watch_rig_mesh(mi)
+
+
+func _forget_rig_mesh(mi: MeshInstance3D) -> void:
+	if mi not in _rig_watched: return
+	mi.visibility_changed.disconnect(_park_rig_mesh.bind(mi))
+	_rig_watched.erase(mi)
 
 
 func _watch_rig_mesh(mi: MeshInstance3D) -> void:
@@ -1032,9 +1236,7 @@ func _set_shadow_proxy(on: bool) -> void:
 			var body_mesh: MeshInstance3D = _model.find_child("MareBody", true, false)
 			shadow_proxy = MeshInstance3D.new()
 			shadow_proxy.name = "ShadowProxy"
-			skeleton.add_child(shadow_proxy)
-			shadow_proxy.skin = body_mesh.skin
-			shadow_proxy.skeleton = shadow_proxy.get_path_to(skeleton)
+			_attach_lod_skin(shadow_proxy, body_mesh.skin)
 			shadow_proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			# A shadow needs only the outline: coarser LODs sooner (2026-10-23 GPU pass, ~120k shadow triangles).
 			shadow_proxy.lod_bias = 0.25
@@ -1058,11 +1260,23 @@ func _set_rig_shadows(on: bool) -> void:
 
 func _sample_source_pose() -> Array[Transform3D]:
 	var pose: Array[Transform3D] = super._sample_source_pose()
+	if expression_stance.amount>0.:pose=expression_stance.pose(pose)
 	return pinkie_bounce.sample(pose) if pinkie_bounce != null and pinkie_bounce.active() else pose
 
 
 func _update_body(delta: float) -> void:
-	super._update_body(delta)
+	if expression_stance.amount>0. and not HOOF_SOLVER:
+		# A planted brace resists the idle side sway. Continue the ordinary
+		# breathing and head layers, and restore the pending shift on release.
+		var offset:Vector3=secondary.offset
+		var roll:float=secondary.roll
+		var sway:=1.-smoothstep(.0,.75,expression_stance.amount)
+		secondary.offset=offset*sway
+		secondary.roll=roll*sway
+		super._update_body(delta)
+		secondary.offset=offset
+		secondary.roll=roll
+	else:super._update_body(delta)
 	if pinkie_bounce != null and pinkie_bounce.active(): pinkie_bounce.apply_body()
 	expression_stance.apply_body()
 
@@ -1189,11 +1403,11 @@ func request_trick(kind: String, centre := Vector3.INF) -> bool:
 	return flight.request_trick(kind, centre)
 
 ## An air show (pegasi): figures from pony_flight.gd SHOW_MOVES flown in turn near `centre`.
-func request_show(moves: Array, centre := Vector3.INF) -> bool:
+func request_show(moves: Array, centre := Vector3.INF, landing := Vector3.INF) -> bool:
 	if identity != null and not identity.can_fly: return false
 	if _indoors(global_position): return false
 	_ensure_flight()
-	return flight.request_show(moves, centre)
+	return flight.request_show(moves, centre, landing)
 
 ## No flying inside a house: she took off into the ceiling and stuck there under the roof.
 func _indoors(point: Vector3) -> bool:
@@ -1206,12 +1420,14 @@ func request_arrival(landing: Vector3) -> bool:
 	return flight.arrive(landing)
 
 func _ensure_flight() -> void:
+	_clock_wake()  # FAR off-beat skip: wake (TICK_SKIP)
 	if flight == null:
 		flight = preload("res://world/characters/locomotion/pony_flight.gd").new()
 		flight.bind(self)
 
 func action_interruption_reason() -> String:
 	if has_meta("balloon_passenger"):return "Riding a hot-air balloon"
+	if has_meta("requested_rest"):return "Resting together"
 	if get_meta("affection_active",false):return "Affection or defensive gesture"
 	if thrown != null and thrown.active(): return "Recovering from a throw"
 	# Only a hand on her hoof; her own scripted raises (opening a door, excitement, fidgets) set
@@ -1268,6 +1484,7 @@ func set_conversation_target(listener: Node3D, hold_position := true) -> void:
 
 ## Conversation hooks (world/ai/conversation_director.gd).
 func say(wav_path: String, text := "") -> void:
+	_clock_wake()  # FAR off-beat skip: wake (TICK_SKIP)
 	head.speak(wav_path, text)
 
 
@@ -1296,6 +1513,9 @@ func listen_point() -> Vector3:
 func is_held() -> bool:
 	return _held
 
+
+func returned_boops()->int:
+	return boop_node.tap_count if is_instance_valid(boop_node) else 0
 
 func boop_count() -> int:
 	return boop_node.boops if boop_node != null else 0
@@ -1491,6 +1711,7 @@ func _restore_eyebrows(model: Node) -> void:
 			var mat := ShaderMaterial.new()
 			mat.shader = preload("res://world/characters/openpony/openpony_brows.gdshader")
 			mi.set_surface_override_material(si, mat)
+		if head.face_sculpt != null and not has_meta("custom_head"): mi.set_meta("joined_ink",true)
 		expressions.bind_brow_visual(mi)
 
 
@@ -1559,7 +1780,11 @@ func _flip_dash_tail_colours(root: Node) -> void:
 
 
 func set_dialogue_expression(value: String) -> void:
-	if expressions != null: expressions.set_dialogue(value)
+	if expressions != null: expressions.begin_expression(value)
+
+
+func interrupt_dialogue_expression() -> void:
+	if expressions != null: expressions.interrupted_expression()
 
 func clear_dialogue_expression() -> void:
 	if expressions != null: expressions.clear_dialogue()

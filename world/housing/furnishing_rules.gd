@@ -7,10 +7,16 @@ const PRINT_SIZES := [1.0, 1.5, 2.0, 3.0, 5.0]
 ## Degrees the wheel turns floor furniture per step.
 const TURN_DEGREES := 15.0
 const SURFACES := {
+	"goods:sofa": "floor", "goods:armchair": "floor", "goods:wooden-bench": "floor",
+	"goods:coffee-table": "floor", "goods:round-cafe-table": "floor", "goods:bookshelf": "floor",
+	"goods:vanity": "floor", "goods:rug-oval": "floor",
+	"goods:sunstone": "floor", "goods:moonstone": "floor", "goods:rainstone": "floor",
+	"goods:pet-bowl": "floor", "goods:treat-tin": "floor", "goods:grooming-brush": "floor",
 	"goods:crib": "floor",
 	"goods:footstool": "floor", "goods:bedside-table": "floor",
 	"goods:rug-round": "floor", "goods:doormat": "floor",
 	"goods:floor-cushion": "floor", "goods:pillow": "floor",
+	"goods:gramophone": "floor",
 	"goods:clock": "floor", "goods:cottage-tea-set": "floor",
 	"goods:table-lamp": "floor", "goods:potted-plant": "floor",
 	# Anon's rubbish bucket (world/inventory/assets/rubbish_bucket_item.gd): stands where it is placed at home.

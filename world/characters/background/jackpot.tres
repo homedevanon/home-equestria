@@ -17,5 +17,6 @@ iris_color = Color(0.34901962, 0.21176471, 0.45882353, 1)
 flank_mark = ExtResource("2")
 hair_scene = "res://world/characters/background/jackpot_hair.scn"
 hair_prefix = "Jackpot"
+tail_surface_floor = true
 tail_terminal_length = 0.056577403
 ai_profile = "res://world/characters/background/ai/jackpot.json"

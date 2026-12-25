@@ -7,6 +7,9 @@ const NOTES:=[55,60,64,67,69,72,69,67,64,60,57,55]
 const MOVE:=preload("res://world/household/motion.gd")
 
 static func play(r:Node3D,key:String)->void:
+	if r.rows[key].has("lesson"):
+		preload("res://world/household/echo_lesson.gd").new().offer(r,key)
+		return
 	var desk:Node3D=r.items[key]
 	var name:="Rehearsal"
 	if desk.has_meta(name):

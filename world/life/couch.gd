@@ -315,7 +315,7 @@ func _physics_process(delta: float) -> void:
 		# cuddle/player_input.gd READY_GROUP: its per-tick hover looks only at these ponies.
 		if cuddling: actor.add_to_group(&"couch_cuddle")
 		elif actor.is_in_group(&"couch_cuddle"): actor.remove_from_group(&"couch_cuddle")
-		if cuddling: actor.expressions.touch("couch",.15,.85)
+		if cuddling: actor.expressions.touch("couch",.15,1.)
 		else: actor.expressions.release_touch("couch")
 		if phase == "seated" and actor.posture_status().requested == "lie_down" and entry.elapsed > 60.0 and not actor.get_meta("cuddle_active",false):
 			if not entry.sleep:

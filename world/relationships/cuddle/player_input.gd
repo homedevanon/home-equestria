@@ -1,6 +1,7 @@
 extends Node3D
 const FLIGHT_INPUT := preload("res://player/wing_flight.gd")
-## Shared two-hand adapter. Desktop C starts/ends; drag with LMB/RMB, wheel adjusts depth.
+## C ends the current pose. Desktop drag stays in a small patch at the
+## original depth. A requested pose can also end in conversation.
 ## Cuddles happen on a bed or couch only (dev 2026-09-28): a manual start (C, VR grip) and its
 ## hint need a mare lying there with Anon (couch_cuddle), and she joins him by her own choice.
 ## AnonPony has no arms to pose a cuddle with (docs/ANONPONY_DESIGN_2026_10_01.md section 10).
@@ -19,6 +20,8 @@ var _xr:=false
 var _previous:Dictionary={"left":false,"right":false}
 var _desktop:Dictionary={}
 var _drag_side:=""
+var _start:=Vector3.INF
+var _pose_view:Node
 var _hover:Dictionary={}
 var _marker:MeshInstance3D
 
@@ -90,7 +93,19 @@ func _physics_process(delta:float)->void:
 		for side:String in ["left","right"]:_hand(side)
 	elif is_instance_valid(current):
 		for side:String in _desktop.keys():
-			if current.grips.has(side):current.guide(side,Transform3D(camera.global_basis.orthonormalized(),_desktop[side]))
+			var goal:Vector3=_desktop[side]
+			if not goal.is_finite() or not current.visible(camera.global_position,goal):
+				_release()
+				break
+			if current.grips.has(side):current.guide(side,Transform3D(camera.global_basis.orthonormalized(),goal))
+			var place:Vector3=current.grip_point(side)
+			if not place.is_finite() or place.distance_to(goal)>.28*current._reach():
+				_release()
+				break
+			if is_instance_valid(_pose_view):
+				var frame:=Transform3D(camera.global_basis.orthonormalized(),place+Vector3.UP*.026)
+				if current.roll!=null:frame=_rub_frame(place,side)
+				_pose_view.set_hold_target(side,frame,"rub" if current.roll!=null else "hold")
 		_hover=current.pick_ray(camera.global_position,-camera.global_basis.z)
 	else:
 		var candidate:=_nearest()
@@ -106,6 +121,10 @@ func _hand(side:String)->void:
 	if not pressed and holding(side):current.release(side)
 	if not tracked:_previous[side]=true;return # Require release after tracking returns.
 	var at:Transform3D=tracker.global_transform.orthonormalized()
+	# For a stroke it is the rendered palm that touches, not the
+	# controller origin inside the grip. Keep tracked grabs unchanged.
+	if is_instance_valid(current) and current.roll!=null:
+		at=hand.global_transform.orthonormalized()
 	if holding(side):current.guide(side,at)
 	elif is_instance_valid(current):
 		var hit:Dictionary=current.pick(hand.global_position,.06)
@@ -149,7 +168,7 @@ func _nearest()->Node:
 	return winner
 
 func _input(event:InputEvent)->void:
-	if event is InputEventKey and preload("res://world/ui/typing_guard.gd").active(): return  # typing never drives the game
+	if event is InputEventKey and preload("res://autoload/typing_guard.gd").active(): return  # typing never drives the game
 	if FLIGHT_INPUT.reserves_mouse(event,body): return
 	if _xr or not _available():return
 	if event is InputEventKey and event.physical_keycode==KEY_C and event.pressed and not event.echo:
@@ -169,7 +188,8 @@ func _input(event:InputEvent)->void:
 		var side:String="left" if event.button_index==MOUSE_BUTTON_LEFT else "right"
 		if event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
 			if not event.pressed:
-				current.release(side);_desktop.erase(side)
+				current.release(side)
+				_desktop.erase(side)
 				if _desktop.is_empty():_unclaim()
 			elif Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and _free("desktop") and _desktop.is_empty():
 				# Desktop has one directed grip. The other Anon hand supports the pose visually.
@@ -177,14 +197,22 @@ func _input(event:InputEvent)->void:
 				if not hit.is_empty():
 					var xf:=Transform3D(camera.global_basis.orthonormalized(),hit.point)
 					if current.take(side,hit,xf):
-						_desktop[side]=hit.point;_drag_side=side
-						if is_instance_valid(inventory):inventory.set_meta("desktop_activity_owner",self)
-			get_viewport().set_input_as_handled()
-		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and _desktop.has(_drag_side):
-			_desktop[_drag_side]+=camera.global_basis.z*(.035 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -.035)
+						_start=hit.point
+						_desktop[side]=hit.point
+						_drag_side=side
+						if is_instance_valid(inventory):
+							inventory.set_meta("desktop_activity_owner",self)
+							_pose_view=inventory.get("desktop_presentation")
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion and _desktop.has(_drag_side):
-		_desktop[_drag_side]+=camera.global_basis.x*event.relative.x*.002-camera.global_basis.y*event.relative.y*.002
+		# Surface-relative movement only. An extreme swipe lets go
+		# instead of issuing a long pull or selecting another body.
+		var step:Vector3=camera.global_basis.x*event.relative.x*.0014-camera.global_basis.y*event.relative.y*.0014
+		if step.is_finite() and step.length()<.24:
+			var offset:Vector3=_desktop[_drag_side]+step-_start
+			var reach:float=(.13 if current.roll!=null else .21)*current._reach()
+			_desktop[_drag_side]=_start+offset.limit_length(reach)
+		else:_release()
 		get_viewport().set_input_as_handled()
 
 func desktop_presentation() -> Dictionary:
@@ -196,6 +224,7 @@ func interaction_hint()->Dictionary:
 	if not is_instance_valid(_marker) or not _marker.visible:return {}
 	var text:String=("Grip + trigger · Pose " if _xr else "Drag · Pose ")+str(_hover.get("id","")).replace("_"," ")
 	if not is_instance_valid(current):text="C · Settle together"
+	elif current.roll!=null:text="Grip + trigger · Rub belly" if _xr else "Drag · Rub belly · C to finish"
 	elif not _xr:text+=" · C to finish"
 	return {"target":_marker,"point":_marker.global_position,"text":text}
 
@@ -218,6 +247,9 @@ func cancel_desktop_activity()->void:
 	if not _xr:_release()
 
 func _unclaim()->void:
+	if is_instance_valid(_pose_view) and _drag_side!="":_pose_view.clear_hold_target(_drag_side)
+	_pose_view=null
+	_start=Vector3.INF
 	if is_instance_valid(inventory) and inventory.has_meta("desktop_activity_owner") and inventory.get_meta("desktop_activity_owner")==self:
 		inventory.remove_meta("desktop_activity_owner")
 
@@ -227,3 +259,19 @@ func _notification(what:int)->void:
 func _exit_tree()->void:
 	_release()
 	if is_instance_valid(current):current.end(true)
+
+
+## From the palm sample on Anon's rig, his cupped fingers are forward
+## and a little below the centre of his hand. Turn that palm down onto
+## the surface. Use his yaw for the wrist, not his viewing pitch.
+func _rub_frame(at:Vector3,side:String)->Transform3D:
+	var back:Vector3=camera.global_position-at
+	back.y=0.
+	if back.length_squared()<.0001:back=Vector3.BACK
+	back=(back.normalized()-Vector3.UP*.18).normalized()
+	var sign_x:=1. if side=="left" else -1.
+	var across:Vector3=Vector3.DOWN.slide(back).normalized()*sign_x
+	var basis:=Basis(across,back.cross(across),back)
+	var scale:=1.
+	if is_instance_valid(_pose_view.avatar):scale=float(_pose_view.avatar.model_scale)
+	return Transform3D(basis,at+(Vector3.UP*.022-back*.017-basis.y*.007)*scale)

@@ -12,6 +12,7 @@ var home := Vector3.ZERO
 var destination := Vector3.ZERO
 var cruise_y := 0.0
 var hover_seconds := 0.0
+var hovered_for := 0.0
 var _blend := 0.0
 var _previous: Array[Transform3D] = []
 var _blocked := 0.0
@@ -29,16 +30,23 @@ var _cruise_start := Vector3.INF
 var _hover_at := Vector3.INF
 var _trail: Node3D
 var _boomed := false
+## A routine must distinguish arriving from landing after cancellation.
+var trip := 0
+var landed_trip := -1
+var circled_trip := -1
+var _burst_from := Vector3.INF
 ## A rider she carries (M-LIF-09, W1-PERF-PONY 2026-11-08): the RIDs of his body, hands and
 ## whatever he holds. Every obstacle, landing and ground probe of her flight ignores them as it
 ## ignores her own body; her probe ball grows with her size and otherwise takes in her rider
 ## (Pegasus Ride 2.2.1 switched Anon's colliders off to get round it). A ride sets them on mount
 ## with set_rider() and clears them on dismount with set_rider([]).
 var rider_rids: Array[RID] = []
+var _carrying:=false
 
 ## `nodes`: CollisionObject3D nodes or nodes above them; every CollisionObject3D at or under each
 ## is excluded. A held item that sits elsewhere in the tree is passed in its own right.
 func set_rider(nodes: Array) -> void:
+	_carrying=false
 	rider_rids.clear()
 	for node: Variant in nodes:
 		# Validity first: `is` on a freed instance is a runtime error in debug builds.
@@ -62,7 +70,7 @@ var _trick := "loop"
 ## together by the ai for an air show"): one takeoff to a show point SHOW_ALTITUDE up beside
 ## `centre`, each manoeuvre in turn as a pre-checked path flown at SHOW_SPEED (the body pitched
 ## and rolled along it), back to the show point between figures, then the usual glide in.
-const SHOW_MOVES := ["loop", "barrel_roll", "aileron_roll", "spiral_climb", "dive", "figure_eight", "immelmann", "split_s", "hammerhead", "flyby", "circle"]
+const SHOW_MOVES := ["backflip", "loop", "barrel_roll", "aileron_roll", "spiral_climb", "dive", "figure_eight", "immelmann", "split_s", "hammerhead", "flyby", "circle"]
 const SHOW_ALTITUDE := 14.0
 const SHOW_SPEED := 9.0
 const SHOW_LIMIT := 8
@@ -78,10 +86,14 @@ var _man_ups := PackedVector3Array()
 var _man_cum := PackedFloat32Array()
 var _man_t := -1.0         # metres flown along the current figure; -1 when none
 var _man_i := 0
+const ORBIT:=preload("res://world/characters/locomotion/orbit_route.gd")
 var _circle_centre := Vector3.INF
 var _circle_angle := 0.0
 var _circle_radius := 5.0
 var _circle_turns := 0.0
+var _entry_curve := PackedVector3Array()
+var _entry_at := 0.0
+var _entry_duration := 0.0
 ## The sonic rainboom's burst: acceleration and braking times this during the out-and-back.
 const RAINBOOM_BOOST := 10.0
 var _boost := 1.0
@@ -172,7 +184,9 @@ func _update_piloted(delta: float) -> void:
 	_animate(delta, "fly" if pilot_model.beating or next_beat else "glide")
 
 func _is_dash() -> bool: return pony.identity != null and str(pony.identity.id) == "blue_fast"
-func _top() -> float: return (DASH_CRUISE if _is_dash() else CRUISE) * pony.body_scale
+func _top() -> float:
+	var normal:float=(DASH_CRUISE if _is_dash() else CRUISE)*pony.body_scale
+	return minf(48.,normal) if _carrying else normal
 func _accel() -> float: return (DASH_ACCEL if _is_dash() else ACCEL) * pony.body_scale * _boost
 func _brake() -> float: return (DASH_BRAKE if _is_dash() else BRAKE) * pony.body_scale * _boost
 
@@ -185,6 +199,9 @@ func _end_loop() -> void:
 	_loop_angle = -1.0
 
 func cancel() -> void:
+	_carrying=false
+	_burst_from = Vector3.INF
+	if active(): trip += 1
 	if state == "piloted" and pilot_model != null: pilot_model.finish()
 	_end_loop()
 	_end_show()
@@ -197,6 +214,12 @@ func cancel() -> void:
 	pony.floor_snap_length = .3 * pony.body_scale
 
 func _prepare_visuals() -> bool:
+	if pony.get_meta(&"companion_wings",false) and not pony.identity.has_wings():
+		# Use the same supported pose as a player with borrowed lift.
+		if pose == null: pose = POSE.new(); pose.bind(pony,false)
+		_previous = pony.corrected_pose.duplicate(); _blend = 0.0
+		_visual_pitch = 0.0
+		return true
 	if wings == null:
 		wings = WINGS.new(); pony.add_child(wings)
 		if not wings.bind(pony): wings.queue_free(); wings = null; return false
@@ -226,11 +249,12 @@ func catch_throw() -> bool:
 		var hit := pony.get_world_3d().direct_space_state.intersect_ray(q)
 		if hit.is_empty(): continue
 		var floor_at := landing_surface(hit.position)
-		if floor_at.is_finite() and clear_segment(home,floor_at):
+		if floor_at.is_finite() and EDGES.landable(pony,floor_at) and clear_segment(home,floor_at):
 			destination = floor_at; break
 	if destination.is_finite():
 		_route = [destination + Vector3.UP * (.8 * pony.body_scale),destination]
 		state = "catching"
+	elif _back_to_the_street(home): state = "catching"
 	else:
 		# Over a cloud edge or unloaded floor, catch at this altitude. Never dive
 		# to distant terrain or invent a landing. The player can grab her again.
@@ -238,25 +262,49 @@ func catch_throw() -> bool:
 	pose.choose("glide"); reason = "Caught the throw"
 	return true
 
-func landing_surface(at: Vector3, departing_roof:=false) -> Vector3:
-	if not at.is_finite(): return Vector3.INF
-	var centre := Vector3.INF
-	var radius: float = .35 * pony.body_scale
-	for offset in [Vector3.ZERO,Vector3(radius,0,0),Vector3(-radius,0,0),Vector3(0,0,radius),Vector3(0,0,-radius)]:
-		var query := PhysicsRayQueryParameters3D.create(at + offset + Vector3.UP * 1.0, at + offset - Vector3.UP * 2.0, pony.floor_mask | WATER_MASK, _own_rids())
-		var hit := pony.get_world_3d().direct_space_state.intersect_ray(query)
-		if hit.is_empty() or hit.normal.y < cos(deg_to_rad(25.0)): return Vector3.INF
-		if hit.collider is CollisionObject3D and hit.collider.collision_layer & WATER_MASK: return Vector3.INF
-		if not departing_roof and pony.placement_recovery._roof(pony,hit):return Vector3.INF
-		if not centre.is_finite(): centre = hit.position
-		elif absf(hit.position.y - centre.y) > .18 * pony.body_scale: return Vector3.INF
-	return centre
+## Thrown over the edge of Cloudsdale: up beside it, then down on the nearest street.
+func _back_to_the_street(from: Vector3) -> bool:
+	var street := EDGES.street(pony)
+	if not street.is_finite(): return false
+	var over := Vector3(from.x, maxf(from.y, street.y) + 3.0 * pony.body_scale, from.z)
+	var above: Vector3 = street + Vector3.UP * (.8 * pony.body_scale)
+	if not clear_segment(from, over) or not clear_segment(over, above): return false
+	destination = street
+	_route = [over, above, street]
+	return true
 
-func clear_segment(from: Vector3, to: Vector3) -> bool:
-	var shape := SphereShape3D.new(); shape.radius = .7 * pony.body_scale
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = shape; query.collision_mask = pony.floor_mask; query.exclude = _own_rids()
-	query.transform = Transform3D(Basis.IDENTITY, from + Vector3.UP * (.8 * pony.body_scale))
+const SUPPORT := preload("res://world/navigation/streamed_support.gd")
+const EDGES := preload("res://world/cloudsdale/edges.gd")
+
+
+func _mapped_foot(point:Vector3, space:PhysicsDirectSpaceState3D)->Vector3:
+	return SUPPORT.mapped_foot(point, space, pony.body_scale)
+
+
+func landing_surface(at: Vector3, departing_roof:=false) -> Vector3:
+	return SUPPORT.footprint(pony, at, _own_rids(), departing_roof)
+
+
+# Reuse one query and sphere for this controller. Every sweep refreshes
+# the shape, mask, exclusions, start and motion, including rider changes.
+var _flight_query:PhysicsShapeQueryParameters3D
+var _flight_envelope:SphereShape3D
+
+
+## An optional extra envelope is used for a launch after stepping out.
+## Keep the lower extent above the ground and never shrink the sweep.
+func clear_segment(from: Vector3, to: Vector3, extra:=0.) -> bool:
+	var margin:=maxf(extra,passenger_margin() if _carrying else .0)
+	if _flight_query==null:
+		_flight_envelope=SphereShape3D.new()
+		_flight_query=PhysicsShapeQueryParameters3D.new()
+		_flight_query.shape=_flight_envelope
+	var radius:float=.7*pony.body_scale+margin
+	if _flight_envelope.radius!=radius:_flight_envelope.radius=radius
+	var query:=_flight_query
+	query.collision_mask=pony.floor_mask
+	query.exclude=_own_rids()
+	query.transform = Transform3D(Basis.IDENTITY, from + Vector3.UP * (.8 * pony.body_scale + margin))
 	query.motion = to - from; query.margin = .02
 	var space := pony.get_world_3d().direct_space_state
 	if not space.intersect_shape(query,1).is_empty(): return false
@@ -292,7 +340,7 @@ func _terrain_y(at: Vector3) -> float:
 func request(at: Vector3, hover_for := 0.0, long_range := false, altitude := 3.0, allow_native := true) -> bool:
 	if pony.get("thrown") != null and pony.thrown.active(): reason = "Recovering from a throw"; return false
 	if active(): reason = "Already flying"; return false
-	if pony.identity == null or not pony.identity.has_wings(): reason = "No wings"; return false
+	if pony.identity == null or (not pony.identity.has_wings() and not pony.get_meta(&"companion_wings",false)): reason = "No wings"; return false
 	if pony._held or pony.hoof_hold.active() or not pony._interaction.is_empty(): reason = "Physical interaction"; return false
 	if pony.posture != null and pony.posture.active(): reason = "Stand before takeoff"; return false
 	var start := landing_surface(pony.global_position,true) # A stranded pegasus may take off from a roof.
@@ -305,11 +353,17 @@ func request(at: Vector3, hover_for := 0.0, long_range := false, altitude := 3.0
 	if not start.is_finite() or not end.is_finite(): reason = "No safe landing footprint"; return false
 	var reach_m := (6000.0 if long_range else 400.0) if _is_dash() else (600.0 if long_range else 200.0)
 	if start.distance_to(end) > reach_m: reason = "Destination outside local flight range"; return false
+	# A refused route never starts a trip. Keep completion history intact.
+	hovered_for = 0.0
+	_burst_from = Vector3.INF
 	_trick = "loop"; _boost = 1.0; _circle_centre = Vector3.INF
-	var native: Array[Vector3] = _native_route(start, end) if allow_native else ([] as Array[Vector3])
+	var native: Array[Vector3] = _round_route(start, end) if _round.has_volume() else ([] as Array[Vector3])
+	if _round.has_volume() and native.is_empty(): reason = "No way round the tower"; return false
+	if native.is_empty() and allow_native: native = _native_route(start, end)
 	if not native.is_empty():
 		pony.set_sim_tier(pony.SimTier.HERO,0)
 		if not _prepare_visuals(): _native_clear(); reason = "Flight wings unavailable"; return false
+		trip += 1
 		home = start; destination = end; hover_seconds = hover_for
 		cruise_y = native[0].y
 		for point: Vector3 in native: cruise_y = maxf(cruise_y, point.y)
@@ -318,7 +372,8 @@ func request(at: Vector3, hover_for := 0.0, long_range := false, altitude := 3.0
 		loops = 0; _loop_angle = -1.0; _cruise_start = Vector3.INF
 		_previous = pony.corrected_pose.duplicate(); _blend = 0.0
 		pony.velocity = Vector3.ZERO; pony.floor_snap_length = 0.0
-		wings.set_open(true); pose.choose("hover"); state = "takeoff"; reason = ""
+		if wings != null: wings.set_open(true)
+		pose.choose("hover"); state = "takeoff"; reason = ""
 		return true
 	var height: float = maxf(start.y,end.y) + altitude * pony.body_scale
 	if long_range:
@@ -338,14 +393,24 @@ func request(at: Vector3, hover_for := 0.0, long_range := false, altitude := 3.0
 	for extra: float in [0.0, 6.0, 12.0, 20.0, 35.0]:
 		var climb := height + extra - start.y
 		var lead := minf(climb * 1.4, flat.length() * .4) if long_range and flat.length() > 1.0 else 0.0
-		var off := flat.normalized() * lead if lead > 0.0 else Vector2.ZERO
-		up = Vector3(start.x+off.x,height+extra,start.z+off.y); across = Vector3(end.x,height+extra,end.z)
-		if clear_segment(start,up) and clear_segment(up,across) and clear_segment(across,end):
-			height += extra; clear = true; break
+		across = Vector3(end.x,height+extra,end.z)
+		if not clear_segment(across,end): continue
+		# The bearing to a distant address can point straight through
+		# the house next door. Check steeper departures at the same
+		# height before falling back to a low baked route.
+		for ratio: float in ([1.,.35,0.] if lead > 0. else [0.]):
+			var off := flat.normalized() * (lead * ratio)
+			up = Vector3(start.x+off.x,height+extra,start.z+off.y)
+			if clear_segment(start,up) and clear_segment(up,across):
+				height += extra
+				clear = true
+				break
+		if clear: break
 	if not clear:
 		reason = "Flight corridor is obstructed"; return false
 	pony.set_sim_tier(pony.SimTier.HERO,0)
 	if not _prepare_visuals(): reason = "Flight wings unavailable"; return false
+	trip += 1
 	home = start; destination = end; cruise_y = height; hover_seconds = hover_for
 	var glide := _glide_in(up, across, end)
 	# Built as a typed array: [up] + glide is a plain Array, which Array[Vector3] refuses (the fun
@@ -359,8 +424,53 @@ func request(at: Vector3, hover_for := 0.0, long_range := false, altitude := 3.0
 	_loop_angle = -1.0; _cruise_start = Vector3.INF
 	_previous = pony.corrected_pose.duplicate(); _blend = 0.0
 	pony.velocity = Vector3.ZERO; pony.floor_snap_length = 0.0
-	wings.set_open(true); pose.choose("hover"); state = "takeoff"; reason = ""
+	if wings != null: wings.set_open(true)
+	pose.choose("hover"); state = "takeoff"; reason = ""
 	return true
+
+## The tower request_round() flies around. Empty for every other flight.
+var _round := AABB()
+
+## From one storey to another beside a tower that has floors all around it (the great spiral stairs of
+## Cloudsdale): a hop up, out into the open air, a slanted climb or glide around the tower, and in to the landing.
+func request_round(tower: AABB, at: Vector3) -> bool:
+	_round = tower
+	var gone := request(at)
+	_round = AABB()
+	return gone
+
+func _round_route(start: Vector3, end: Vector3) -> Array[Vector3]:
+	var none: Array[Vector3] = []
+	var s: float = pony.body_scale
+	var mid := _round.get_center()
+	var rim := maxf(_round.size.x, _round.size.z) * .5
+	const SIDES := 24
+	var outs: Array[Array] = []
+	for far: float in [6.0, 10.0, 15.0, 21.0]:
+		for i: int in SIDES:
+			var turn := TAU * i / SIDES
+			var at := mid + Vector3(sin(turn), 0, cos(turn)) * (rim + far)
+			outs.append([Vector2(at.x - start.x, at.z - start.z).length(), i, rim + far])
+	outs.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var place := func(i: int, far: float, y: float) -> Vector3: return Vector3(mid.x + sin(TAU * i / SIDES) * far, y, mid.z + cos(TAU * i / SIDES) * far)
+	for lift: float in [1.2, 2.6]:
+		var up := start + Vector3.UP * lift * s
+		if not clear_segment(start, up): break
+		for over: float in [2.4, 4.5, 1.3]:
+			var above := end + Vector3.UP * over * s
+			if not clear_segment(above, end): continue
+			var opens := {}
+			for out: Array in outs:
+				var from: Vector3 = place.call(out[1], out[2], up.y)
+				if not clear_segment(up, from): continue
+				# Around the tower rather than straight up or down. The straight line is the last choice.
+				for step: int in [6, -6, 5, -5, 7, -7, 4, -4, 3, -3, 2, -2, 0]:
+					var side := posmod(int(out[1]) + step, SIDES)
+					var to: Vector3 = place.call(side, out[2], above.y)
+					var key := Vector2(side, out[2])
+					if not opens.has(key): opens[key] = clear_segment(to, above)
+					if opens[key] and clear_segment(from, to): return [up, from, to, above, end]
+	return none
 
 ## The way down (dev 2026-09-26: "a flying pony should never fly straight downwards while
 ## flapping their wings. they glide forwards"): from cruise height a forward glide, about 3 m
@@ -495,13 +605,23 @@ func _update_loop(delta: float) -> void:
 
 ## Starts an air show: `moves` from SHOW_MOVES (at most SHOW_LIMIT), flown near `centre` (the
 ## audience; her own position when INF). False when no open sky or landing is found.
-func request_show(moves: Array, centre := Vector3.INF) -> bool:
+## With `landing` she comes down there and flies the figures over `centre` itself: an arena has no
+## floor in its middle to land on.
+func request_show(moves: Array, centre := Vector3.INF, landing := Vector3.INF) -> bool:
 	var list: Array[String] = []
 	for move in moves:
 		var name := str(move)
 		if name in SHOW_MOVES and list.size() < SHOW_LIMIT: list.append(name)
 	if list.is_empty(): reason = "No air show figures"; return false
 	var around: Vector3 = centre if centre.is_finite() else pony.global_position
+	if landing.is_finite() and centre.is_finite():
+		if not request(landing, 600.0, false, SHOW_ALTITUDE, false): return false
+		_show = list; show_log.clear(); _show_centre = around; _show_side = 1.0
+		_show_point = Vector3(centre.x, maxf(centre.y, landing.y) + SHOW_ALTITUDE * pony.body_scale, centre.z)
+		_hover_at = _show_point
+		loops = 0
+		reason = "Putting on an air show"
+		return true
 	for attempt in 10:
 		var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * attempt / 10.0 + randf() * 0.5)
 		var ground: Vector3 = around + dir * randf_range(7.0, 11.0) * pony.body_scale
@@ -561,16 +681,18 @@ func _path_clear(points: PackedVector3Array) -> bool:
 	return true
 
 func _update_figure(delta: float) -> void:
-	var speed: float = SHOW_SPEED * pony.body_scale
-	_man_t += speed * delta
 	var last := _man_points.size() - 1
+	var speed: float = _man_cum[last] / 1.25 if _man_name == "backflip" else SHOW_SPEED * pony.body_scale
+	_man_t += speed * delta
 	if _man_t >= _man_cum[last]:
 		var out := (_man_points[last] - _man_points[last - 1]).normalized()
+		if _man_name == "backflip":
+			out = (_man_points[0]-_man_points[last]).normalized()
 		var level := Vector3(out.x, 0, out.z)
 		if level.length() < .1: level = Vector3(-pony.global_basis.z.x, 0, -pony.global_basis.z.z)
 		pony.global_position = _man_points[last]
 		pony.global_basis = Basis(Vector3.UP, atan2(-level.x, -level.z))
-		pony.velocity = level.normalized() * speed * 0.5
+		pony.velocity = Vector3.ZERO if _man_name == "backflip" else level.normalized() * speed * 0.5
 		show_log.append(_man_name)
 		_man_t = -1.0; _hover_at = _show_point
 		return
@@ -579,13 +701,29 @@ func _update_figure(delta: float) -> void:
 	var k := clampf((_man_t - _man_cum[_man_i]) / span, 0.0, 1.0)
 	var position := _man_points[_man_i].lerp(_man_points[_man_i + 1], k)
 	var forward := (_man_points[_man_i + 1] - _man_points[_man_i]).normalized()
+	if not clear_segment(pony.global_position,position):
+		show_log.append(_man_name + ":interrupted")
+		_end_show()
+		land()
+		return
+	if _man_name == "backflip":
+		# The head pitches back while the centre of mass rises. Orient
+		# independently of translation, including the instant of inversion.
+		var ahead := (_man_points[0]-_man_points[last]).normalized()
+		var right := ahead.cross(Vector3.UP).normalized()
+		var t := clampf(_man_t / _man_cum[last],0.,1.)
+		var arc := Basis(right,TAU*smoothstep(.035,.965,t))
+		pony.velocity = (position-pony.global_position)/maxf(delta,.0001)
+		pony.global_position = position
+		pony.global_basis = arc*Basis(right,Vector3.UP,-ahead)
+		return
 	var up := _man_ups[_man_i].lerp(_man_ups[_man_i + 1], k)
 	up = (up - forward * up.dot(forward))
 	if up.length() < .05: up = pony.global_basis.y
 	up = up.normalized()
 	pony.velocity = forward * speed
 	pony.global_position = position
-	pony.global_basis = Basis(up.cross(forward).normalized(), up, -forward)
+	pony.global_basis = Basis(forward.cross(up).normalized(), up, -forward)
 
 ## One figure's path from `o` heading `f` (horizontal): {"points", "ups"} sampled along it, or {}
 ## (a fly-by or circle needs an audience). Pitch-only figures keep the pilot's head toward the
@@ -598,6 +736,11 @@ static func figure_path(move: String, o: Vector3, f: Vector3, centre: Vector3, s
 	var rolls := PackedFloat32Array()
 	var planar := true
 	match move:
+		"backflip":
+			for i in 49:
+				var t := i / 48.0
+				points.append(o - f*s*1.4*t + u*(4.0*t*(1.0-t)*1.35*s))
+				rolls.append(0.)
 		"loop":
 			var rad := 3.5 * s
 			for i in 49:
@@ -715,18 +858,20 @@ func request_trick(kind: String, centre := Vector3.INF) -> bool:
 	if kind == "rainboom": return _request_rainboom()
 	if kind == "circle":
 		if not centre.is_finite(): reason = "Nothing to circle"; return false
-		var from := pony.global_position
-		for attempt in 8:
-			var around := Vector3.FORWARD.rotated(Vector3.UP, TAU * attempt / 8.0 + randf() * .4)
-			var at: Vector3 = centre + around * randf_range(3.0, 5.0) * pony.body_scale
-			var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 12.0, at - Vector3.UP * 12.0, pony.floor_mask | WATER_MASK, _own_rids())
-			var hit := pony.get_world_3d().direct_space_state.intersect_ray(q)
-			if hit.is_empty() or Vector2(hit.position.x - from.x, hit.position.z - from.z).length() < 2.0: continue
-			if request(hit.position, 0.0, false, 6.0, false):
-				_trick = "circle"; _circle_centre = centre; loops = 1
-				reason = "Circling overhead"
-				return true
-		return false
+		var path:=ORBIT.plan(self,pony,centre)
+		if path.is_empty():
+			reason="No open sky for the circle"
+			return false
+		if not request(path.land,0.,false,path.altitude,false):return false
+		# Stay at the surveyed height until the whole circle is complete.
+		# A normal short hop starts descending almost immediately.
+		_route.assign([path.up,path.over,path.land])
+		_trick="circle"
+		_circle_centre=centre
+		_circle_radius=path.radius
+		loops=1
+		reason="Circling overhead"
+		return true
 	if not request_fun(): return false
 	_trick = "barrel_roll" if kind == "barrel_roll" else "loop"
 	loops = 1 if kind == "barrel_roll" else loops
@@ -764,7 +909,7 @@ func _update_roll(delta: float) -> void:
 	var position := _loop_origin + _loop_forward * (10.0 * s * a / TAU) + (Vector3.UP - up) * _loop_radius
 	pony.velocity = (position - pony.global_position) / maxf(delta, 1e-4)
 	pony.global_position = position
-	pony.global_basis = Basis(up.cross(_loop_forward), up, -_loop_forward)
+	pony.global_basis = Basis(_loop_forward.cross(up), up, -_loop_forward)
 	if _loop_angle >= TAU:
 		pony.global_basis = Basis(Vector3.UP, atan2(-_loop_forward.x, -_loop_forward.z))
 		pony.velocity = _loop_forward * speed
@@ -776,33 +921,123 @@ func _try_circle() -> bool:
 	if not _circle_centre.is_finite(): return false
 	var s: float = pony.body_scale
 	var offset := Vector3(pony.global_position.x - _circle_centre.x, 0, pony.global_position.z - _circle_centre.z)
-	if offset.length() > 9.0 * s: return false
-	var radius := clampf(offset.length(), 4.0 * s, 7.0 * s)
+	var radius := _circle_radius
 	var start := atan2(offset.z, offset.x) if offset.length() > .1 else 0.0
 	var centre := Vector3(_circle_centre.x, pony.global_position.y, _circle_centre.z)
-	var previous := centre + Vector3(cos(start), 0, sin(start)) * radius
-	if not clear_segment(pony.global_position, previous): return false
-	for k in range(1, 17):
-		var point := centre + Vector3(cos(start + TAU * k / 16.0), 0, sin(start + TAU * k / 16.0)) * radius
-		if not clear_segment(previous, point): return false
-		previous = point
-	_loop_origin = centre; _circle_radius = radius; _circle_angle = start; _circle_turns = 0.0; _loop_angle = 0.0
+	# Join the orbit along a swept tangent. Clamping the radius and
+	# assigning that point directly used to jump up to four metres on
+	# the first airborne frame when the audience stood beside her.
+	start+=.62
+	var join:=centre+Vector3(cos(start),0,sin(start))*radius
+	var tangent:=Vector3(-sin(start),0,cos(start))
+	var origin:=pony.global_position
+	var along:Vector3=pony.velocity.slide(Vector3.UP)
+	if along.length_squared()<.25:along=join-origin
+	var length:=origin.distance_to(join)
+	var arm:=minf(1.7*s,length*.4)
+	var first:=origin+along.normalized()*arm
+	var last:=join-tangent*arm
+	var previous:=origin
+	var metres:=0.
+	for k in range(1,9):
+		var point:=origin.bezier_interpolate(first,last,join,float(k)/8.)
+		if not ORBIT.in_air(self,previous,point,.08):return false
+		metres+=previous.distance_to(point)
+		previous=point
+	if not ORBIT.clear_ring(self,centre,radius):return false
+	_entry_curve=PackedVector3Array([origin,first,last,join])
+	_entry_at=0.
+	_entry_duration=maxf(.35,metres/(6.*s))
+	_loop_origin=centre
+	_loop_forward=along.normalized()
+	_circle_radius=radius
+	_circle_angle=start
+	_circle_turns=0.
+	_loop_angle=0.
 	return true
 
+
 func _update_circle(delta: float) -> void:
-	var speed: float = 6.0 * pony.body_scale
-	var step := delta * speed / _circle_radius
-	_circle_angle += step; _circle_turns += step
-	var position := _loop_origin + Vector3(cos(_circle_angle), 0, sin(_circle_angle)) * _circle_radius
-	var tangent := Vector3(-sin(_circle_angle), 0, cos(_circle_angle))
-	pony.velocity = tangent * speed
-	pony.global_position = position
-	# Banked into the turn (the centre is to her left).
-	pony.global_basis = Basis(Vector3.UP, atan2(-tangent.x, -tangent.z)) * Basis(Vector3.BACK, 0.45)
-	if _circle_turns >= TAU * 1.25:
-		pony.global_basis = Basis(Vector3.UP, atan2(-tangent.x, -tangent.z))
-		_loop_forward = tangent
-		_loop_angle = -1.0; loops -= 1; _cruise_start = pony.global_position
+	var speed:float=6.*pony.body_scale
+	var point:Vector3
+	var tangent:Vector3
+	var bank:=.45
+	if _entry_at<_entry_duration:
+		_entry_at=minf(_entry_duration,_entry_at+delta)
+		var u:=_entry_at/_entry_duration
+		point=_entry_curve[0].bezier_interpolate(_entry_curve[1],_entry_curve[2],_entry_curve[3],u)
+		tangent=_entry_curve[0].bezier_derivative(_entry_curve[1],_entry_curve[2],_entry_curve[3],u).normalized()
+		bank*=smoothstep(.0,1.,u)
+	else:
+		var step:=minf(delta*speed/_circle_radius,TAU*1.25-_circle_turns)
+		_circle_angle+=step
+		_circle_turns+=step
+		point=_loop_origin+Vector3(cos(_circle_angle),0,sin(_circle_angle))*_circle_radius
+		tangent=Vector3(-sin(_circle_angle),0,cos(_circle_angle))
+		bank*=1.-smoothstep(TAU*1.1,TAU*1.25,_circle_turns)
+	# A moving obstacle can enter the path after the clearance check.
+	var motion:=point-pony.global_position
+	if pony.move_and_collide(motion)!=null:
+		land()
+		return
+	pony.velocity=motion/maxf(delta,.0001)
+	if tangent.length_squared()>.5:
+		_loop_forward=tangent
+		var facing:=Basis(Vector3.UP,atan2(-tangent.x,-tangent.z))*Basis(Vector3.BACK,bank)
+		pony.global_basis=pony.global_basis.orthonormalized().slerp(facing,1.-exp(-14.*delta))
+	if _circle_turns>=TAU*1.25:
+		circled_trip=trip
+		_loop_angle=-1.
+		loops-=1
+		_cruise_start=pony.global_position
+		_leg_goal=Vector3.INF
+
+
+## A requested sonic approach needs space to accelerate and brake. Clear
+## the entire course before takeoff. Launch normally, speed up only on the
+## final leg and rely on the real velocity crossing for the effect.
+func request_burst_to(at: Vector3) -> bool:
+	if not _is_dash() or active() or not at.is_finite(): return false
+	var start := landing_surface(pony.global_position, true)
+	var finish := landing_surface(at)
+	if not start.is_finite() or not finish.is_finite() or start.distance_to(finish)>6000.: return false
+	var inbound := (finish-start).slide(Vector3.UP)
+	var reach := inbound.length()
+	if reach < .5: inbound = -pony.global_basis.z.slide(Vector3.UP)
+	if inbound.length_squared() < .01: inbound = Vector3.FORWARD
+	inbound = inbound.normalized()
+	var scale := maxf(.25, float(pony.body_scale))
+	var runup := .5*DASH_CRUISE*DASH_CRUISE*(1./DASH_ACCEL+1./DASH_BRAKE)/(RAINBOOM_BOOST*scale) + 105.
+	var runway := maxf(runup, reach+18.)
+	for angle: float in [0.,.35,-.35,.75,-.75]:
+		var far := finish-inbound.rotated(Vector3.UP, angle)*runway
+		var high := maxf(start.y,finish.y)+40.
+		var count := maxi(12,ceili(runway/18.))
+		for i in count+1:
+			var height := _terrain_y(far.lerp(finish,float(i)/count))
+			if is_finite(height): high = maxf(high,height+30.)
+		var up := Vector3(start.x,high,start.z)
+		var over := Vector3(finish.x,high,finish.z)
+		far.y = high
+		if not clear_segment(start,up) or not clear_segment(up,far) or not clear_segment(far,over) or not clear_segment(over,finish): continue
+		if not request(finish,0.,true,40.,false): continue
+		# Prefer a forward glide. Keep enough straight runway to
+		# accelerate AND brake before turning towards the surface.
+		var inbound_glide := _glide_in(far,over,finish)
+		if not inbound_glide.is_empty() and far.distance_to(inbound_glide[0]) >= runup-60.:
+			_route.assign([up,far])
+			_route.append_array(inbound_glide)
+		else:
+			_route.assign([up, far, over, finish])
+		cruise_y = high
+		_burst_from = far
+		_trick = "rainboom"
+		loops = 0
+		reason = "Climbing for a sonic approach"
+		return true
+	reason = "No clear approach for a sonic rainboom"
+	return false
+
 
 ## Blue Fast's sonic rainboom: straight up, a burst out over open ground past the sound barrier
 ## (rainbow_trail.gd's boom ring fires at SOUND_BARRIER), round and back to land where she began.
@@ -843,8 +1078,11 @@ func _request_rainboom() -> bool:
 func arrive(landing: Vector3) -> bool:
 	if pony.identity == null or not pony.identity.has_wings(): reason = "No wings"; return false
 	if active(): reason = "Already flying"; return false
+	# In the air from here on: the change of tier looks for a floor under whoever stands, and would
+	# set her down on it (Cloudsdale's bell brought nopony who came from her bed).
+	state = "cruise"
 	pony.set_sim_tier(pony.SimTier.HERO, 0)
-	if not _prepare_visuals(): reason = "Flight wings unavailable"; return false
+	if not _prepare_visuals(): state = "grounded"; reason = "Flight wings unavailable"; return false
 	home = landing; destination = landing; cruise_y = pony.global_position.y; hover_seconds = 0.0
 	_route = [landing + Vector3.UP * (1.5 * pony.body_scale), landing]
 	_returning = false; _blocked = 0.0; _provisional = false
@@ -855,6 +1093,7 @@ func arrive(landing: Vector3) -> bool:
 
 func land() -> void:
 	if not active(): return
+	_burst_from = Vector3.INF
 	_native_clear()
 	_end_show()
 	if state == "piloted":
@@ -883,15 +1122,23 @@ func land() -> void:
 		var direction := offset.normalized()
 		var probe := pony.global_position + offset
 		var q := PhysicsRayQueryParameters3D.create(probe + Vector3.UP, probe - Vector3.UP * 160.0, pony.floor_mask | WATER_MASK, _own_rids())
-		var hit := pony.get_world_3d().direct_space_state.intersect_ray(q)
-		if hit.is_empty(): continue
-		var spot := landing_surface(hit.position)
+		var space := pony.get_world_3d().direct_space_state
+		var hit := space.intersect_ray(q)
+		var point: Vector3 = hit.get("position", Vector3.INF)
+		if hit.is_empty():
+			var h := _terrain_y(probe)
+			if not is_finite(h) or h > probe.y or h < probe.y-160.: continue
+			point = _mapped_foot(Vector3(probe.x,h,probe.z),space)
+			if not point.is_finite(): continue
+		var spot := landing_surface(point)
+		# In the sky city the first thing under her can be the roof of a shelter. She looks on.
+		if spot.is_finite() and not EDGES.landable(pony, spot): continue
 		var flare := spot - direction * (1.4 * s) + Vector3.UP * (0.7 * s) if spot.is_finite() else Vector3.INF
 		if spot.is_finite() and clear_segment(pony.global_position, flare) and clear_segment(flare, spot):
 			destination = spot; _route = [flare, spot]; state = "cruise"; hover_seconds = 0.0
 			return
 	var below := landing_surface(pony.global_position - Vector3.UP * (3.0 * pony.body_scale))
-	if below.is_finite() and clear_segment(pony.global_position,below):
+	if below.is_finite() and EDGES.landable(pony,below) and clear_segment(pony.global_position,below):
 		destination = below; state = "landing"; hover_seconds = 0.0
 	else:
 		# Native cruise may have gone around a building: the line home is not its corridor.
@@ -907,6 +1154,9 @@ func land() -> void:
 			if clear_segment(pony.global_position, up) and clear_segment(up, across) and clear_segment(across, safe_home):
 				destination = safe_home; _route = [up, across, safe_home]; state = "takeoff"; hover_seconds = 0.0
 				return
+		if _back_to_the_street(pony.global_position):
+			state = "takeoff"; hover_seconds = 0.0
+			return
 		# Hold the actual position and retry when live geometry changes. This remains flight
 		# owned; placement recovery must not teleport an airborne pony through a building.
 		destination = pony.global_position; _route.clear(); pony.velocity = Vector3.ZERO
@@ -922,9 +1172,11 @@ func request_loft(points: PackedVector3Array) -> bool:
 	if (pony.thrown!=null and pony.thrown.active()) or (pony.posture!=null and pony.posture.active()): return false
 	var floor_at := landing_surface(points[-1])
 	if not floor_at.is_finite() or absf(floor_at.y-points[-1].y)>.32: return false
+	# Far from the player her body is out of the physics space, with nothing to sweep.
+	var embodied := PhysicsServer3D.body_get_space(pony.get_rid()).is_valid()
 	var pose_at := pony.global_transform
 	for point in points:
-		if not point.is_finite() or pony.test_move(pose_at,point-pose_at.origin): return false
+		if not point.is_finite() or (embodied and pony.test_move(pose_at,point-pose_at.origin)): return false
 		pose_at.origin = point
 	if not _prepare_visuals(): return false
 	pony.set_sim_tier(pony.SimTier.HERO,0)
@@ -1045,6 +1297,7 @@ func update(delta: float) -> void:
 	if state == "rescue_hover":
 		goal = destination
 	elif state == "hover":
+		hovered_for += minf(delta,maxf(0.,hover_seconds))
 		hover_seconds -= delta
 		if not _hover_at.is_finite(): _hover_at = pony.global_position
 		goal = _hover_at
@@ -1064,15 +1317,30 @@ func update(delta: float) -> void:
 		for i in range(0, _route.size() - 1):
 			var into := _route[i] - from
 			var out := _route[i + 1] - _route[i]
-			if into.length() > .5 and out.length() > .5 and into.angle_to(out) > deg_to_rad(60.0):
-				corner_speed = 8.0 * pony.body_scale
-				break
+			# Even a shallow bend into a glide needs a new vertical
+			# velocity. At high speed the old motor overshot a certified
+			# clear line by metres before it could change direction.
+			if into.length_squared() > .001 and out.length_squared() > .001:
+				var bend := into.angle_to(out)
+				if bend > deg_to_rad(6.):
+					var lateral := maxf(.15,sin(minf(bend,PI*.5)))
+					var turn_cap := sqrt(2.*_accel()*.24*pony.body_scale) / lateral
+					corner_speed = minf(16.*pony.body_scale,turn_cap)
+					break
 			remaining += out.length()
 			from = _route[i]
-	var speed: float = minf(_top(), sqrt(corner_speed * corner_speed + 2.0 * _brake() * remaining))
+	var cap := _top()
+	if _burst_from.is_finite(): cap = minf(cap, 65.)
+	elif _is_dash() and _boost == RAINBOOM_BOOST: cap = maxf(cap, DASH_CRUISE)
+	var speed: float = minf(cap, sqrt(corner_speed * corner_speed + 2.0 * _brake() * remaining))
 	# Gentle near the ground; once clear of it a long climb speeds up.
-	var near_ground: bool = state == "landing" or pony.global_position.y - home.y < 4.0 * pony.body_scale
-	if state in ["takeoff","landing"] and near_ground: speed = minf(speed,1.8 * pony.body_scale)
+	var near_ground: bool = pony.global_position.y - home.y < 4.0 * pony.body_scale
+	if state == "landing":
+		# Reserve the last few metres for the soft flare. Descending
+		# from above the clouds at flare speed took more than a minute.
+		var height_left := maxf(0.,offset.length()-2.*pony.body_scale)
+		speed = minf(speed,minf(15.*pony.body_scale,sqrt(pow(1.8*pony.body_scale,2.)+2.*minf(_brake(),10.*pony.body_scale)*height_left)))
+	elif state == "takeoff" and near_ground: speed = minf(speed,1.8 * pony.body_scale)
 	elif state == "takeoff": speed = minf(speed,maxf(3.5 * pony.body_scale, _top() * 0.25))
 	if state == "landing" and not _provisional and not landing_surface(destination).is_finite():
 		pony.velocity = Vector3.ZERO; state = "hover"; hover_seconds = 2.0
@@ -1107,11 +1375,17 @@ func update(delta: float) -> void:
 			_finish(); return
 		elif state not in ["hover","rescue_hover"]:
 			_route.pop_front()
+			if _burst_from.is_finite() and goal.is_equal_approx(_burst_from):
+				_boost = RAINBOOM_BOOST
+				_burst_from = Vector3.INF
 			if _route.size() >= 2: state = "cruise"
 			elif _route.size() == 1: state = "hover" if hover_seconds > 0.0 else "landing"
 	if state == "cruise" and loops > 0 and _trick == "circle":
-		# Circling starts as soon as she is close to whoever she circles, however short the hop.
-		_try_trick()
+		# Recheck once at the actual cruise height. If an obstruction
+		# moved in, land safely. Never attempt a loop on the descent.
+		if not _try_trick():
+			loops=0
+			land()
 	elif state == "cruise" and loops > 0:
 		if not _cruise_start.is_finite(): _cruise_start = pony.global_position
 		if pony.global_position.distance_to(_cruise_start) > 6.0 * pony.body_scale and offset.length() > 12.0 * pony.body_scale:
@@ -1172,6 +1446,11 @@ func _animate(delta: float, clip: String) -> void:
 	else:
 		pose.playing = true
 		pose.advance(delta)
+	# A streamed actor may start flying before its first ground pose. The clip
+	# just sampled is complete. Never crossfade a missing or partial skeleton.
+	if _blend < 1.0 and _previous.size() != pony.corrected_pose.size():
+		_previous.clear()
+		_blend = 1.0
 	_blend = minf(1.0,_blend+delta/.3)
 	if _blend < 1.0:
 		var weight := smoothstep(0.0, 1.0, _blend)
@@ -1243,6 +1522,9 @@ func _touch_down_on_open_ground() -> bool:
 	return true
 
 func _finish() -> void:
+	_carrying=false
+	landed_trip = trip if not _returning else -1
+	_burst_from = Vector3.INF
 	if state == "piloted" and pilot_model != null: pilot_model.finish()
 	_native_clear()
 	_boost = 1.0
@@ -1254,3 +1536,47 @@ func _finish() -> void:
 	pony.velocity = Vector3.ZERO
 	pony.reset_motion(Transform3D(pony.global_basis,destination+Vector3.UP*.02))
 	reason = "Landed"
+
+
+## An authorised carrier uses the existing swept motor for every leg.
+## A waypoint alone is never evidence of a landing. Approach the district
+## first, then supply a real landing point once its collision has streamed.
+func carry_route(ticket:int,points:Array[Vector3],touchdown:=Vector3.INF,departing:=false)->bool:
+	if ticket!=trip or not active() or _returning or state in ["piloted","rescue_hover","recovery_hover","settle"]:return false
+	if rider_rids.is_empty() or not pony.has_meta("player_rider") or points.is_empty() or points.size()>32:return false
+	if not is_instance_valid(pony.get_meta("player_rider")):return false
+	for point:Vector3 in points:
+		if not point.is_finite():return false
+	if touchdown.is_finite():
+		var foot:=landing_surface(touchdown)
+		if not foot.is_finite() or foot.distance_to(touchdown)>.18:return false
+		if not clear_segment(points.back(),foot,passenger_margin()):return false
+		touchdown=foot
+	if not clear_segment(pony.global_position,points[0],passenger_margin()):return false
+	_native_clear()
+	_boost=1.
+	loops=0
+	_loop_angle=-1.
+	_carrying=true
+	_route.assign(points)
+	_hover_at=points.back()
+	hover_seconds=0. if touchdown.is_finite() else 15.
+	destination=touchdown if touchdown.is_finite() else home
+	# Duplicate the staging point so that normal braking also applies
+	# to the last metre leading into a hover.
+	_route.append(touchdown if touchdown.is_finite() else _hover_at)
+	state="takeoff" if departing else "cruise"
+	_provisional=false
+	_leg_goal=Vector3.INF
+	_progress_at=pony.global_position
+	_progress_for=0.
+	_blocked=0.
+	reason="Carrying a passenger"
+	return true
+
+
+func passenger_margin()->float:
+	# Keep a rider's head clear without lowering the swept bottom into
+	# the floor. clear_segment raises its centre by the added radius.
+	return maxf(.14,(2.35-1.5*pony.body_scale)*.5)
+

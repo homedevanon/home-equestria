@@ -41,13 +41,15 @@ func refresh() -> void:
 	var rows: Dictionary = STORE.rows(context) if context != null and not bool(context.get("_read_only")) else _peek(context)
 	var want := {}
 	var homes := {}   # pony -> [rows newest first]
+	var houses := {}  # pony -> her house, asked for once a pass and not once for every letter she ever got
 	var now := _now()
 	for id: String in rows:
 		var r: Dictionary = rows[id]
 		if str(r.get("kind", "")) != "letter" or str(r.get("from", "")) != "player" or str(r.get("status", "")) not in ["delivered", "read"]: continue
 		var pony := str(r.get("to", ""))
 		if pony.is_empty(): continue
-		var house := _house(pony)
+		if not houses.has(pony): houses[pony] = _house(pony)
+		var house: Node3D = houses[pony]
 		if bool(r.get("doorstep", false)):
 			if _taken_in(pony, house, now - float(r.get("delivered_at", now))):
 				if context != null: STORE.update(context, id, {"doorstep": false})
@@ -63,7 +65,7 @@ func refresh() -> void:
 	for pony: String in homes:
 		var list: Array = homes[pony]
 		list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.get("delivered_at", 0.0)) > float(b.get("delivered_at", 0.0)))
-		var house := _house(pony)
+		var house: Node3D = houses[pony]
 		for i in mini(HOME_COPIES, list.size()):
 			var at: Variant = home_transform(house, i)
 			if at is Transform3D: want["home:" + str(list[i].id)] = at

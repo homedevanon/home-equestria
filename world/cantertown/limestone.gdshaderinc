@@ -63,7 +63,26 @@ void ct_limestone(vec3 world_pos, vec3 base_normal, out vec3 stone_rgb, out vec3
 	vec3 b = mix(grain, flake, .43);
 	float lightness = mix(1., a.x*b.x*3.83, .86);
 	float meadow = .94 + (b.x-.50)*.43 + (a.x-.50)*.22;
-	stone_rgb = field.rgb * mix(lightness, meadow, grass);
+	// Herbaceous strips on sheltered shelves. Reuse the broad strata so the
+	// green follows the stone and keeps the same silhouette at both distances.
+	float light_on_shelf = a.x - .5 + (b.x-.5)*.43;
+	float upper_edge = world_pos.y - light_on_shelf*155. + geom.z*44.;
+	float belt = smoothstep(178.,325.,world_pos.y) * (1.-smoothstep(922.,1330.,upper_edge));
+	float loam = geom.y + light_on_shelf*.27 + (.40-relief.a)*.16;
+	float extra = belt * smoothstep(.572,.857,loam) * (1. - grass) * .81;
+	vec3 turf = mix(vec3(.082,.209,.072),vec3(.313,.474,.105),
+			clamp(.47 + light_on_shelf*1.3 + geom.z*.19,0.,1.));
+	grass = max(grass,extra);
+	stone_rgb = mix(field.rgb,turf,extra) * mix(lightness,meadow,grass);
+	// Lower valleys and the spring never pay for drift samples.
+	if (world_pos.y > 1160.) {
+		float snow = highland_cap(world_pos,normalize(base_normal));
+		vec3 powder = mix(vec3(.53,.69,.86),vec3(.935,.97,1.),snow)
+				* (.958+.064*(a.x-.5));
+		stone_rgb = mix(stone_rgb, powder, snow);
+		// A bank of settled snow loses the sharp, granular stone normal.
+		grass = max(grass,snow);
+	}
 	float sun = sky_daylight * (1.0 - relief.a);
 	stone_rgb *= mix(vec3(1.), vec3(.55,.68,.84),sun*.84);
 	vec2 grit = (a.yz*.225+b.yz*.119) * (1.-.85*grass);

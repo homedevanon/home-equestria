@@ -25,6 +25,10 @@ const RELEASE := {
 }
 static func text(rule:Dictionary,on:bool) -> String:
 	var key:String=rule.action
+	if rule.has("lesson"):return "Listen to the phrase"
+	if key=="directory":return "Find a place on the map"
+	if key=="post_slot":return "How to post a letter"
+	if key=="exhibit":return "Turn the exhibit"
 	if key=="lamp_table":return "Switch off the lamp" if on else "Switch on the lamp"
 	if key=="pendant":return ("Turn off " if on else "Light ")+str(rule.get("room","room")).to_lower()
 	if key=="lamp":return "Extinguish lantern" if on else "Light lantern"

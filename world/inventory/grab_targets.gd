@@ -8,6 +8,7 @@ extends RefCounted
 ## or a loaf had to be grabbed in the centre while an apple could be taken from 16 cm away.
 const SHELF_AIM := preload("res://world/books/shelf_aim.gd")
 const FOOD := preload("res://world/food/food_interaction.gd")
+const NEAR := preload("res://world/inventory/near_things.gd")
 ## Palm to surface, metres. Tracking noise plus a relaxed hand fits inside this; 0.15 since dev
 ## found small things fiddly to grab (2026-10-01; was 0.11).
 const REACH := 0.15
@@ -52,14 +53,14 @@ static func nearest(inventory: Node, point: Vector3) -> Dictionary:
 		if not is_instance_valid(item) or item in held or not (item as Node3D).is_visible_in_tree(): continue
 		var gap := surface_distance(item, point)
 		if gap < best_gap: best = {"target": item, "kind": "loose", "distance": gap}; best_gap = gap
-	for food: Node in inventory.get_tree().get_nodes_in_group("world_food"):
+	for food: Node in NEAR.of(inventory.get_tree(), &"world_food", point):
 		if not food is RigidBody3D or (food as Node3D).global_position.distance_to(point) > 1.0: continue
 		if bool(food.get_meta("food_claiming", false)): continue
 		var gap := surface_distance(food, point)
 		# Food on a counter behind glass or a wall is not reachable from this side.
 		if gap < best_gap and FOOD.clear_reach(food, point, REACH + 0.02):
 			best = {"target": food, "kind": "food", "distance": gap}; best_gap = gap
-	for good: Node in inventory.get_tree().get_nodes_in_group("shop_items"):
+	for good: Node in NEAR.of(inventory.get_tree(), &"shop_items", point):
 		if not good is RigidBody3D or (good as Node3D).global_position.distance_to(point) > 1.5: continue
 		if bool(good.get_meta("shop_claiming", false)): continue
 		var gap := surface_distance(good, point)
@@ -92,7 +93,7 @@ static func pointed(inventory: Node, origin: Vector3, direction: Vector3) -> Dic
 	var held: Array = inventory.held.values()
 	# Keep loose-before-food ties, with no per-item array or metadata work
 	# for food beyond pointing range.
-	var groups := [inventory.loose.values(), inventory.get_tree().get_nodes_in_group("world_food")]
+	var groups := [inventory.loose.values(), NEAR.of(inventory.get_tree(), &"world_food", origin)]
 	var best := {}
 	var best_score := INF
 	var space: PhysicsDirectSpaceState3D = inventory.get_world_3d().direct_space_state

@@ -54,6 +54,7 @@ static func _setup(light: OmniLight3D) -> void:
 	var mount:=light.get_parent()
 	if mount and mount.name==&"LanternLightMount" and str(mount.get_parent().name).begins_with("streetlamp_"):
 		light.add_to_group(OUTDOORS)
+		preload("res://world/companions/landmarks.gd").register(mount.get_parent(),"streetlamp")
 	light.shadow_enabled = false
 	light.distance_fade_enabled = true
 	light.distance_fade_begin = fade_begin()
@@ -110,3 +111,22 @@ static func apply(light: OmniLight3D, level: float) -> void:
 	var glow := light.get_node_or_null("Glow") as MeshInstance3D
 	if glow != null: glow.set_instance_shader_parameter("glow_level", level)
 	light.remove_meta("night_needs_update")
+
+
+## In Godot 4.5 Forward+ a visible mesh can keep a light pair after
+## changing layers. Later the light's mask rejects that same mesh
+## during removal, leaving a dangling renderer entry at unload.
+## Detach under the old mask first. Only the rendering instance moves
+## out of the index, within this call. Leave scene visibility, children
+## and any visibility_changed listeners alone.
+static func room_layer(item:GeometryInstance3D,indoor:=true)->bool:
+	if not is_instance_valid(item):return false
+	var layer:=(1<<16) if indoor else 1
+	if item.layers==layer:return false
+	var rid:=item.get_instance()
+	var paired:=rid.is_valid() and item.is_inside_tree() and item.is_visible_in_tree()
+	if paired:RenderingServer.instance_set_visible(rid,false)
+	item.layers=layer
+	if paired:RenderingServer.instance_set_visible(rid,true)
+	return true
+

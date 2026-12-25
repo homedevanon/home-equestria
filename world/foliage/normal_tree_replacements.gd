@@ -94,6 +94,7 @@ func _replace(node: Node3D, xform: Transform3D) -> bool:
 	for mesh in replacement.find_children("*", "MeshInstance3D", true, false):
 		mesh.visibility_range_begin *= size_factor; mesh.visibility_range_end *= size_factor
 		mesh.extra_cull_margin = maxf(mesh.extra_cull_margin, 0.8)
+		preload("res://world/foliage/boughs/seasonal_wood.gd").watch(mesh, str(entry.id))
 	if _collision:
 		var body := StaticBody3D.new(); body.name = "Trunk"; body.collision_layer = 1; body.collision_mask = 0
 		var shape := CollisionShape3D.new(); var capsule := CylinderShape3D.new()

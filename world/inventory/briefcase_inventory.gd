@@ -2,7 +2,7 @@ extends Node3D
 const FLIGHT_INPUT := preload("res://player/wing_flight.gd")
 ## Gesture + direct fingertip UI + owned physical items, shared by game and lab.
 signal food_consumed(id: String)
-const CPU_PROFILE := preload("res://tools/crowd_cpu_profile.gd") # Timed only while an F9 trace records.
+const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd") # Timed only while an F9 trace records.
 const SFX := preload("res://world/audio/interaction_sounds.gd")
 const ITEM_FOLEY := preload("res://world/audio/props_catalogue.gd")
 const FOREARM_PANEL := preload("res://world/inventory/forearm_panel.gd")
@@ -165,6 +165,7 @@ func setup(head: Camera3D, body: Node = null, left_hand: Node3D = null, right_ha
 	clothing.open("" if path.is_empty() else path.get_base_dir().path_join("clothing.json"))
 	clothing.adopt_from_store(inventory) # older briefcases: bought outfits/sandals join the wardrobe
 	if is_instance_valid(body) and "wing_flight" in body: clothing.flight_model = body.wing_flight
+	clothing.bind_case(inventory)
 	clothing.changed.connect(_sync_flight_equipment)
 	_sync_flight_equipment()
 	if is_instance_valid(body) and body.get_parent()!=null:avatar=body.get_parent().find_child("AnonBody",true,false)
@@ -267,6 +268,10 @@ func _dismissed():
 		if not _map_open():Input.mouse_mode=_mouse_before
 
 func _open_clothes():
+	_show_clothes({})
+
+
+func _show_clothes(visit:Dictionary)->void:
 	if _desktop and not _release_desktop_activity():return
 	if _pony():
 		var form:Node=_pony_form()
@@ -283,7 +288,7 @@ func _open_clothes():
 		_wardrobe_lock_owned=not player_body.controls_locked
 		player_body.controls_locked=true
 	if _desktop:Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
-	customizer.show_menu()
+	customizer.show_at(visit)
 func _clothes_dismissed():
 	_mirror_drag=false
 	if _wardrobe_lock_owned and is_instance_valid(player_body):player_body.controls_locked=_map_open()
@@ -435,7 +440,9 @@ func _physics_step(delta: float):
 			# floats it in front of her eyes in her magic (dev 2026-10-02: "make items always float
 			# in front of you with magic even if youre an earth pony/pegasus"; her arms are invisible).
 			var hold:Transform3D=camera.global_transform*UNICORN_FLOAT if _pony_form()!=null else PLAYER_MOUTH.hold_transform(camera,Transform3D(Basis.IDENTITY,Vector3(.19,-.16,-.30)))
-			item.global_transform=_held_clear(item,_held_world(item,hold))
+			if CATALOG.SEWN.valid(item.get_meta("item_id","")) and _pony_form()==null:
+				hold=PLAYER_MOUTH.hold_transform(camera,Transform3D(Basis.IDENTITY,Vector3(.249,-.261,-.352)))
+			item.global_transform=_held_clear(item,STATION_INPUT.item_pose(self,item,_held_world(item,hold)))
 			if FOOD.has(str(item.get_meta("item_id", ""))):FOOD.desktop_raise(item,camera,_desktop_eating,delta)
 		_track_item("desktop",item)
 		_eat_tick("desktop",item,delta,_desktop_eating and not case.visible)
@@ -614,6 +621,12 @@ func _update_hand_step(side: String, sample: Dictionary, _delta: float):
 	_desktop_hand_idle[side] = idle
 	return _vr_hands._update_hand_step(side, sample, _delta)
 
+## Seated VR uses the desktop case and separate magic controllers.
+## Only a release by the owner over the physical tray is a deposit.
+func magic_over_tray(side:String, item:Node3D) -> bool:
+	if side not in ["magic_left","magic_right"] or not is_instance_valid(item) or held.get(side)!=item:return false
+	return _vr_hands.inside_open_tray(item.global_position)
+
 func _over_tray(at: Vector3) -> bool:
 	return _vr_hands._over_tray(at)
 
@@ -711,6 +724,10 @@ func _take_pick(side: String, pick: Dictionary, pose: Transform3D) -> bool:
 	var deployed: bool = inventory.loans.get(str(candidate.get_meta("token", "")), {}).get("picnic_deployed", false)
 	if deployed and (picnic == null or not picnic.can_pack(candidate)):
 		inventory.last_error = "Clear the blanket before packing it."; _error(); return false
+	if not FURNISHING.can_lift(candidate):
+		inventory.last_error = "Wait until everyone has stood up."
+		_error()
+		return false
 	if not inventory.pick_up(String(candidate.get_meta("token"))): _error(); return false
 	preload("res://world/cooking/cooking_station.gd").presentation(candidate, false)
 	preload("res://world/housing/home_furnishing.gd").configure(candidate, false)
@@ -787,7 +804,7 @@ func _clear_purchase_error() -> void:
 	if hotbar != null and hotbar.message == "insufficient funds!": hotbar.set_message("")
 
 func _input(event: InputEvent):
-	if event is InputEventKey and preload("res://world/ui/typing_guard.gd").active(): return  # typing never drives the game
+	if event is InputEventKey and preload("res://autoload/typing_guard.gd").active(): return  # typing never drives the game
 	if not _desktop or case==null:return
 	# The last bite can remove the held object before button-up reaches this node.
 	if event is InputEventMouseButton and not event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
@@ -816,6 +833,7 @@ func _input(event: InputEvent):
 			get_viewport().set_input_as_handled()
 			return
 
+	if customizer.opened and customizer.choosing_file():return
 	# Typing in the chat box (or any text field) is not a command.
 	if get_viewport().gui_get_focus_owner() is LineEdit or get_viewport().gui_get_focus_owner() is TextEdit:return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_TAB:
@@ -851,6 +869,11 @@ func _input(event: InputEvent):
 			# E on an easel's canvas, tray or hooks starts painting (world/painting/easel_wake.gd).
 			if event.physical_keycode == KEY_E and _desktop_easel_begin():
 				get_viewport().set_input_as_handled();return
+			if event.physical_keycode==KEY_E and not event.shift_pressed and LETTER_TOOL.handles(held.get("desktop")):
+				var mail:=LETTER_TOOL.on(held.desktop)
+				if mail.can_post(self,"desktop"):
+					mail.post_in_mailbox(self)
+					get_viewport().set_input_as_handled();return
 			# E takes what you look at straight into the briefcase (dev 2026-09-30).
 			if event.physical_keycode==KEY_E and _desktop_part.stash_take(not event.shift_pressed):
 				get_viewport().set_input_as_handled();return
@@ -869,7 +892,7 @@ func _input(event: InputEvent):
 		# Looking at a pony's face up close with anything giftable: the click offers it to her
 		# (world/relationships/hand_feeding.gd, P2a gifts). Tools are not giftable, so they keep their use.
 		var gift_to:Node=get_tree().get_first_node_in_group("hand_feeding")
-		if use_click and gift_to!=null and CATALOG.has_tag(str(held.desktop.get_meta("item_id","")),"giftable") and gift_to.desktop_target()!=null:
+		if use_click and gift_to!=null and (not held.desktop.has_meta("figment_use") or (event as InputEventMouseButton).shift_pressed) and CATALOG.has_tag(str(held.desktop.get_meta("item_id","")),"giftable") and gift_to.desktop_target()!=null:
 			if event.pressed:gift_to.desktop_offer()
 			get_viewport().set_input_as_handled();return
 		# A good for sale in view: the hint reads "Click · Buy" (world/ui/interaction_hints.gd), so the
@@ -932,6 +955,10 @@ func _input(event: InputEvent):
 			get_viewport().set_input_as_handled(); return
 
 
+		# A figment that goes off when it is used (world/figments/live.gd).
+		if use_click and held.desktop.has_meta("figment_use"):
+			if event.pressed and event.button_index == MOUSE_BUTTON_LEFT and not event.shift_pressed: (held.desktop.get_meta("figment_use") as Callable).call()
+			get_viewport().set_input_as_handled(); return
 		if use_click and not held_usable(held.desktop):
 			var offer:Node=get_tree().get_first_node_in_group("hand_feeding")
 			if not (event.pressed and offer!=null and offer.desktop_offer()): return
@@ -941,7 +968,8 @@ func _input(event: InputEvent):
 			if event.pressed and is_instance_valid(desk_item) and _item_use.wearable(desk_item):
 				# AnonPony looking at a mare gives the piece; otherwise she puts it on.
 				var giver:Node=get_tree().get_first_node_in_group("hand_feeding")
-				if not (_pony() and giver!=null and giver.desktop_offer()):wear_outfit(desk_item)
+				var give:bool=_pony() or CATALOG.SEWN.valid(str(desk_item.get_meta("item_id","")))
+				if not (give and giver!=null and giver.desktop_offer()):wear_outfit(desk_item)
 				get_viewport().set_input_as_handled();return
 			# Looking at a pony up close: offer it to her instead (world/relationships/hand_feeding.gd).
 			var feeder:Node=get_tree().get_first_node_in_group("hand_feeding")

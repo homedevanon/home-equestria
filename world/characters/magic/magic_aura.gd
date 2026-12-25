@@ -83,7 +83,8 @@ func release() -> void:
 	if not _casting: return
 	_casting = false
 	if is_instance_valid(_sustain): _sustain.stop()
-	if not silent: _play(DISPERSE, 0.12, 1.0)
+	# A held object can outlive its scene-level aura during shutdown.
+	if not silent and is_inside_tree(): _play(DISPERSE, 0.12, 1.0)
 	if is_instance_valid(_sparkles): _sparkles.emitting = false
 
 func _ready() -> void:

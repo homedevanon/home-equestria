@@ -32,6 +32,8 @@ var _timer := 0.0
 var _pony_marker_clock := 0.0
 var _previous_mouse_mode := Input.MOUSE_MODE_VISIBLE
 var _selected: Dictionary = {}
+var _active_set:Array=[]
+var _clear:Button
 ## Rollback switch (0.1.0 perf pass, 2026-10-31): the map's ~380 canvas draw calls went out every
 ## frame although the map redraws a few times a second at most; it now renders into a texture on
 ## the frames it redraws. false draws it straight onto the HUD layer as before.
@@ -65,6 +67,7 @@ func _ready() -> void:
 		map.theme = STYLE.theme()
 		_map_viewport.add_child(map)
 		map.draw.connect(_map_redrawn)
+		map.over.draw.connect(_map_redrawn)
 	else:
 		panel.add_child(map)
 	map.marker_selected.connect(func(marker): _selected = marker; _update_status())
@@ -106,6 +109,8 @@ func _ready() -> void:
 		map.center=marker.position; map.following=false
 		if not map.zoom_locked: map.zoom=maxf(map.zoom,1.8)
 		map.queue_redraw())
+	_clear=_button("Clear pin",_clear_pin)
+	_clear.disabled=true
 	_button("Close · M", func(): set_expanded(false), "close")
 	status = STYLE.label("", "", 14); status.clip_text = true
 	panel.add_child(status)
@@ -128,8 +133,11 @@ func bind(target: Node3D) -> void:
 
 func update_location() -> void:
 	if not is_instance_valid(tracked) or not tracked.is_inside_tree() or map == null: return
+	var up: bool = map.streets != null
 	map.set_location(tracked.global_position, -tracked.global_basis.z)
-	if _pony_marker_clock <= 0.0:
+	# The whole sky city is a dot at the size of the country. The small map shows its streets there.
+	if up != (map.streets != null) and not expanded and not map.zoom_locked: map.zoom = map.size.x / _span()
+	if _pony_marker_clock <= 0.0 or map.places_wait and map.LOCAL_PLACES.opacity(map.zoom) > 0.0:
 		map.update_ponies(tracked)
 		_pony_marker_clock = 0.5 if expanded else 2.0
 	# The pony finder lives on the toolbar, which only shows when expanded.
@@ -139,7 +147,7 @@ func update_location() -> void:
 	_update_status()
 
 func _process(delta: float) -> void:
-	var profiling := preload("res://tools/crowd_cpu_profile.gd")
+	var profiling := preload("res://world/performance/cpu_profile.gd")
 	if not profiling.enabled:
 		_profiled_process(delta)
 		return
@@ -161,6 +169,7 @@ func set_expanded(open: bool) -> void:
 	_pony_marker_clock = 0.0
 	if open:
 		_previous_mouse_mode = Input.mouse_mode; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if map.places_wait and is_instance_valid(tracked) and tracked.is_inside_tree(): map.update_ponies(tracked, true)
 		_update_pony_menu()
 	else:
 		Input.mouse_mode = _previous_mouse_mode
@@ -195,10 +204,14 @@ func _layout() -> void:
 	else:
 		map.position = Vector2(8, top)
 	map.size = panel.size - Vector2(16, top + 38.0)
-	if not expanded and not map.zoom_locked: map.zoom = map.size.x / 4400.0
+	if not expanded and not map.zoom_locked: map.zoom = map.size.x / _span()
 	status.position = Vector2(14, panel.size.y - 30); status.size = Vector2(panel.size.x - 28, 26)
 	map.queue_redraw()
 
+
+## How many metres the small map shows from side to side.
+func _span() -> float:
+	return 320.0 if map.streets != null else 4400.0
 
 ## How tall the toolbar's rows are at `width`, wrapped as its flow container wraps them (which
 ## it only does a frame later).
@@ -219,27 +232,67 @@ func _toolbar_height(width: float) -> float:
 		row_width = need.x; row_height = need.y
 	return height + row_height
 
+func _clear_pin()->void:
+	map.selected_id=""
+	map.queue_redraw()
+	_selected={}
+	places.select(0)
+	ponies.select(0)
+	_update_status()
+
+
+func _local_pin(point:Vector2)->bool:
+	if expanded:return false
+	var moving:=str(map.selected_id).begins_with("transit:")
+	if not moving and not str(map.selected_id).begins_with("cantertown:place:"):return false
+	# Revalidate when the ordinary list is refreshed. Do not sample the town again.
+	if not is_same(_active_set,map.markers) or _selected.get("id")!=map.selected_id:
+		_active_set=map.markers
+		_selected=map.selected_marker()
+	if _selected.is_empty():return false
+	if moving:
+		status.text=str(_selected.name)+" · "+str(_selected.tracking)
+		return true
+	if not _selected.get("landing") is Vector3:return false
+	var offset:Vector2=_selected.position-point
+	if offset.length_squared()>800.*800.:return false
+	var direction:=preload("res://world/ui/named_map_places.gd").bearing(offset)
+	var name_tag:=preload("res://world/names/names.gd").rename_text(str(_selected.name))
+	status.text=("%d m %s"%[roundi(offset.length()),direction]).strip_edges()+"  ·  "+name_tag
+	return true
+
+
 func _update_status() -> void:
 	if status == null: return
 	if not map.has_position: status.text = "Waiting for live position…"; return
 	var p: Vector2 = map.live_position
+	if _clear!=null:_clear.disabled=map.selected_id.is_empty()
+	if is_instance_valid(tracked) and tracked.is_inside_tree():
+		var way: String = map.sky_status(tracked.global_position)
+		if not way.is_empty(): status.text = way; return
+	if _local_pin(p):return
 	if expanded and not _selected.is_empty():
 		_selected=map.selected_marker()
 		if _selected.is_empty():
-			status.text="Pony is no longer assigned"; return
+			status.text="That destination is unavailable"; return
 		var distance: float = p.distance_to(_selected.position)
 		var text := "%.2f km" % (distance / 1000) if distance >= 1000 else "%d m" % roundi(distance)
+		var up: String = preload("res://world/ui/named_map_places.gd").way_up(str(_selected.get("id", "")), tracked.global_position) if is_instance_valid(tracked) and tracked.is_inside_tree() else ""
+		if not up.is_empty(): status.text = "%s · %s straight-line · %s" % [str(_selected.name), text, up]; return
 		status.text = "%s · X %.1f  Z %.1f · %s straight-line" % [str(_selected.name)+(" · "+str(_selected.tracking) if _selected.has("tracking") else ""), _selected.position.x, _selected.position.y, text]
 	else:
 		# Performance overhaul 2026-11-21: the nearest place (a walk over every region's footprint,
 		# about 70 us, ten times a second) is looked up again only after a metre of travel; the
 		# name can change at most a metre late. Rollback: NEAREST_REUSE = false.
-		if not NEAREST_REUSE or _nearest_name.is_empty() or p.distance_squared_to(_nearest_at) > 1.0:
-			_nearest_name = str(WorldLayout.nearest(Vector3(p.x, 0, p.y)).get("name", "Equestria"))
+		var altitude:=tracked.global_position.y if is_instance_valid(tracked) and tracked.is_inside_tree() else .0
+		if not NEAREST_REUSE or _nearest_name.is_empty() or p.distance_squared_to(_nearest_at)>1.0 or absf(altitude-_nearest_height)>1.:
+			_nearest_name = WorldLayout.place_name(Vector3(p.x,altitude,p.y))
 			_nearest_at = p
+			_nearest_height=altitude
 		status.text = "%s · X %.0f  Z %.0f" % [_nearest_name, p.x, p.y]
 
 const NEAREST_REUSE := true
+var _nearest_height:=INF
 var _nearest_name := ""
 var _nearest_at := Vector2.INF
 

@@ -8,7 +8,7 @@ extends Node
 ## `-- --native-solver-parallel off` keeps the inline serial solve.
 const GROUP := &"pony_solve_batch"
 const NATIVE := preload("res://world/characters/locomotion/native_solver.gd")
-const PROFILE := preload("res://tools/crowd_cpu_profile.gd")
+const PROFILE := preload("res://world/performance/cpu_profile.gd")
 ## dev 2026-10-20 multithreading: each pony's solve starts on the WorkerThreadPool the moment she
 ## enqueues (PonySolverNative.solve_kick), so it runs on another core while the main thread ticks
 ## the remaining ponies and every other node up to this flush, which then only waits for what is

@@ -545,7 +545,7 @@ static func _ray_sphere(origin: Vector3, direction: Vector3, centre: Vector3, ra
 	return t if (origin + direction * t).distance_to(centre) <= radius else INF
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and preload("res://world/ui/typing_guard.gd").active(): return  # typing never drives the game
+	if event is InputEventKey and preload("res://autoload/typing_guard.gd").active(): return  # typing never drives the game
 	if not desktop or _closing or not is_instance_valid(inventory): return
 	if Engine.get_process_frames() == _begin_frame and event is InputEventKey: return
 	if FLIGHT_INPUT.reserves_mouse(event, inventory.get("player_body")): return

@@ -41,6 +41,9 @@ class PonyClipStepNative : public RefCounted {
 	int64_t clip_floor_keep = 12; // CLIP_FLOOR_KEEP
 	double clip_drop_check = 0.5; // CLIP_DROP_CHECK
 	double walk_rate_floor = 0.5; // CLIP_TIER.WALK_RATE_FLOOR
+	double walk_rate_ceiling = 2.2;
+	double walk_entry = 0.65;
+	double walk_exit = 0.55;
 	double rate_min = 0.72; // CLIP_TIER.RATE.x (a 32-bit float widened, as GDScript reads it)
 	double rate_max = 1.35; // CLIP_TIER.RATE.y
 	double slow_split = 1.15; // CLIP_TIER.SLOW_SPLIT

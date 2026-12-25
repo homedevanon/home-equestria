@@ -4,6 +4,7 @@ extends RefCounted
 ## Read the world inputs, including mounted replacements, before physics runs.
 const CELL := 64.
 const MARGIN := .30
+const RAINBOW := "res://world/cloudsdale/rainbow.json"
 var bodies := {}
 var sea := -80.
 
@@ -13,6 +14,11 @@ func _init() -> void:
 	for lake: Dictionary in lakes.lakes:
 		var p := Vector3(lake.center[0],lake.center[1],lake.center[2])
 		_index(p,p,float(lake.radius))
+	# The lake under Cloudsdale has an uneven shore. A disc to its farthest point is enough: ground above the water keeps its roots.
+	if FileAccess.file_exists(RAINBOW):
+		var plan: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(RAINBOW))
+		var pool := Vector3(plan.root[0]+plan.lake.centre[0],plan.lake.level,plan.root[2]+plan.lake.centre[1])
+		_index(pool,pool,float(plan.lake.shore.max()))
 	var streams: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/water/rivers.json"))
 	for river: Dictionary in streams.rivers:
 		var points: Array = river.points

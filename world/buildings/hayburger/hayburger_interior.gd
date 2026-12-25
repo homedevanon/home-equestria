@@ -21,7 +21,10 @@ const PLASTER_TEXTURE := preload("res://world/buildings/house_a/textures/plaster
 const TIMBER_TEXTURE := preload("res://world/buildings/house_a/textures/timber_albedo.png")
 const FOOD_CATALOG: Script = preload("res://world/food/food_catalog.gd")
 
+const DINING_ROOM := preload("res://world/buildings/hayburger/dining_room.gd")
 @export var lights_enabled: bool = true
+## Retain the original assembly hook for custom booth mods and standalone scenes.
+@export var booth_layout := false
 
 var _built: bool = false
 var _materials: Dictionary = {}
@@ -43,7 +46,7 @@ func build() -> void:
 	if _built:
 		return
 	_built = true
-	_make_materials()
+	if booth_layout: _make_materials()
 	_architecture = _group("Architecture")
 	_dining = _group("Dining")
 	_service = _group("ServiceCounter")
@@ -54,22 +57,28 @@ func build() -> void:
 	_collision.collision_layer = 1
 	_collision.collision_mask = 0
 	add_child(_collision)
-	_build_shell()
-	_build_floor()
-	_build_booths()
-	_build_counter()
-	_build_self_service()
-	_build_kitchen()
-	_build_wall_art()
-	_build_lights()
-	_flush_details()
-	_batch_furnishings()
-	_build_windows()
+	if booth_layout:
+		_build_shell()
+		_build_floor()
+		_build_booths()
+		_build_counter()
+		_build_self_service()
+		_print_prices()
+		_build_kitchen()
+		_build_wall_art()
+		_build_lights()
+		_flush_details()
+		_batch_furnishings()
+		_build_windows()
+	else:
+		DINING_ROOM.furnish(self)
+		_build_kiosk_sample()
 	_marker("EntrySpawn", Vector3(0.0, 0.0, 3.5))
 	_marker("ExitPoint", Vector3(0.0, 1.0, 4.8))
 	_marker("ShiftPoint", Vector3(2.3, 1.0, -2.3))
 	_marker("CustomerPoint", Vector3(0.0, 0.0, -0.2))
-	_marker("SelfServePoint", Vector3(-2.1, 0.0, 3.35))
+	# Leave one walk-grid cell for the shelf overhang and a turning hoof.
+	_marker("SelfServePoint", Vector3(-2.1, 0.0, 3.14))
 	_marker("GrillPoint", Vector3(-4.55, 1.12, -4.43))
 	_marker("TrayPoint", Vector3(2.2, 1.15, -4.4))
 	_marker("ServicePoint", Vector3(1.65, 1.055, -1.4))
@@ -263,6 +272,13 @@ func _build_booths() -> void:
 			var booth := Node3D.new()
 			booth.name = "Booth_%s_%s" % ["Left" if side < 0 else "Right", "Rear" if z < 2 else "Front"]
 			_dining.add_child(booth)
+			# Keep the cushion on the normal floor body. The occupant can
+			# overlap the back and table during the seated pose, just like
+			# a picnic bench. Only this booth's rider gets the exception.
+			var upper := StaticBody3D.new()
+			upper.name = "SeatUpper"
+			upper.collision_mask = 0
+			booth.add_child(upper)
 			for facing: float in [-1.0, 1.0]:
 				var seat_z: float = z + facing * 0.64
 				_rounded(booth, "TimberSeatBase", Vector3(x, 0.2, seat_z), Vector3(2.46, 0.3, 0.59), 0.14, "timber", true)
@@ -271,15 +287,16 @@ func _build_booths() -> void:
 				var back_at := Vector3(x, 0.77, z + facing * 0.86)
 				var back := _rounded(booth, "CurvedBoothBack", back_at, Vector3(2.46, 0.19, 0.93), 0.2, "timber")
 				back.rotation.x = PI * 0.5
-				_collider("BoothBack", back_at, Vector3(2.46, 0.93, 0.19))
+				_collider("BoothBack", back_at, Vector3(2.46, 0.93, 0.19), upper)
 				_rod(booth, "BackCrownPiping", back_at + Vector3(-1.04, 0.43, -facing * 0.1), back_at + Vector3(1.04, 0.43, -facing * 0.1), 0.018, "timber")
 				for offset: float in [-0.75, 0.0, 0.75]:
 					_detail_sphere(back_at + Vector3(offset, 0.02, -facing * 0.102), Vector3(0.044, 0.044, 0.02), "brass")
-			_rounded(booth, "TableBrassRim", Vector3(x, 0.765, z), Vector3(1.92, 0.1, 0.76), 0.26, "timber", true)
+			_rounded(booth, "TableBrassRim", Vector3(x, 0.765, z), Vector3(1.92, 0.1, 0.76), 0.26, "timber")
+			_collider("TableBrassRim", Vector3(x, 0.765, z), Vector3(1.92, 0.1, 0.76), upper)
 			_rounded(booth, "CreamTabletop", Vector3(x, 0.82, z), Vector3(1.88, 0.035, 0.72), 0.24, "butcher")
 			_cylinder(booth, "Pedestal", Vector3(x, 0.38, z), 0.075, 0.7, "timber")
 			_cylinder(booth, "PedestalFoot", Vector3(x, 0.044, z), 0.31, 0.06, "timber")
-			_collider("TablePedestal", Vector3(x, 0.36, z), Vector3(0.2, 0.72, 0.2))
+			_collider("TablePedestal", Vector3(x, 0.36, z), Vector3(0.2, 0.72, 0.2), upper)
 			_condiments(booth, Vector3(x + side * 0.56, 0.845, z))
 
 
@@ -313,18 +330,10 @@ func _build_counter() -> void:
 	_cylinder(_service, "ServiceBellFoot", Vector3(-4.35, 1.083, -1.27), 0.105, 0.045, "iron")
 	_sphere(_service, "ServiceBell", Vector3(-4.35, 1.12, -1.27), Vector3(0.18, 0.1, 0.18), "brass")
 	_cylinder(_service, "BellButton", Vector3(-4.35, 1.188, -1.27), 0.022, 0.04, "brass")
-	var menus: Array[Dictionary] = [
-		{"x": -3.65, "title": "FROM THE GRIDDLE", "text": "Classic hayburger   %d \nGarden hayburger   %d \nExtra-crunch hay fries   %d " % [FOOD_CATALOG.price_bits("food:hayburger"), FOOD_CATALOG.price_bits("food:hayburger"), FOOD_CATALOG.price_bits("food:hay-fries")]},
-		{"x": -0.85, "title": "FROM THE KITCHEN", "text": "Carrot dog   %d \nFlower sandwich   %d \nGrass pancakes   %d " % [FOOD_CATALOG.price_bits("food:carrot-dog"), FOOD_CATALOG.price_bits("food:daffodil-daisy-sandwich"), FOOD_CATALOG.price_bits("food:grass-pancakes")]},
-		{"x": 1.95, "title": "SOUP & SWEET", "text": "Flat noodle soup   %d \nSweet carrot pancakes   %d " % [FOOD_CATALOG.price_bits("food:spicy-flat-noodle-soup"), FOOD_CATALOG.price_bits("food:sweet-carrot-pancakes")]},
-	]
-	for spec: Dictionary in menus:
-		var x: float = float(spec["x"])
+	for x: float in [-3.65, -.85, 1.95]:
 		var board := _rounded(_service, "MenuTimberFrame", Vector3(x, 2.48, -1.6), Vector3(2.58, 0.12, 0.93), 0.13, "timber")
 		board.rotation.x = PI * 0.5
 		_box(_service, "MenuBoard", Vector3(x, 2.48, -1.53), Vector3(2.39, 0.74, 0.024), "chalkboard")
-		_label(_service, "MenuTitle", str(spec["title"]), Vector3(x, 2.71, -1.505), 36, 0.0034, Color("e8bd63"))
-		_label(_service, "MenuDishes", str(spec["text"]), Vector3(x, 2.4, -1.502), 30, 0.0031, Color("fff0d2"))
 		for dx: float in [-0.83, 0.83]:
 			_rod(_service, "MenuHanger", Vector3(x + dx, 2.97, -1.6), Vector3(x + dx, 3.38, -1.6), 0.015, "brass")
 
@@ -405,13 +414,26 @@ func _build_self_service() -> void:
 	frame.rotation.x = PI * 0.5
 	_collider("SelfServiceFrame", at + Vector3(0, 1.39, 0.05), Vector3(0.88, 0.65, 0.11))
 	_box(_dining, "SelfServiceMenu", at + Vector3(0, 1.39, -0.015), Vector3(0.76, 0.53, 0.025), "chalkboard")
-	var title := _label(_dining, "SelfServiceLabel", "SELF SERVICE", at + Vector3(0, 1.55, -0.034), 30, 0.0027, Color("e8bd63"))
-	title.rotation.y = PI
-	var choices := _label(_dining, "SelfServiceChoices", "Hayburger   %d \nHay fries   %d \nOrder at your own pace" % [FOOD_CATALOG.price_bits("food:hayburger"), FOOD_CATALOG.price_bits("food:hay-fries")], at + Vector3(0, 1.34, -0.036), 22, 0.0023, Color("fff0d2"))
-	choices.rotation.y = PI
 	for dx: float in [0.07, 0.2, 0.33]:
 		_sphere(_dining, "KioskOrderButton", at + Vector3(dx, 1.035, -0.2), Vector3(0.085, 0.038, 0.085), "cream")
 	_build_kiosk_sample()
+
+
+func _print_prices() -> void:
+	var menus: Array[Dictionary] = [
+		{"x": -3.65, "title": "FROM THE GRIDDLE", "text": "Classic hayburger   %d \nGarden hayburger   %d \nExtra-crunch hay fries   %d " % [FOOD_CATALOG.price_bits("food:hayburger"), FOOD_CATALOG.price_bits("food:hayburger"), FOOD_CATALOG.price_bits("food:hay-fries")]},
+		{"x": -0.85, "title": "FROM THE KITCHEN", "text": "Carrot dog   %d \nFlower sandwich   %d \nGrass pancakes   %d " % [FOOD_CATALOG.price_bits("food:carrot-dog"), FOOD_CATALOG.price_bits("food:daffodil-daisy-sandwich"), FOOD_CATALOG.price_bits("food:grass-pancakes")]},
+		{"x": 1.95, "title": "SOUP & SWEET", "text": "Flat noodle soup   %d \nSweet carrot pancakes   %d " % [FOOD_CATALOG.price_bits("food:spicy-flat-noodle-soup"), FOOD_CATALOG.price_bits("food:sweet-carrot-pancakes")]},
+	]
+	for spec: Dictionary in menus:
+		var x: float = float(spec["x"])
+		_label(_service, "MenuTitle", str(spec["title"]), Vector3(x, 2.71, -1.492), 36, 0.0034, Color("e8bd63"))
+		_label(_service, "MenuDishes", str(spec["text"]), Vector3(x, 2.4, -1.491), 30, 0.0031, Color("fff0d2"))
+	var at := Vector3(-2.1, 0, 4.4)
+	var title := _label(_dining, "SelfServiceLabel", "SELF SERVICE", at + Vector3(0, 1.55, -0.055), 30, 0.0027, Color("e8bd63"))
+	title.rotation.y = PI
+	var choices := _label(_dining, "SelfServiceChoices", "Hayburger   %d \nHay fries   %d \nOrder at your own pace" % [FOOD_CATALOG.price_bits("food:hayburger"), FOOD_CATALOG.price_bits("food:hay-fries")], at + Vector3(0, 1.34, -0.056), 22, 0.0023, Color("fff0d2"))
+	choices.rotation.y = PI
 
 
 func _build_kiosk_sample() -> void:
@@ -420,8 +442,10 @@ func _build_kiosk_sample() -> void:
 	sample.name = "SelfServeSample"
 	sample.position = Vector3(-2.34, 1.02, 4.1)
 	_dining.add_child(sample)
-	_cylinder(sample, "SamplePlate", Vector3(0, 0.008, 0), 0.135, 0.014, "cream")
-	_cylinder(sample, "PlateInset", Vector3(0, 0.016, 0), 0.113, 0.004, "paper")
+	if not booth_layout: sample.position.y += .002
+	if booth_layout:
+		_cylinder(sample, "SamplePlate", Vector3(0, 0.008, 0), 0.135, 0.014, "cream")
+		_cylinder(sample, "PlateInset", Vector3(0, 0.016, 0), 0.113, 0.004, "paper")
 	# The real hayburger model (hay patty with straws, dev 2026-10-20), merged into a few draws,
 	# standing on the plate inset.
 	var burger_path := "res://world/props/food/hayburger.scn"
@@ -619,14 +643,15 @@ func _arch_trim(at: Vector3, width_radius: float, rise: float, thickness: float,
 		_rod(_decoration, "ArchedDoorTrim", at + Vector3(cos(a) * width_radius, sin(a) * rise, 0), at + Vector3(cos(b) * width_radius, sin(b) * rise, 0), thickness, material_key)
 
 
-func _collider(node_name: String, at: Vector3, size: Vector3) -> void:
+func _collider(node_name: String, at: Vector3, size: Vector3, body: StaticBody3D = null) -> void:
 	var collision := CollisionShape3D.new()
 	collision.name = node_name
 	var shape := BoxShape3D.new()
 	shape.size = size
 	collision.shape = shape
 	collision.position = at
-	_collision.add_child(collision)
+	if body == null: body = _collision
+	body.add_child(collision)
 
 
 func _label(parent: Node3D, node_name: String, words: String, at: Vector3, font_size: int, pixel_size: float, color: Color) -> Label3D:

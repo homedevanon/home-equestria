@@ -119,7 +119,7 @@ func _shoulder_point(camera: Camera3D, facing: Basis, side: float) -> Vector3:
 						if _cloth_surface!=null:_cloth_surface.finish()
 						_cloth_avatar=avatar
 						_cloth_surface=preload("res://world/relationships/posed_shoulder_surface.gd").new()
-						if not _cloth_surface.bind(avatar,mare):_cloth_surface.finish();_cloth_surface=null
+						if not _cloth_surface.bind(avatar,mare,["LeftShoulder","RightShoulder","LeftUpperArm","RightUpperArm"],true):_cloth_surface.finish();_cloth_surface=null
 					if _cloth_surface!=null:
 						var actual:Dictionary=_cloth_surface.contact()
 						if not actual.is_empty():

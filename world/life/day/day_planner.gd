@@ -74,11 +74,23 @@ static func roll(id: String, day: int, info: Dictionary) -> Array:
 		var at := rng.randf_range(slice_start, lerpf(slice_start, slice_end, 0.6))
 		var step := _roll_step(id, at, bed, previous, info, rng)
 		if step.is_empty(): continue
+		var until := minf(at + window, bed)
+		# A time-sensitive first stop can open before ordinary errands. Only
+		# the selected action moves. No extra rolls and nobody wakes early.
+		var opening: Variant = t.actions[step.action].get("opening")
+		if opening is Array and opening.size() == 2:
+			if i == 0:
+				var spread := float(absi(hash("%s/%s" % [id, day])) % 18) / 60.
+				at = minf(at, maxf(float(info.get("wake", 7.0)), maxf(5., float(opening[0]))) + spread)
+			until = minf(at + window, minf(bed, float(opening[1])))
+			if until <= at: continue
 		step.start = at
-		step.until = minf(at + window, bed)
+		step.until = until
 		card.append(step)
 		previous = str(step.action)
-	return card
+	card = preload("res://world/cantertown/city_day.gd").local(id, day, info, card)
+	card = preload("res://world/cloudsdale/sky_day.gd").local(id, day, info, card)
+	return preload("res://world/buildings/public_house/pub_day.gd").local(id, day, info, card)
 
 static func _roll_step(id: String, hour: float, bed: float, previous: String, info: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	var t := tables()

@@ -11,7 +11,7 @@ const ROWS := [
 	"asdfghjkl;:'",
 	"zxcvbnm,./@#",
 ]
-const APP_FILES := preload("res://tools/build/packs.gd")
+const APP_FILES := preload("res://world/update/resource_packs.gd")
 const KEY_NAMES := ["api_key.txt", "api_key.txt.txt"]
 var panel: Node  # spatial_menu_panel: send_key(InputEventKey), refresh()
 var status: Label

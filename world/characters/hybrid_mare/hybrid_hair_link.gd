@@ -15,7 +15,7 @@ extends HybridHairLinkNative
 ## against her neck there, and the back of the mane (on mChest/mNeck) would fold into her throat.
 ## Those bones then ride along with the skull instead, chest less than neck.
 const FOLLOW_SHARE := [0.6, 1.0] # mChest, mNeck.
-const PROFILE := preload("res://tools/crowd_cpu_profile.gd")
+const PROFILE := preload("res://world/performance/cpu_profile.gd")
 ## Unchanged links are not rewritten (0.1.0 perf pass): a pose write makes the hair rig re-skin, and
 ## a still body and head handed it the same four bones every tick. A bone is written again once its
 ## target leaves Transform3D.is_equal_approx of the last written one (a hundredth of a millimetre),
