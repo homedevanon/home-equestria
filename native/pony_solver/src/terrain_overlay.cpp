@@ -7,6 +7,8 @@
 #include <array>
 #include <cstring>
 #include <thread>
+#include <unordered_map>
+#include <vector>
 
 using namespace godot;
 
@@ -111,6 +113,91 @@ int PonyTerrainOverlay::apply(const Ref<Image> &map, const PackedByteArray &sour
 	return threads;
 }
 
+
+// Full-region RF bytes can be identical for distant unpainted cells. Never
+// alias the Image objects: distinct images, paths, signals and edit flags
+// matter to the terrain plugin. Image::set_data shares Vector<uint8_t> by
+// reference; writing a pixel through Image detaches its vector automatically.
+// Caller supplies resident CPU images on the main thread after installation.
+PackedInt64Array PonyTerrainOverlay::share_image_bytes(const Array &images, bool commit) {
+	struct Plane {
+		PackedByteArray bytes;
+		int width, height;
+		Image::Format format;
+		bool mips;
+	};
+	std::vector<Plane> pinned;
+	pinned.reserve(images.size());
+	std::unordered_map<const uint8_t *, size_t> seen;
+	std::unordered_map<uint64_t, std::vector<size_t>> candidates;
+	int64_t total = 0, original = 0, repeated = 0, shared = 0, verified = 0;
+	int64_t collisions = 0, failed = 0;
+	for (int i = 0; i < images.size(); ++i) {
+		const Ref<Image> image = images[i];
+		if (image.is_null() || image->is_empty()) continue;
+		const PackedByteArray bytes = image->get_data();
+		const int64_t length = bytes.size();
+		if (length < 4096) continue;
+		total += length;
+		const uint8_t *p = bytes.ptr();
+		auto previous = seen.find(p);
+		if (previous != seen.end()) {
+			// A second distinct Image may already share a noncanonical
+			// allocation. Point that alias at the same canonical bytes too.
+			const PackedByteArray &winner = pinned[previous->second].bytes;
+			if (commit && p != winner.ptr() && length == winner.size()) {
+				image->set_data(image->get_width(), image->get_height(), image->has_mipmaps(), image->get_format(), winner);
+				if (image->get_data().ptr() != winner.ptr()) ++failed;
+			}
+			continue;
+		}
+		original += length;
+		const int w = image->get_width(), h = image->get_height();
+		const Image::Format fmt = image->get_format();
+		const bool mips = image->has_mipmaps();
+		// A short sample rejects most unique images cheaply. It cannot
+		// authorize sharing. Always check ALL bytes, including NaN payloads.
+		uint64_t key = uint64_t(length);
+		for (int q = 0; q <= 32; ++q) {
+			uint32_t word;
+			const int64_t off = (length / 4 - 1) * q / 32 * 4;
+			std::memcpy(&word, p + off, sizeof(word));
+			key = (key * 1000003ULL) ^ word;
+		}
+		auto &matches = candidates[key];
+		size_t canonical = pinned.size();
+		for (size_t j : matches) {
+			const Plane &candidate = pinned[j];
+			if (candidate.width != w || candidate.height != h || candidate.format != fmt ||
+					candidate.mips != mips || candidate.bytes.size() != length) continue;
+			if (std::memcmp(p, candidate.bytes.ptr(), size_t(length)) != 0) {
+				++collisions;
+				continue;
+			}
+			canonical = j;
+			++repeated;
+			verified += length;
+			if (commit) {
+				image->set_data(w, h, mips, fmt, candidate.bytes);
+				const PackedByteArray after = image->get_data();
+				if (after.ptr() == candidate.bytes.ptr()) shared += length;
+				else ++failed;
+			}
+			break;
+		}
+		// Limit work on adversarial sparse maps with many sample collisions.
+		if (canonical == pinned.size() && matches.size() < 4) matches.push_back(canonical);
+		seen.emplace(p, canonical);
+		pinned.push_back({bytes, w, h, fmt, mips});
+	}
+	PackedInt64Array info;
+	for (int64_t value : { total, original, int64_t(pinned.size()), repeated, verified, shared, collisions, failed }) {
+		info.push_back(value);
+	}
+	return info;
+}
+
 void PonyTerrainOverlay::_bind_methods() {
+	ClassDB::bind_static_method("PonyTerrainOverlay", D_METHOD("share_image_bytes", "images", "commit"), &PonyTerrainOverlay::share_image_bytes);
 	ClassDB::bind_static_method("PonyTerrainOverlay", D_METHOD("apply", "map", "source", "mask", "bounds", "painted"), &PonyTerrainOverlay::apply);
 }

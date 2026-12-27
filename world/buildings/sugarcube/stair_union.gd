@@ -1,7 +1,7 @@
 extends RefCounted
 ## Offline union of convex planar stair slabs. Buried end faces never enter the
 ## single collision mesh; exterior top, side and underside faces stay solid.
-const CUT := preload("res://tools/buildings/split_door.gd")
+const CUT := preload("res://world/buildings/aperture_clip.gd")
 var _slabs: Array[Dictionary] = []
 
 func add(corners: Array[Vector3], depth: float) -> void:

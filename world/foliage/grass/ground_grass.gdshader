@@ -119,6 +119,8 @@ vec3 bezier(vec3 a, vec3 b, vec3 c, float t) { return mix(mix(a, b, t), mix(b, c
 varying vec2 deployed_world_xz;
 #endif
 
+#include "res://world/look/look_switch.gdshaderinc"
+
 void vertex() {
 	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float t = UV.y;
@@ -170,9 +172,11 @@ void vertex() {
 		float blend = float((c >> 14u) & 255u) / 255.0;
 		bool hole = ((c >> 2u) & 1u) == 1u;
 		density = hole ? 0.0 : mix(id_density[base], id_density[over], smoothstep(0.25, 0.75, blend));
-		// River bed (id 18) reads as water: no blades even where it only half-blends in.
-		float river = (base == 18 ? 1.0 - blend : 0.0) + (over == 18 ? blend : 0.0);
+		// River bed (id 18, and Horseville's stream bed 23) reads as water: no blades even where it only half-blends in.
+		float river = (base == 18 || base == 23 ? 1.0 - blend : 0.0) + (over == 18 || over == 23 ? blend : 0.0);
 		density *= clamp(1.0 - river * 4.0, 0.0, 1.0);
+		// Show look (v0.5.1): the painted path has a clean edge. Single stubs stood brown on it, a metre deep.
+		density *= smoothstep(0.40, 0.78, density + 0.45 * float(density <= 0.56 && blend < 0.04));
 	}
 	// The remaining density factors only reduce cover. Skip the four
 	// height reads whenever even perfect soil cannot pass the blade roll.
@@ -309,9 +313,10 @@ void fragment() {
 	// The ground's own colour: a blade is the ground grown upward. Slightly shaded at the root,
 	// slightly sunlit and warm at the tip; soft patches and per-blade jitter stay small.
 	vec3 base = v_color;
-	vec3 col = base * mix(0.97, 1.05, v_patch);
-	col = mix(col * 0.74, col * vec3(1.1, 1.1, 1.0), smoothstep(0.0, 1.0, v_height));
-	col *= mix(0.95, 1.05, v_rand);
+	// Show look (v0.5.1): the lawn is one clean colour with quiet blades on it (root 0.74, tip 1.1, jitter 0.95-1.05 before).
+	vec3 col = base * mix(mix(0.97, 0.98, show_look), mix(1.05, 1.03, show_look), v_patch);
+	col = mix(col * mix(0.74, 0.82, show_look), col * mix(vec3(1.1, 1.1, 1.0), vec3(1.13, 1.12, 1.0), show_look), smoothstep(0.0, 1.0, v_height));
+	col *= mix(mix(0.95, 0.975, show_look), mix(1.05, 1.025, show_look), v_rand);
 	// Far blades settle toward the plain ground colour so the fade into terrain is invisible.
 	col = mix(v_color, col, v_fade);
 	// Spring: the tip of a far blade in a flower drift is the flower.

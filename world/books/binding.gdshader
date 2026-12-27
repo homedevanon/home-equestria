@@ -14,6 +14,19 @@ void vertex() {
 	story = plate < 0.0 ? INSTANCE_CUSTOM.x : plate;
 }
 
+// Show look (v0.5.1): dark leather becomes clear full colour, grey leather takes one of six show inks.
+vec3 cheerful(vec3 ink) {
+	vec3 p = pow(ink, vec3(0.45455));
+	float high = max(p.r, max(p.g, p.b));
+	float s = (high - min(p.r, min(p.g, p.b))) / max(high, 0.001);
+	int pick = int(mod(floor(story * 7.0 + 0.5), 6.0));
+	vec3 dye = pick == 0 ? vec3(0.93, 0.38, 0.56) : pick == 1 ? vec3(0.36, 0.67, 0.93) : pick == 2 ? vec3(0.98, 0.74, 0.32)
+		: pick == 3 ? vec3(0.62, 0.48, 0.90) : pick == 4 ? vec3(0.43, 0.80, 0.55) : vec3(0.96, 0.52, 0.36);
+	vec3 clear_ink = mix(p / max(high, 0.02), vec3(1.0), 0.14) * (0.72 + 0.28 * high);
+	clear_ink = mix(dye * (0.86 + 0.3 * high), clear_ink, smoothstep(0.16, 0.34, s) * smoothstep(0.06, 0.14, high));
+	return pow(mix(clear_ink, p, smoothstep(0.62, 0.85, high)), vec3(2.2));
+}
+
 void fragment() {
 	vec2 uv = UV;
 	vec3 ink;
@@ -40,6 +53,7 @@ void fragment() {
 		float seal = (1.0 - smoothstep(.08,.085,dot(p,vec2(1.0,.68)))) * smoothstep(.04,.045,dot(p,vec2(1.0,.68)));
 		ink = mix(textureLod(sheets, vec3(.016,.016,story),0.0).rgb * .86, vec3(.88,.51,.15), max(rim,seal));
 	}
+	if (uv.x < 2.0 || uv.x >= 4.0) ink = cheerful(ink);
 	vec3 gleam = vec3(0.0);
 	if (browsing && uv.x > .859 && uv.x < 1.0) {
 		float trim = max(abs(uv.x - .924) * 17.5, abs(uv.y - .5) * 2.05);

@@ -23,11 +23,14 @@ const TTS := preload("res://world/ai/tts_client.gd")
 const AWARENESS := preload("res://world/ai/pony_awareness.gd")
 const FACE_TAGS := preload("res://world/ai/pony_dialogue_tags.gd")
 const ACTION_SCHEMA := preload("res://world/ai/pony_action_schema.gd")
-const ACTION_COORDINATOR := preload("res://world/ai/pony_action_coordinator.gd")
+# Resolve the final modded executor when a world actually creates a director.
+const ACTION_COORDINATOR_PATH := "res://world/ai/pony_action_coordinator.gd"
 const VARIETY := preload("res://world/ai/dialogue_variety.gd")
 const SLOP := preload("res://world/ai/slop_check.gd")
+const HUMANIZER := preload("res://world/ai/humanizer_check.gd")
 const CLOCK := preload("res://autoload/time_of_day.gd")
 const INTENT := preload("res://world/ai/pony_intent_consistency.gd")
+const MEND := preload("res://world/companions/authoring/mend.gd")
 const SENTENCES := preload("res://world/ai/speech_sentences.gd")
 const CONTROLS := preload("res://world/ai/speech_controls.gd")
 const FILTERS := preload("res://world/ai/reply_filters.gd")
@@ -184,7 +187,8 @@ var feedback_input: Node
 
 
 func _ready() -> void:
-	actions = ACTION_COORDINATOR.new()
+	var coordinator := load(ACTION_COORDINATOR_PATH) as GDScript
+	actions = coordinator.new()
 	actions.name = "PonyActions"
 	add_child(actions)
 	if is_instance_valid(world_context) and world_context.has_signal("reopened"):
@@ -403,6 +407,7 @@ func _seed_history(id: String) -> void:
 		if speaker==id:
 			characters[id].history.append({"role":"assistant","content":event.text})
 			characters[id].spoken.append(event.text)
+			_unread = 0
 		elif speaker=="player" and event.subjects[1]==id:characters[id].history.append({"role":"user","content":event.text})
 
 ## A world or an earlier checkpoint was opened (world_context reopened): nothing said in another
@@ -594,6 +599,7 @@ func system_prompt(id: String) -> String:
 	# Plain speech (slop_check.gd): its line goes just before the length line, which stays last.
 	if SLOP.enabled():
 		prompt = (prompt.trim_suffix(PROMPTS.SOLO_LENGTH) + SLOP.PROMPT_LINE + "\n\n" + PROMPTS.SOLO_LENGTH) if prompt.ends_with(PROMPTS.SOLO_LENGTH) else prompt + "\n\n" + SLOP.PROMPT_LINE
+	if HUMANIZER.enabled(): prompt = HUMANIZER.guided(prompt, PROMPTS.SOLO_LENGTH)
 	return prompt
 
 
@@ -857,6 +863,9 @@ func handle_text(text: String) -> void:
 	if not llm.complete_limited(prompt, messages, _on_reply.bind(_turn_id), limits):
 		_fail("llm busy")
 
+## A deliberate cap: 600 characters of the note are used. Reasoning models get room on top, or they spend
+## the whole cap on private reasoning and return no note.
+const PICTURE_NOTE_TOKENS := 220
 ## Separate vision model: it describes the photo first, then the pony's own model answers with the
 ## description in the player's line. A failed description still answers, without the photo.
 func _describe_photo(photo: String, prompt: String, messages: Array, limits: Dictionary, turn: int) -> bool:
@@ -867,20 +876,22 @@ func _describe_photo(photo: String, prompt: String, messages: Array, limits: Dic
 		_vision_llm = LLM.new(); _vision_llm.name = "VisionLlm"
 		_vision_llm.status_path = llm.status_path
 		add_child(_vision_llm)
-	section.provider = "openai"; section.max_tokens = 220
+	# A picture note is short whatever the player's own output limit says, Unlimited included.
+	section.provider = "openai"; section.max_tokens = PICTURE_NOTE_TOKENS
 	_vision_llm.configure(section)
 	if _vision_llm.busy: _vision_llm.cancel()
 	var answer := func(text: String, error: String) -> void:
 		if turn != _turn_id or state != "thinking": return
 		var shown := messages
-		if error.is_empty() and not text.strip_edges().is_empty():
+		# A note cut off at its limit still says what is on the photo.
+		if error in ["", LLM.OUTPUT_LIMIT_ERROR] and not text.strip_edges().is_empty():
 			shown = VISION.with_note(messages, VISION.DESCRIBED_NOTE % text.strip_edges().left(600))
 		else:
 			push_warning("photo description failed: " + error)
 		_program_sent = {"prompt":prompt,"messages":shown,"limits":limits,"pledge":companion_brain.pledge()} if _program_turn == turn else {}
 		if not llm.complete_limited(prompt, shown, _on_reply.bind(turn), limits): _fail("llm busy")
 	return _vision_llm.complete_limited(VISION.DESCRIBE_SYSTEM, [{"role": "user", "content": VISION.DESCRIBE_ASK}], answer,
-		{"image_jpeg": jpeg, "output_tokens": 220, "purpose": "vision"})
+		{"image_jpeg": jpeg, "output_tokens": PICTURE_NOTE_TOKENS, "reasoning_room": AMBIENT_BUDGET.REASONING_TOKENS, "purpose": "vision"})
 
 ## Drops the oldest messages in chunks (LLM.HISTORY_STEP beyond the limit) instead of one per turn,
 ## so the transcript's first message, and with it a provider's cached prefix, holds for several turns.
@@ -1074,14 +1085,24 @@ func _on_reply(text: String, error: String, turn_id := -1) -> void:
 		# There is one authority. Never turn a rejected proposal into an
 		# audible assurance or a legacy action. She may answer once more.
 		if not error.is_empty():
-			_llm_error("llm",error)
-			return
+			text = _rescued(text, error)
+			if text.is_empty():
+				_no_answer("llm", error)
+				return
+			error = ""
 		var fault:String=companion_brain.last_problem
 		if not fault.is_empty() and fault not in ["no_agreement","not_addressed"]:
 			if _retry_program(draft): return
 			if program_retry.refused(draft, companion_brain.last_compilation): return
-			_fail(preload("res://world/companions/authoring/correction.gd").notice(companion_brain.last_compilation))
-			return
+			if not _plain_talk(true):
+				_fail(preload("res://world/companions/authoring/correction.gd").notice(companion_brain.last_compilation))
+				return
+			# Her words without the plan. The plan stays refused.
+			text = spoken_rest(text if CONTROLS.has_words(CONTROLS.sanitize(text)) else draft)
+			if text.is_empty():
+				_unreadable(fault)
+				return
+			_quietly(_current, "plan", fault)
 	# A line cut by the output limit keeps its complete sentences instead of paying a second
 	# full-price request (speech_sentences.gd complete_part); an empty or mostly lost line is asked again.
 	if error == LLM.OUTPUT_LIMIT_ERROR and not SENTENCES.complete_part(text).is_empty():
@@ -1089,8 +1110,11 @@ func _on_reply(text: String, error: String, turn_id := -1) -> void:
 		text = SENTENCES.complete_part(text); error = ""
 	if error != "":
 		if error == LLM.OUTPUT_LIMIT_ERROR and _repair_response(text, "Your draft got cut off at the length limit. Rewrite it as a shorter COMPLETE spoken reply, and finish every sentence. Leave out optional feeling or thought tags. Don't continue or quote the cut-off draft.", false): return
-		_llm_error("llm", error)
-		return
+		text = _rescued(text, error)
+		if text.is_empty():
+			_no_answer("llm", error)
+			return
+		error = ""
 	if not _listener_available():
 		_finish_silence()
 		return
@@ -1101,9 +1125,21 @@ func _on_reply(text: String, error: String, turn_id := -1) -> void:
 	# compiled program can act. Nothing inside speech is another protocol.
 	var decoded:Dictionary={"speech":text,"actions":[]} if program_turn else ACTION_SCHEMA.decode(text, _current, _turn_id, actions.context(_current, _action_targets(_current)), true)
 	if decoded.has("error"):
-		if _repair_response(text, str(decoded.error), false): return
-		_fail("invalid AI response: " + decoded.error)
-		return
+		# The words come first: they are already paid for. Only a reply without any is asked for again.
+		var rest := spoken_rest(text) if _direction_turn != _turn_id else ""
+		if rest.is_empty() or rest.length() > ACTION_SCHEMA.SPEECH_LIMIT:
+			if _repair_response(text, str(decoded.error), false): return
+			rest = _within(rest, ACTION_SCHEMA.SPEECH_LIMIT)
+		if rest.is_empty():
+			if _direction_turn == _turn_id: _fail("invalid AI response: " + decoded.error)
+			else: _unreadable(str(decoded.error))
+			return
+		_quietly(_current, "reply", str(decoded.error))
+		decoded = {"speech":rest, "actions":[]}
+	elif technical(str(decoded.speech)):
+		# A record or a plan inside her line is never read aloud.
+		decoded.speech = spoken_rest(str(decoded.speech))
+		_quietly(_current, "reply", "code left out of her line")
 	if not decoded.get("dropped", []).is_empty():
 		print("[ai] %s: dropped unusable tags %s" % [_current, ", ".join(decoded.dropped)])
 		# A walk to a place that is not on her map (thread 43717688: Zecora said "follow me" five times
@@ -1133,8 +1169,10 @@ func _on_reply(text: String, error: String, turn_id := -1) -> void:
 			var empty: Dictionary = companion_brain.last_compilation.duplicate()
 			empty.reason = "no_program"
 			if program_retry.refused(draft, empty): return
-		_fail("Reply accepted a walk without its follow action; please try again")
-		return
+		if not _plain_talk(program_turn):
+			_fail("Reply accepted a walk without its follow action; please try again")
+			return
+		_quietly(_current, "follow", "agreed without the action")
 	if program_turn: program_retry.accepted(companion_brain.last_compilation, with_plan)
 	# M-AI-11: one short repair request when she agreed to a physical action without its tag. Once
 	# per turn (_repair_turn); a repaired reply that still has none is spoken as it is.
@@ -1180,6 +1218,9 @@ func _on_reply(text: String, error: String, turn_id := -1) -> void:
 	if SLOP.enabled():
 		cleaned = SLOP.local_fix(cleaned)
 		if repetition == "": repetition = SLOP.reason(_strip_tag(cleaned))
+	if HUMANIZER.enabled():
+		cleaned = HUMANIZER.local_fix(cleaned)
+		if repetition == "": repetition = HUMANIZER.reason(_strip_tag(cleaned))
 	if repetition != "" and not _rewrite_used and not program_turn and _direction_turn != _turn_id:
 		_rewrite_used = true
 		_next_purpose = "variety_revision"
@@ -1190,8 +1231,7 @@ func _on_reply(text: String, error: String, turn_id := -1) -> void:
 		if not cue.strip_edges().is_empty() and (rewrite_messages.is_empty() or str(rewrite_messages[-1].get("role", "")) != "user"):
 			rewrite_messages.append({"role":"user", "content":cue})
 		if _complete_solo(system_prompt(_current) + correction, rewrite_messages, _on_reply.bind(_turn_id)): return
-		_fail("llm unavailable for repetition rewrite")
-		return
+		print("[ai] %s: no rewrite possible (%s); speaking the line as it is" % [_current, repetition])
 	state = "rendering"
 	_ponese_attempted = false
 	_render_wait = 0.0
@@ -1273,6 +1313,7 @@ func _on_speech_started(id: String) -> void:
 	_beat_listener_heard = _listener_hears_current()
 	speech.set_muted(false)
 	entry.spoken.append(spoken)
+	_unread = 0
 	if entry.spoken.size() > VARIETY.FIXATION_WINDOW: entry.spoken.pop_front()
 	FILTERS.remember(_said_recently, id, spoken, _now())
 	if not group.ambient or not group.active() or _player_hears_current():
@@ -1337,7 +1378,9 @@ func _commit_actions() -> bool:
 		if kept.size() < immediate.size():
 			print("[ai] %s: left out %d stale action tag(s): %s" % [_current, immediate.size() - kept.size(), error])
 			error = actions.commit(_current, kept, targets, _turn_id) if not kept.is_empty() else ""
-	if error != "": _fail("action unavailable: " + error); return false
+	if error != "":
+		if _direction_turn == _turn_id: _fail("action unavailable: " + error); return false
+		_quietly(_current, "action", error)   # Her words go ahead without it.
 	return true
 
 
@@ -1456,7 +1499,9 @@ func _repair_response(draft: String, reason: String, exchange: bool) -> bool:
 	_next_purpose = (origin if not origin.is_empty() else "dialogue") + "_repair"
 	# M-AI-11's tag repair is counted under its own purpose in the usage log.
 	if not _repair_label.is_empty(): _next_purpose = _repair_label; _repair_label = ""
-	if "model output limit" in reason and not ambient and llm.has_method("complete_with_output_recovery"):
+	# Both cut-off reasons above and in director_group.gd say "length limit" (they said "model
+	# output limit" before the rewording, so the larger budget was never asked for).
+	if "length limit" in reason and not ambient and llm.has_method("complete_with_output_recovery"):
 		_next_purpose = ""
 		_label_next(origin)
 		return llm.complete_with_output_recovery(prompt, messages, _on_group_reply.bind(_turn_id) if exchange else _on_reply.bind(_turn_id))
@@ -1676,7 +1721,9 @@ func _on_speech_finished(id: String = "") -> void:
 	if transport_ready:
 		if int(transport.epoch) == _intent_epoch and int(transport.turn) == _turn_id:
 			var error: String = actions.commit(_current, transport.actions, _action_targets(_current), _turn_id)
-			if error != "": _fail("action unavailable after speech: " + error); return
+			if error != "":
+				if _direction_turn == _turn_id: _fail("action unavailable after speech: " + error); return
+				_quietly(_current, "action", error)
 			# The story may cancel this now-completed turn as its flash begins.
 			if state != "speaking": return
 	if _stop_after_line:
@@ -1731,7 +1778,104 @@ static func llm_error_code(error: String) -> String:
 	return "AI error " + code
 
 
+## The game's own talk, not one of the player's private directions and not an automatic retry he watches.
+func _plain_talk(program_turn: bool) -> bool:
+	return _direction_turn != _turn_id and (not program_turn or program_retry.hushed(false))
+
+
+## What went wrong with a finished reply is for the log and the inspector (Anon, 27 December 2026).
+func _quietly(id: String, what: String, why: String) -> void:
+	var service: Variant = companion_brain.get("service") if companion_brain != null else null
+	if service is Object and (service as Object).has_method("quietly"): (service as Object).call("quietly", id, what, why)
+	else: print("[ai] %s: %s (%s)" % [id, what, why])
+
+
+## The model answered and the game cannot use the answer. Everything else (no key, an HTTP code, a
+## timeout, a refusal, a server that sends no model reply at all) is for the player to know.
+static func unread_answer(error: String) -> bool:
+	return error == LLM.OUTPUT_LIMIT_ERROR or error.begins_with("no text in reply") or error in \
+		["Ambiguous companion response", "Unknown or ambiguous companion reply", "Invalid or ambiguous dialogue action"]
+
+
+## The turn ends without a message when nothing in the reply could be read.
+func _no_answer(scope: String, error: String) -> void:
+	if _direction_turn != _turn_id and unread_answer(error): _unreadable(scope + ": " + error)
+	else: _llm_error(scope, error)
+
+
+## One lost answer is quiet. When nothing at all has been heard three times running, the setup is at fault and the player has to know.
+var _unread := 0
+func _unreadable(why: String) -> void:
+	_quietly(_current, "reply", why)
+	_unread += 1
+	if _unread > 2:
+		_unread = 0
+		_end_failed("The AI model sent three answers in a row that could not be read.", true)
+		return
+	_end_failed("Her answer couldn't be read.", false)
+
+
+## The words of a reply that came with an error: what the client passed on, else what the provider sent.
+func _rescued(text: String, error: String) -> String:
+	if _direction_turn == _turn_id or not unread_answer(error): return ""
+	var raw := text if CONTROLS.has_words(text) else str(llm.get("assistant_output")) if llm != null and "assistant_output" in llm else ""
+	var words := spoken_rest(raw)
+	if error == LLM.OUTPUT_LIMIT_ERROR: words = _whole_part(words)
+	if not words.is_empty(): _quietly(_current, "reply", error)
+	return words
+
+
+## A cut-off line up to its last whole sentence, else up to its last whole word.
+static func _whole_part(words: String) -> String:
+	var whole := SENTENCES.complete_part(words)
+	if not whole.is_empty() or words.is_empty(): return whole
+	var end := words.rfind(" ")
+	if end < 0 or words.count(" ") < 3: return ""
+	return words.left(end).rstrip(" ,;:-") + "..."
+
+
+static func _within(words: String, limit: int) -> String:
+	if words.length() <= limit: return words
+	var out := ""
+	for sentence: String in SENTENCES.split(words):
+		if out.length() + sentence.length() + 1 > limit: break
+		out = (out + " " + sentence).strip_edges()
+	return out
+
+
+## A record, a plan or code inside a spoken line.
+const TECHNICAL := "\\{\\s*[\"'“{\\[]|[{,]\\s*[\"“]\\w+[\"”]\\s*:|</?\\s*plan\\b|```|@program\\b"
+static func technical(text: String) -> bool:
+	return RegEx.create_from_string(TECHNICAL).search(text) != null
+
+
+## The spoken words in a finished reply the strict readers refused: its speech field, or the talk around
+## a broken record. "" when there are none. Records, plans, code and tags never come back from here.
+static func spoken_rest(raw: String) -> String:
+	var text := CONTROLS.without_private_notes(raw)
+	var open := "```[A-Za-z]*[ \\t]*\\n?"
+	var field := RegEx.create_from_string("\"speech\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"\\s*(?:[,}]|$)").search(text)
+	var said := field.get_string(1).replace("\\n", " ").replace("\\\"", "\"") if field != null else ""
+	# Talk around a record or a script is often the model thinking aloud. Only a reply without either is her line as it stands.
+	var whole := "" if "{" in text or "```" in text.strip_edges().trim_prefix("```").trim_suffix("```") or "@program" in text or text.findn("<plan") >= 0 else RegEx.create_from_string(open).sub(text, "", true)
+	for draft: String in [said, str(MEND.envelope(text).get("speech", "")) if "{" in text or text.findn("<plan") >= 0 else "", whole]:
+		var words := draft
+		for pattern: String in ["(?s)```.*?(?:```|$)", "(?is)<\\s*plan\\b.*?(?:</\\s*plan[^>]*>|$)", "(?s)\\{.*\\}", "(?s)\\{\\s*[\"'“].*$",
+				"(?ms)^[ \\t]*@program\\b.*$", "(?m)^[ \\t]*[\\w.]+[ \\t]*(?:=[ \\t]*[\\w.]+)?\\(.*\\)[ \\t]*;?[ \\t]*$",
+				"(?m)^[ \\t]*(?:if|elif|else|for|while|with|def|try|except)\\b[^\\n]*:[ \\t]*$", "</?[A-Za-z][^>\\n]*>"]:
+			words = RegEx.create_from_string(pattern).sub(words, "", true)
+		words = CONTROLS.sanitize(words)
+		var code := RegEx.create_from_string("[{}<>]|\\w\\((?!e?s\\))|\\w_\\w+\\s*[:=]|[\"”]\\s*:|\\w\\s*==?\\s*\\w")
+		if CONTROLS.has_words(words) and code.search(words) == null: return "" if FILTERS.refusal_only(words) else words
+	return ""
+
+
 func _fail(why: String) -> void:
+	_end_failed(why, true)
+
+
+## `shown` false: only the log knows (_unreadable).
+func _end_failed(why: String, shown: bool) -> void:
 	if _direction_turn == _turn_id and companion_brain != null: companion_brain.clear_chat()
 	var bonds_runtime:Node=get_tree().get_first_node_in_group("player_relationships")
 	if bonds_runtime!=null:bonds_runtime.cancel_pending()
@@ -1751,7 +1895,7 @@ func _fail(why: String) -> void:
 	if characters.has(_current):
 		var node: Variant = characters[_current].node
 		if is_instance_valid(node) and node.has_method("stop_speaking"): node.stop_speaking()
-	push_warning("[ai] " + why)
+	if shown: push_warning("[ai] " + why)
 	_set_attention(_current, null)
 	state = "idle"
 	_pending_impression={}
@@ -1759,7 +1903,8 @@ func _fail(why: String) -> void:
 	_pending_actions = []
 	_playback_wait = 0.0
 	speech.set_muted(false)
-	hud.set_state("error", why.left(90))
+	if shown: hud.set_state("error", why.left(90))
+	else: hud.set_state(str(speech.get("state")), "")
 	program_retry.settle(why)
 
 

@@ -27,12 +27,17 @@ const QUIET := 20.0
 const AWAY := 4.0
 const HELD := 300.0
 const LOOK := 0.25
+## Talk stays free of failure messages (Anon, 27 December 2026): in "ask" the message and its Try again are
+## only for the player's own out-of-character directions. A plan that fails in a conversation goes to
+## the log and the inspector. "auto" still shows its count and Stop, because each try costs a request.
+## false brings back the message for every failure (24 December 2026).
+const QUIET_TALK := true
 const RUNNING := 4
 ## Her decision, the player's, or a permission that ended. Not a failure to try again.
 const FINAL := ["", "ok", "valid", "done", "ask", "later", "quiet", "decline", "declined", "no_agreement", "not_addressed",
 	"left", "cancelled", "withdrawn", "superseded", "stale", "permission_revoked", "timed_out", "unloaded_actor", "actor_changed",
 	"world_changed", "disabled", "retired", "revision_not_requested", "library_full", "trial_incomplete", "save_failed",
-	"receipt_pending", "already_done"]
+	"receipt_pending", "already_done", "carrying"]
 ## Her program gave up after an obstacle. The obstacle is the reason then.
 const GAVE_UP := ["ask", "later", "quiet"]
 ## Looking, moving and posing may be planned again after they worked once. Anything else that worked
@@ -75,6 +80,11 @@ static func mode() -> String:
 	return str(value) if value in MODES else "ask"
 
 
+## A failure of the running turn, or of `to` a direction's recipient, stays off the screen.
+static func hushed(direction: bool) -> bool:
+	return QUIET_TALK and not direction and mode() != "auto"
+
+
 # --- what the player presses -------------------------------------------------------------------------
 
 ## Try again, as often as the player likes. False when it cannot be asked now.
@@ -115,7 +125,7 @@ func refused(draft: String, report: Dictionary) -> bool:
 	var tried := _mine()
 	_flying = false
 	if not tried: _row = _begin()
-	if _row.is_empty() or _row.hidden or mode() == "off":
+	if _row.is_empty() or _row.hidden or mode() == "off" or hushed(not _row.to.is_empty()):
 		clear()
 		return false
 	var ticket: Dictionary = _row.held.ticket
@@ -180,6 +190,9 @@ func ended(nonce: int, reason: String, run: RefCounted = null) -> bool:
 		steps = run.trail
 		paid = run.spent or run.order.has("paid") or run.order.get("collect", false)
 	if reason in FINAL: return false
+	if hushed(not row.to.is_empty()):
+		host.companion_brain.service.quietly(row.id, "plan", reason)
+		return false
 	for step: Array in steps:
 		if step[1] != "ok" or step[0] in AGAIN: continue
 		if step[0] not in used: used.append(step[0])

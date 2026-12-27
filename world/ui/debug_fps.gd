@@ -108,7 +108,9 @@ func _unhandled_key_input(event:InputEvent)->void:
 
 func start_profile()->void:
 	if is_instance_valid(_profile):return
-	_profile=load("res://tools/runtime_profile.gd").new()
+	const PROFILE := "res://world/performance/runtime_profile.gd"
+	if not ResourceLoader.exists(PROFILE):return
+	_profile=load(PROFILE).new()
 	_profile.keep_open=true
 	add_child(_profile)
 	_profile._out="user://performance/trace-%d.json"%Time.get_unix_time_from_system()

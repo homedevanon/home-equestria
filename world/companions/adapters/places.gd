@@ -3,6 +3,10 @@ extends "res://world/companions/adapter.gd"
 ## tentative until she reaches it. Occupancy always belongs to Seating.
 var _seated := {}
 var _held := {}
+## id -> {since, pony}: ponies on their way up from a seat (rise).
+var _rising := {}
+## Seconds a pony gets to climb down by herself before the seat lets go of her.
+const RISE := 4.0
 var _seat_host: Node
 const ADDRESS := preload("res://world/navigation/place_directory.gd")
 const CITY:=preload("res://world/navigation/civic_destinations.gd")
@@ -12,8 +16,13 @@ static var PUBLIC := CITY.extend({"sugarcube_corner":"landmark:sugarcube_corner"
 	"library":"house:golden_oak_library","valley_station":"landmark:trainstation_01"})
 const HOUSE := preload("res://world/buildings/house_interior.gd")
 
+## Her own home. Only a ride uses it: "fly me to your place" names no public address.
+const OWN_HOME := "her_home"
+
 static func address(pony:Node3D,key:String)->Dictionary:
-	if not PUBLIC.has(key) or not is_instance_valid(pony) or not pony.is_inside_tree():return {}
+	if not is_instance_valid(pony) or not pony.is_inside_tree():return {}
+	if key==OWN_HOME:return _own_home(pony)
+	if not PUBLIC.has(key):return {}
 	var code: String=PUBLIC[key]
 	var place:=ADDRESS.find(pony.get_tree(),code)
 	var nav:=pony.get_node_or_null("Navigator")
@@ -29,6 +38,16 @@ static func address(pony:Node3D,key:String)->Dictionary:
 		goal.room=room
 	elif place.node.has_method("contains") and place.node.contains(point):goal.room=place.node
 	return goal
+
+
+static func _own_home(pony:Node3D)->Dictionary:
+	var population:=pony.get_tree().get_first_node_in_group("pony_populations")
+	if population==null or not population.has_method("home_house") or pony.get("identity")==null:return {}
+	var house:Node3D=population.home_house(str(pony.identity.id))
+	if not is_instance_valid(house) or not house.is_inside_tree():return {}
+	# A rider is set down outside, at her door. A home in the clouds has its landing there too.
+	var door:Vector3=house.outside() if house.has_method("outside") else house.global_position
+	return {"node":house,"front":door} if door.is_finite() else {}
 
 
 static func arrived(goal:Dictionary,actor:Node3D,player:Node3D)->bool:
@@ -187,7 +206,7 @@ func _seats(run: RefCounted, args: Dictionary) -> Dictionary:
 	var choices := []
 	for entry in ranked:
 		var seat: Node3D = entry.node
-		var data := {"front":_host()._front(seat), "at":seat.global_position}
+		var data := {"front":_host()._front(seat), "at":seat.global_position, "any":true}
 		if entry.other != null:
 			data.other = weakref(entry.other)
 			data.other_at = entry.other.global_position
@@ -249,10 +268,11 @@ func _sit(run: RefCounted, op: Dictionary) -> Dictionary:
 	var pony: Node3D = run.actor
 	var other: Node3D = info.data.other.get_ref() if info.data.has("other") else null
 	if not seat.global_position.is_equal_approx(info.data.at): return fail("target_changed")
-	if not _free(seat,pony) or (info.data.has("other") and (not _free(other,pony) or other.get("for_player")==false)): return fail("occupied")
+	if not _free(seat,pony) or (info.data.has("other") and (not _free(other,pony) or other.get("for_player")==false)): return _next_seat(run,op,info)
 	if not _headroom(seat) or (other!=null and not _headroom(other)): return fail("too_narrow")
 	if other!=null and not other.global_position.is_equal_approx(info.data.other_at): return fail("target_changed")
-	if not VIEW.near(pony,seat,3.): return fail("out_of_reach")
+	var reach := 9. if op.has("swapped") else 3.
+	if not VIEW.near(pony,seat,reach): return fail("out_of_reach")
 	var slots := ["seat_%d"%seat.get_instance_id()]
 	if other != null: slots.append("seat_%d"%other.get_instance_id())
 	if not service.claim(slots,run.id,op.key,20.): return fail("occupied")
@@ -261,14 +281,98 @@ func _sit(run: RefCounted, op: Dictionary) -> Dictionary:
 	var owner := str(nav.command_owner)
 	nav.command_owner = op.key
 	if nav.command_owner != op.key: return fail("busy")
-	if not _host().sit(pony,3.,seat,{"owner":op.key,"front":info.data.front}):
+	if not _host().sit(pony,reach,seat,{"owner":op.key,"front":info.data.front}):
 		if nav.command_owner == op.key: nav.command_owner = owner
 		return fail("occupied")
 	_seated[run.id] = {"key":op.key,"seat":weakref(seat),"actor":weakref(pony),"until":service.now+300.}
 	op.deadline = service.now+19.
 	return pending()
 
+## Somebody was quicker. Any other free seat of the same kind in this room does,
+## as long as her own program says nothing about a taken seat and she did not
+## choose this one for a reason (occupied before, or a named side).
+func _next_seat(run: RefCounted, op: Dictionary, info: Dictionary) -> Dictionary:
+	if op.get("caught",false) or op.has("swapped") or not run.one_shot or not info.data.get("any",false): return fail("occupied")
+	var home := _room(run.id,run.actor,"home")
+	var near := "home" if home != null and home.is_ancestor_of(info.node) else "here"
+	var found := _seats(run,{"party":2 if info.data.has("other") else 1,"near":near})
+	for handle: String in found.get("value",[]):
+		var other: Dictionary = run.view.resolve(handle,"seat")
+		if other.is_empty() or other.node == info.node or not VIEW.near(run.actor,other.node,9.): continue
+		op.swapped = true
+		op.args = op.args.duplicate()
+		op.args.target = handle
+		return _sit(run,op)
+	return fail("occupied")
+
 func owns_seat(id: String) -> bool: return _seated.has(id)
+
+## Get her off any seat, whoever put her there: this program, a meal, the day's plan. A walk she agreed to
+## goes before a seat. She climbs down by herself. A seat she can't leave (a table, a wall or the guest
+## beside her in the way) lets go after RISE seconds and she stands on the free floor next to it.
+## "up": on her feet. "rising": ask again. "held": the train, a carrier or a sleeper keeps her.
+func rise(id: String, pony: Node3D) -> String:
+	if not pony.has_meta("seating"):
+		_rising.erase(id)
+		return "up"
+	if pony.has_meta("express_passenger") or pony.get("_held")==true or pony.get("sleeping")==true: return "held"
+	if owns_seat(id): stand(id,pony)
+	var host := _host()
+	var entry: Dictionary = host._users.get(pony.get_instance_id(),{}) if host!=null else {}
+	if entry.is_empty():
+		# The seat is gone or already let go. Only its marks are left on her.
+		for mark in ["seating","seated"]:
+			if pony.has_meta(mark): pony.remove_meta(mark)
+		return rise(id,pony)
+	var nav := pony.get_node_or_null("Navigator")
+	if nav!=null and entry.has("owner") and nav.command_owner==entry.owner: nav.command_owner = ""
+	if entry.phase=="approach":
+		if nav!=null: nav.stay()
+		host._release(entry)
+		return rise(id,pony)
+	var row: Dictionary = _rising.get(id,{})
+	if row.is_empty() or row.pony.get_ref()!=pony or service.now<row.since:
+		row = {"since":service.now,"pony":weakref(pony)}
+		_rising[id] = row
+	if entry.phase!="leaving": pony.request_posture("stand")
+	if service.now-row.since<RISE: return "rising"
+	var floor_at := _beside_seat(entry,pony)
+	host._release(entry)
+	if pony.has_method("reset_motion"): pony.reset_motion(Transform3D(pony.global_basis,floor_at+Vector3.UP*.02))
+	else: pony.global_position = floor_at
+	pony.request_posture("stand")
+	service.quietly(id,"seat","set_down")
+	return rise(id,pony)
+
+
+## The nearest floor by her seat with room for her: in front first, then around it, then further out.
+func _beside_seat(entry: Dictionary, pony: Node3D) -> Vector3:
+	var seat: Node3D = entry.seat
+	var front: Vector3 = _host()._front(seat,pony)
+	var away := front-seat.global_position
+	away.y = 0.
+	if away.length()<.3: away = -seat.global_basis.orthonormalized().z*.8
+	var size := maxf(1.,float(pony.get("body_scale"))) if pony.get("body_scale")!=null else 1.
+	var body := CapsuleShape3D.new()
+	body.radius = .3*size
+	body.height = .9*size
+	var room := PhysicsShapeQueryParameters3D.new()
+	room.shape = body
+	if pony is CollisionObject3D:
+		room.exclude = [pony.get_rid()]
+		room.collision_mask = pony.collision_mask
+	var space := seat.get_world_3d().direct_space_state
+	for reach: float in [1.,1.6,2.4]:
+		for turn: float in [0.,.6,-.6,1.2,-1.2,1.9,-1.9,PI]:
+			var at := seat.global_position+away.rotated(Vector3.UP,turn)*reach
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x,front.y+.5,at.z),Vector3(at.x,front.y-.6,at.z),room.collision_mask,room.exclude))
+			# Without a floor under the test point only the seat's own front is known ground.
+			if hit.is_empty() and not (reach==1. and turn==0.): continue
+			var foot: Vector3 = hit.position if not hit.is_empty() else front
+			room.transform = Transform3D(Basis.IDENTITY,foot+Vector3.UP*(body.height*.5+.08))
+			if space.intersect_shape(room,1).is_empty(): return foot
+	return front
+
 func stand(id: String, pony: Node3D) -> void:
 	var row: Dictionary = _seated.get(id,{})
 	if row.is_empty(): return
@@ -457,7 +561,7 @@ func start(run: RefCounted, op: Dictionary) -> Dictionary:
 		"sit": return _sit(run,op)
 		"stand":
 			if not owns_seat(run.id):
-				if run.actor.has_meta("seating"):return fail("busy")
+				if run.actor.has_meta("seating"):return fail("busy") if rise(run.id,run.actor)=="held" else pending()
 				# The floor does not have a seat lease. Its animation
 				# still belongs to the actor, and can take several ticks.
 				if not run.actor.has_method("posture_status"):return fail("unavailable")
@@ -485,7 +589,9 @@ func poll(run: RefCounted, op: Dictionary) -> Dictionary:
 	if op.get("floor_pose",false):
 		if not service.allowed("company"):return fail("permission_revoked")
 		return service.company.poll(run,op)
-	if op.tool == "stand": return pending() if run.actor.has_meta("seating") else ok()
+	if op.tool == "stand":
+		var up := rise(run.id,run.actor)
+		return ok() if up=="up" else fail("busy") if up=="held" else pending()
 	if op.tool == "hold_open":
 		if not _held.has(run.id): return fail("target_changed")
 		return ok() if _held[run.id].opened else pending()

@@ -15,6 +15,13 @@ static var sheet_cache := {}
 ## Holding the patch itself matters too: with no pony left wearing it, it was loaded from disk again for
 ## the next one under a new instance id, and `cache` above never found a mark it had already fitted.
 static var patch_cache := {}
+## UV fitting reuploads the native positions and normals unchanged. Group
+## identical inputs so the contact fit reads the post-upload result once.
+static var _fit_sources := {}
+
+static func _forget_fit(id: int) -> void:
+	_fit_sources.erase(id)
+
 static func _patch(mesh: Mesh, surface: int) -> Array:
 	var key := "%d:%d" % [mesh.get_instance_id(), surface]
 	if not patch_cache.has(key): patch_cache[key] = [mesh, mesh.surface_get_arrays(surface)]
@@ -81,6 +88,10 @@ static func apply(mi: MeshInstance3D, texture: Texture2D, id: String) -> void:
 		var flags: int = mi.mesh.surface_get_format(surface)&Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
 		mesh.add_surface_from_arrays(mi.mesh.surface_get_primitive_type(surface),arrays,[],{},flags)
 		mesh.surface_set_material(surface,mi.mesh.surface_get_material(surface))
+	if mesh.get_surface_count() == 1 and mi.mesh.get_surface_count() == 1 and mi.mesh is ArrayMesh and mi.mesh.get_script() == null and not mi.mesh.resource_path.is_empty():
+		var generated := mesh.get_instance_id()
+		_fit_sources[generated] = [mi.mesh.get_instance_id(), mesh.surface_get_format(0), mesh.surface_get_array_len(0)]
+		mesh.changed.connect(_forget_fit.bind(generated), CONNECT_ONE_SHOT)
 	cache[key]=mesh
 	mi.mesh=mesh
 

@@ -11,7 +11,7 @@ const ID := "goods:apple-sapling"
 const PRICE := 15
 const STACK := 4
 const BUCKET := "res://world/props/household/fishing-bucket.scn"
-const FARM := "res://world/props/horseville/farm_dressing.gd"
+const ORCHARD_MESH := "res://world/foliage/orchard_mesh.gd"
 const CATALOGUE := "res://world/foliage/grassy_catalogue.gd"
 ## The pot: the 0.36 m fishing bucket at this scale (about 0.19 m tall).
 const POT_SCALE := 0.6
@@ -49,7 +49,7 @@ static func build_visual(parent: Node3D, scale := 0.12, potted := true, seed_tex
 		parent.add_child(bucket)
 		lift = POT_SOIL * POT_SCALE
 	var entry := species(seed_text)
-	var kind: Dictionary = (load(FARM) as Script).call("_species", entry) if not entry.is_empty() else {}
+	var kind: Dictionary = (load(ORCHARD_MESH) as Script).call("sapling", entry) if not entry.is_empty() else {}
 	if kind.has("mesh") and (kind.box as AABB).size.y > 0.01:
 		scale = scale * REFERENCE_HEIGHT / (kind.box as AABB).size.y
 		var tree := MeshInstance3D.new()

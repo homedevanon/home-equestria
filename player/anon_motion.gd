@@ -78,6 +78,11 @@ var _times: Dictionary = {}
 var _moving := false
 var _step_speed := 0.0
 var _stance := .0
+var _forward_blend := 0.0
+var _stride_blend := 0.0
+## A planted clip can briefly lose its IK lock at the reach limit. Keep that
+## continuous support distinct from a real heel strike. Desktop only.
+var _support_mask := -1
 var _drop_y := .0
 var _run := .0
 var _locks: Array[Dictionary] = [{}, {}]
@@ -225,7 +230,10 @@ func _stride(state:Dictionary,delta:float)->Dictionary:
 		var duration:float=row.animation.length
 		var authored:=maxf(float(row.speed),.05)
 		var source:=clampf(pick/authored,MIN_RATE,WALK_MAX_RATE if gait=="walk" else MAX_RATE)*GAIT_PACE
-		var rate:=clampf(speed/authored,.56,2.18 if gait=="walk" else 1.98)
+		# Fit travel to the recorded stride while retaining its take-off and
+		# landing timing at the faster desktop movement speeds.
+		var max_rate := 2.18 if gait == "walk" else (1.41 if gait == "jog" else 1.49)
+		var rate := clampf(speed / authored, 0.56, max_rate)
 		adjust+=w*(rate-source)/duration
 	var back:=absf(wrapf(float(state.get("move_angle",0.0)),-PI,PI))>deg_to_rad(110.)
 	_phase=fposmod(_phase+(-adjust if back else adjust)*delta,1.)
@@ -234,6 +242,52 @@ func _stride(state:Dictionary,delta:float)->Dictionary:
 	retimed.speed=pick*scale
 	return retimed
 
+
+## Desktop free movement only. Preserve lateral steps, airborne/seat poses,
+## authored lengths and the shared clip clock used by both samplers.
+func desktop_stride(state: Dictionary, delta: float) -> void:
+	_support_mask = 0
+	var speed := float(state.get("speed", 0.0)) / maxf(0.05, float(state.get("scale", 1.0)))
+	var angle := absf(wrapf(float(state.get("move_angle", 0.0)), -PI, PI))
+	var walking := bool(state.get("on_floor", false)) and not bool(state.get("seated", false))
+	var pace := smoothstep(0.12, 1.0, speed) if walking else 0.0
+	var crouch := clampf(float(state.get("crouch", 0.0)), 0.0, 1.0)
+	var ease := 1.0 - exp(-clampf(delta, 0.0, 0.1) * 14.0)
+	_forward_blend = lerpf(_forward_blend, pace * (1.0 - smoothstep(0.42, 1.1, angle)) * (1.0 - crouch), ease)
+	_stride_blend = lerpf(_stride_blend, pace * (1.0 - crouch), ease)
+	if not walking:
+		_forward_blend = 0.0
+
+
+## Pose the spine and clavicles from the motion library before solving for
+## the eye and wrists. Local rotation is relative to the animated parent.
+## No new rest translations, no limb scale, and no headset pose changes.
+const STRIDE_BONES := ["Spine", "Chest", "UpperChest", "Neck", "LeftShoulder", "RightShoulder"]
+
+func apply_stride(ik: SkeletonModifier3D, frame: Transform3D, scale: float, free_arms: bool) -> void:
+	ik.stride_pose.clear()
+	var weight := _stride_blend * amount
+	if weight < 0.001: return
+	for key: String in STRIDE_BONES:
+		var i: int = _index[key]
+		var basis := global_at(_parent[i]).basis.inverse() * global_at(i).basis
+		var rest: Quaternion = _rest_rotation[i]
+		ik.stride_pose[_ids[i]] = rest.slerp(basis.orthonormalized().get_rotation_quaternion(), weight)
+	if free_arms:
+		ik.knee_hints["left_elbow"] = supported_point("LeftLowerArm", frame, scale)
+		ik.knee_hints["right_elbow"] = supported_point("RightLowerArm", frame, scale)
+
+
+func stride_nod() -> float:
+	var head: int = _index["Head"]
+	var axis := (global_at(head).basis * _rest_global_inverse[head]).z
+	return -asin(clampf(axis.y, -1.0, 1.0)) * 0.42 * _stride_blend * amount
+
+
+func supported_point(key: String, frame: Transform3D, scale: float) -> Vector3:
+	var p := point(key, frame, scale)
+	p.y -= _drop_y * _stance
+	return p - frame.basis.x * (global_at(0).origin.x * 0.58 * _forward_blend * scale)
 
 func _stand_weights(speed: float) -> Dictionary:
 	if speed < WALK_FULL: return {"idle": 1.0 - speed / WALK_FULL, "walk": speed / WALK_FULL}
@@ -309,6 +363,8 @@ func reset_pose() -> void:
 	amount = 0.0
 	feet_amount = 0.0
 	_stance=0.
+	_stride_blend=0.0
+	_forward_blend=0.0
 	_run=0.
 	_drop_y=0.
 	for lock: Dictionary in _locks: lock.clear()
@@ -319,6 +375,9 @@ func target(bone_name: String, frame: Transform3D, scale: float) -> Transform3D:
 	var i := int(_index.get(bone_name, -1))
 	if i < 0: return Transform3D.IDENTITY
 	var g := global_at(i)
+	if bone_name == "Hips" and _forward_blend > 0.001:
+		# Retain weight transfer while keeping the belt near the travel line.
+		g.origin.x *= 1.0 - 0.58 * _forward_blend
 	return Transform3D(frame.basis * g.basis * _rest_global_inverse[i], frame.origin + frame.basis * (g.origin * scale))
 
 func point(bone_name: String, frame: Transform3D, scale: float) -> Vector3:
@@ -338,6 +397,14 @@ func seated_hips() -> Vector3:
 func foot_target(foot: int, frame: Transform3D, scale: float, delta: float) -> Transform3D:
 	var animated := target("LeftFoot" if foot == 0 else "RightFoot", frame, scale)
 	var ball := point("LeftToes" if foot == 0 else "RightToes", frame, scale)
+	if _forward_blend > 0.001:
+		# Narrow only the excess stride width before acquiring a world lock.
+		# Translate ankle and toe together so rolling and release stay coherent.
+		var across := (animated.origin - frame.origin).dot(frame.basis.x)
+		var trim := minf(0.038 * scale, maxf(0.0, absf(across) - 0.056 * scale) * 0.54)
+		var inward := frame.basis.x * signf(across) * trim * _forward_blend
+		animated.origin -= inward
+		ball -= inward
 	var heel:=animated.basis*Vector3(.0,-.118,-.043)
 	var front:=target("LeftToes" if foot==0 else "RightToes",frame,scale).basis*Vector3(.0,-.021,.062)
 	var heel_y:=animated.origin.y+heel.y*scale
@@ -348,6 +415,7 @@ func foot_target(foot: int, frame: Transform3D, scale: float, delta: float) -> T
 		lock.erase("lift")
 		lock.erase("off")
 	var planted := contact(foot) >= .5 and seated < .5 and _air <= AIR_GRACE and feet_amount > .5
+	if _support_mask >= 0 and planted: _support_mask |= 1 << foot
 	# Fit either the heel or the ball to the floor. Release with the
 	# existing airborne swing and leave the clip in charge in a seat.
 	if _stance>0.:

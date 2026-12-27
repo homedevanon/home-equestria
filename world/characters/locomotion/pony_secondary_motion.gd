@@ -17,6 +17,14 @@ var _look_angles := Vector3.ZERO
 var _look_time := 0.0
 var _gaze_wait := 1.5
 var _neck_gaze := Vector3.ZERO
+## All three joints share this turn. Keep the normal attention range even for
+## direct looks that bypass the attention controller and the standing solver.
+const LOOK_YAW := deg_to_rad(50.0)
+const STAND_PITCH := Vector2(deg_to_rad(-35.0), deg_to_rad(40.0))
+## The plain sit already lifts the muzzle 7°. Let the eyes finish a high look.
+const SIT_PITCH := Vector2(deg_to_rad(-12.5), deg_to_rad(12.5))
+const LIE_PITCH := Vector2(deg_to_rad(-25.0), deg_to_rad(20.0))
+var _look_pitch := STAND_PITCH
 var _random := RandomNumberGenerator.new()
 ## Standing idle body life (dev 2026-10-14: "her head moves i guess but not her body"): every few
 ## seconds she settles her weight a little onto one side or back toward her hind legs and holds
@@ -77,6 +85,7 @@ func reset() -> void:
 	_gaze_wait = _random.randf_range(4.0, 9.0)
 	_look_time = 0.0
 	_look_angles = Vector3.ZERO
+	_look_pitch = STAND_PITCH
 	_seconds = 0.0
 	_strength = 0.0
 	_attention = 0.0
@@ -89,10 +98,9 @@ func reset() -> void:
 func update(delta: float, phase: float, movement: float, support: float,
 		amount: float, hip_height: float, give: Vector3, attention: float) -> void:
 	_seconds += delta
-	_strength = lerpf(_strength, clampf(support, 0.0, 1.0) * clampf(amount, 0.0, 1.5),
-		1.0 - exp(-delta / 0.25))
-	_attention = lerpf(_attention, clampf(attention, 0.0, 1.0) * minf(maxf(amount, 0.0), 1.0),
-		1.0 - exp(-delta / 0.25))
+	var ease := 1.0 - exp(-delta / 0.25)
+	_strength = lerpf(_strength, clampf(support, 0.0, 1.0) * clampf(amount, 0.0, 1.5), ease)
+	_attention = lerpf(_attention, clampf(attention, 0.0, 1.0) * minf(maxf(amount, 0.0), 1.0), ease)
 	var moving := clampf(movement, 0.0, 1.0)
 	var idle_phase := _seconds * TAU / 5.7 + _variation
 	var breath_phase := _seconds * TAU / 4.3 + _variation
@@ -107,8 +115,9 @@ func update(delta: float, phase: float, movement: float, support: float,
 	offset = offset.lerp(desired, 1.0 - exp(-delta / 0.09))
 	# Roll around the hips, not the floor. No added vertical body bounce.
 	roll = -offset.x / maxf(hip_height, 0.01) * 0.65
-	breath = sin(breath_phase) * _strength * still
-	var wanted_head := Vector3(sin(breath_phase) * lerpf(BREATH_HEAD, deg_to_rad(0.4), moving) - give.z * 0.3,
+	var wave := sin(breath_phase)
+	breath = wave * _strength * still
+	var wanted_head := Vector3(wave * lerpf(BREATH_HEAD, deg_to_rad(0.4), moving) - give.z * 0.3,
 		0.0, -roll * 0.65 + give.x * 0.35 * _strength)
 	wanted_head.x *= _strength
 	wanted_head.y *= _strength
@@ -150,8 +159,17 @@ func is_looking() -> bool:
 
 
 func look_toward(angles: Vector3, duration: float) -> void:
+	if not angles.is_finite():
+		return
 	_look_angles = angles
+	_look_angles.y = clampf(angles.y, -LOOK_YAW, LOOK_YAW)
 	_look_time = duration
+
+
+## Switch the destination before spring integration. Both HERO and clip tiers
+## ease into the new range, including when the same look spans a change of pose.
+func set_look_posture(kind: String) -> void:
+	_look_pitch = SIT_PITCH if kind == "sit" else (LIE_PITCH if kind == "lie_down" else STAND_PITCH)
 
 
 func _update_gaze(delta: float, moving: float) -> void:
@@ -168,16 +186,23 @@ func _update_gaze(delta: float, moving: float) -> void:
 			deg_to_rad(_random.randf_range(5.0, 14.0)) * (-1.0 if _random.randf() < 0.5 else 1.0),
 			deg_to_rad(_random.randf_range(-2.0, 2.0)))
 		_gaze_wait = _random.randf_range(7.0, 16.0)
-	var target := _gaze_target * _attention * lerpf(1.0, 0.35, moving)
+	var target := _gaze_target
+	target.x = clampf(target.x, _look_pitch.x, _look_pitch.y)
+	target = target * _attention * lerpf(1.0, 0.35, moving)
+	# Timers and random looks above still run. Only an exactly stationary
+	# eye and neck spring at a zero target would repeat the same values.
+	if target == Vector3.ZERO and gaze_angles == Vector3.ZERO and gaze_velocity == Vector3.ZERO and _neck_gaze == Vector3.ZERO:
+		return
 	# Acceleration and angular speed limits keep even a reversed glance
 	# continuous. The near-critical spring starts firmly and settles softly.
 	var steps := maxi(1, ceili(delta * 120.0))
 	var dt := delta / steps
+	var neck_ease := 1.0 - exp(-dt / 0.085)
 	for step in steps:
 		var acceleration := ((target - gaze_angles) * 100.0 - gaze_velocity * 19.0).limit_length(deg_to_rad(360.0))
 		gaze_velocity = (gaze_velocity + acceleration * dt).limit_length(deg_to_rad(80.0))
 		gaze_angles += gaze_velocity * dt
-		_neck_gaze = _neck_gaze.lerp(gaze_angles, 1.0 - exp(-dt / 0.085))
+		_neck_gaze = _neck_gaze.lerp(gaze_angles, neck_ease)
 
 
 ## Narrow the head: a scale along the model's side axis, applied to the head
@@ -224,10 +249,12 @@ func apply_pose(pose: Array[Transform3D], limits: RefCounted) -> void:
 
 ## A bounded additive head layer on native rest clips. Never rewrites limb poses,
 ## joint translations or the authored resting neck's baseline rotation.
-func apply_rest_gaze(pose: Array[Transform3D]) -> void:
+func apply_rest_gaze(pose: Array[Transform3D], weight := 1.0) -> void:
+	var look := gaze_angles * weight
+	var neck := _neck_gaze * weight
 	for i in _neck.size():
 		var parent := _parent_frames[i]
-		var gaze := gaze_angles - _neck_gaze * .55 if i == 2 else _neck_gaze * .275
+		var gaze := look - neck * .55 if i == 2 else neck * .275
 		gaze = gaze.limit_length(deg_to_rad(50))
 		pose[_neck[i]].basis = parent.inverse() * Basis.from_euler(gaze) * parent * pose[_neck[i]].basis
 

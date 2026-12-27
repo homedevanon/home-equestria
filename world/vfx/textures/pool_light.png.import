@@ -3,20 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b0yji3mow2u45"
-path="res://.godot/imported/pool_light.png-7b77589d5654b790511f236321d687fc.ctex"
+path.bptc="res://.godot/imported/pool_light.png-7b77589d5654b790511f236321d687fc.bptc.ctex"
+path.astc="res://.godot/imported/pool_light.png-7b77589d5654b790511f236321d687fc.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://world/vfx/textures/pool_light.png"
-dest_files=["res://.godot/imported/pool_light.png-7b77589d5654b790511f236321d687fc.ctex"]
+dest_files=["res://.godot/imported/pool_light.png-7b77589d5654b790511f236321d687fc.bptc.ctex", "res://.godot/imported/pool_light.png-7b77589d5654b790511f236321d687fc.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

@@ -45,7 +45,7 @@ const FORMAT:=5
 const EDITION:=50
 const EDITION_NAME:="0.5.0"
 static var MIGRATIONS:Dictionary={1:_from_1,2:_from_2,3:_from_3,4:_from_4}
-const MAX_BYTES:=CONTEXT.MAX_BYTES*2
+const MAX_BYTES:=SAVE_FILE.MAX_CHECKPOINT_BYTES
 ## Longest the quit may wait for the final autosave to reach the disk.
 const QUIT_BUDGET_MS:=2000
 static var pending:Dictionary={}
@@ -234,7 +234,7 @@ static func _newer_checkpoint(doc:Variant)->bool:
 	var inventory:Variant=doc.get("inventory")
 	var roster:Variant=doc.get("population")
 	if roster is Dictionary and (_number(roster.get("version"))>1 or _number(roster.get("stallion_roster_version"))>POPULATION.STALLION_ROSTER_VERSION):return true
-	return format_of(doc)>FORMAT or INVENTORY.RAIL.future(inventory) or (inventory is Dictionary and _number(inventory.get("version"))>1)
+	return format_of(doc)>FORMAT or CONTEXT.is_newer(doc.get("context")) or INVENTORY.RAIL.future(inventory) or (inventory is Dictionary and _number(inventory.get("version"))>1)
 
 ## Parsed JSON -> {verdict, doc, notes}. verdict "" = usable (doc migrated, optional parts
 ## that no longer validate dropped and listed in notes), SAVE_FILE.NEWER = made by a newer
@@ -948,15 +948,31 @@ func _write_checkpoint(path:String,doc:Dictionary,world_id:String,frame:Variant,
 	_invalid=_invalid_reason!=""
 	if _invalid:return
 	# Never replace a file a newer build wrote; the player may go back to that build.
-	var current:Variant=SAVE_FILE.parse(path,MAX_BYTES)
+	var current:Variant=SAVE_FILE.parse_raw(path,MAX_BYTES)
 	if _newer_checkpoint(current):_result=ERR_ALREADY_EXISTS;return
-	var previous:Variant=SAVE_FILE.parse(path+".previous",MAX_BYTES)
+	var previous:Variant=SAVE_FILE.parse_raw(path+".previous",MAX_BYTES)
 	if _newer_checkpoint(previous):_result=ERR_ALREADY_EXISTS;return
+	var rotate:=current is Dictionary
+	var damaged_backup:=rotate and not previous is Dictionary and FileAccess.file_exists(path+".previous")
+	previous=null
+	_result=SAVE_FILE.stage_json(path,doc,MAX_BYTES,true)
+	if _result!=OK:return
 	_result=_keep_older(path,current)
 	if _result!=OK:return
 	var journal:=path.get_basename()+".story.db"
 	var rollback:=journal_path+".previous"
 	var had_journal:=FileAccess.file_exists(journal)
+	# Preserve an unreadable generation without blocking all later autosaves.
+	# If the primary is damaged its own journal goes to the archive on success,
+	# leaving a usable .previous pair exactly as it was.
+	if damaged_backup:
+		_result=_keep_unreadable(path,_aside_target(path),true)
+		if _result!=OK:return
+	if not rotate and (FileAccess.file_exists(path) or had_journal):
+		var aside:=_aside_target(path)
+		_result=_keep_unreadable(path,aside,false)
+		if _result!=OK:return
+		rollback=aside.get_basename()+".story.db"
 	if journal_path!="":
 		if had_journal:
 			_result=DirAccess.rename_absolute(ProjectSettings.globalize_path(journal),ProjectSettings.globalize_path(rollback))
@@ -965,7 +981,7 @@ func _write_checkpoint(path:String,doc:Dictionary,world_id:String,frame:Variant,
 		if _result!=OK:
 			if had_journal:_restore_journal(rollback,journal)
 			return
-	_result=SAVE_FILE.write(path,doc,MAX_BYTES)
+	_result=SAVE_FILE.publish_json(path,rotate)
 	if _result!=OK:
 		if journal_path!="":
 			# Ordinary write failure: return the exact old companion along with the unchanged
@@ -974,11 +990,27 @@ func _write_checkpoint(path:String,doc:Dictionary,world_id:String,frame:Variant,
 				if had_journal:_restore_journal(rollback,journal)
 			else:_story_error=" Journal recovery files remain beside the save."
 		return
-	if journal_path!="" and had_journal:
+	if journal_path!="" and had_journal and rotate:
 		if DirAccess.rename_absolute(ProjectSettings.globalize_path(rollback),ProjectSettings.globalize_path(journal+".previous"))!=OK:
 			_story_error=" The previous journal remains in a recovery file beside the save."
 	if frame!=null:PREVIEW.store(frame,path)
 	CATALOGUE.write_meta(path,SCENARIO.stamp_header(CATALOGUE.header_from_doc(doc,path),doc))
+
+## Keep even oversized files byte for byte. Only copy a journal here for
+## the backup. The normal rollback rename handles the primary's journal.
+static func _keep_unreadable(path:String,target:String,backup:bool)->Error:
+	var source:=ProjectSettings.globalize_path(path)
+	var kept:=ProjectSettings.globalize_path(target)
+	var made:=DirAccess.make_dir_recursive_absolute(kept.get_base_dir())
+	if made!=OK:return made
+	if backup:
+		var story:=source.get_basename()+".story.db.previous"
+		if FileAccess.file_exists(story):
+			var result:=SAVE_FILE._copy_atomic(story,kept.get_basename()+".story.db")
+			if result!=OK:return result
+		source+=".previous"
+	if not FileAccess.file_exists(source):return OK
+	return SAVE_FILE._copy_atomic(source,kept)
 
 ## [path, copy] of each older checkpoint kept by the running save. Filled on its worker, read here
 ## after it has ended (_name_kept).
@@ -1278,7 +1310,13 @@ func _process(delta:float)->void:
 		# on the same frame and overwrite the result, including rejections.
 		_timer=0.0
 		if _invalid:push_warning("[saves] state could not be saved: invalid %s"%_invalid_reason)
-		message=("State could not be saved." if _invalid else (_saved_label+" saved." if _result==OK else ("Not saved: that file is from a newer version of the game." if _result==ERR_ALREADY_EXISTS else "Save failed; previous file preserved.")))+_story_error;changed.emit()
+		if _invalid:message="State could not be saved."
+		elif _result==OK:message=_saved_label+" saved."
+		elif _result==ERR_ALREADY_EXISTS:message="Not saved: that file is from a newer version of the game."
+		elif _result==ERR_OUT_OF_MEMORY:message="This save exceeds the %d MiB limit. The previous save is intact."%(MAX_BYTES / 1048576)
+		else:message="Save failed. The previous file was preserved."
+		message+=_story_error
+		changed.emit()
 	if _story_retry_in>0.0 and _task<0:
 		_story_retry_in-=delta
 		if _story_retry_in<=0.0:
@@ -1367,8 +1405,8 @@ static func _same_file(a:String,b:String)->bool:
 ## fractions of a second. File mtime loses them and can change on a copy.
 func _preserve_autosave(path:String)->bool:
 	if not _keep_autosave or path.get_file()!="autosave.json":return true
-	var current:Variant=SAVE_FILE.parse(path,MAX_BYTES)
-	var previous:Variant=SAVE_FILE.parse(path+".previous",MAX_BYTES)
+	var current:Variant=SAVE_FILE.parse_raw(path,MAX_BYTES)
+	var previous:Variant=SAVE_FILE.parse_raw(path+".previous",MAX_BYTES)
 	# _write_checkpoint refuses either newer format. Leave both paths alone.
 	if _newer_checkpoint(current) or _newer_checkpoint(previous):return true
 	var newest:=_number(current.get("saved_at")) if current is Dictionary else 0.0

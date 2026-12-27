@@ -81,10 +81,17 @@ func measure_fold(key: String) -> void:
 	var peak: Vector2 = air[key]
 	air[key] = peak.max(lift)
 
+func loft_floor() -> StaticBody3D:
+	# The two-flight shop uses a joined floor and ramp body. The older
+	# stacked tower prefab keeps its continuous stair collider.
+	var current := tower.get_node_or_null("../TowerRoom/LoftSolid") as StaticBody3D
+	if current != null: return current
+	return tower.get_node("../TowerRoom/ContinuousTowerStair/ContinuousTowerStair_col") as StaticBody3D
+
 func sole_only(query: PhysicsShapeQueryParameters3D, collider: Object, foot: Vector3) -> bool:
 	var mark: Vector3 = tower.bed_side()
 	if not foot.is_equal_approx(mark) or not is_instance_valid(collider): return false
-	if collider!=tower.get_node_or_null("../TowerRoom/ContinuousTowerStair/ContinuousTowerStair_col"): return false
+	if collider!=loft_floor(): return false
 	var contacts := pony.get_world_3d().direct_space_state.collide_shape(query,32)
 	if contacts.is_empty(): return false
 	for point: Vector3 in contacts:
@@ -93,7 +100,7 @@ func sole_only(query: PhysicsShapeQueryParameters3D, collider: Object, foot: Vec
 
 func contact_controls() -> void:
 	var mark: Vector3 = tower.bed_side()
-	var floor_body: StaticBody3D = tower.get_node("../TowerRoom/ContinuousTowerStair/ContinuousTowerStair_col")
+	var floor_body: StaticBody3D = loft_floor()
 	var head: StaticBody3D = tower.bed.get_node("Solid")
 	var query := PhysicsShapeQueryParameters3D.new()
 	var ball := SphereShape3D.new()

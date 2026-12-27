@@ -23,8 +23,9 @@ var slots := {}
 var by_id := {}
 var changed := {}
 var visible := false
-## The street and walk meshes, read on a worker one file after the other while he comes nearer. Each was read in the
-## frame that showed its first house.
+## Prepare one street batch at a time while the distant city is still
+## showing. Loading all the street and walk meshes at one camera cut
+## cost 15 ms before a single house could be drawn.
 var meshes := {}
 var _reading := ""
 var _read := false
@@ -56,7 +57,8 @@ func _batch(key:String,tier:int) -> Dictionary:
 	var instance:=MultiMeshInstance3D.new()
 	instance.name="H"+label
 	instance.multimesh=bank
-	instance.material_override=material
+	instance.visible=false  # flush() publishes the first populated bounds.
+	instance.material_override=preload("res://world/look/glazing/leadwork.gd").paint(mesh,material)
 	instance.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 	if tier==0:instance.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
@@ -90,10 +92,16 @@ func read_ahead()->void:
 	if not _reading.is_empty():
 		if ResourceLoader.load_threaded_get_status(DIR+_reading+".res")!=ResourceLoader.THREAD_LOAD_IN_PROGRESS:_take()
 		return
-	for tier in [1,2]:
+	# The hill mesh also casts the street batch's shadow. Build it first
+	# so that _batch never waits on a second resource during preparation.
+	for tier in LAYERS.size():
 		for key:String in sizes:
 			var label:=key+"_"+str(LAYERS[tier])
-			if batches.has(label) or meshes.has(label):continue
+			if batches.has(label):continue
+			if meshes.has(label):
+				if meshes[label]==null:continue
+				_batch(key,tier)
+				return
 			if ResourceLoader.load_threaded_request(DIR+label+".res")==OK:_reading=label
 			else:meshes[label]=null
 			return

@@ -3,6 +3,41 @@ extends "res://world/characters/hybrid_mare/hybrid_mare.gd"
 const ANCHORS=preload("res://world/characters/hybrid_mare/hybrid_tail_anchor.gd")
 const PHYSICS=preload("res://world/characters/hybrid_mare/hybrid_tail_physics.gd")
 
+## Once a FAR pony has settled into a sit or lie, there is no standing
+## pose to gather. Keep the outstanding request visible to the loader,
+## but let the existing staggered LodClock check for a stand or a mesh
+## supplied by another actor. Disk reads and real builds keep their pace.
+var _waiting_for_stand := false
+
+
+func _unprofiled_process(delta: float) -> void:
+	_waiting_for_stand = false
+	super(delta)
+	if not _far_mesh_waiting or _near_waiting or (_impostor_shown and not IMPOSTOR_ON_PHYSICS): return
+	if posture == null or not posture.active() or not posture.settled(): return
+	if not FAR_MESH._disk_loading.is_empty() and FAR_MESH._disk_loading.has(FAR_MESH._id(self)): return
+	_waiting_for_stand = true
+	set_process(false)
+
+
+## The ordinary stand transition re-arms collection before the next draw.
+## The clock also covers external posture resets and a shared cache fill.
+func _clip_posture_logic(dt: float) -> void:
+	super(dt)
+	if _waiting_for_stand and not posture.active():
+		_waiting_for_stand = false
+		if _far_mesh_waiting: set_process(true)
+
+
+func _on_lod_clock() -> void:
+	if _waiting_for_stand and _far_mesh_waiting and not is_processing():
+		_poll_far_mesh()
+		if not _far_mesh_waiting or posture == null or not posture.active() or not posture.settled():
+			_waiting_for_stand = false
+			if _far_mesh_waiting: set_process(true)
+	super()
+
+
 func _apply_show_shading(model: Node) -> void:
 	super._apply_show_shading(model)
 	if identity != null and identity.character() == "strawberry_sunrise":

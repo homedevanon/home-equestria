@@ -8,6 +8,7 @@ render_mode cull_disabled, diffuse_burley, specular_disabled;
 // matches the grass around it), and snow whitens them and presses them down until only the tips
 // show. Petals keep their colour.
 #include "res://world/seasons/season.gdshaderinc"
+#include "res://world/look/show_light.gdshaderinc"
 
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap, repeat_enable;
 uniform bool has_texture = false;

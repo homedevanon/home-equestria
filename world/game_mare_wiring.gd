@@ -18,6 +18,10 @@ func _wire_mare(mare: Node) -> void:
 	if mare.has_method("set_body_scale") and not is_equal_approx(host.pony_scale_for(mare), 1.0): mare.set_body_scale(host.pony_scale_for(mare))
 	if is_instance_valid(host.inventory) and "boop_node" in mare and is_instance_valid(mare.boop_node):
 		mare.boop_node.hand_sampler=host.inventory.hand_sample
+	var left:=host.player.find_child("PhysicsHandLeft",true,false) as Node3D
+	var right:=host.player.find_child("PhysicsHandRight",true,false) as Node3D
+	var left_controller:=host.player.find_child("XRControllerLeft",true,false) as Node3D
+	var right_controller:=host.player.find_child("XRControllerRight",true,false) as Node3D
 	var player_body: Node3D = host.player.find_child("Body", true, false)
 	if player_body == null: player_body = host.player
 	if player_body.get_node_or_null("NavObstacle") == null:
@@ -33,12 +37,11 @@ func _wire_mare(mare: Node) -> void:
 		host.grabber.name = "PonyGrabber"
 		host.grabber.debug_log = true
 		host.add_child(host.grabber)
-		host.grabber.setup(mare, host.player.find_child("PhysicsHandLeft", true, false),
-			host.player.find_child("PhysicsHandRight", true, false),
-			host.player.find_child("XRControllerLeft", true, false),
-			host.player.find_child("XRControllerRight", true, false),
+		host.grabber.setup(mare, left, right, left_controller, right_controller,
 			host._find_camera(host.player), host.player.find_child("AnonBody", true, false))
 		if is_instance_valid(host.inventory): host.inventory.pony_grabber = host.grabber
+		print_verbose("[game] pony grabber armed: hands %s/%s controllers %s/%s" % [
+			left != null, right != null, left_controller != null, right_controller != null])
 	else:
 		host.grabber.add_pony(mare)
 	if host.cuddle_input==null:
@@ -66,24 +69,15 @@ func _wire_mare(mare: Node) -> void:
 			if zone_id != "": resident_layers = MapLayers.load_zone(zone_id)
 		if resident_layers != null: schedule.bind_layers(resident_layers)
 	if mare.has_method("arm_boop"):
-		mare.arm_boop(host.player.find_child("PhysicsHandLeft", true, false),
-			host.player.find_child("PhysicsHandRight", true, false),
-			host.player.find_child("XRControllerLeft", true, false),
-			host.player.find_child("XRControllerRight", true, false))
+		mare.arm_boop(left, right, left_controller, right_controller)
 	if host.kisser == null:
 		host.kisser = preload("res://player/pony_kisser.gd").new()
 		host.kisser.name = "PonyKisser"
 		host.add_child(host.kisser)
-		host.kisser.setup(host._find_camera(host.player), host.player.get_node("Body") if host.xr_active else host.player,
-			host.player.find_child("XRControllerLeft", true, false))
+		host.kisser.setup(host._find_camera(host.player), host.player.get_node("Body") if host.xr_active else host.player, left_controller)
 	host.kisser.add_pony(mare)
 	if host.pony_head_guard==null:
 		host.pony_head_guard=preload("res://player/pony_head_guard.gd").new()
 		host.pony_head_guard.setup(host._find_camera(host.player),host.player.get_node("Body") if host.xr_active else host.player)
 		host.add_child(host.pony_head_guard)
 	host.pony_head_guard.add_pony(mare)
-	print("[game] pony grabber armed: hands %s/%s controllers %s/%s" % [
-		host.player.find_child("PhysicsHandLeft", true, false) != null,
-		host.player.find_child("PhysicsHandRight", true, false) != null,
-		host.player.find_child("XRControllerLeft", true, false) != null,
-		host.player.find_child("XRControllerRight", true, false) != null])

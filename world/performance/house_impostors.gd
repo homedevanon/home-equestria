@@ -15,9 +15,47 @@ const STEP := 8.0
 # Shorter ranges already end before even the closest corner of a far cell.
 const SHORT_RANGE := 224.0
 # Same XZ cells as TownRenderBudget._batch_background_houses.
-const CELL := 96.0
+const CELL := 32.0
+
+# Conservative interior volume common to the three variants and their
+# reflections in each non-enterable background cottage. These are local
+# metres of the exterior mesh. Only the camera culler uses these volumes.
+const OPAQUE_CORE := {
+	"a": [19421, AABB(Vector3(-2.93, 0.459, -3.31), Vector3(5.86, 5.721, 6.343))],
+	"b": [19163, AABB(Vector3(-2.26, 0.427, -2.85), Vector3(4.52, 5.023, 5.007))],
+	"c": [23206, AABB(Vector3(-2.52, 0.605, -2.66), Vector3(5.04, 4.655, 2.907))],
+	"e": [26578, AABB(Vector3(-4.71, 1.08, -1.27), Vector3(9.42, 3.97, 2.57))],
+	"f": [20703, AABB(Vector3(-4.39, 0.718, -2.2), Vector3(8.78, 4.882, 4.787))],
+	"g": [25536, AABB(Vector3(-2.78, 0.75, -2.11), Vector3(5.56, 4.44, 3.95))],
+	"h": [24461, AABB(Vector3(-3.53, 0.822, -1.57), Vector3(7.06, 4.588, 3.17))],
+}
+var _cores: Dictionary = {}
+var _occluded: Dictionary = {}
+
+func _cover(house: Node3D, shell: MeshInstance3D, code: String) -> OccluderInstance3D:
+	if not OPAQUE_CORE.has(code) or shell.skin != null or shell.transparency > 0.: return null
+	if not shell.mesh is ArrayMesh or shell.mesh.get_surface_count() != 1: return null
+	var path := "res://world/interiors/horseville/scenery/house_%s_bg.scn" % code
+	if not shell.mesh.resource_path.begins_with(path+"::") or _occluded.has(path): return null
+	var paint := shell.get_active_material(0) as ShaderMaterial
+	if paint == null or paint.shader == null or not paint.shader.code.contains("house_parts"): return null
+	if shell.mesh.surface_get_array_len(0) != OPAQUE_CORE[code][0]: return null
+	var draw := house.get_node_or_null("ClosedRoomCore") as OccluderInstance3D
+	if draw != null: return draw
+	var area: AABB = OPAQUE_CORE[code][1]
+	if not _cores.has(code):
+		var shape := BoxOccluder3D.new()
+		shape.size = area.size
+		_cores[code] = shape
+	draw = OccluderInstance3D.new()
+	draw.name = "ClosedRoomCore"
+	draw.occluder = _cores[code]
+	draw.transform = shell.transform * Transform3D(Basis.IDENTITY, area.get_center())
+	house.add_child(draw)
+	return draw
 
 class Lot:
+	var blockers: Array[OccluderInstance3D] = []
 	var houses: Array[Node3D] = []
 	var designs := PackedByteArray()
 	var batches: Array[MultiMeshInstance3D] = []
@@ -39,6 +77,8 @@ class Lot:
 
 	func switch(distant: bool) -> void:
 		far = distant
+		for wall in blockers:
+			if is_instance_valid(wall): wall.visible = not distant
 		if far:
 			for batch in batches: conceal(batch)
 			# Gather on departure, after window merging and all late art.
@@ -177,6 +217,12 @@ func _index() -> void:
 	var background := _town.get_node_or_null("BackgroundHouses")
 	var batches := _town.get_node_or_null("BatchedBackgroundHouses")
 	_watch(background)
+	var mods:=get_node_or_null("/root/Mods")
+	if mods != null and mods.has_method(&"pack_rows"):
+		for pack: Dictionary in mods.pack_rows():
+			if not pack.mounted or pack.bundled: continue
+			for path: String in pack.overrides:
+				if path.begins_with("res://world/interiors/horseville/scenery/"): _occluded[path] = true
 	_watch(batches)
 	var cells := {}
 	for holder: Node in [_town, background]:
@@ -199,6 +245,9 @@ func _index() -> void:
 				lot = cells[key]
 			else: continue
 			lot.add(child, design)
+			if bg:
+				var wall:=_cover(child,shell,DESIGNS.substr(design,1))
+				if wall!=null:lot.blockers.append(wall)
 	if batches != null:
 		for batch in batches.get_children():
 			if not batch is MultiMeshInstance3D or not batch.visible or batch.multimesh == null: continue
@@ -238,7 +287,7 @@ func _process(_delta: float) -> void:
 		if distant: nearest_far_sq = minf(nearest_far_sq,d2)
 		else: furthest_near_sq = maxf(furthest_near_sq,d2)
 		if distant == lot.far: continue
-		lot.switch(distant)
+		_switch(lot, distant)
 		changed = true
 	# Use the new side of each hysteresis boundary. Leave 5 cm for rounding.
 	var margin := minf(FAR - sqrt(furthest_near_sq),sqrt(nearest_far_sq) - NEAR)
@@ -246,6 +295,16 @@ func _process(_delta: float) -> void:
 	_safe_distance_sq = safe * safe
 	_checked_at = eye
 	if changed: _upload()
+
+func _switch(lot: Lot, distant: bool) -> void:
+	lot.switch(distant)
+	# WindowGlow draws every open cottage in one batch outside its house.
+	# A town-wide visibility change alone would leave glowing orphan panes
+	# floating in front of individual lots that already switched to cards.
+	var panes := _town.get_node_or_null("WindowGlow")
+	if panes != null and panes.has_method("set_impostor"):
+		for house: Node3D in lot.houses:
+			if is_instance_valid(house): panes.set_impostor(house, distant)
 
 func _upload() -> void:
 	var count := 0
@@ -303,7 +362,7 @@ func _restore() -> void:
 	if get_tree().node_added.is_connected(_added): get_tree().node_added.disconnect(_added)
 	_restore_glow()
 	for lot in _lots:
-		if lot.far: lot.switch(false)
+		if lot.far: _switch(lot, false)
 	visible = false
 	if multimesh != null: multimesh.visible_instance_count = 0
 	_last = Vector3.INF

@@ -6,11 +6,11 @@ extends SceneTree
 ## as players use them, with the packs on top:
 ##   1. every bundled pack row mounted (when on and not held), no error, its mods without errors, and
 ##      every .gd it carries loads;
-##   2. board_games' row lists the hooked files, and the loaded interactor has the hook point;
+##   2. Board Games leaves the game's hook owners intact, and the loaded interactor has the hook point;
 ##   3. G pickup of a clip-tier pony (no collision capsule) through _looking_at_pony / _try_pick_up
 ##      (the mouse cannot be captured headless, so they are called directly), interact.picked_up once;
 ##   4. one spoken line through conversation_director's speak path starts exactly one caption;
-##   5. board_games_compat's use provider is registered and answers a board table in view;
+##   5. Board Games' use provider is registered and answers a board table in view;
 ##   6. the words owner: an owner set on the HUD hides the caption, words_shown fires with shown 0.
 ## Checks that need the Mods hook API print SKIP when it is missing (not counted as failures).
 ## Game scripts are loaded at run time only: a preload would compile them before the packs mount.
@@ -147,6 +147,12 @@ func check_hooked(loader: GDScript) -> void:
 	if not row.has("hooked"): skip("board_games row has no \"hooked\" key (the api track's loader rule is missing)")
 	elif files.is_empty(): skip("hooked_files.json lists no file for board_games")
 	elif not row.mounted: check(false, "board_games is not mounted, so nothing is hooked (%s)" % row.reason)
+	elif loader.bundled_dir == loader.BUNDLED.INTERNAL:
+		# A shipped integrated pack must never replace these owners. Legacy
+		# external fixtures exercise the restore hook in the other branch.
+		check(row.hooked.is_empty(), "integrated Board Games needs no repair pack")
+		for path: String in files:
+			check(path not in row.overrides and ResourceLoader.exists(path), "core owns " + path)
 	else:
 		var missing := files.filter(func(path: String) -> bool: return path not in (row.hooked as PackedStringArray))
 		check(missing.is_empty(), "board_games row hooked holds every hooked file (missing %s)" % [missing])
@@ -219,14 +225,18 @@ func check_spoken_line() -> void:
 	host.queue_free()
 	await process_frame
 
-## 5. board_games_compat's use provider (its hooks.gd entry).
+## 5. Board Games' use provider (its hooks.gd entry).
 func check_use_provider() -> void:
 	var mods := mods_node()
 	var hooks: Variant = mods.get("_hooks") if mods != null else null
 	if hooks == null or not (hooks as Object).get("providers") is Array:
 		skip("board_games_compat use provider (Mods has no use providers)"); return
-	var found: Array = (hooks.providers as Array).filter(func(item: Array) -> bool: return str(item[0]) == "board_games_compat")
-	check(found.size() == 1, "board_games_compat registered one use provider (%d)" % found.size())
+	var found: Array = (hooks.providers as Array).filter(func(item: Array) -> bool: return str(item[0]) in ["board_games", "board_games_compat"])
+	check(found.size() == 1, "Board Games registered exactly one use provider (%d)" % found.size())
+	var loader := load("res://world/modding/mod_loader.gd") as GDScript
+	if loader.bundled_dir == loader.BUNDLED.INTERNAL and not found.is_empty():
+		check(found[0][0] == "board_games", "provider belongs to the parent switch")
+		check(bool(mods.call("is_active","board_games_compat")), "legacy board feature probe")
 	if found.is_empty(): return
 	var provider: Callable = found[0][1]
 	var table := Table.new(); root.add_child(table)

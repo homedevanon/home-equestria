@@ -7,6 +7,9 @@ extends RefCounted
 
 ## check() verdict for a file made by a newer build: it is left exactly as it is.
 const NEWER := "newer"
+## Context is embedded in every checkpoint and written back out on restore. The
+## two writers must agree about the largest document they can read and rewrite.
+const MAX_CHECKPOINT_BYTES := 16 * 1024 * 1024
 
 
 static func stamp() -> String:
@@ -16,30 +19,49 @@ static func stamp() -> String:
 
 ## Parsed JSON, or null when the file is missing, too large or not JSON.
 static func parse(path: String, max_bytes := 0) -> Variant:
+	var value: Variant = parse_raw(path, max_bytes)
+	if value == null or path.begins_with("res://"): return value
+	return preload("res://world/names/id_alias.gd").canon_value(value)
+
+
+## Version checks and byte-for-byte backups need no conversion of character IDs.
+## Use parse() for all data that will be applied to a world.
+static func parse_raw(path: String, max_bytes := 0) -> Variant:
 	if not FileAccess.file_exists(path): return null
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null or (max_bytes > 0 and file.get_length() > max_bytes): return null
 	var parser := JSON.new()
 	if parser.parse(file.get_as_text()) != OK: return null
-	return parser.data if path.begins_with("res://") else preload("res://world/names/id_alias.gd").canon_value(parser.data)
+	return parser.data
 
 
-static func write(path: String, doc: Variant, max_bytes := 0) -> Error:
+static func write(path: String, doc: Variant, max_bytes := 0, compact := false) -> Error:
+	var result := stage_json(path, doc, max_bytes, compact)
+	if result != OK: return result
+	return publish_json(path, parse_raw(path, max_bytes) != null)
+
+
+## A checkpoint stages its verified JSON before swapping SQLite companions.
+## Compact mode removes indentation only. Keep sorted keys and full precision.
+static func stage_json(path: String, doc: Variant, max_bytes := 0, compact := false) -> Error:
 	var absolute := ProjectSettings.globalize_path(path)
 	var status := DirAccess.make_dir_recursive_absolute(absolute.get_base_dir())
 	if status != OK: return status
-	var text := JSON.stringify(doc, "\t", true, true)
-	var expected_bytes := text.to_utf8_buffer().size()
+	var bytes := JSON.stringify(doc, "" if compact else "\t", true, true).to_utf8_buffer()
+	var expected_bytes := bytes.size()
 	if max_bytes > 0 and expected_bytes > max_bytes: return ERR_OUT_OF_MEMORY
 	var file := FileAccess.open(absolute + ".tmp", FileAccess.WRITE)
 	if file == null: return FileAccess.get_open_error()
-	file.store_string(text); file.flush()
+	file.store_buffer(bytes); file.flush()
 	var result := file.get_error(); file.close()
 	if result != OK: return result
-	result = _check_written_size(absolute + ".tmp", expected_bytes)
-	if result != OK: return result
-	if FileAccess.file_exists(absolute) and parse(absolute) != null:
-		result = _copy_atomic(absolute, absolute + ".previous")
+	return _check_written_size(absolute + ".tmp", expected_bytes)
+
+
+static func publish_json(path: String, keep_current: bool) -> Error:
+	var absolute := ProjectSettings.globalize_path(path)
+	if keep_current:
+		var result := _copy_atomic(absolute, absolute + ".previous")
 		if result != OK: return result
 	return DirAccess.rename_absolute(absolute + ".tmp", absolute)
 

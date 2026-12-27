@@ -3,11 +3,8 @@ extends "res://world/props/lamps/lamp.gd"
 ## every lamp has (world/props/lamps/lamp_switch.gd). In the evening the household lights it and puts
 ## it out before bed (world/life/house_lamps.gd). The lamps of a home are drawn as one piece, so they
 ## burn together, and the windows shine with them.
-## What the drawn glow and glass show at night, and what is left of it with the lamps out.
-const DARK:=[
-	["COLOR.rgb*vec3(3.3,2.55,1.7)","COLOR.rgb*vec3(.024,.023,.022)"],
-	["vec3(.31,.215,.11)","vec3(.01,.014,.018)"],
-]
+const FINISH:=preload("res://world/cloudsdale/lamp_paint.gd")
+const DARK:=FINISH.DARK
 ## The drawn glass this near to a light belongs to it.
 const GLASS:=.36
 const ROOMS:=preload("res://world/cloudsdale/rooms.gd")
@@ -33,10 +30,8 @@ func set_lit(value:bool)->void:
 func set_household(value:bool)->void:
 	family.show(value)
 
-## The code of a lamp's material without the evening in it. The same code for a material this was not written for.
 static func _dark(code:String)->String:
-	for pair:Array in DARK:code=code.replace(pair[0],pair[1])
-	return code
+	return FINISH.dark(code)
 
 ## What the lamps up here are drawn with when they are out: [mesh, shader, its shadow]. One home has all
 ## of it. Empty until its lamps stand in the world.
@@ -72,13 +67,7 @@ static func _ahead_rooms(site:Node,shader_of:Callable)->Array[Array]:
 	out.append([ROOMS.KIT.models.sofa.body,ROOMS.PAINT.BASE.shader,GeometryInstance3D.SHADOW_CASTING_SETTING_ON])
 	return out
 
-## A lamp the household does without: [least corner, most corner] around its drawn glow.
-const SHUT:="""uniform vec3 shut_low;
-uniform vec3 shut_high;
-void vertex(){
- if(all(greaterThanEqual(VERTEX,shut_low)) && all(lessThanEqual(VERTEX,shut_high)))VERTEX=shut_low-vec3(0.,3.,0.);
-}
-void fragment(){"""
+const SHUT:=FINISH.SHUT
 
 static func _without(source:ShaderMaterial,shut:Array,shared:Dictionary,shader_of:Callable)->ShaderMaterial:
 	if source==null or source.shader==null or source.shader.code.contains("void vertex(") or source.shader.code.count("void fragment(){")!=1:return null

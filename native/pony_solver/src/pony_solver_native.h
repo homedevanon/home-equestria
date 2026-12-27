@@ -209,6 +209,7 @@ private:
 	static void run_kicked(void *p_solver);
 
 	// ground.cpp: the reused probe query and the body-support constants.
+	friend class PonyGroundRays;
 	ObjectID probe_owner;
 	Ref<PhysicsRayQueryParameters3D> probe_query;
 	std::vector<Vector3> body_neutral_soles;

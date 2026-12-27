@@ -1,30 +1,31 @@
 extends RefCounted
-## Interior linings follow the original glass contours; no source artwork is replaced.
+## Interior linings run out to the six oval panes of the outside model.
 const STAIR := preload("res://world/buildings/cloudominium/architecture_stair.gd")
 const CENTERS := [45.0,90.0,135.0,225.0,270.0,315.0]
-static func measure(mesh: Mesh, source_to_room: Transform3D) -> Array[Dictionary]:
+## Twelve corners per window (radians along the wall, metres): the authored gold frames inside sit on them.
+const CORNERS := [
+	[Vector2(-0.2196,1.659),Vector2(-0.1442,1.144),Vector2(-0.0402,0.954),Vector2(0.0643,1.142),Vector2(0.1396,1.656),Vector2(0.1678,2.358),Vector2(0.1402,3.062),Vector2(0.0652,3.578),Vector2(-0.0392,3.767),Vector2(-0.1434,3.579),Vector2(-0.2192,3.065),Vector2(-0.2468,2.362)],
+	[Vector2(-0.2009,1.650),Vector2(-0.1239,1.135),Vector2(-0.0208,0.945),Vector2(0.0886,1.132),Vector2(0.1664,1.646),Vector2(0.1952,2.348),Vector2(0.1671,3.052),Vector2(0.0899,3.568),Vector2(-0.0194,3.758),Vector2(-0.1226,3.570),Vector2(-0.2002,3.057),Vector2(-0.2289,2.354)],
+	[Vector2(-0.1695,1.640),Vector2(-0.0925,1.125),Vector2(0.0144,0.935),Vector2(0.1215,1.123),Vector2(0.1998,1.637),Vector2(0.2283,2.340),Vector2(0.2002,3.043),Vector2(0.1224,3.559),Vector2(0.0155,3.748),Vector2(-0.0915,3.561),Vector2(-0.1688,3.047),Vector2(-0.1977,2.344)],
+	[Vector2(-0.2275,2.340),Vector2(-0.1990,1.637),Vector2(-0.1205,1.123),Vector2(-0.0132,0.935),Vector2(0.0939,1.125),Vector2(0.1710,1.640),Vector2(0.1993,2.344),Vector2(0.1704,3.047),Vector2(0.0929,3.561),Vector2(-0.0142,3.748),Vector2(-0.1213,3.559),Vector2(-0.1994,3.043)],
+	[Vector2(-0.1916,2.348),Vector2(-0.1628,1.646),Vector2(-0.0854,1.132),Vector2(0.0190,0.945),Vector2(0.1258,1.135),Vector2(0.2024,1.650),Vector2(0.2301,2.354),Vector2(0.2017,3.057),Vector2(0.1246,3.570),Vector2(0.0175,3.757),Vector2(-0.0867,3.568),Vector2(-0.1635,3.052)],
+	[Vector2(-0.1667,2.358),Vector2(-0.1387,1.656),Vector2(-0.0637,1.142),Vector2(0.0402,0.954),Vector2(0.1436,1.144),Vector2(0.2186,1.659),Vector2(0.2457,2.362),Vector2(0.2183,3.065),Vector2(0.1429,3.579),Vector2(0.0392,3.767),Vector2(-0.0647,3.578),Vector2(-0.1392,3.062)],
+]
+## Inner face of the oval panes of the outside model, as in its Blender source.
+const PANE_RADIUS := 5.105
+const PANE_HALF := Vector2(.197,1.60)
+const PANE_HEIGHT := 2.33
+static func ovals() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	var vertices: PackedVector3Array = mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX]
-	for degrees: float in CENTERS:
-		var points: Array[Vector3] = []
-		var center := Vector3.ZERO
-		for vertex: Vector3 in vertices:
-			var point := source_to_room*vertex
-			var angle := wrapf(rad_to_deg(atan2(point.x,point.z))-degrees,-180,180)
-			if absf(angle)>20 or point.y<.6 or point.y>4.1: continue
-			if not points.has(point): points.append(point); center += point
-		assert(points.size()==12, "Remeasure the boutique's original oval glass")
-		center /= points.size()
-		var projected := PackedVector2Array()
-		for point: Vector3 in points:
-			# Overlap the original glass by a narrow border, closing the reveal at oblique views.
-			point = center+(point-center)*.97
-			projected.append(Vector2(wrapf(atan2(point.x,point.z)-deg_to_rad(degrees),-PI,PI),point.y))
-		var order := Geometry2D.convex_hull(projected)
-		order.resize(order.size()-1)
-		var boundary: Array[Vector3] = []
-		for point: Vector2 in order: boundary.append(center+(points[projected.find(point)]-center)*.97)
-		result.append({"degrees":degrees,"outline":order,"glass":boundary})
+	for window: int in CENTERS.size():
+		var outline := PackedVector2Array(CORNERS[window])
+		var center := Vector2.ZERO
+		for point: Vector2 in outline: center += point/outline.size()
+		var glass: Array[Vector3] = []
+		for point: Vector2 in outline:
+			var pane := ((point-center)/Vector2(.208,1.41)).normalized()*PANE_HALF
+			glass.append(STAIR.polar(PANE_RADIUS,deg_to_rad(CENTERS[window])+pane.x,PANE_HEIGHT+pane.y))
+		result.append({"degrees":CENTERS[window],"outline":outline,"glass":glass})
 	return result
 
 static func build(mesh: RefCounted, radius: float, windows: Array) -> void:

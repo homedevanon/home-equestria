@@ -48,9 +48,12 @@ static func build(parent:Node3D,layout:Dictionary)->Array[Vector3]:
 	for side: float in [-1,1]:
 		mesh.quad("cream",Vector3(side*jamb_x,0,jamb_z),Vector3(side*.81,-.13,4.99),Vector3(side*.81,3.50,4.99),Vector3(side*jamb_x,3.6,jamb_z),Vector3(-side,0,0))
 	mesh.quad("cream",Vector3(-jamb_x,3.6,jamb_z),Vector3(jamb_x,3.6,jamb_z),Vector3(.81,3.50,4.99),Vector3(-.81,3.50,4.99),Vector3.DOWN)
-	# One continuous sill from the circular floor to the buried toe. The shallow shelf
-	# catches a full hoofprint at the existing approach even on a short exit stride.
-	parent.add_child(APPROACH.instantiate())
+	# Overhaul's street sits 0.187 m above the original approach pin. Its
+	# shallower sill supplies the surface height at the same doorway XZ.
+	var threshold := APPROACH.instantiate()
+	parent.add_child(threshold)
+	if threshold.has_meta("high_street_y"):
+		layout.door_approach.y = float(threshold.get_meta("high_street_y"))
 	var structure:=mesh.commit(parent,"BoutiqueStructure")
 	for surface: int in mesh.baked_keys.size():
 		if mesh.baked_keys[surface] == "wall": structure.set_surface_override_material(surface, PAPER.boutique(true))

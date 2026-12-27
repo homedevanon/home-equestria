@@ -102,6 +102,17 @@ var _tween: WeakRef
 var _owner: String
 var _house: WeakRef
 var _pin := false
+var _out_of_view := false
+var _goal := Vector3.ZERO
+var _pose_pending := false
+
+## Keep ownership and the whole transfer path. Only the limb pose needs
+## the full solver. A visible transfer keeps the solver through landing,
+## even when the pony goes out of sight between frames.
+func needs_solver(actor: Node3D) -> bool:
+	if _out_of_view and (not actor.get_meta(&"crowd_hidden", false) or actor.sim_tier != actor.SimTier.FAR):
+		_out_of_view = false
+	return not _out_of_view
 
 func begin(actor: Node3D, nav: Node, house: Node3D, tween: Tween) -> void:
 	cancel(actor)
@@ -109,9 +120,15 @@ func begin(actor: Node3D, nav: Node, house: Node3D, tween: Tween) -> void:
 	_tween=weakref(tween)
 	_house=weakref(house)
 	actor.set_meta(LEASE,weakref(self))
+	_out_of_view = actor.get_meta(&"crowd_hidden", false) and actor.get("sim_tier") == actor.SimTier.FAR
 
 func claim(actor: Node3D, to: Vector3) -> void:
 	_pin=true
+	_goal=to
+	_pose_pending=not needs_solver(actor)
+	if _pose_pending:
+		actor.motion_paused=true
+		return
 	# The full animation modifier is parked on distant clip bodies.
 	# Bring it back only for the short, visible transfer.
 	if actor.get("_baked")!=null and actor.has_method("set_sim_tier") and actor.has_method("_set_pivot_scaled"):
@@ -124,6 +141,9 @@ func check(actor: Node3D, nav: Node, interrupted: bool, entry: Dictionary) -> bo
 	var house: Node3D=_house.get_ref()
 	var alive:=is_instance_valid(house) and house.is_inside_tree() and not house.is_queued_for_deletion()
 	if alive and not interrupted and is_instance_valid(nav) and str(nav.command_owner)==_owner and (not _pin or actor.motion_paused):
+		# The player can turn, fly or teleport into view during the hop.
+		if _pose_pending and needs_solver(actor):
+			claim(actor, _goal)
 		return true
 	entry.erase("climb_tween")
 	entry.phase="done"
@@ -193,13 +213,14 @@ func _stance(t: float) -> Transform3D:
 
 
 func turn(actor: Node3D, t: float) -> void:
-	if _walk==null or _cycle==null: return
+	if _walk==null or (_cycle==null and not _out_of_view): return
 	if t==0. or t<.05:
 		_turn_from.origin.y=actor.global_position.y
 		_turn_end.origin.y=_turn_from.origin.y
 	var desired:=_stance(t)
 	desired.origin.y=actor.global_position.y
 	actor.global_transform=desired
+	if _cycle==null: return
 	var weight:=smoothstep(0.,.17,t)*(1.-smoothstep(.82,1.,t))
 	var beat:=2.*smoothstep(0.,1.,t)
 	var pose_now:Array[Transform3D]=_standing.duplicate()

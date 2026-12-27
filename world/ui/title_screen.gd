@@ -111,6 +111,8 @@ var entering := false
 var scenery: Node3D
 var _clock: Dictionary = {}
 var _request := ""
+var _town_request := ""
+const TOWN_DENSITY := preload("res://world/towns/horseville/town_density.gd")
 var _request_kind := ""
 var _asset_requests: Array[String] = []
 var _focused := 0
@@ -606,10 +608,13 @@ func _build_panel() -> void:
 	_provider_page=preload("res://world/ui/provider_settings.gd").new()
 	panel.content.add_child(_provider_page);_provider_page.setup(panel)
 	_provider_page.closed.connect(_close_provider)
-	_context_page = preload("res://world/ui/ai_context_page.gd").new()
+	# Journal and context use the director's prompt and memory scripts.
+	# Resolve them after all extensions have installed, before revealing
+	# the menu, so opening either page never waits for compilation.
+	_context_page = load("res://world/ui/ai_context_page.gd").new()
 	panel.content.add_child(_context_page); _context_page.setup(panel)
 	_context_page.closed.connect(_close_context)
-	_journal_page = preload("res://world/ui/journal_page.gd").new()
+	_journal_page = load("res://world/ui/journal_page.gd").new()
 	panel.content.add_child(_journal_page); _journal_page.setup(panel)
 	_journal_page.position = Vector2(40, 28); _journal_page.relayout(Vector2(PANEL.PIXELS) - Vector2(80, 50))
 	_journal_page.closed.connect(_close_journal)
@@ -730,7 +735,7 @@ func _pick_entry(entry: Dictionary) -> void:
 	enter_game()
 
 
-## A new game always starts in spring (dev 2026-10-01). New game first asks how it opens
+## New game first asks how it opens
 ## (dev 2026-10-23: the Everfree skip must be offered on New game, desktop and VR alike).
 func _new_game() -> void:
 	if entering or not ready_for_entry: return
@@ -852,10 +857,8 @@ func _start_new_game(_season: int) -> void:
 	_setup_start = false
 	var start_day := late_summer_day(int(Settings.season_days()))
 	var season := 1
-	if not _clock.is_empty(): _clock.day = start_day
-	else: TimeOfDay.day = start_day
-	# The player's day count starts here: the first day of the new world reads "Day 1".
-	TimeOfDay.first_day = start_day
+	# Only stage the calendar here. Game._ready calls TimeOfDay.start_world
+	# to install the day and its origin together when the new world opens.
 	var saves := _save_api()
 	if saves == null:
 		_load_failed("game"); return
@@ -904,7 +907,8 @@ func _build_settings_page() -> void:
 	_settings_page.size = PANEL.PIXELS
 	_settings_page.visible = false
 	panel.content.add_child(_settings_page)
-	_settings_ui = preload("res://world/ui/settings_page.gd").new()
+	# A VR extension can compile the title before later settings tabs bind.
+	_settings_ui = load("res://world/ui/settings_page.gd").new()
 	_settings_ui.position = Vector2(40, 28)
 	_settings_page.add_child(_settings_ui)
 	# Built as wide as its desktop page will be, so its rows lay out for that width.
@@ -1106,11 +1110,21 @@ func _request_asset(path: String, kind: String) -> void:
 	_request = path
 	_request_kind = kind
 	if path not in _asset_requests: _asset_requests.append(path)
+	# The town is not in main.tscn (its density is chosen when the world loads, town_density.gd): it loads
+	# alongside, and game.gd takes it from the loader.
+	_town_request = ""
+	if path == GAME:
+		var town := TOWN_DENSITY.scene_path(TOWN_DENSITY.chosen())
+		if ResourceLoader.load_threaded_get_status(town) == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE and ResourceLoader.load_threaded_request(town, "PackedScene") != OK: town = ""
+		_town_request = town
 
 func _poll_asset() -> void:
 	if _request.is_empty(): return
 	var progress: Array = []
 	var state := ResourceLoader.load_threaded_get_status(_request, progress)
+	# The world waits for its town too (it is most of the loading).
+	if state == ResourceLoader.THREAD_LOAD_LOADED and not _town_request.is_empty() and ResourceLoader.load_threaded_get_status(_town_request, progress) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		state = ResourceLoader.THREAD_LOAD_IN_PROGRESS
 	if state == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		var fraction := float(progress[0]) if not progress.is_empty() else 0.0
 		if is_instance_valid(_cover):

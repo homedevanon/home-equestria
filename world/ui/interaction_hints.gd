@@ -51,6 +51,12 @@ var _icons: Dictionary = {}
 var _outlined: Dictionary = {}
 var _wanted: Dictionary = {}
 var _hand_items: Dictionary = {}
+## Only the outline and prompt of one presentation pass share these samples.
+## Explicit selection() calls (including actions between ticks) always ask afresh.
+var _refreshing := false
+var _refresh_magic: Array[Dictionary] = []
+var _refresh_grabs: Dictionary = {}
+var _refresh_glows: Dictionary = {}
 var _flight: RefCounted
 var _flight3d: Label3D
 var _flight2d: Label
@@ -170,12 +176,22 @@ func _physics_step(delta: float) -> void:
 	_elapsed = 0.0
 	_hide_flight()
 	_wanted.clear()
+	_refreshing = true
 	if xr: _focus_hands()
 	# Seated pony controllers keep keyboard inventory mode, but share this outline writer.
-	for offer: Dictionary in _magic_offers():
+	_refresh_magic = _magic_offers()
+	for offer: Dictionary in _refresh_magic:
 		var glow: Node3D = offer.get("outline", offer.get("target")) as Node3D
 		if glow != null: _want(glow)
+	# Keep the virtual call for extensions which override selection().
 	var hint: Dictionary = selection()
+	_present_hint(hint)
+	_refreshing = false
+	_refresh_magic.clear()
+	_refresh_grabs.clear()
+	_refresh_glows.clear()
+
+func _present_hint(hint: Dictionary) -> void:
 	_show_slot(hint.get("slot"),hint.get("scroll",false))
 	var target: Node3D = hint.get("target") as Node3D
 	if not is_instance_valid(target) or not target.is_inside_tree() or not target.is_visible_in_tree():
@@ -197,11 +213,12 @@ func _physics_step(delta: float) -> void:
 
 ## VR: each free hand outlines what its grip would take right now, with a light tick on change.
 func _focus_hands() -> void:
+	var router: Node = inventory.get("grab_router")
 	for side: String in ["left", "right"]:
 		var target: Node3D = null
-		var router: Node = inventory.get("grab_router")
 		if router != null:
 			var offered: Dictionary = router.offer(side)
+			if _refreshing: _refresh_grabs[side] = offered
 			target = offered.get("outline", offered.get("target")) as Node3D
 			if target != null: _want(target)
 			_hand_items[side] = offered.get("target")
@@ -220,10 +237,14 @@ func _focus_hands() -> void:
 		_hand_items[side] = target
 
 func _want(target: Node3D) -> void:
+	if _refreshing:
+		if _refresh_glows.has(target): return
+		_refresh_glows[target] = true
 	for mesh: GeometryInstance3D in OUTLINE.meshes(target): _wanted[mesh] = true
 
 func _fade(delta: float) -> void:
-	for mesh: Variant in _wanted.keys():
+	if _wanted.is_empty() and _outlined.is_empty(): return
+	for mesh: Variant in _wanted:
 		if is_instance_valid(mesh) and not _outlined.has(mesh): _outlined[mesh] = 0.0
 	for mesh: Variant in _outlined.keys():
 		if not is_instance_valid(mesh): _outlined.erase(mesh); continue
@@ -294,7 +315,7 @@ func selection() -> Dictionary:
 		var owner: Node = DESKTOP_OWNER.current(inventory)
 		if owner != null:
 			return owner.interaction_hint() if owner.has_method("interaction_hint") else {}
-	var magic: Array[Dictionary] = _magic_offers()
+	var magic: Array[Dictionary] = _refresh_magic if _refreshing else _magic_offers()
 	if not magic.is_empty():
 		var hint: Dictionary = magic[0].duplicate()
 		hint["visible_pick"] = true
@@ -303,7 +324,7 @@ func selection() -> Dictionary:
 	if not book_hint.is_empty(): return book_hint
 	if xr and inventory.get("grab_router") != null:
 		for side: String in ["right", "left"]:
-			var offer: Dictionary = inventory.grab_router.offer(side)
+			var offer: Dictionary = _refresh_grabs[side] if _refreshing and _refresh_grabs.has(side) else inventory.grab_router.offer(side)
 			if offer.is_empty(): continue
 			if offer.get("provider") == inventory:
 				var hint := _item_hint(offer.target,"Grip",offer.target.global_position)

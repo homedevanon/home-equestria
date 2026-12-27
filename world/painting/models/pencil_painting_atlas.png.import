@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://xoqoqmh5jes"
-path="res://.godot/imported/pencil_painting_atlas.png-c248759fc0d12fff81aa9c4c83b32df3.ctex"
+path.bptc="res://.godot/imported/pencil_painting_atlas.png-c248759fc0d12fff81aa9c4c83b32df3.bptc.ctex"
+path.astc="res://.godot/imported/pencil_painting_atlas.png-c248759fc0d12fff81aa9c4c83b32df3.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "48ad3a78ed2b2108a1f3e0b98b6c455e"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://world/painting/models/pencil_painting_atlas.png"
-dest_files=["res://.godot/imported/pencil_painting_atlas.png-c248759fc0d12fff81aa9c4c83b32df3.ctex"]
+dest_files=["res://.godot/imported/pencil_painting_atlas.png-c248759fc0d12fff81aa9c4c83b32df3.bptc.ctex", "res://.godot/imported/pencil_painting_atlas.png-c248759fc0d12fff81aa9c4c83b32df3.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

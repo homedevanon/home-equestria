@@ -31,6 +31,11 @@ const NEEDLES := ["pony_locomotion.gd", "hybrid_mare.gd", "background_pony.gd", 
 ## `scripts`: res:// paths of the .gd files mounted packs brought (mod scripts that may extend ours).
 static func migrate(scenes: Array, scripts: Array) -> int:
 	if "--scene-migrate=off" in OS.get_cmdline_user_args() or scenes.is_empty(): return 0
+	# Every needle is a script filename. The ordinary packs contain models
+	# without scripts. Exclude them before compiling four actor trees solely
+	# to ask their base type, or reading the script index three times.
+	var candidates := _scripted_scenes(scenes, scripts)
+	if candidates.is_empty(): return 0
 	var needles: Array = NEEDLES.duplicate()
 	var targets := _native_targets()
 	# Mod scripts that extend one of ours (directly or through another mod script) are needles too.
@@ -43,11 +48,7 @@ static func migrate(scenes: Array, scripts: Array) -> int:
 			if file in needles: continue
 			if _extends_needle(_bytes(path), needles, targets): needles.append(file)
 	var fixed := 0
-	var done := {}
-	for path: String in scenes:
-		# Two packs can carry the same scene (compat packs carry whole game scenes): one look is enough.
-		if done.has(path): continue
-		done[path] = true
+	for path: String in candidates:
 		var data := _bytes(path)
 		if not _mentions(data, needles): continue
 		# A text scene is read first: only a node saved with an old type and one of the scripts is
@@ -58,6 +59,23 @@ static func migrate(scenes: Array, scripts: Array) -> int:
 		fixed += _migrate_scene(path)
 	if fixed > 0: print("[mods] scene migration: %d node(s) given their new native type (%s)" % [fixed, ", ".join(report)])
 	return fixed
+
+## Use exactly the same remap and byte search as _mentions. All game
+## needles and mounted .gd/.gdc script paths contain ".gd". If another
+## caller supplies an unusual filename, keep the full check.
+static func _scripted_scenes(scenes: Array, scripts: Array) -> Array:
+	var filterable := true
+	for path: String in scripts:
+		if not path.get_file().contains(".gd"):
+			filterable = false
+			break
+	var candidates: Array = []
+	var seen := {}
+	for path: String in scenes:
+		if seen.has(path): continue
+		seen[path] = true
+		if not filterable or _mentions(_bytes(path), [".gd"]): candidates.append(path)
+	return candidates
 
 static func _bytes(path: String) -> PackedByteArray:
 	var real := path

@@ -15,6 +15,10 @@ const PIXEL_RULE := 400.0
 const MIN_END := 20.0
 const MAX_END := 150.0
 static var _cache: Dictionary = {}
+const TRY := preload("res://world/perf/try_switch.gd")
+static var _use_bouquets := not TRY.off("food_ready") and OS.has_feature("linux") and OS.has_feature("x86_64") \
+		and not OS.has_feature("double") and (int(Engine.get_version_info().hex) >> 8) == 0x0405 \
+		and DisplayServer.get_name() != "headless" and RenderingServer.get_current_rendering_method() == "forward_plus"
 ## path -> why the bake kept the original part nodes (review tooling reads it).
 static var skipped: Dictionary = {}
 
@@ -65,7 +69,11 @@ static func merged(path: String, all_edible: bool) -> Dictionary:
 	var key: String = path + ("|edible" if all_edible else "")
 	if _cache.has(key):
 		return _cache[key]
-	var result: Dictionary = _build(path, all_edible)
+	var result: Dictionary = {}
+	if _use_bouquets and not all_edible:
+		result = _ready_bunch(path)
+	if result.is_empty():
+		result = _build(path, all_edible)
 	_cache[key] = result
 	return result
 
@@ -303,3 +311,48 @@ static func _fill_vector2(target: PackedVector2Array, count: int) -> void:
 	var fill: PackedVector2Array = PackedVector2Array()
 	fill.resize(count)
 	target.append_array(fill)
+
+## These exact bouquets were merged with _build at packaging. Their
+## geometry and materials have no external dependencies. Original scenes
+## are still required and decide whether an item exists in the world.
+## Regenerate and compare the bank when changing how surfaces are merged.
+const BUNCHES := "res://world/food/bouquets.res"
+const FLOWERS := "res://mods/flower_gifts/models/"
+const BUNCH_STAMP := "d931f11282f1e05e1ec05484b31dd99e8135719dc36b80012b19c009ba71c2c9"
+static var _tried_bunches := false
+static var _bunches := {}
+
+static func _same_file(path: String, stamp: String, limit: int) -> bool:
+	if stamp.length() != 64 or not FileAccess.file_exists(path): return false
+	# Godot may load another resource while FileAccess still sees the original.
+	if FileAccess.file_exists(path + ".remap") or FileAccess.file_exists(path + ".import"): return false
+	const MAPS := "internationalization/locale/translation_remaps"
+	if ProjectSettings.has_setting(MAPS):
+		var remaps: Variant = ProjectSettings.get_setting_with_override(MAPS)
+		# Godot 4.5 registers an empty PackedStringArray until the first
+		# translation remap is defined. Configured projects use a Dictionary.
+		if remaps is Dictionary:
+			if remaps.has(path): return false
+		elif not (remaps is PackedStringArray and remaps.is_empty()):
+			return false
+	var source := FileAccess.open(path, FileAccess.READ)
+	if source == null or source.get_length() > limit: return false
+	source.close()
+	return FileAccess.get_sha256(path) == stamp
+
+static func _ready_bunch(path: String) -> Dictionary:
+	var full := path.simplify_path()
+	if full.get_base_dir() + "/" != FLOWERS or full.get_extension() != "scn": return {}
+	# A scene already in memory may have been edited independently.
+	if ResourceLoader.has_cached(full): return {}
+	if not _tried_bunches:
+		_tried_bunches = true
+		if not _same_file(BUNCHES, BUNCH_STAMP, 2 * 1024 * 1024): return {}
+		var archive := ResourceLoader.load(BUNCHES, "Resource", ResourceLoader.CACHE_MODE_IGNORE_DEEP)
+		if archive != null and archive.has_meta("flower_parts"):
+			_bunches = archive.get_meta("flower_parts")
+	var name := full.get_file().get_basename()
+	if not _bunches.has(name): return {}
+	var item: Dictionary = _bunches[name]
+	if not _same_file(full, item.sha256, 1024 * 1024): return {}
+	return item.baked

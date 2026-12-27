@@ -28,6 +28,9 @@ enum State { QUEUED, SAMPLING, SAMPLED, DERIVING, READY }
 @export var query_count := 0
 
 var state := State.QUEUED
+## Only during a partial resurvey. Never exported or copied into a ready view.
+var trunk_rows := Vector2i.ZERO
+var trunk_key := ""
 ## Bumped whenever a cell is (re)sampled; a derive result older than this is stale.
 var sample_revision := 0
 var from_cache := false

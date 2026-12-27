@@ -7,6 +7,7 @@
 shader_type spatial;
 render_mode cull_back, depth_draw_opaque, skip_vertex_transform;
 #include "res://world/seasons/season.gdshaderinc"
+#include "res://world/look/show_wild.gdshaderinc"
 #include "res://world/terrain/highlands/highlands.gdshaderinc"
 #include "res://world/cantertown/limestone.gdshaderinc"
 
@@ -28,6 +29,9 @@ uniform vec3 grass_tint = vec3(.60, .82, .64);
 // and the height where snow caps start on gentle ground. Defaults are the look before.
 uniform vec3 rock_tint = vec3(.86, .91, .97);
 uniform float cap_line = 700.0;
+uniform bool painted_fields = false;
+// Realism Style has the plain far land of v0.5.0.
+#include "res://world/look/look_switch.gdshaderinc"
 uniform bool grass_variety = false;  // the near ground's grass variety tint (gaea_fragment)
 uniform float sink_base = 2.5;
 uniform float sink_per_km = 3.0;
@@ -35,6 +39,7 @@ uniform float sink_per_km = 3.0;
 // there, so runtime sculpts that lower the ground (Horseville) never let it show through as a
 // "ghost hill" without collision (Anon 2026-11-30, 526 -388).
 uniform float inner_radius = 0.0;
+uniform vec3 window_origin = vec3(0.0); // x,z of the rings; nonzero last component for streamed terrain
 
 varying vec3 world_pos;
 
@@ -83,6 +88,33 @@ vec3 far_land_cover(vec3 albedo, vec4 lc, vec3 p, float rockw) {
 		float strata = sin(p.y * .21 + sin(p.y * .053) * 2.0 + nb * 2.5) * .5 + .5;
 		vec3 band = mix(vec3(.50, .24, .12), vec3(.58, .34, .19), smoothstep(.3, .9, strata) * (.6 + .4 * nf));
 		col = mix(col, mix(earth, mix(earth, band * rock_detail, smoothstep(.55, .85, rockw)), rockw), lc.g);
+	}
+	return col;
+}
+
+// Same lawn and woodland colours, noise and edges as show_ground.gdshaderinc.
+// The distant survey stores bank and rock cover directly. Individual paths,
+// streets and field borders live in the full-resolution control pages.
+vec3 far_fields(vec3 col, vec2 xz, float bank, float rock, float slope_up) {
+	const vec3 lawn = vec3(.195, .500, .090);
+	const vec3 light_lawn = vec3(.400, .650, .115);
+	const vec3 luma = vec3(.2126, .7152, .0722);
+	float flat_ = smoothstep(.80, .93, slope_up);
+	float wild = show_wild(xz);
+	float grass = (1.0-bank)*(1.0-rock)*(1.0-wild);
+	if (grass > .01) {
+		float broad = .80*lc_broad(xz/95.0+5.0)+.20*lc_broad(xz/31.0+23.0);
+		float light_ = smoothstep(.46, .72, broad);
+		float deep = 1.0-smoothstep(.28, .50, broad);
+		float tone = clamp(dot(col,luma)/dot(lawn,luma),.90,1.30);
+		vec3 green = mix(lawn,light_lawn,light_*.30)*mix(1.0,.93,deep)*mix(1.0,tone,.35);
+		col = mix(col,green,grass*.94*flat_);
+	}
+	float woodland = wild*(1.0-rock)*flat_;
+	if (woodland > .01) {
+		float moss_ = .75*lc_broad(xz/41.0+11.0)+.25*lc_broad(xz/13.0+3.0);
+		vec3 moss = mix(vec3(.046,.150,.072),vec3(.092,.245,.088),smoothstep(.40,.70,moss_)*.75);
+		col = mix(col,moss,woodland*.84);
 	}
 	return col;
 }
@@ -184,7 +216,11 @@ void fragment() {
 	vec2 xz = world_pos.xz;
 	// Inside this reach the real terrain is drawn: cut out per pixel. (Sinking the vertices there
 	// drew walls at the cut, "curtains" around a hollow mountain, Anon 2026-11-30.)
-	if (length(xz - CAMERA_POSITION_WORLD.xz) < inner_radius) discard;
+	if (window_origin.z > 0.0) {
+		if (length(xz - window_origin.xy) < inner_radius) discard;
+	} else {
+		if (length(xz - CAMERA_POSITION_WORLD.xz) < inner_radius) discard;
+	}
 	float e = far_cell;
 	float hx = far_h(xz + vec2(e, 0.0)) - far_h(xz - vec2(e, 0.0));
 	float hz = far_h(xz + vec2(0.0, e)) - far_h(xz - vec2(0.0, e));
@@ -200,12 +236,15 @@ void fragment() {
 		vec3 luma = vec3(.2126, .7152, .0722);
 		ground = t * dot(ground, luma) * mix(1.04, .96, dry) / max(dot(t, luma), .0001);
 	}
-	ground = mix(ground, mean_bank * vec3(.94, .89, .81), clamp(paint.b, 0.0, 1.0));
+	// Dry banks use the same sand mean as gaea_surface.gdshaderinc.
+	vec3 bank = painted_fields && show_look > 0.5 ? vec3(.86, .568, .142) : mean_bank * vec3(.94, .89, .81);
+	ground = mix(ground, bank, clamp(paint.b, 0.0, 1.0));
 	vec3 col = mix(ground, mean_rock * rock_tint, rock);
 	if (auto_enabled) col = mix(col, auto_far_albedo(vec3(xz.x, h, xz.y), n), 1.0 - clamp(paint.b, 0.0, 1.0));
 	vec4 lc = texture(land_cover, (xz - land_cover_rect.xy) / max(land_cover_rect.zw, vec2(1.0))) * land_cover_amount;
 	if (land_cover_amount > 0.0) col = far_land_cover(col, lc, vec3(xz.x, h, xz.y), rock);
 	if (highland_active) highland_belt(vec3(xz.x,h,xz.y),n,lc.b,length(xz-CAMERA_POSITION_WORLD.xz),1.,col);
+	if (painted_fields && show_look > 0.5) col = far_fields(col, xz, clamp(paint.b,0.0,1.0), rock, n.y);
 	// Year-round snow on gentle high ground, as the near terrain's controls paint it.
 	float snow = has_snow_map ? texture(far_snow, far_uv(xz)).r : smoothstep(snow_line - 150.0, snow_line + 150.0, h) * smoothstep(.55, .8, n.y);
 	// The near ground's snow caps (gaea_fragment): above ~700 m on ground flat enough to hold it.

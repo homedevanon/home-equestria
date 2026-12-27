@@ -10,7 +10,7 @@ extends Node
 
 signal welcome_arrival(actor:Node3D,hall:Node3D)
 const CONFIG := preload("res://world/population/pony_population_config.gd")
-const HOUSE := preload("res://world/buildings/house_interior.gd")
+const HOUSE := preload("res://world/buildings/house_lookup.gd")
 const OWNER := "visit:"
 const DAY_CHANCE := 0.10
 const NIGHT_CHANCE := 0.20
@@ -489,11 +489,12 @@ func _pick_subjects(actor: Node3D) -> Array:
 ## Walk to each subject, look at her and have a few words (an ambient group exchange).
 func _subjects(actor: Node3D) -> void:
 	var nav: Node = actor.get_node_or_null("Navigator")
-	var subject: Node3D = visit.subject
-	if not is_instance_valid(subject):
+	# A previous subject may have left the zone before this visit tick.
+	if not is_instance_valid(visit.subject):
 		if visit.subjects.is_empty() or nav == null: _set_phase("leaving"); return
 		visit.subject = visit.subjects.pop_front(); visit.time = 0.0; visit.chatted = false
 		return
+	var subject: Node3D = visit.subject
 	var offset := actor.global_position - subject.global_position; offset.y = 0.0
 	if offset.length() > 2.8:
 		if visit.time > 45.0: visit.subject = null; return

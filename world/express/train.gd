@@ -63,7 +63,7 @@ func _mount(preset:int) -> void:
 
 func _stow() -> void:
 	if is_instance_valid(host) and "visits" in host:
-		if host.party.which==id:host.party.at_stop()
+		host.party.stow(self)
 		host.visits.stow(id)
 	for bridge in joins:bridge.release()
 	for car in cars:car.release()

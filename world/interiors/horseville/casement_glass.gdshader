@@ -14,7 +14,10 @@ void fragment() {
 	// next pane legible up close. VERTEX is in view space in fragment().
 	float tint = smoothstep(1.4, 13.0, length(VERTEX));
 	ALPHA = glass.a * mix(0.10, 1.0, tint);
-	ROUGHNESS = 0.29;
-	SPECULAR = 0.26;
+	// A pane at a grazing angle may cover only a sliver of a pixel.
+	float px = abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y * .5 / max(.01,-VERTEX.z);
+	float detail = smoothstep(8.,40.,px*mix(.36,1.,abs(dot(NORMAL,VIEW))));
+	ROUGHNESS = mix(.52,.29,detail);
+	SPECULAR = mix(.11,.26,detail);
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
 }

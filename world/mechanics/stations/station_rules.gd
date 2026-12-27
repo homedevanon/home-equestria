@@ -155,3 +155,33 @@ static func needs_error(row: Dictionary, season: String, hours: float, active: C
 	if event is String and not str(event).is_empty():
 		if not active.is_valid() or not bool(active.call(str(event))): return "The %s needs %s" % [name, str(event).replace("_", " ")]
 	return ""
+
+
+## The loaded row and the offscreen station use identical slot keys and watering rules.
+const WATER_DAYS := 3
+
+static func tree_id(index: int) -> String:
+	return "saa:p%02d" % index
+
+static func watered_days(slot: Dictionary) -> int:
+	var days := {}
+	for day: Variant in slot.get("watered", []): days[int(day)] = true
+	return days.size()
+
+## What it shows: 0-2 by watered days while a sapling, 3 once grown.
+static func stage_of(slot: Dictionary) -> int:
+	if slot.is_empty(): return -1
+	if int(slot.get("stage", 0)) >= 3: return 3
+	return mini(2, watered_days(slot))
+
+## At most one watering a day counts. True when this one counted.
+static func water_slot(slot: Dictionary, day: int) -> bool:
+	if slot.is_empty() or int(slot.get("stage", 0)) >= 3: return false
+	var watered: Array = slot.get("watered", [])
+	for seen: Variant in watered:
+		if int(seen) == day: return false
+	watered.append(day)
+	while watered.size() > WATER_DAYS + 4: watered.pop_front()
+	slot.watered = watered
+	slot.stage = stage_of(slot)
+	return true

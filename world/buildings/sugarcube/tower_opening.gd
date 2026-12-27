@@ -1,7 +1,7 @@
 extends RefCounted
 ## Offline cuts bounded by the original enclosing wall rims. Roof components only;
 ## source walls, window trim and tower posts remain byte-for-byte geometry.
-const CUT := preload("res://tools/buildings/split_door.gd")
+const CUT := preload("res://world/buildings/aperture_clip.gd")
 const SCALE := 14.0
 const CREAM_RIM := [Vector2(-1.79112109,1.32457222), Vector2(-2.05808120,0.37707963), Vector2(-2.10749921,-0.52213916), Vector2(-2.00318799,-1.22881392), Vector2(-1.99985394,-1.22688331), Vector2(-1.54500014,-2.25439250), Vector2(-0.99388106,-2.75333510), Vector2(-0.43232263,-2.98374206), Vector2(0.12170087,-2.91992367), Vector2(0.69010788,-2.57395655), Vector2(1.11810643,-2.00150775), Vector2(1.50398695,-1.06773816), Vector2(1.55590843,-1.13113774), Vector2(1.63704402,-0.27774135), Vector2(1.52499915,0.63787700), Vector2(1.07490638,1.61010948), Vector2(0.45405022,2.25367106), Vector2(-0.19589648,2.48576741), Vector2(-0.72674644,2.41689491), Vector2(-1.26178476,2.07287190), Vector2(-1.76182067,1.38608625)]
 const CUPCAKE_RIM := [Vector2(-1.06872112,-0.93186239), Vector2(-0.86185285,-1.41646507), Vector2(-0.55455793,-1.73784116), Vector2(-0.19579000,-1.84954304), Vector2(0.16297778,-1.73784120), Vector2(0.47027284,-1.41645516), Vector2(0.67714113,-0.93186231), Vector2(0.74999914,-0.35856998), Vector2(0.67714112,0.21473233), Vector2(0.47027284,0.69932516), Vector2(0.16297778,1.02071120), Vector2(-0.19579000,1.13241304), Vector2(-0.55455778,1.02071120), Vector2(-0.86185284,0.69932516), Vector2(-1.06872112,0.21473233), Vector2(-1.14157914,-0.35856998)]

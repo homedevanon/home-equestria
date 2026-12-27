@@ -4,7 +4,7 @@ render_mode cull_disabled, specular_disabled;
 // its belly and from Canterlot at its shaded side, and lit like a wall both were darker than the sky
 // behind. In a cloud the light goes round and through: the side away from the sun still has HALF of it.
 uniform vec4 base_color : source_color = vec4(0.984, 0.992, 1.0, 1.0);
-uniform vec4 shade_color : source_color = vec4(0.85, 0.91, 0.97, 1.0);
+uniform vec4 shade_color : source_color = vec4(0.80, 0.80, 0.97, 1.0);
 const float HALF = 0.5;
 
 varying vec3 world_normal;

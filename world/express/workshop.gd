@@ -68,6 +68,28 @@ static func set_copy(type: Label3D, text: String) -> void:
 		float(type.get_meta("width"))/maxf(1.,size.x))
 	type.text=text
 
+## A lit bell promises that the next strike will finish the wait.
+## Keep the original mesh and its materials intact, including the outline.
+static func brass(post: bool) -> ShaderMaterial:
+	var gleam := ShaderMaterial.new()
+	gleam.shader = preload("res://world/express/ready_brass.gdshader")
+	gleam.set_shader_parameter("post", post)
+	return gleam
+
+## Pointing temporarily owns material_overlay. Update the material to
+## restore on focus loss without interrupting the ordinary blue outline.
+static func light_bell(mesh: MeshInstance3D, gleam: ShaderMaterial, on: bool) -> void:
+	if mesh.material_overlay == preload("res://world/ui/interact_outline.gd").material():
+		if on and not mesh.has_meta("outline_previous"):
+			mesh.set_meta("outline_previous", gleam)
+		elif not on and mesh.has_meta("outline_previous") and mesh.get_meta("outline_previous") == gleam:
+			mesh.remove_meta("outline_previous")
+	elif on and mesh.material_overlay == null:
+		mesh.material_overlay = gleam
+	elif not on and mesh.material_overlay == gleam:
+		mesh.material_overlay = null
+
+
 static func station(upper: bool) -> String:
 	return NAMES.display_name("cantertown","Cantertown") if upper else NAMES.display_name("horseville","Horseville")
 

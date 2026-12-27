@@ -1,18 +1,6 @@
 extends SceneTree
-## Horseville Overhaul with its compat pack, booted in the real game (2026-11-24). The loader mounts the
-## packs of the --bundled-dir fixture (the normal bundled packs plus ponyville_overhaul and
-## ponyville_overhaul_compat), a fresh world loads behind its loading cover, and the ponies are counted
-## for --watch seconds. Checks: both packs are mounted and not held; the overhaul's town code ran (its
-## watch node under the root); ponies are out at the end; no parse or script error comes from a file of
-## the two packs (--pack-files: a text file of their res:// paths, one per line, written by the fixture
-## script). Every distinct engine error is printed with its count either way.
-## Run: captures/horseville-overhaul-2026-11-24/tools/boot_overhaul_fixture.sh (fixture, isolated data,
-## owned runner). Needs XDG_DATA_HOME containing smoke-a-test. Marker: OVERHAUL_BOOT_DONE.
-## --overhaul=off: the fixture lists the overhaul switched off (make_overhaul_fixture.py --off); the
-## checks turn round: the overhaul and its patch packs stay unmounted, its files are not visible, its
-## town code does not run, and the old town still loads with ponies. Game scripts are loaded at run
-## time, never preloaded: a preload compiles before the loader mounts the packs, so the game's own copy
-## of a replaced script (world_context.gd pulls in place_directory.gd, living_world.gd ...) would run.
+## Boot a fresh profile and prove that the core town runs without either
+## retired bundled pack. Use an isolated smoke-a-test data directory.
 const LOADER := preload("res://world/modding/mod_loader.gd")
 const LOGGER_SOURCE := """extends Logger
 var errors: Dictionary = {}
@@ -61,26 +49,20 @@ func run() -> void:
 	if not OS.get_environment("XDG_DATA_HOME").contains("smoke-a-test"):
 		printerr("OVERHAUL_BOOT_REFUSED requires an isolated XDG_DATA_HOME containing smoke-a-test"); quit(2); return
 	print("OVERHAUL_BOOT game version ", LOADER.game_version())
-	var rows := {}
 	for row: Dictionary in LOADER.pack_rows():
-		rows[str(row.file).get_file()] = row
 		if str(row.file).contains("overhaul") or str(row.file).contains("board_games"):
 			print("OVERHAUL_BOOT pack %s mounted=%s enabled=%s held=%s game_version=%s overrides=%d reason=%s error=%s" % [row.file, row.mounted,
 				row.enabled, row.held, row.game_version, (row.overrides as PackedStringArray).size(), row.reason, row.error])
-	var on := arg("overhaul", "on") != "off"
-	for file: String in ["ponyville_overhaul.pck", "ponyville_overhaul_compat.pck", "ponyville_overhaul_fixes.pck"]:
-		var row: Dictionary = rows.get(file, {})
-		if row.is_empty() and file == "ponyville_overhaul_fixes.pck": continue
-		if on: check(not row.is_empty() and bool(row.mounted) and not bool(row.held), "%s is mounted and not held" % file)
-		else: check(not row.is_empty() and not bool(row.mounted), "%s is listed and not mounted" % file)
-	check(FileAccess.file_exists("res://world/towns/horseville/overhaul_migration.gd") == on, "the overhaul's files are %s" % ["visible" if on else "not visible"])
+		if row.bundled:
+			check(str(row.file).get_file() not in ["ponyville_overhaul.pck", "ponyville_overhaul_compat.pck"], "no duplicate town pack")
+	check(ResourceLoader.exists("res://world/towns/horseville/overhaul_migration.gd"), "core town migration visible")
 	var watch := float(arg("watch", "60"))
 	var started := Time.get_ticks_msec()
 	var loaded := await _load_world(arg("world", "overhaul_compat_boot"))
 	check(loaded, "the world finishes loading")
 	if loaded:
 		print("OVERHAUL_BOOT world loaded after %.1f s" % ((Time.get_ticks_msec() - started) / 1000.0))
-		check((root.get_node_or_null("WatchDay") != null) == on, "the overhaul's town code %s (its WatchDay node)" % ["ran" if on else "did not run"])
+		check(root.get_node_or_null("WatchDay") != null, "the town code ran (its WatchDay node)")
 		var t0 := Time.get_ticks_msec()
 		var next := 0.0
 		var last := 0
@@ -141,20 +123,14 @@ func _load_world(world_id: String) -> bool:
 	return false
 
 
-## Every distinct engine error; parse and script errors from a file of the two packs fail the run.
+## The old pack list is no longer needed. Fail on any script or parse error.
 func _errors() -> void:
 	if logger == null: check(false, "the error logger is installed"); return
-	var ours := {}
-	var listed := arg("pack-files")
-	if not listed.is_empty() and FileAccess.file_exists(listed):
-		for line: String in FileAccess.get_file_as_string(listed).split("\n", false): ours[line.strip_edges()] = true
-	check(not ours.is_empty(), "the packs' file list was read (--pack-files)")
 	var bad := 0
 	print("OVERHAUL_BOOT errors: %d distinct" % (logger.order as Array).size())
 	for key: String in logger.order:
 		print("OVERHAUL_BOOT error x%d %s" % [logger.errors[key], key])
 		var info: Array = logger.files[key]
-		var from_pack := ours.has(str(info[1])) or ours.has(str(info[2]))
 		var parse := str(info[3]).contains("Parse Error") or str(info[3]).contains("Compile Error")
-		if from_pack and (int(info[0]) == 2 or parse): bad += 1; print("OVERHAUL_BOOT pack script error: ", key)
-	check(bad == 0, "no parse or script error from a file of the overhaul or its compat pack (%d)" % bad)
+		if int(info[0]) == 2 or parse: bad += 1
+	check(bad == 0, "no script or parse errors during world boot (%d)" % bad)

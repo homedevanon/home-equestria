@@ -44,7 +44,7 @@ const NATIVE_ADVANCE := true
 # var _idle_angles := Vector3.ZERO  # native
 # var _idle_time := 0.0  # native
 # var _idle_duration := 0.0  # native
-## Last player-look turn (radians), kept through the close dead zone and behind her.
+## Last player-look turn (radians), kept through the close dead zone.
 # var _yaw := 0.0  # native
 ## Horizontal distance from her listen point under which the turn toward him holds still.
 const FLAT_DEAD_ZONE := 0.25
@@ -89,23 +89,22 @@ func _script_advance(delta: float, mare: Node3D, target: Node3D, resting: bool, 
 		if mare.has_method("listen_point"): head_height = mare.listen_point()
 		var to_target: Vector3 = target.global_position - head_height
 		var distance := to_target.length()
-		if (conversation or distance < notice_distance) and distance > min_distance:
+		if is_finite(distance) and (conversation or distance < notice_distance) and distance > min_distance:
 			var local: Vector3 = mare.global_basis.inverse() * to_target
 			var yaw := atan2(-local.x, -local.z)
 			var seen := absf(yaw) < field_of_view
-			# Right over or beside her head the direction flips with every small move, and behind
-			# her the clamp jumped from one limit to the other: her head spun in circles as he
-			# came close (dev 2026-10-14). Up close keep the last turn; behind her keep its side.
+			# Keep the close hold. Past her shoulder, release the neck before atan2 changes
+			# sign. Latching the old side until the opposite 50° mark asked for a 100° reversal.
 			var flat := Vector2(local.x, local.z).length()
+			var reach := 1.0
 			if flat < FLAT_DEAD_ZONE:
 				yaw = _yaw
-			elif absf(yaw) > yaw_limit and absf(_yaw) > yaw_limit * .5 and signf(yaw) != signf(_yaw):
-				yaw = signf(_yaw) * yaw_limit
-			_yaw = clampf(yaw, -yaw_limit, yaw_limit)
+			elif absf(yaw) > PI * .5:
+				reach = 1.0 - smoothstep(PI * .5, deg_to_rad(165.0), absf(yaw))
+			_yaw = clampf(yaw, -yaw_limit, yaw_limit) * reach
 			if conversation or seen:
-				var pitch := atan2(local.y, Vector2(local.x, local.z).length())
-				angles = Vector3(clampf(pitch, pitch_limits.x, pitch_limits.y),
-					clampf(yaw, -yaw_limit, yaw_limit), 0.0)
+				var pitch := atan2(local.y, flat)
+				angles = Vector3(clampf(pitch, pitch_limits.x, pitch_limits.y) * reach, _yaw, 0.0)
 				visible = true
 				closeness = 1.0 - smoothstep(close_distance, notice_distance, distance)
 				eye_target = target.global_position
@@ -127,6 +126,10 @@ func _script_advance(delta: float, mare: Node3D, target: Node3D, resting: bool, 
 			_session = minf(_session + delta, 0.0)
 	else:
 		_session = 0.0
+	# The secondary spring keeps its last target between random looks. Release a lost
+	# fixation once so an ordinary passer-by can disappear behind her without a stuck turn.
+	if engaged and not visible:
+		mare.secondary.look_toward(Vector3.ZERO, 0.4)
 	engaged = visible and _session > 0.0
 	interest = move_toward(interest, 1.0 if engaged else 0.0, delta / 0.6)
 	if engaged:

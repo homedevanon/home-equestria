@@ -9,6 +9,8 @@ const FACE_TAGS := preload("res://world/ai/pony_dialogue_tags.gd")
 const VARIETY := preload("res://world/ai/dialogue_variety.gd")
 const INTENT := preload("res://world/ai/pony_intent_consistency.gd")
 const SENTENCES := preload("res://world/ai/speech_sentences.gd")
+const SCHEMA := preload("res://world/ai/pony_action_schema.gd")
+const PLACE_DIRECTORY := preload("res://world/navigation/place_directory.gd")
 const AMBIENT_BUDGET := preload("res://world/ai/ambient_budget.gd")
 const CHATTINESS := preload("res://world/ai/chattiness.gd")
 const CHATTER := preload("res://world/ai/chatter_topics.gd")
@@ -32,6 +34,13 @@ const PASSENGER_CHIME := 0.75
 var host: Node
 var _program_exchange:=-1
 var _ambient_roll_wait := 1.0
+## School lessons (2026-11-18 play test: "It'd be cute if Teacherlee would actually teach the class once they're all
+## there. The AI should just come up with something for her to teach."): with the class in the schoolyard
+## (school.gd "school_class") and Anon near enough to hear, one exchange every LESSON_EVERY real seconds is a lesson
+## Teacherlee leads, on a topic she picks, instead of the pupils' own chatter.
+const LESSON_EVERY := 150.0
+const LESSON_PUPILS := 3
+var _last_lesson := -INF
 var _heard_serial := 0
 ## Why the exchange stopped being valid (empty while valid), and why the last group reply was not
 ## played: printed to the log, read by tools/ai/test_group_reply_drops.gd.
@@ -364,7 +373,9 @@ func _on_group_reply(text: String, error: String, turn: int) -> void:
 	if writing and (programs==null or not programs.has_method("group_program") or not programs.group_program()):
 		host._finish_silence()
 		return
+	var sent := text
 	if programs != null: text = programs.extract(text,true,error.is_empty())
+	if writing: text = _swallowed(sent, text)
 	if error == LLM.OUTPUT_LIMIT_ERROR:
 		# A script cut off at the output limit keeps its complete lines (tester 2026-10-20: ambient
 		# chats showed "group llm: model output limit reached"). Ponies chatting among themselves do
@@ -372,12 +383,13 @@ func _on_group_reply(text: String, error: String, turn: int) -> void:
 		# once more with recovery room. Nothing usable: silence for ambient, an error code otherwise.
 		var salvaged := complete_lines(text, host.group.members)
 		if (salvaged.is_empty() or not host.group.ambient) and host._repair_response(text, "Your output hit the length limit and cut off. Write fewer, shorter lines, and finish every sentence and tag. Leave out optional feelings and thoughts.", true): return
+		if salvaged.is_empty() and not host.group.ambient: salvaged = _script(_rest(_cut_line(text), turn, {}))
 		if salvaged.is_empty():
 			if host.group.ambient: host._finish_silence(); return
 			var addressed: String = host.group.members[0]
 			_clear_group()
 			host._current = addressed
-			host._llm_error("group llm", error); return
+			host._no_answer("group llm", error); return
 		print("[ai] group reply cut off at the output limit; kept its complete lines")
 		text = salvaged
 		error = ""
@@ -388,7 +400,7 @@ func _on_group_reply(text: String, error: String, turn: int) -> void:
 			var first: String = host.group.members[0]
 			_clear_group()
 			host._current = first
-		host._llm_error("group llm", error); return
+		host._no_answer("group llm", error); return
 	if not host._listener_available() or not host._group_turn_valid():
 		dropped_why = invalid_why if not invalid_why.is_empty() else "the listener is gone"
 		print("[ai] group reply dropped (%s)" % dropped_why)
@@ -406,10 +418,15 @@ func _on_group_reply(text: String, error: String, turn: int) -> void:
 	text = host.take_story_notes(text, true)
 	var decoded: Dictionary = host.group.decode(text, turn, contexts, true)
 	if host.group.ambient and text.strip_edges() == "[silence]": decoded = {"beats":[]}
+	if decoded.has("fallback") and (writing or host.technical(text)):
+		# No line names its speaker. What can be read is an answer from the pony he spoke to.
+		var words: String = _spoken(text)
+		if not words.is_empty() and not host.group.ambient:
+			host._quietly(str(host.group.members[0]), "reply", "no speaker named")
+			decoded = {"beats":[_plain_beat(str(host.group.members[0]), words)]}
+		elif writing:
+			host._unreadable("no addressed group response"); return
 	if decoded.has("fallback"):
-		if writing:
-			host._fail("No addressed group response")
-			return
 		if host._repair_response(text, "Write each beat as its own line: speaker_id: spoken words [tags].", true): return
 		if host.group.ambient:
 			# Legacy plain text remains an opener, not a distant reply to the player.
@@ -422,8 +439,20 @@ func _on_group_reply(text: String, error: String, turn: int) -> void:
 			host._on_reply(text, error, turn)
 			return
 	if decoded.has("error"):
-		if host._repair_response(text, str(decoded.error), true): return
-		host._fail("invalid group exchange: " + decoded.error); return
+		# One pony's mistake costs nobody else a line. A new request only when too little is left.
+		var kept := _rest(text, turn, contexts)
+		var speakers := {}
+		for beat: Dictionary in kept: speakers[beat.speaker_id] = true
+		var enough := mini(2, host.group.members.size()) if host.group.ambient else 1
+		if speakers.size() < enough and host._repair_response(text, str(decoded.error), true): return
+		if kept.is_empty() or speakers.size() < enough:
+			if host.group.ambient:
+				host._quietly(host._current, "group reply", str(decoded.error))
+				host._finish_silence()
+			else: host._unreadable("group exchange: " + str(decoded.error))
+			return
+		host._quietly(host._current, "group reply", str(decoded.error))
+		decoded = {"beats":kept}
 	# Provider refusal boilerplate (reply_filters.gd) is never voiced; a line of nothing else goes.
 	# No spoken line left: a refusal, handled like one that survived llm_client.gd's retries.
 	var refused := false
@@ -451,15 +480,21 @@ func _on_group_reply(text: String, error: String, turn: int) -> void:
 		var missing := INTENT.missing(host._player_text, beat.speech, beat.actions) if not host.group.ambient and (programs == null or not programs.staged(beat.speaker_id)) else ""
 		if not missing.is_empty():
 			if host._repair_response(text, missing, true): return
-			host._fail("Accepted trip lacks travel action"); return
+			host._quietly(str(beat.speaker_id), "follow", "agreed without the action")
+		if host.technical(str(beat.speech)):
+			host._quietly(str(beat.speaker_id), "reply", "code left out of her line")
+			beat.speech = host.spoken_rest(str(beat.speech))
 		var tagged := FACE_TAGS.parse(beat.speech)
 		beat.face = tagged.face
 		beat.face_map = FACE_TAGS.sentence_faces(SENTENCES.split(beat.speech))
 		beat.gesture = tagged.gesture
 		beat.speech = host.clean_reply(tagged.speech)
 		if host._strip_tag(beat.speech).is_empty():
-			if host._repair_response(text, "One line contains only control tags, with no spoken dialogue. Remove that line or write a brief spoken answer to the actual question.", true): return
-			host._fail("empty group speech"); return
+			# Another pony's good line is played without it. Only an exchange without any words is asked again.
+			var others: bool = decoded.beats.any(func(item: Dictionary) -> bool: return item != beat and not bool(item.get("drop", false)) and _has_words(item))
+			if not others and host._repair_response(text, "One line contains only control tags, with no spoken dialogue. Remove that line or write a brief spoken answer to the actual question.", true): return
+			host._quietly(str(beat.speaker_id), "reply", "no words in her line")
+			beat.drop = true; continue
 		# A sentence this pony said moments ago (or earlier in this exchange) is left out locally.
 		var earlier: Array = FILTERS.recent(host._said_recently, str(beat.speaker_id), host._now()) + said.get(beat.speaker_id, [])
 		beat.speech = FILTERS.without_repeats(str(beat.speech), earlier)
@@ -479,16 +514,219 @@ func _on_group_reply(text: String, error: String, turn: int) -> void:
 			host._rewrite_used = true
 			host._next_purpose = "group_variety_revision"
 			if _complete_group(host._group_prompt() + "\nRevise once to remove repetition: " + repetition + "\nDraft: " + text, [{"role":"user", "content":host._player_text if not host.group.ambient and not host._player_text.is_empty() else "An optional quiet exchange."}], host._on_group_reply.bind(turn)): return
-			host._fail("group rewrite unavailable"); return
+			print("[ai] %s: no rewrite possible (%s); speaking the line as it is" % [beat.speaker_id, repetition])
 		previous[beat.speaker_id].append(host._strip_tag(beat.speech))
+	decoded.beats = decoded.beats.filter(func(item: Dictionary) -> bool: return not bool(item.get("drop", false)))
 	if host.group.ambient:
-		decoded.beats = decoded.beats.filter(func(item: Dictionary) -> bool: return not bool(item.get("drop", false)))
 		address_lines(decoded.beats, host.group.members)
 		var speakers := {}
 		for beat: Dictionary in decoded.beats: speakers[beat.speaker_id] = true
 		if host.group.members.size() > 1 and speakers.size() == 1 and host._repair_response(text, "Only one pony spoke. Write the whole exchange so everyone gets to speak at least once, and the pony she talks to answers on the very next line.", true): return
+	_travel_together(decoded.beats, contexts, turn)
 	host.group.beats = voiced_beats(SENTENCES.expand(decoded.beats))
 	_start_script()
+
+
+func _plain_beat(speaker: String, words: String) -> Dictionary:
+	return {"speaker_id":speaker, "listener_id":"none" if host.group.ambient else "player", "speech":host._within(words, 600), "actions":[], "impression":{}}
+
+
+## Something to say once her tags and gestures are out.
+func _has_words(beat: Dictionary) -> bool:
+	return not bool(beat.get("silent_travel", false)) and CONTROLS.has_words(host._strip_tag(host.clean_reply(str(beat.get("speech", "")))))
+
+
+## Readable words of a reply without its speaker labels.
+func _spoken(text: String) -> String:
+	return str(host.spoken_rest(text)).strip_edges()
+
+
+## Every line of a refused exchange that can still be read. A line the reader refuses keeps its words
+## and loses its tags; a line without words is left out.
+func _rest(text: String, turn: int, contexts: Dictionary) -> Array:
+	var out: Array = []
+	var fields := RegEx.create_from_string("\"speaker_id\"\\s*:\\s*\"([^\"]+)\"").search_all(text)
+	if not fields.is_empty():
+		for i in fields.size():
+			var speaker: String = host.group._member(fields[i].get_string(1))
+			var stop: int = fields[i + 1].get_start() if i + 1 < fields.size() else text.length()
+			var part := text.substr(fields[i].get_end(), stop - fields[i].get_end())
+			var said := RegEx.create_from_string("\"speech\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").search(part)
+			if speaker.is_empty() or said == null: continue
+			var words := _spoken(said.get_string(1).replace("\\n", " ").replace("\\\"", "\""))
+			if not words.is_empty(): out.append(_plain_beat(speaker, words))
+	else:
+		var good := ""
+		for raw: String in text.split("\n", false):
+			var line := raw.strip_edges().trim_prefix("-").strip_edges()
+			var colon := line.find(":")
+			if colon <= 0: continue
+			var speaker: String = host.group._member(line.left(colon))
+			if speaker.is_empty(): continue
+			# A line is judged behind the good ones above it (a silent companion joins their trip).
+			var tried: Dictionary = host.group.decode_lines(good + line, turn, contexts) if contexts.has(speaker) else {"error":"no context"}
+			if tried.has("beats"):
+				good += line + "\n"
+				continue
+			var words := _spoken(line.substr(colon + 1))
+			if not words.is_empty(): good += "%s: %s\n" % [speaker, host._within(words, 600)]
+		if contexts.is_empty(): return _plain_lines(good)
+		var decoded: Dictionary = host.group.decode_lines(good, turn, contexts) if not good.is_empty() else {}
+		out = decoded.get("beats", [])
+	return out.slice(0, host.group.MAX_AMBIENT_BEATS if host.group.ambient else host.group.MAX_BEATS)
+
+
+## An unfinished plan hides everything after it (protocol.gd). A whole line that names another speaker of
+## this exchange is hers all the same, not program text.
+func _swallowed(sent: String, text: String) -> String:
+	if not "<plan" in sent: return text
+	for raw: String in sent.split("\n", false):
+		var line := raw.strip_edges()
+		var colon := line.find(":")
+		if colon <= 0 or host.group._member(line.left(colon).trim_prefix("-")).is_empty() or host.technical(line) or line in text: continue
+		text = (text + "\n" + line).strip_edges()
+	return text
+
+
+func _plain_lines(script: String) -> Array:
+	var out: Array = []
+	for line: String in script.split("\n", false):
+		out.append(_plain_beat(host.group._member(line.left(line.find(":"))), line.substr(line.find(":") + 1).strip_edges()))
+	return out
+
+
+static func _script(beats: Array) -> String:
+	var lines := PackedStringArray()
+	for beat: Dictionary in beats: lines.append("%s: %s" % [beat.speaker_id, beat.speech])
+	return "\n".join(lines)
+
+
+## A cut-off script whose last line ends at its last whole sentence or word.
+func _cut_line(text: String) -> String:
+	var at := text.strip_edges().rfind("\n")
+	var last := text.strip_edges().substr(at + 1)
+	return text.strip_edges().left(at + 1) + str(host._whole_part(last))
+
+
+## Ponies who agree to go somewhere together go together (2026-11-22 play test: Aloe said "Come, let us walk on toward
+## the fountain" and went, while Flitter stood there; Flustershy asked Big Mac to walk to Hayburger, he agreed and
+## followed her, and she never set off). A reply's moves are matched up before its lines play:
+## - a pony who sets off for a place while inviting the others (her own words: "let's", "come", "shall we" ... or the
+##   schema's invitation patterns) is followed by each other pony there with no move of her own who did not decline;
+## - a pony followed by another while she has no move of her own walks to the place she named in her lines.
+## The added moves are silent travel beats, validated and committed like any other (pony_action_coordinator.gd).
+const INVITING := "\\b(let'?s|let us|come( on| along| with)?|shall we|with me|together|join me|walk with|want to (go|walk|come)|would you (like|want) to)\\b"
+const DECLINING := "\\b(no thanks|not now|maybe later|another time|rather not|i can'?t|i cannot|i'?ll pass|go on without|you go ahead)\\b"
+
+## Ponies who walked somewhere together talk once they are there (2026-11-22 play test: Derpy and Aloe walked to the
+## spa together, "then they got there and just stood outside and said nothing"). _arrival_chat (from _tick_ambient):
+## the leader stopped near the place, her companion beside her: a short ambient exchange about being there.
+var _arrivals: Array = []      # {leader, follower, place, since}
+const ARRIVAL_WAIT := 420.0    # seconds a trip may take before the chat is forgotten
+const ARRIVAL_NEAR := 14.0     # metres from the place's anchor (place_spread.gd spots lie up to 12 m out)
+
+func _arrival_chat() -> bool:
+	if _arrivals.is_empty(): return false
+	var now: float = host._now()
+	_arrivals = _arrivals.filter(func(a: Dictionary) -> bool: return now - float(a.since) < ARRIVAL_WAIT)
+	for trip: Dictionary in _arrivals:
+		var leader: Variant = host.characters.get(str(trip.leader), {}).get("node")
+		var follower: Variant = host.characters.get(str(trip.follower), {}).get("node")
+		if not leader is CharacterBody3D or not follower is CharacterBody3D or not is_instance_valid(leader) or not is_instance_valid(follower): continue
+		var place := PLACE_DIRECTORY.resolve(host.get_tree(), str(trip.place))
+		if not place.is_finite(): continue
+		var there := Vector2((leader as Node3D).global_position.x - place.x, (leader as Node3D).global_position.z - place.z).length() < ARRIVAL_NEAR
+		var settled := (leader as CharacterBody3D).velocity.length() < 0.3 and (follower as Node3D).global_position.distance_to((leader as Node3D).global_position) < 4.5
+		if not there or not settled: continue
+		var label := str(PLACE_DIRECTORY.find(host.get_tree(), str(trip.place)).get("label", str(trip.place).trim_prefix("landmark:").replace("_", " ")))
+		var request := "%s and %s have just walked to %s together and arrived. They talk briefly about being there: what they came for, what they see or plan to do now, picking up from their walk over." % [
+			str(trip.leader).replace("_", " ").capitalize(), str(trip.follower).replace("_", " ").capitalize(), label]
+		# there: her following ends (a pony still following may not start a chat: pony_ambient_chatter.gd eligible)
+		var executors: Variant = (host.actions as Object).get("executors") if host.actions != null else null
+		var executor: Variant = (executors as Dictionary).get(str(trip.follower)) if executors is Dictionary else null
+		if is_instance_valid(executor) and not ((executor as Object).get("movement") as Dictionary).is_empty() and (executor as Object).has_method("_end_move"):
+			(executor as Object).call("_end_move", "completed", "Arrived at %s together with %s" % [label, str(trip.leader).replace("_", " ").capitalize()])
+		_arrivals.erase(trip)
+		if request_scene([str(trip.leader), str(trip.follower)], request):
+			print("[ai] %s and %s arrived at %s together: they talk" % [trip.leader, trip.follower, label])
+			return true
+		print("[ai] %s and %s arrived at %s together (no chat now: not in earshot or the town is busy talking)" % [trip.leader, trip.follower, label])
+		return false
+	return false
+
+
+func _travel_together(beats: Array, contexts: Dictionary, turn: int) -> void:
+	var ponies: Array = []
+	for id: String in host.group.members:
+		if id != "player" and contexts.has(id): ponies.append(id)
+	if ponies.size() < 2: return
+	var inviting := RegEx.create_from_string("(?i)" + INVITING)
+	var declining := RegEx.create_from_string("(?i)" + DECLINING)
+	var moves := {}
+	var words := {}
+	for beat: Dictionary in beats:
+		var who := str(beat.speaker_id)
+		words[who] = str(words.get(who, "")) + " " + str(beat.get("speech", ""))
+		for action: Dictionary in beat.get("actions", []):
+			if str(action.get("type", "")) in ["go_to", "lead", "follow", "fly_to", "go_home"]: moves[who] = action
+	var i := 0
+	while i < beats.size():
+		var beat: Dictionary = beats[i]
+		var who := str(beat.speaker_id)
+		# a follower whose leader is not going anywhere: the leader goes where she said
+		for action: Dictionary in beat.get("actions", []):
+			var leader := str(action.get("target_id", ""))
+			if str(action.get("type", "")) != "follow" or not leader in ponies or moves.has(leader): continue
+			var place := ""
+			for said: Dictionary in beats:
+				if str(said.speaker_id) != leader: continue
+				var spoken: Dictionary = SCHEMA._spoken_place(str(said.get("speech", "")), contexts[leader])
+				if not str(spoken.place).is_empty(): place = str(spoken.place)
+				elif place.is_empty(): place = _named_place(str(said.get("speech", "")), contexts[leader])
+			if place.is_empty(): continue
+			var go := {"id": "t%d-together-%s" % [turn, leader], "type": "go_to", "location_id": place, "pace": "walk"}
+			beats.insert(i, {"speaker_id": leader, "listener_id": who, "speech": "", "actions": [go], "silent_travel": true})
+			moves[leader] = go
+			print("[ai] %s goes to %s: %s follows her there" % [leader, place, who])
+			i += 1
+		# a pony setting off with an invitation: the others with no move of their own come along
+		var own: Dictionary = moves.get(who, {})
+		if str(own.get("type", "")) == "go_to" and own in beat.get("actions", []):
+			var spoken: Dictionary = SCHEMA._spoken_place(str(beat.get("speech", "")), contexts[who])
+			if bool(spoken.get("invite", false)) or inviting.search(str(beat.get("speech", ""))) != null:
+				for other: String in ponies:
+					if other == who or moves.has(other) or declining.search(str(words.get(other, ""))) != null: continue
+					var follow := {"id": "t%d-together-%s" % [turn, other], "type": "follow", "target_id": who, "formation": "right", "distance_m": 1.5}
+					beats.insert(i + 1, {"speaker_id": other, "listener_id": who, "speech": "", "actions": [follow], "silent_travel": true})
+					moves[other] = follow
+					print("[ai] %s comes along with %s to %s" % [other, who, str(own.get("location_id", ""))])
+					i += 1
+		i += 1
+	for follower: String in moves:
+		var move: Dictionary = moves[follower]
+		var leader := str(move.get("target_id", ""))
+		if str(move.get("type", "")) != "follow" or not leader in ponies: continue
+		var trip: Dictionary = moves.get(leader, {})
+		if str(trip.get("type", "")) != "go_to" or str(trip.get("location_id", "")).is_empty(): continue
+		_arrivals = _arrivals.filter(func(a: Dictionary) -> bool: return str(a.leader) != leader and str(a.follower) != follower)
+		_arrivals.append({"leader": leader, "follower": follower, "place": str(trip.location_id), "since": host._now()})
+
+
+## A place of hers named anywhere in a line ("would you maybe want to walk to Hayburger?"): the longest label found.
+static func _named_place(line: String, context: Dictionary) -> String:
+	var lowered := " "
+	for c in line.to_lower(): lowered += c if (c >= "a" and c <= "z") or (c >= "0" and c <= "9") or c == "'" else " "
+	lowered += " "
+	var labels: Dictionary = context.get("place_labels", {})
+	var best := ""
+	var best_size := 0
+	for id: Variant in context.get("locations", []):
+		var label := str(labels.get(id, "")).to_lower().strip_edges()
+		for name: String in [label, label.trim_prefix("the ")]:
+			if name.length() < 4 or name.length() <= best_size: continue
+			if lowered.contains(" " + name + " "):
+				best = str(id); best_size = name.length()
+	return best
 
 
 func _next_group_beat() -> void:
@@ -657,11 +895,13 @@ func _tick_ambient(delta: float) -> void:
 	_ambient_roll_wait = 1.0 # No accumulated dice or request burst after a stalled frame.
 	if not bool(host.config.get_value("group_conversations/ambient",true)) or not preload("res://world/ai/ai_config.gd").background_allowed(host.config) or not is_instance_valid(host.player_head) or not host.player_head.is_inside_tree(): return
 	if not host.ambient_budget.available(): return
+	if _arrival_chat(): return
 	if not host._ambient_continuation.is_empty():
 		var company: Array = host._ambient_continuation.duplicate(); host._ambient_continuation.clear()
 		if host._now()-host._ambient_continued_at < 150.0 and host._ambient_audible(company,45.0) and company.all(func(id): return not host._authored_holds(str(id)) and host.characters.has(id) and host.ambient_chatter.eligible(host.characters[id].node,host.player_head,45.0)):
 			host._current = company[0]; host._turn_id += 1; host._player_text = ""; host._rewrite_used = false
 			_begin_group(company,true); return
+	if _lesson(): return
 	var chance := clampf(float(host.config.get_value("group_conversations/ambient_chance_per_pony_second",.012)),0.0,1.0)
 	# Time of day and the player's chattiness setting (world/ai/chattiness.gd).
 	var clock: Node = host.get_node_or_null("/root/TimeOfDay")
@@ -679,6 +919,58 @@ func _tick_ambient(delta: float) -> void:
 	host._player_text = ""
 	host._rewrite_used = false
 	_begin_group(ids, true)
+
+
+## A scripted moment among ponies a day step asks for (the Crusaders planning their crusade, crusade.gd): an
+## exchange among `ids` written to `request`, when the director is free and Anon near enough to hear; else nothing.
+func request_scene(ids: Array, request: String) -> bool:
+	var members: Array[String] = []
+	for id: Variant in ids:
+		if host.characters.has(str(id)) and not host._authored_holds(str(id)) and host.ambient_chatter.eligible(host.characters[str(id)].node, host.player_head, 45.0): members.append(str(id))
+	if members.size() < 2 or host.state != "idle" or host.group.active() or not is_instance_valid(host.player_head) or not host.ambient_budget.available(): return false
+	if not host._ambient_audible(members, 30.0): return false
+	host._current = members[0]; host._turn_id += 1; host._player_text = ""; host._rewrite_used = false
+	host._group_request = request
+	_begin_group(members, true)
+	return host.group.active()
+
+
+## A lesson when a class is in session near Anon: the teacher and the seated pupils nearest her (the group's size).
+func _lesson() -> bool:
+	if host._now() - _last_lesson < LESSON_EVERY: return false
+	var teacher := ""
+	var school := 0
+	for id: String in host.characters:
+		var node: Variant = host.characters[id].node
+		if not is_instance_valid(node) or not (node as Node).has_meta("school_class"): continue
+		var row: Dictionary = (node as Node).get_meta("school_class")
+		if str(row.get("role", "")) == "teacher": teacher = id; school = int(row.get("school", 0)); break
+	if teacher == "" or host._authored_holds(teacher) or not host.ambient_chatter.eligible(host.characters[teacher].node, host.player_head, 30.0): return false
+	var at: Vector3 = (host.characters[teacher].node as Node3D).global_position
+	var pupils: Array = []
+	for id: String in host.characters:
+		var node: Variant = host.characters[id].node
+		if id == teacher or not is_instance_valid(node) or not (node as Node).has_meta("school_class"): continue
+		var row: Dictionary = (node as Node).get_meta("school_class")
+		if str(row.get("role", "")) != "pupil" or int(row.get("school", 0)) != school or host._authored_holds(id): continue
+		if not host.ambient_chatter.eligible(node, host.player_head, 30.0): continue
+		pupils.append([(node as Node3D).global_position.distance_to(at), id])
+	if pupils.size() < LESSON_PUPILS: return false
+	pupils.sort()
+	var ids: Array[String] = [teacher]
+	for pair: Array in pupils.slice(0, GROUP.MAX_MEMBERS - 1): ids.append(str(pair[1]))
+	if not host._ambient_audible(ids, 30.0): return false
+	_last_lesson = host._now()
+	host._current = teacher; host._turn_id += 1; host._player_text = ""; host._rewrite_used = false
+	host._group_request = ("School is in session in the schoolyard, and %s is teaching her class. Write the lesson now, all at once. She chooses one " +
+		"thing foals at school in Horseville would learn (anything that fits: a bit of Equestrian history, nature, counting or simple sums, " +
+		"spelling, manners, the seasons, a little science), and if she has taught something earlier today she carries on from it or moves to " +
+		"the next thing. She teaches it in her own warm way: she explains, asks the class a question or two, the pupils answer (some right, " +
+		"some wrong or silly, each in character) and she responds. Script every line in speaking order, %s leading; about 4 to 8 short " +
+		"lines. Mark each line [to: listener_id]. Continue only from completed shared speech. Anon being nearby is not a cue to greet or " +
+		"address him.") % [teacher, teacher]
+	_begin_group(ids, true)
+	return true
 
 
 func _ambient_radius() -> float:

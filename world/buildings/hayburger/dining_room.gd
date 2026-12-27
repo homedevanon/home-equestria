@@ -4,6 +4,7 @@ extends RefCounted
 ## the aisle to the side. A point facing the table would be underneath it.
 const MODEL := preload("res://world/buildings/hayburger/restaurant.scn")
 const SEAT := preload("res://world/life/seat.gd")
+const ART := preload("res://world/buildings/show_rooms/room_art.gd")
 const HALF_WIDTH := 8.25
 const FRONT_X := 5.27
 const FRONT_HALF := 2.85
@@ -19,6 +20,13 @@ static func furnish(room: Node3D) -> void:
 	var model := MODEL.instantiate()
 	model.name = "DiningRoom"
 	room.add_child(model)
+	for part: String in ["Counter", "Hearthwood", "Kitchen", "Lanterns", "Shell", "SideFrames", "StreetWindows", "OutsideTrim", "Sycamore", "Tables"]:
+		var view := model.get_node_or_null(part)
+		if view != null: ART.grade(view)
+	if ResourceLoader.exists(ART.DIR + "hayburger.res"):
+		ART.piece(model, "hayburger", Vector3.ZERO, 0., 34., "TableDressing")
+		room._collider("HayBale", Vector3(2.02, .25, 4.56), Vector3(.88, .5, .54))
+		for side: float in [-1., 1.]: room._collider("PlantPot", Vector3(7.8 * side, .3, 4.72), Vector3(.5, .6, .5))
 	# The active building keeps the frames and panes when the room is culled.
 	var windows: Node3D = room._group("StreetWindows")
 	for name: String in ["StreetWindows", "Glass", "OutsideTrim", "SideFrames"]:

@@ -1,5 +1,5 @@
 // The crowd batch (2026-12-03, PERF_SCAN_2026_12_03.md item 10): one native call per physics step
-// for the off-beat steps of every clip-tier pony body and every clip-tier navigator.
+// for ordinary clip-tier pony body steps and off-beat navigator steps.
 //
 // Before, each pony body (hybrid_mare.gd + pony_locomotion.gd) and each navigator
 // (pony_navigator.gd) had its own GDScript _physics_process. On most steps a NEAR or FAR pony is
@@ -14,7 +14,9 @@
 //                    sleep decision and the clip step runs here, statement for statement with the
 //                    script. This includes a FAR work beat without a logic beat, which consumes
 //                    the elapsed time and runs the clip once. Settled posture holds and frozen
-//                    sleepers advance only their counters. Any other step (her logic beat, a pose
+//                    sleepers advance only their counters. With stock scripts, unpinned travel
+//                    logic runs here too, including water and placement watches, gait selection,
+//                    terrain correction, face and rig updates. Any other step (a recovery, a pose
 //                    transition, a pin, a held, thrown, flying or speaking pony, Pinkie's bounce,
 //                    a non-clip tier) calls the script's
 //                    full step (_crowd_full_step), which is the old _physics_process body. Each test
@@ -32,6 +34,7 @@
 #include "nav_cadence.h"
 
 #include <godot_cpp/classes/node.hpp>
+#include <godot_cpp/classes/script.hpp>
 #include <godot_cpp/core/object_id.hpp>
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/string_name.hpp>
@@ -67,6 +70,10 @@ private:
 	bool core_fields = false; // pony_locomotion.gd NATIVE_CORE_FIELDS (PonyLocomotionCore fields, not by name)
 	StringName hidden_meta = "crowd_hidden"; // PonyCrowd.HIDDEN
 	bool configured = false;
+	// Already-loaded script resources, only for the unmodified movement chain.
+	Ref<Script> clip_tier;
+	Ref<Script> water_script;
+	Ref<Script> placement_script;
 
 	std::vector<ObjectID> members;
 	NavCadenceRows navigator_cadence;
@@ -76,11 +83,16 @@ private:
 
 	int64_t fast_steps = 0;
 	int64_t script_steps = 0;
+	int64_t logic_steps = 0;
+	int64_t logic_callbacks = 0;
 	int64_t last_step_us = 0;
 	int64_t total_us = 0;
 	int64_t batches = 0;
 
 	void sort_members();
+	void configure_clip_logic();
+	void clip_logic(const PonyFields &f, double dt);
+	void finish_body(const PonyFields &f, double frame_delta);
 	void release(Node *member, bool restore);
 	void on_member_exiting(uint64_t id);
 	bool fast_body(Node *node, double delta, uint64_t frames);
@@ -108,6 +120,8 @@ public:
 	int64_t get_role() const { return role; }
 	int64_t get_fast_steps() const { return fast_steps; }
 	int64_t get_script_steps() const { return script_steps; }
+	int64_t get_logic_steps() const { return logic_steps; }
+	int64_t get_logic_callbacks() const { return logic_callbacks; }
 	int64_t get_last_step_us() const { return last_step_us; }
 	int64_t get_total_us() const { return total_us; }
 	int64_t get_batches() const { return batches; }

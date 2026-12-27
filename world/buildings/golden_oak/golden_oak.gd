@@ -6,6 +6,7 @@ const HOME := preload("res://world/buildings/golden_oak/home.gd")
 const WINDOWS := preload("res://world/buildings/golden_oak/windows.gd")
 const STATIC_MERGE := preload("res://world/buildings/static_mesh_merge.gd")
 const TRY := preload("res://world/perf/try_switch.gd")
+const ART := preload("res://world/buildings/show_rooms/room_art.gd")
 var home: Node3D
 var interior: Node3D
 
@@ -28,6 +29,8 @@ static func attach(existing: Node3D) -> Node3D:
 		STATIC_MERGE.merge(prepared.frame_node, [], [preload("res://world/buildings/golden_oak/reference_surface.gdshader")], "MergedShell",
 			STATIC_MERGE.town_shadow_floor(existing))
 	preload("res://world/props/candles/candles.gd").scatter(runtime.interior, "golden_oak")
+	_dress(runtime)
+	_dress_door(runtime, prepared)
 	runtime.home = HOME.new()
 	runtime.home.name = "HouseInterior"
 	runtime.add_child(runtime.home)
@@ -38,6 +41,48 @@ static func attach(existing: Node3D) -> Node3D:
 	if OCCLUDE_ROOM and not TRY.off("library_door_occluder"): runtime.add_child(preload("res://world/buildings/golden_oak/entrance_occluder.gd").create(runtime.home, prepared.door, OCCLUDER_RADIUS, OCCLUDER_TOP, OCCLUDER_OPEN))
 	existing.set_meta("golden_oak_interior", true)
 	return runtime
+
+## What the show's library has and this floor lacked: piles of books, ladder, globe, scroll basket, the carved horse
+## head, an owl's perch, two charts and candles.
+static func _dress(room: Node3D) -> void:
+	if not ResourceLoader.exists(ART.DIR + "golden_oak.res"): return
+	ART.piece(room, "golden_oak", Vector3.ZERO, 0., 40., "LibraryDressing")
+	ART.grade(room.interior, {"*": {"gentle": 1.0, "soft": 1.0}})
+	ART.grade_prop(room.interior, "round-cafe-table")
+	for solid: Array in [   # degrees from the door toward +x, distance, size
+			[31.5, 4.62, Vector3(.36, .5, .36)], [35.5, 4.34, Vector3(.34, .25, .34)], [26.5, 4.22, Vector3(.5, 1.3, .5)],
+			[42.5, 4.36, Vector3(.48, .5, .48)], [124.5, 4.42, Vector3(.6, 1.5, .6)], [68., 4.12, Vector3(.45, 2.6, .3)],
+			[216., 4.5, Vector3(.7, .5, .4)], [219.3, 4.81, Vector3(.3, 1.3, .3)]]:
+		var turn := deg_to_rad(solid[0] as float)
+		ART.block(room, Vector3(sin(turn), 0., cos(turn)) * (solid[1] as float) + Vector3.UP * (solid[2] as Vector3).y * .5, solid[2], turn, "LibrarySolid")
+
+## The entrance as the show has it, on both sides: a warm wooden frame through the whole tunnel and the red leaf with
+## yellow hinges and the candle sign. The leaf hangs on the hinge it had.
+static func _dress_door(room: Node3D, prepared: Dictionary) -> void:
+	if not ResourceLoader.exists(ART.DIR + "golden_oak_leaf_door.res"): return
+	# The outer arch and the tunnel share the last 30 cm of both jambs.
+	# Let the wood sit just proud of the tunnel, keeping its foot at grade.
+	var frame := ART.piece(room, "golden_oak_leaf_frame", Vector3.ZERO, 0., 400., "EntranceFrame")
+	frame.scale = Vector3(0.9985, 0.9995, 1.0)
+	var leaf := (prepared.door as Node).find_child("OriginalDoorArtwork", true, false) as MeshInstance3D
+	if leaf != null: leaf.mesh = load(ART.DIR + "golden_oak_leaf_door.res")
+	var outside := (prepared.frame_node as Node).get_node_or_null("ShowEntrance") as MeshInstance3D
+	if outside != null: _keep_out(outside.mesh as ArrayMesh)
+
+## Moss of the outside that reached through the round wall (radius 5.01, up to the ceiling) moves back behind it.
+static func _keep_out(moss: ArrayMesh) -> void:
+	if moss == null or moss.has_meta("behind_wall"): return
+	moss.set_meta("behind_wall", true)
+	for s: int in moss.get_surface_count():
+		if moss.surface_get_format(s) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES: continue
+		var points: PackedVector3Array = moss.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+		for i: int in points.size():
+			var p := points[i]
+			if p.y < -.1 or p.y > 8.6: continue
+			var far := p.x * p.x + p.z * p.z
+			if far > 25.6 or far < 1.: continue
+			var out := 5.12 / sqrt(far)
+			moss.surface_update_vertex_region(s, i * 12, PackedVector3Array([Vector3(p.x * out, p.y, p.z * out)]).to_byte_array())
 
 ## Perf 0.1.0 (geometry): the library's round wall and ceiling as an occluder, like the Hayburger
 ## room's (2026-10-23). Inside, the town behind the trunk stopped drawing nothing: the bench view

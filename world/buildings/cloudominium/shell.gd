@@ -36,6 +36,10 @@ const LEAF_SURFACE := 9
 const PANE_SURFACE := 10
 const KNOB_SURFACE := 12
 const MARK_SURFACE := 13
+## Show look (v0.5.1): these two never meet the tower's inside. Drawn curls, vines and rainbows
+## (no body), and the far cloud with the path and the dome (solid). They keep their buffers.
+const DRAWN_SURFACE := 1
+const WHOLE_SURFACE := 11
 ## Source counts; a changed prefab must be remeasured before cutting.
 const LEAF_TRIANGLES := 14
 const WINDOW_COUNT := 17
@@ -93,7 +97,8 @@ static func prepare(existing: Node3D) -> Dictionary:
 		child.free()
 	var collision := CollisionShape3D.new()
 	collision.name = "OpenedShell"
-	var shape: ConcavePolygonShape3D = shell.create_trimesh_shape()
+	var solid_mesh: ArrayMesh = cut.solid
+	var shape: ConcavePolygonShape3D = solid_mesh.create_trimesh_shape()
 	shape.backface_collision = true
 	collision.shape = shape
 	solid.add_child(collision)
@@ -301,6 +306,9 @@ static func _subtract(polygon: Array, planes: Array) -> Array:
 				var na: Vector3 = a[1]
 				var ua: Vector2 = a[2]
 				var middle: Array = [pa.lerp(b[0], t), na.lerp(b[1], t).normalized(), ua.lerp(b[2], t)]
+				if a.size() > 3:
+					var ca: Color = a[3]
+					middle.append(ca.lerp(b[3], t))
 				inside.append(middle)
 				cut.append(middle)
 		if cut.size() >= 3:
@@ -354,10 +362,10 @@ static func _axis_distance(polygon: Array) -> float:
 		nearest = minf(nearest, Geometry2D.get_closest_point_to_segment(Vector2.ZERO, flat[i], flat[(i + 1) % flat.size()]).length())
 	return nearest
 
-## Cuts every source surface: unchanged surfaces keep their native buffers and LODs; changed
-## ones regenerate LODs with the scenery builder's recipe, so no distant LOD restores a pane,
-## the leaf or the cleared inside. Also returns the panes (far view, mesh space) and the door
-## mark (relative to the hinge) as meshes.
+## Cuts the source. The two surfaces away from the tower keep their native buffers and LODs. All
+## others share one painted material, so what is left of them becomes one surface with new LODs:
+## no distant LOD restores a pane, the leaf or the cleared inside. Also returns the panes (far
+## view, mesh space), the door mark (relative to the hinge) and the solid part as meshes.
 static func _cut_mesh(source: ArrayMesh, to_frame: Transform3D, regions: Array, hinge: Vector3) -> Dictionary:
 	var from_frame := to_frame.affine_inverse()
 	var reach := AABB()
@@ -373,23 +381,31 @@ static func _cut_mesh(source: ArrayMesh, to_frame: Transform3D, regions: Array, 
 	mark.begin(Mesh.PRIMITIVE_TRIANGLES)
 	mark.set_material(source.surface_get_material(MARK_SURFACE))
 	var report := {"source_triangles": 0, "kept_triangles": 0, "cut_triangles": 0, "cleared_triangles": 0,
-		"leaf_triangles": 0, "knob_triangles": 0, "mark_triangles": 0, "pane_triangles": 0, "rebuilt_surfaces": []}
+		"leaf_triangles": 0, "knob_triangles": 0, "mark_triangles": 0, "pane_triangles": 0}
+	var out := SurfaceTool.new()
+	out.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var solid := ArrayMesh.new()
 	for s: int in source.get_surface_count():
 		var arrays: Array = source.surface_get_arrays(s)
+		if s == DRAWN_SURFACE or s == WHOLE_SURFACE:
+			surfaces.append(native[s])
+			if s == WHOLE_SURFACE:
+				solid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			continue
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var colours: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
 		if uvs.size() != vertices.size():
 			uvs.resize(vertices.size())
+		if colours.size() != vertices.size():
+			colours.resize(vertices.size())
+			colours.fill(Color.WHITE)
 		var framed := PackedVector3Array()
 		framed.resize(vertices.size())
 		for i: int in vertices.size():
 			framed[i] = to_frame * vertices[i]
-		var out := SurfaceTool.new()
-		out.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var written := 0
-		var changed := false
 		for i: int in range(0, indices.size(), 3):
 			report.source_triangles += 1
 			var corners: Array[int] = [indices[i], indices[i + 1], indices[i + 2]]
@@ -399,35 +415,29 @@ static func _cut_mesh(source: ArrayMesh, to_frame: Transform3D, regions: Array, 
 			if s == KNOB_SURFACE:
 				# The new leaf has hinged_door.gd's real pulls.
 				report.knob_triangles += 1
-				changed = true
 				continue
 			if s == MARK_SURFACE:
 				for k: int in corners:
-					_emit(mark, framed[k] - hinge, to_frame.basis * normals[k], uvs[k])
+					_emit(mark, framed[k] - hinge, to_frame.basis * normals[k], uvs[k], colours[k])
 				report.mark_triangles += 1
-				changed = true
 				continue
 			if s == LEAF_SURFACE and _is_leaf(a, b, c):
 				report.leaf_triangles += 1
-				changed = true
 				continue
 			if s == PANE_SURFACE and _is_pane(a, b, c):
 				for k: int in corners:
-					_emit(panes, vertices[k], normals[k], uvs[k])
+					_emit(panes, vertices[k], normals[k], uvs[k], colours[k])
 				report.pane_triangles += 1
-				changed = true
 				continue
-			var polygon: Array = [[a, normals[corners[0]], uvs[corners[0]]], [b, normals[corners[1]], uvs[corners[1]]], [c, normals[corners[2]], uvs[corners[2]]]]
+			var polygon: Array = [[a, normals[corners[0]], uvs[corners[0]], colours[corners[0]]], [b, normals[corners[1]], uvs[corners[1]], colours[corners[1]]], [c, normals[corners[2]], uvs[corners[2]], colours[corners[2]]]]
 			var pieces: Array = [polygon]
 			if reach.intersects(AABB(a, Vector3.ZERO).expand(b).expand(c).grow(0.001)):
 				pieces = _outside(polygon, regions)
 			if pieces.size() == 1 and is_same(pieces[0], polygon):
 				for k: int in corners:
-					_emit(out, vertices[k], normals[k], uvs[k])
-				written += 1
+					_emit(out, vertices[k], normals[k], uvs[k], colours[k])
 				report.kept_triangles += 1
 				continue
-			changed = true
 			if pieces.is_empty():
 				report.cleared_triangles += 1
 				continue
@@ -436,28 +446,24 @@ static func _cut_mesh(source: ArrayMesh, to_frame: Transform3D, regions: Array, 
 				for j: int in range(1, piece.size() - 1):
 					for vertex: Array in [piece[0], piece[j], piece[j + 1]]:
 						var at: Vector3 = vertex[0]
-						_emit(out, from_frame * at, vertex[1], vertex[2])
-					written += 1
-		if not changed:
-			surfaces.append(native[s])
-			continue
-		if written == 0:
-			continue
-		(report.rebuilt_surfaces as Array).append(s)
-		out.index()
-		var importer := ImporterMesh.new()
-		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, out.commit_to_arrays(), [], {}, source.surface_get_material(s))
-		importer.generate_lods(60.0, 25.0, [])
-		var optimized: ArrayMesh = importer.get_mesh()
-		var generated: Array = optimized.get("_surfaces")
-		surfaces.append(generated[0])
+						_emit(out, from_frame * at, vertex[1], vertex[2], vertex[3])
+	out.index()
+	var tower := out.commit_to_arrays()
+	solid.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tower)
+	var importer := ImporterMesh.new()
+	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, tower, [], {}, source.surface_get_material(0))
+	importer.generate_lods(60.0, 25.0, [])
+	var optimized: ArrayMesh = importer.get_mesh()
+	var generated: Array = optimized.get("_surfaces")
+	surfaces.append(generated[0])
 	var shell := ArrayMesh.new()
 	shell.set("_surfaces", surfaces)
 	var pane_mesh: ArrayMesh = panes.commit() if report.pane_triangles > 0 else null
 	var mark_mesh: ArrayMesh = mark.commit() if report.mark_triangles > 0 else null
-	return {"mesh": shell, "panes": pane_mesh, "mark": mark_mesh, "report": report}
+	return {"mesh": shell, "solid": solid, "panes": pane_mesh, "mark": mark_mesh, "report": report}
 
-static func _emit(st: SurfaceTool, position: Vector3, normal: Vector3, uv: Vector2) -> void:
+static func _emit(st: SurfaceTool, position: Vector3, normal: Vector3, uv: Vector2, colour := Color.WHITE) -> void:
+	st.set_color(colour)
 	st.set_normal(normal)
 	st.set_uv(uv)
 	st.add_vertex(position)

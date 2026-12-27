@@ -232,8 +232,8 @@ func watch(nav: Node, delta: float) -> void:
 
 ## Free floor beside `blocker`, across her way, that she can walk to: the native pass gets round.
 func _side_open(nav: Node, blocker: Node) -> bool:
-	var service: Node = nav._service
-	if not is_instance_valid(service) or not service.ready_for_paths: return false
+	var service: Node = nav._service if is_instance_valid(nav._service) else null
+	if service == null or service.is_queued_for_deletion() or not service.ready_for_paths: return false
 	var pony: CharacterBody3D = nav.pony
 	var at := pony.global_position
 	var line := corridor(nav, LOOK_AHEAD)
@@ -252,8 +252,8 @@ func _side_open(nav: Node, blocker: Node) -> bool:
 ## No room for two bodies side by side where she stands (one side of her within a body width is
 ## not walkable floor).
 func _narrow(nav: Node) -> bool:
-	var service: Node = nav._service
-	if not is_instance_valid(service) or not service.ready_for_paths: return false
+	var service: Node = nav._service if is_instance_valid(nav._service) else null
+	if service == null or service.is_queued_for_deletion() or not service.ready_for_paths: return false
 	var pony: CharacterBody3D = nav.pony
 	var at := pony.global_position
 	var line := corridor(nav, LOOK_AHEAD)
@@ -336,8 +336,8 @@ func make_room(nav: Node, requester: Node) -> bool:
 ## [goal], or [via, goal] when she must first walk on out of a doorway, away from the requester.
 func _aside_route(nav: Node, requester: Node) -> Array[Vector3]:
 	var none: Array[Vector3] = []
-	var service: Node = nav._service
-	if not is_instance_valid(service) or not service.ready_for_paths: return none
+	var service: Node = nav._service if is_instance_valid(nav._service) else null
+	if service == null or service.is_queued_for_deletion() or not service.ready_for_paths: return none
 	var pony: CharacterBody3D = nav.pony
 	var at := pony.global_position
 	var line := corridor(requester, CLEAR_AHEAD)
@@ -425,7 +425,13 @@ static func _sweep_clear(pony: CharacterBody3D, from: Vector3, to: Vector3) -> b
 func tick(nav: Node, delta: float) -> bool:
 	if not active(): return false
 	_clock += delta
-	if nav.command_owner != owner or nav._native_intent != intent or not _free(nav):
+	# A sky street can unload between the courtesy request and the next
+	# tick. The normal navigator reacquires its region after this early path.
+	var expired: bool = not is_instance_valid(nav._service) or nav._service.is_queued_for_deletion()
+	if expired and phase == "moving" and nav._native_intent == intent:
+		nav.path.clear()
+		nav._halt()
+	if expired or nav.command_owner != owner or nav._native_intent != intent or not _free(nav):
 		var walker := resume
 		clear()
 		if walker and nav._has_target and nav._native_intent == intent: nav._needs_path = true

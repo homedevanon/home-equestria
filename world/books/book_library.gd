@@ -385,7 +385,8 @@ static func _art(which: Variant, limit: int, cache: Dictionary, capacity: int) -
 	if source.is_empty(): return null
 	return _keep_cover(id, _shrunk(source, limit), cache, capacity)
 
-## Where a cover's picture comes from; {} when there is none. The archive has one reader: its bytes are taken on the main thread.
+## Synchronous reader for direct requests only. The print queue never shares
+## this ZIP cursor across threads.
 static func _cover_source(id: int, meta: Dictionary) -> Dictionary:
 	var relative := str(meta.cover)
 	if _sources.get(id) != STORIES:
@@ -420,19 +421,36 @@ static func _keep_cover(id: int, img: Image, cache: Dictionary, capacity: int) -
 	cache[id] = texture
 	return texture
 
-## Reads a cover on a worker while the frames go on (3 to 11 ms stood in one frame before);
-## cover_texture() or shelf_cover_texture() then finds it. False when `owner` left meanwhile.
+## The worker owns its reader for the whole seek and decode. Even looking up
+## a small jacket in the archive can otherwise hold a busy frame for 40 ms.
+static func _read_cover(entry: String, archived: bool, limit: int) -> Image:
+	if not archived:
+		if not FileAccess.file_exists(entry): return null
+		return _shrunk({"path":entry}, limit)
+	var reader := ZIPReader.new()
+	if reader.open(JACKETS) != OK: return null
+	var picture := reader.read_file(entry)
+	reader.close()
+	if picture.is_empty(): return null
+	return _shrunk({"bytes":picture, "png":entry.ends_with(".png")},limit)
+
+## Select the edition on the main thread. A personal title keeps precedence
+## even without art. Publish only to the same library and only while the owner lives.
 static func fetch_cover(which: Variant, shelf: bool, owner: Node) -> bool:
 	var cache := _shelf_covers if shelf else _covers
 	var meta := book(which)
 	if not meta.has("cover") or cache.has(int(meta.id)): return true
 	var id: int = int(meta.id)
-	var source := _cover_source(id, meta)
-	if source.is_empty(): return true
+	var archived: bool = _sources.get(id) == STORIES
+	var entry := str(meta.cover)
+	if not archived:
+		var path := _library_path(id, entry)
+		if path.is_empty(): return true
+		entry = ProjectSettings.globalize_path(path)
 	var edition := revision
 	var limit := SHELF_COVER_MAX if shelf else COVER_MAX
 	var box := {"image": null}
-	var task := WorkerThreadPool.add_task(func() -> void: box.image = _shrunk(source, limit), false, "Book cover")
+	var task := WorkerThreadPool.add_task(func() -> void: box.image = _read_cover(entry, archived, limit), false, "Book cover")
 	var here := true
 	while here and not WorkerThreadPool.is_task_completed(task):
 		here = await SHUTDOWN.frame(owner)

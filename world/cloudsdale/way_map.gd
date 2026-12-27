@@ -71,6 +71,19 @@ var _bends:Dictionary={}
 var _spots:Dictionary={}
 ## Streets that nobody has cleared yet.
 var _todo:Array=[]
+var _survey:StreetSearch
+
+## Only the prefetch may span frames. Keep the frontier between slices,
+## never a physics space or a strong reference to an actor.
+class StreetSearch:
+	var open:Array=[]
+	var height:={}
+	var tilt:={}
+	var wide:={Vector2i.ZERO:0}
+	var cost:={Vector2i.ZERO:0.}
+	var before:={}
+	var done:={}
+	var pending:=false
 ## Legs without room for a grown pony: [from, to, half the width that does get through, 0 for none].
 var narrow:Array[Array]=[]
 ## Node in the middle of a house or a stall, and node on a doorstep -> true.
@@ -84,6 +97,14 @@ var _down:=PhysicsRayQueryParameters3D.new()
 var _tilt:=0.
 var _kerb:=SILL
 var _last_pad:Dictionary={}
+# The A* fringe asks whether thousands of points could be on the road.
+# Bucket the original outlines, including the aprons added by measure().
+# Keep their order. A cell straddling two floors can contain both.
+const PAD_WIDTH:=12.
+var _district:Dictionary={}
+
+static func _cell_of(p:Vector2)->Vector2i:
+	return Vector2i(floori(p.x/PAD_WIDTH),floori(p.y/PAD_WIDTH))
 var _looked:=-1
 
 func _init(city:Node3D)->void:
@@ -126,6 +147,13 @@ func _pad(poly:PackedVector2Array,low:float,high:float,steep:bool,id:String)->vo
 	for p:Vector2 in line:rect=rect.expand(p)
 	_pad_at[id]={"poly":line,"rect":rect,"low":low+root.y,"high":high+root.y,"steep":steep,"floor":id}
 	pads.append(_pad_at[id])
+	var start:=_cell_of(rect.position)
+	var end:=_cell_of(rect.end)
+	for z:int in range(start.y,end.y+1):
+		for x:int in range(start.x,end.x+1):
+			var key:=Vector2i(x,z)
+			if not _district.has(key):_district[key]=[]
+			_district[key].append(_pad_at[id])
 
 func _round(level:Dictionary,id:String)->void:
 	for wide:PackedVector2Array in Geometry2D.offset_polygon(level.outline,ROUND):
@@ -335,6 +363,7 @@ func measure(space:PhysicsDirectSpaceState3D)->Array[String]:
 	_bends.clear()
 	_spots.clear()
 	_todo.clear()
+	_survey=null
 	narrow.clear()
 	for id:String in nodes:
 		if "|" in id:continue
@@ -402,7 +431,9 @@ func _fits(space:PhysicsDirectSpaceState3D,at:Vector3,radius:float,grade:=0.)->b
 func _paved(p:Vector2,y:float)->bool:
 	if not _last_pad.is_empty() and y>=_last_pad.low-1.2 and y<=_last_pad.high+2.6 and _last_pad.rect.has_point(p) \
 			and Geometry2D.is_point_in_polygon(p,_last_pad.poly):return true
-	for pad:Dictionary in pads:
+	var key:=_cell_of(p)
+	if not _district.has(key):return false
+	for pad:Dictionary in _district[key]:
 		if y<pad.low-1.2 or y>pad.high+2.6 or not pad.rect.has_point(p) or not Geometry2D.is_point_in_polygon(p,pad.poly):continue
 		_last_pad=pad
 		return true
@@ -460,22 +491,33 @@ func passable(space:PhysicsDirectSpaceState3D,a:Vector3,b:Vector3,radius:float,l
 ## The way round whatever stands between two points: the points between them, or null. It looks square
 ## by square, only where there is a street, and so far round as is sensible. Every square knows the
 ## widest body it has room for, and a tight one counts as a longer walk. `least` gets the tightest.
-func _round_it(space:PhysicsDirectSpaceState3D,a:Vector3,b:Vector3,loose_a:bool,loose_b:bool,least:Array)->Variant:
+func _round_it(space:PhysicsDirectSpaceState3D,a:Vector3,b:Vector3,loose_a:bool,loose_b:bool,least:Array,search:StreetSearch=null,until:=0)->Variant:
 	var start:=Vector2(a.x,a.z)
 	var goal:=Vector2(b.x,b.z)
 	# A doorway wants a closer look than a square.
 	var cell_:=CELL if start.distance_to(goal)>7. else CELL*.6
 	var area:=Rect2(start,Vector2.ZERO).expand(goal).grow(9.)
-	var first:=_ground(space,start,a.y,.9)
-	var height:={Vector2i.ZERO:first if is_finite(first) else a.y}
-	var wide:={Vector2i.ZERO:0}
-	var tilt:={Vector2i.ZERO:_tilt}
-	var cost:={Vector2i.ZERO:0.}
-	var before:={}
-	var done:={}
-	# The nearest square last, so it can be taken off the end.
-	var open:Array=[[-start.distance_to(goal),Vector2i.ZERO]]
+	if search==null:search=StreetSearch.new()
+	if search.open.is_empty():
+		var first:=_ground(space,start,a.y,.9)
+		search.height[Vector2i.ZERO]=first if is_finite(first) else a.y
+		search.tilt[Vector2i.ZERO]=_tilt
+		# The nearest square last, so it can be taken off the end.
+		search.open.append([-start.distance_to(goal),Vector2i.ZERO])
+	var height:=search.height
+	var wide:=search.wide
+	var tilt:=search.tilt
+	var cost:=search.cost
+	var before:=search.before
+	var done:=search.done
+	var open:=search.open
+	search.pending=false
 	while not open.is_empty() and done.size()<SEARCH:
+		# The old timer only ran between roads. One blocked street could
+		# trace 1,400 squares in a single frame during a flight into town.
+		if until>0 and (done.size()&7)==0 and Time.get_ticks_usec()>=until:
+			search.pending=true
+			return null
 		var cell:Vector2i=open.pop_back()[1]
 		if done.has(cell):continue
 		done[cell]=true
@@ -543,10 +585,11 @@ func _stretched(space:PhysicsDirectSpaceState3D,line:PackedVector3Array,girth:Pa
 	return kept
 
 ## The points to pass between a and b, none when the straight way is free. Null when nobody gets through.
-func _bend(space:PhysicsDirectSpaceState3D,a:Vector3,b:Vector3,loose_a:bool,loose_b:bool,kept:bool)->Variant:
-	if passable(space,a,b,WIDE[1],loose_a,loose_b,kept):return PackedVector3Array()
+func _bend(space:PhysicsDirectSpaceState3D,a:Vector3,b:Vector3,loose_a:bool,loose_b:bool,kept:bool,search:StreetSearch=null,until:=0)->Variant:
+	if (search==null or not search.pending) and passable(space,a,b,WIDE[1],loose_a,loose_b,kept):return PackedVector3Array()
 	var least:Array=[]
-	var found:Variant=_round_it(space,a,b,loose_a,loose_b,least)
+	var found:Variant=_round_it(space,a,b,loose_a,loose_b,least,search,until)
+	if search!=null and search.pending:return null
 	var room:float=least[0] if found!=null else 0.
 	if room<WIDE[1] and narrow.size()<200:narrow.append([a,b,room])
 	return found
@@ -595,8 +638,19 @@ func warm(budget_usec:int)->bool:
 				if other>id and not _rooms.has(id) and not _rooms.has(other):_todo.append(Vector2i(id,other))
 	var end:=Time.get_ticks_usec()+budget_usec
 	while not _todo.is_empty() and Time.get_ticks_usec()<end:
-		var leg:Vector2i=_todo.pop_back()
-		_street_bend(space,leg.x,leg.y)
+		var leg:Vector2i=_todo.back()
+		# A real journey always has priority. It can complete a pending
+		# leg synchronously from the live space while the survey waits.
+		if not _bends.has(leg):
+			if _survey==null:_survey=StreetSearch.new()
+			_kerb=KERB
+			var route:Variant=_bend(space,_graph.get_point_position(leg.x),_graph.get_point_position(leg.y),
+					_doorsteps.has(leg.x),_doorsteps.has(leg.y),false,_survey,end)
+			_kerb=SILL
+			if _survey.pending:return true
+			_bends[leg]=route
+		_survey=null
+		_todo.pop_back()
 	return not _todo.is_empty()
 
 func _cut_slopes()->void:

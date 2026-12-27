@@ -12,6 +12,7 @@ static func is_blocks(s:String)->bool:
 
 static func split(text: String, group: bool, complete := true, reader:=Callable()) -> Dictionary:
 	var out := {"speech":text,"programs":{}}
+	if group: return _split_group(text,complete)
 	var start := text.find("<plan")
 	if start < 0: return out
 	var speech := text.left(start).strip_edges()
@@ -47,6 +48,52 @@ static func split(text: String, group: bool, complete := true, reader:=Callable(
 		tail = tail.substr(stop+closing.length()).strip_edges()
 	out.programs = parsed
 	return out
+
+## Several ponies answer in one reply, each with a numbered plan. It may follow all lines or stand right
+## under its speaker's line, and one speaker's mistake costs nobody else a plan or a line. A plan starts
+## and ends a line of its own. A number used twice names nobody, so neither plan runs.
+static func _split_group(text: String, complete: bool) -> Dictionary:
+	var out := {"speech":text,"programs":{}}
+	var opener := RegEx.create_from_string(r"(?m)^[ \t]*<plan(?: ([1-4]))?>")
+	var closer := RegEx.create_from_string(r"</plan(?: ([1-4]))?>")
+	if text.find("<plan") < 0: return out
+	var spoken := ""
+	var at := 0
+	var parsed := {}
+	var twice := {}
+	var seen := {}
+	while true:
+		var begin := opener.search(text,at)
+		if begin == null: break
+		spoken += text.substr(at,begin.get_start()-at)
+		var slot := int(begin.get_string(1))-1
+		var next := opener.search(text,begin.get_end())
+		var limit := next.get_start() if next != null else text.length()
+		var stop := closer.search(text,begin.get_end())
+		if stop == null or stop.get_start() >= limit:
+			# Unfinished: nothing after it can be told from program text until the next plan.
+			if slot >= 0: twice[slot] = true
+			at = limit
+			continue
+		var line_end := text.find("\n",stop.get_end())
+		if line_end < 0: line_end = text.length()
+		var clean := text.substr(stop.get_end(),line_end-stop.get_end()).strip_edges().is_empty()
+		var same := stop.get_string(1).is_empty() or int(stop.get_string(1))-1 == slot
+		var payload := text.substr(begin.get_end(),stop.get_start()-begin.get_end()).strip_edges()
+		if slot >= 0:
+			if seen.has(slot): twice[slot] = true
+			seen[slot] = true
+			var doc: Dictionary = VM.decode(payload) if clean and same and not is_blocks(payload) else {}
+			if not doc.is_empty(): parsed[slot] = doc
+		at = line_end
+	spoken += text.substr(at)
+	# A plan inside somepony's line is not one. Its text is never read aloud.
+	spoken = RegEx.create_from_string(r"(?s)<plan[^>\n]*>.*?</plan[^>\n]*>|<plan[^\n]*").sub(spoken,"",true)
+	out.speech = RegEx.create_from_string(r"\n[ \t]*(?:\n[ \t]*)+").sub(spoken,"\n",true).strip_edges()
+	for slot in twice: parsed.erase(slot)
+	if complete: out.programs = parsed
+	return out
+
 
 ## The wire wrapper is optional. Some text-only servers reject tools.
 ## Deliver the same JSON payload to the same validator in every protocol.

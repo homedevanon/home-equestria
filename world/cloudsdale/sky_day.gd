@@ -218,13 +218,13 @@ static func hours(key:String)->Array:
 static func weekday(day:int)->int:
 	return posmod(day-1,7)+1
 
-const PILOT_DUTY:="res://world/life/day/actions/fly_balloon.gd"
+const PILOTS:=preload("res://world/vehicles/balloon/pilot_roster.gd")
 
 ## Work or training before three in the afternoon: she goes to bed in time the night before. So does
 ## the balloon's pilot, every night: whoever wants to come up here by day counts on her.
 static func early(id:String,day:int)->bool:
 	if city()==null:return false
-	if ResourceLoader.exists(PILOT_DUTY) and id in (load(PILOT_DUTY) as Script).get_script_constant_map().get("RIDE_PILOTS",[]):return true
+	if id in PILOTS.available():return true
 	var row:Array=DUTIES.get(id,[])
 	var drill:Array=PRACTICE.get(id,[])
 	return row.size()==4 and float(row[1])<15. and weekday(day) in row[3] or drill.size()==3 and float(drill[0])<15. and weekday(day) in drill[2]

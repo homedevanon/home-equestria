@@ -21,6 +21,17 @@ uniform vec4 wall_roll = vec4(-1.0); // display layer, scale, shear, offset
 
 #include "res://world/interiors/horseville/house_lean.gdshaderinc"
 #include "res://world/interiors/horseville/weather_thatch.gdshaderinc"
+#define SHOW_GLOSS 0.24
+#include "res://world/look/show_light.gdshaderinc"
+
+// Show look (v0.5.1): near-black beams, frames and boards read as a clean colour instead of brown-black.
+vec3 show_lift(vec3 linear) {
+	vec3 e = pow(max(linear, vec3(0.0)), vec3(0.45455));
+	float high = max(e.r, max(e.g, e.b));
+	if (high < 0.02) { return linear; }
+	float lifted = high + 0.40 * pow(1.0 - min(high, 1.0), 2.2);
+	return pow(e / high * lifted, vec3(2.2));
+}
 
 varying flat vec3 tint;
 varying flat float print_id;
@@ -58,6 +69,7 @@ void vertex() {
 		}
 		tint *= 1.0 + wash * vec3(0.064,0.088,0.126);
 	}
+	tint = show_lift(tint / gain) * gain;
 	print_uv = UV;
 	print_id = print_layers[int(layer)];
 	if (role == 7 && board_roll.x >= 0.0) {
@@ -100,11 +112,11 @@ void vertex() {
 
 void fragment() {
 	vec3 ink = texture(prints, vec3(print_uv, print_id)).rgb;
-	ALBEDO = min(vec3(1.0), mix(ink,vec3(0.754),finish.z) * tint);
+	ALBEDO = min(vec3(1.0), mix(ink,vec3(0.754),max(finish.z,0.35)) * tint);
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
 	ROUGHNESS = finish.x;
-	SPECULAR = mix(0.13, 0.35, finish.y);
-	METALLIC = 0.21 * finish.y;
+	SPECULAR = mix(0.13, 0.35, finish.y) * mix(1.0, 0.65, show_look);
+	METALLIC = 0.0;
 	if (FRONT_FACING && (cottage_weather.x > 0.0 || cottage_weather.y > 0.0) && UV2.x >= 9.0/64.0 && UV2.x < 11.0/64.0 && floor(UV2.y * 32.0) == 15.0) {
 		weather_thatch(ALBEDO, ROUGHNESS, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz,
 			(INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, ink);

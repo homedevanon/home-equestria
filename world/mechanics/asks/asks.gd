@@ -469,7 +469,7 @@ func notebook_text() -> String:
 	for row: Dictionary in open_rows():
 		var source := str(row.get("source", ""))
 		if source == "job": continue
-		var until := _when(float(row.get("until", 0.0)))
+		var until := _when(float(row.get("until", 0.0)), true)
 		if source == "invite" or str(row.want).begins_with("event:"):
 			var today := int(floorf(float(row.get("until", 0.0)) / 24.0)) == _day()
 			invitations.append("- %s, %s (%s)." % [ASK_RULES.want_words(str(row.want), labels), ("today until " if today else "until ") + until, _name(str(row.from))])
@@ -498,11 +498,13 @@ func notebook_text() -> String:
 	return "\n".join(lines)
 
 ## "18:00" today, "day 4, 18:00" another day.
-func _when(at: float) -> String:
+func _when(at: float, notebook := false) -> String:
 	var day := int(floorf(at / 24.0))
 	var hours := fposmod(at, 24.0)
 	var clock := "%02d:%02d" % [int(hours), int(fmod(hours, 1.0) * 60.0)]
-	return clock if day == _day() else "day %d, %s" % [day, clock]
+	if day == _day(): return clock
+	var number := preload("res://world/life/world_days.gd").player_day(day) if notebook else day
+	return "day %d, %s" % [number, clock]
 
 static func _want_id(want: String) -> String:
 	var rest := want.substr(want.get_slice(":", 0).length() + 1)

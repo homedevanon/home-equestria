@@ -1,12 +1,12 @@
-// The crowd batch: one native call per physics step for the off-beat steps of clip-tier pony bodies
-// and navigators. See pony_crowd_batch_native.h.
+// The crowd batch: one native call per physics step for clip-tier pony bodies and navigators.
+// See pony_crowd_batch_native.h.
 //
 // fast_body() is hybrid_mare.gd _crowd_full_step() / _hybrid_physics() around
-// pony_locomotion.gd _physics_process() and _far_tick(), for the steps that need no script: it first
+// pony_locomotion.gd _physics_process() and _far_tick(), for ordinary clip-tier steps: it first
 // reads everything that decides the path (and changes nothing), then either returns false (the
 // script runs the whole step) or makes the script's writes in the script's order. Float types follow
 // GDScript: script `float` members are doubles. Keep it in step with those scripts: a change to the
-// off-beat path there must be made here too (docs/codebase/hazards.md "crowd batch").
+// paths handled here must be made here too (docs/codebase/hazards.md "crowd batch").
 #include "pony_crowd_batch_native.h"
 
 #include "crowd_batch_math.h"
@@ -15,6 +15,8 @@
 
 #include <godot_cpp/classes/engine.hpp>
 #include <godot_cpp/classes/geometry_instance3d.hpp>
+#include <godot_cpp/classes/os.hpp>
+#include <godot_cpp/classes/resource_loader.hpp>
 #include <godot_cpp/classes/time.hpp>
 #include <godot_cpp/core/class_db.hpp>
 #include <godot_cpp/core/object.hpp>
@@ -22,6 +24,7 @@
 #include <godot_cpp/variant/string.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 namespace godot {
 
@@ -64,6 +67,15 @@ struct Names {
 	StringName amount = "amount";
 	StringName activity_mouth_pose = "activity_mouth_pose";
 	StringName water_escape = "water_escape";
+	StringName placement_recovery = "placement_recovery";
+	StringName pending = "pending";
+	StringName watch_timer = "_watch_timer";
+	StringName sunk_timer = "_sunk_timer";
+	StringName update = "update";
+	StringName requested_rest = "requested_rest";
+	StringName bed_transfer = "bed_transfer";
+	StringName sideways = "_sideways";
+	StringName loft_route = "loft_route";
 	StringName moving_support = "moving_support";
 	StringName thrown = "thrown";
 	StringName flight = "flight";
@@ -98,6 +110,13 @@ struct Names {
 	StringName actual_speed = "actual_speed";
 	StringName body_scale = "body_scale";
 	StringName clip_native = "_clip_native";
+	StringName clip_logic_native = "clip_logic_native";
+	StringName clip_handoff_pending = "_clip_handoff_pending";
+	StringName clip_logic = "_clip_logic";
+	StringName script_clip_logic = "_script_clip_logic";
+	StringName ground_settling = "_ground_settling";
+	StringName check_terrain = "check_terrain";
+	StringName update_rig_rates = "_update_rig_rates";
 	StringName clip_step = "_clip_step";
 	StringName script_clip_step = "_script_clip_step";
 	StringName full_step = "_crowd_full_step";
@@ -211,6 +230,8 @@ void PonyCrowdBatchNative::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_role"), &PonyCrowdBatchNative::get_role);
 	ClassDB::bind_method(D_METHOD("get_fast_steps"), &PonyCrowdBatchNative::get_fast_steps);
 	ClassDB::bind_method(D_METHOD("get_script_steps"), &PonyCrowdBatchNative::get_script_steps);
+	ClassDB::bind_method(D_METHOD("get_logic_steps"), &PonyCrowdBatchNative::get_logic_steps);
+	ClassDB::bind_method(D_METHOD("get_logic_callbacks"), &PonyCrowdBatchNative::get_logic_callbacks);
 	ClassDB::bind_method(D_METHOD("get_last_step_us"), &PonyCrowdBatchNative::get_last_step_us);
 	ClassDB::bind_method(D_METHOD("get_total_us"), &PonyCrowdBatchNative::get_total_us);
 	ClassDB::bind_method(D_METHOD("get_batches"), &PonyCrowdBatchNative::get_batches);
@@ -245,12 +266,43 @@ void PonyCrowdBatchNative::configure(const Dictionary &c) {
 	// pony_locomotion.gd NATIVE_CORE_FIELDS: read PonyLocomotionCore fields directly. A caller that
 	// does not pass it (a pony script from before the port) keeps the by-name path.
 	core_fields = bool(c.get("core_fields", false));
+	configure_clip_logic();
 	hidden_meta = StringName(c.get("hidden_meta", StringName("crowd_hidden")));
 	// Navigators run before the follow driver (-5), as their own priority (-10) did; bodies run
 	// before every priority-0 node, so each pony's children (rig modifiers, touch body) still follow
 	// her own step in the same physics frame.
 	set_physics_process_priority(role == ROLE_NAVIGATORS ? -10 : -1);
 	configured = c.has("tier_far");
+}
+
+void PonyCrowdBatchNative::configure_clip_logic() {
+	clip_tier.unref();
+	water_script.unref();
+	placement_script.unref();
+	if (role != ROLE_BODIES || !sim_core || !core_fields || !clip_step_native) {
+		return;
+	}
+	const PackedStringArray args = OS::get_singleton()->get_cmdline_user_args();
+	for (int64_t i = 0; i < args.size(); ++i) {
+		if (args[i].begins_with("--try=") && args[i].substr(6).split(",", false).has("no_crowd_logic")) {
+			return;
+		}
+	}
+	// crowd_batch_script already checks the entire movement chain. Its helpers
+	// can be replaced separately. Reuse their preloads without creating any objects
+	// or trusting the resource path alone when a mod owns one of those paths.
+	ResourceLoader *loader = ResourceLoader::get_singleton();
+	const Ref<Script> policy = loader->get_cached_ref("res://world/characters/crowd/sim_core_policy.gd");
+	const Ref<Script> terrain = loader->get_cached_ref("res://world/characters/locomotion/pony_clip_tier.gd");
+	const Ref<Script> water = loader->get_cached_ref("res://world/characters/locomotion/pony_water_escape.gd");
+	const Ref<Script> placement = loader->get_cached_ref("res://world/characters/locomotion/placement_recovery.gd");
+	if (policy.is_valid() && terrain.is_valid() && water.is_valid() && placement.is_valid() &&
+			bool(policy->call("owns_script", terrain)) && bool(policy->call("owns_script", water)) &&
+			bool(policy->call("owns_script", placement))) {
+		clip_tier = terrain;
+		water_script = water;
+		placement_script = placement;
+	}
 }
 
 void PonyCrowdBatchNative::_notification(int p_what) {
@@ -370,13 +422,17 @@ void PonyCrowdBatchNative::sort_members() {
 void PonyCrowdBatchNative::reset_counters() {
 	fast_steps = 0;
 	script_steps = 0;
+	logic_steps = 0;
+	logic_callbacks = 0;
 	last_step_us = 0;
 	total_us = 0;
 	batches = 0;
 }
 
 void PonyCrowdBatchNative::step(double delta) {
-	if (!configured || members.empty()) {
+	// A zero time scale can still dispatch a physics notification. Keep
+	// both the batched navigation and clip lanes at their last finite pose.
+	if (!configured || members.empty() || !std::isfinite(delta) || delta <= 0.0) {
 		last_step_us = 0;
 		return;
 	}
@@ -437,6 +493,46 @@ bool PonyCrowdBatchNative::fast_navigator(Node *navigator, double delta, uint64_
 	}
 	add_double(navigator, n.clip_skipped, delta);
 	return true;
+}
+
+// pony_locomotion.gd _far_tick(), from _clip_logic through the rig-rate update.
+// The script owns the one-shot mixer handoff. On settled travel the same native
+// method as _clip_logic performs the probes, chooses a gait and updates the head.
+void PonyCrowdBatchNative::clip_logic(const PonyFields &f, double dt) {
+	const Names &n = names();
+	Object *pony = f.object;
+	PonyLocomotionCore *core = f.core;
+	++logic_steps;
+	// As in clip_step, hold the RefCounted receiver across animation callbacks.
+	const Variant native_value = core->clip_native;
+	PonyClipStepNative *native = Object::cast_to<PonyClipStepNative>(object_of(native_value));
+	if (native == nullptr || truth(pony->get(n.clip_handoff_pending)) || !truth(pony->get(n.clip_logic_native))) {
+		++logic_callbacks;
+		pony->call(n.clip_logic, dt);
+	} else if (!native->logic(pony, dt)) {
+		++logic_callbacks;
+		pony->call(n.script_clip_logic, dt);
+	}
+	// Keep the rule for new floor samples and refused steps in sync with _far_tick.
+	if ((core->clip_probe_logic == 3 && core->clip_floor_keep == 0) || core->clip_blocked) {
+		pony->set(n.ground_settling, false);
+		clip_tier->call(n.check_terrain, pony);
+	}
+	if (core->sim_tier == tier_far) {
+		pony->call(n.update_rig_rates);
+	}
+}
+
+// A water rescue or a hoof-plant listener can change tier or wake the body.
+// As in _hybrid_physics, the face always receives the original frame delta.
+void PonyCrowdBatchNative::finish_body(const PonyFields &f, double frame_delta) {
+	const Names &n = names();
+	if (f.core->sim_tier != tier_far && !f.core->motion_paused && object_of(f.object->get(n.eye_motion)) != nullptr) {
+		f.object->call(n.hybrid_face, frame_delta);
+	}
+	if (f.core->clock_gate && f.core->sim_tier == tier_far) {
+		f.object->call(n.clock_after_step);
+	}
 }
 
 // pony_locomotion.gd _clip_step(delta).
@@ -536,14 +632,15 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 	if (tier == tier_hero) {
 		return false;
 	}
-	// Her logic beat goes to the script whatever the checks below say (they all return false too), so
-	// it is decided before them: about 20 fewer property reads per member on each logic beat (2026-12-07).
 	const bool far = tier == tier_far;
 	const int64_t phase = int64_t(CORE_GET(f, sim_phase));
 	const int64_t far_logic = int64_t(CORE_GET(f, far_logic_divisor));
 	const bool logic_tick = crowdbatch::on_beat(int64_t(frames), phase, crowdbatch::logic_divisor(far, far_logic, logic_divisor_near));
-	if (logic_tick) {
-		return false; // her logic beat: the script runs it
+	if (logic_tick && (clip_tier.is_null() || f.core == nullptr || (!far && tier != tier_near) ||
+			f.core->motion_paused || f.core->single_step || f.core->rest_frozen ||
+			pony->has_meta(n.requested_rest) || pony->has_meta(n.bed_transfer) ||
+			double(pony->get(n.sideways)) != 0.0 || truth(pony->get_meta(n.loft_route, false)))) {
+		return false;
 	}
 	// _hybrid_physics(): no carry reaction, no Pinkie bounce, no expression stance to advance.
 	if (truth(pony->get(n.held))) {
@@ -622,13 +719,30 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 	if (impostor && object_of(pony->get(n.impostor)) == nullptr) {
 		return false;
 	}
-	const bool work_beat = gate && crowdbatch::on_beat(int64_t(frames), phase, far_tick);
+	// A logic beat consumes the FAR gate's elapsed time even if the work beat
+	// falls between logic beats. Neither clock waits for their common multiple.
+	const bool work_beat = gate && (logic_tick || crowdbatch::on_beat(int64_t(frames), phase, far_tick));
 	if (waking && !work_beat) {
 		return false; // a schedule change: keep the script's wake path
 	}
-	if (work_beat && (CORE_GET(f, motion_paused) || CORE_GET(f, single_step) ||
+	if ((work_beat || logic_tick) && (CORE_GET(f, motion_paused) || CORE_GET(f, single_step) ||
 			f.core == nullptr || !pony->has_method(n.hybrid_face))) {
 		return false;
+	}
+	Object *placement = nullptr;
+	if (logic_tick) {
+		// A placement or sunk-body rescue can change support, start a throw or
+		// hand control to flight halfway through _physics_process. Give those
+		// steps to the original owner before touching either elapsed clock.
+		placement = object_of(pony->get(n.placement_recovery));
+		const double elapsed = f.core->watch_delta + (gate ? f.core->far_tick_delta + delta : delta);
+		if (posture.active || placement == nullptr ||
+				placement->get_script().get_validated_object() != placement_script.ptr() ||
+				water->get_script().get_validated_object() != water_script.ptr() ||
+				truth(placement->get(n.pending)) || double(placement->get(n.watch_timer)) <= elapsed ||
+				double(placement->get(n.sunk_timer)) <= elapsed) {
+			return false;
+		}
 	}
 	if (work_beat || !gate) {
 		// A frozen rig leaving rest needs _set_rest_frozen(false). A hold can stay
@@ -688,6 +802,15 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 	}
 	CORE_SET(f, offbeat_hold, 0.0);
 	CORE_ADD(f, watch_delta, delta);
+	if (logic_tick) {
+		const double elapsed = f.core->watch_delta;
+		f.core->watch_delta = 0.0;
+		if (truth(water->call(n.update, pony, elapsed))) {
+			finish_body(f, frame_delta);
+			return true;
+		}
+		placement->call(n.update, pony, elapsed);
+	}
 	if ((hero_div > 1 || detail_div > 1) && hero_div > 2 && !posture.resting_hold) {
 		CORE_SET(f, hero_divisor, int64_t(2));
 	}
@@ -704,6 +827,15 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 	}
 	CORE_SET(f, tick, int64_t(CORE_GET(f, tick)) + 1);
 	CORE_ADD(f, logic_delta, delta);
+	if (logic_tick) {
+		const double dt = f.core->logic_delta;
+		f.core->logic_delta = 0.0;
+		f.core->logic_steps = 0;
+		clip_logic(f, dt);
+		clip_step(f, pony, motion_delta >= 0.0 ? motion_delta : delta, frames);
+		finish_body(f, frame_delta);
+		return true;
+	}
 	if (posture.active) {
 		posture.object->set(n.clip_output, true);
 	}
@@ -724,14 +856,7 @@ bool PonyCrowdBatchNative::fast_body(Node *node, double delta, uint64_t frames) 
 		clip_step(f, pony, motion_delta >= 0.0 ? motion_delta : delta, frames);
 	}
 	if (work_beat) {
-		// A clip can emit a hoof-plant signal. Use the original face and sleep checks
-		// on the resulting state, including a tier change, wake or newly active pin.
-		if (int64_t(CORE_GET(f, sim_tier)) != tier_far && !CORE_GET(f, motion_paused) && object_of(pony->get(n.eye_motion)) != nullptr) {
-			pony->call(n.hybrid_face, frame_delta);
-		}
-		if (CORE_GET(f, clock_gate) && int64_t(CORE_GET(f, sim_tier)) == tier_far) {
-			pony->call(n.clock_after_step);
-		}
+		finish_body(f, frame_delta);
 		return true;
 	}
 	// hybrid_mare.gd face step off the logic beat: only the time.

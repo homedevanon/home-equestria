@@ -1,6 +1,6 @@
 extends RefCounted
 ## Resolve a house trip into approach, opening and crossing the entrance.
-const HOME=preload("res://world/buildings/house_interior.gd")
+const HOME=preload("res://world/buildings/house_lookup.gd")
 ## 2026-11-18 perf (town street, 8 s, 47 ponies: update 184 ms / 2524 calls, _waypoint 56 ms /
 ## 2429 calls). update() asks the room for her next waypoint from where she stands, then
 ## native_walk() asks the identical question as the first point of its corridor, with no physics
@@ -318,8 +318,9 @@ func update(nav:Node) -> bool:
 				nav.arrived.emit();nav._halt();return true
 			if from!=null:
 				nav._cancel_queries();nav._needs_path=false
-				var next:Vector3=_room_waypoint(from,pony,pony.global_position,nav._live_goal)
-				walk(nav,next,from,nav._live_goal);return true
+				var segment:=_cottage_segments(from)
+				var next:Vector3=_room_waypoint(from,pony,pony.global_position,nav._live_goal,segment)
+				walk(nav,next,from,nav._live_goal,Vector3.INF,segment);return true
 			return false
 		home=from if from!=null else to
 		if not home.fits(pony.profile):
@@ -414,7 +415,20 @@ static func _connected_route(from: Node3D, to: Node3D) -> Node3D:
 ## `house` and `final`: the room's own waypoints toward `final` (the native follower takes them all
 ## at once instead of one point at a time).
 ## `line_from`: the start of a doorway's centre line ending at `destination` (rejoined first).
-func walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.INF,line_from:=Vector3.INF) -> void:
+
+# Only the ordinary same-room route can share its own query evidence.
+# It never yields, moves a collider or calls the motor between segments.
+# Don't share across flights, controller recovery, or a custom house.
+static func _cottage_segments(home:Node3D) -> Callable:
+	if not home.has_meta("cottage_paths") or home.has_method("local_waypoint_for"):
+		return Callable()
+	var script:=home.get_script() as Script
+	if script==null or script.resource_path!="res://world/buildings/house_interior.gd":return Callable()
+	var paths:=home.get_meta("cottage_paths") as RefCounted
+	if paths==null or not paths.has_method("cottage_segment"):return Callable()
+	return Callable(paths,"cottage_segment").bind({})
+
+func walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.INF,line_from:=Vector3.INF,segment:=Callable()) -> void:
 	var pony:CharacterBody3D=nav.pony
 	if not last_progress.is_finite() or pony.global_position.distance_to(last_progress)>.08:
 		last_progress=pony.global_position;blocked_seconds=0
@@ -425,6 +439,8 @@ func walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.INF,line
 		var paths: RefCounted = house.get_meta("cottage_paths")
 		var takeoff: Vector3 = paths.launch(pony.global_position,final)
 		if takeoff.is_finite():
+			# Flight preparation can change the controller before the next bend.
+			segment = Callable()
 			if pony.has_method("_ensure_flight"): pony._ensure_flight()
 			var flight: RefCounted = pony.get("flight")
 			if flight==null or pony.identity==null or not pony.identity.has_wings() or not pony.identity.can_fly:
@@ -446,7 +462,7 @@ func walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.INF,line
 			destination = _room_waypoint(house,pony,pony.global_position,final)
 	# Guarded: test Navigator stubs (tools/boutique/test_door_travel.gd) have no native_follow.
 	if nav.get("native_follow") == true:
-		native_walk(nav,destination,house,final,line_from);return
+		native_walk(nav,destination,house,final,line_from,segment);return
 	var offset:=destination-pony.global_position;offset.y=0
 	var velocity:=offset.normalized()*minf(1.2,offset.length()*2)
 	var query:=PhysicsShapeQueryParameters3D.new()
@@ -487,7 +503,7 @@ func _circling(at: Vector3, bend: Vector3, dt: float) -> bool:
 	return _advance_delay>.7
 
 
-func native_walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.INF,line_from:=Vector3.INF) -> void:
+func native_walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.INF,line_from:=Vector3.INF,segment:=Callable()) -> void:
 	var pony:Node3D=nav.pony
 	if _yielding_peer!=null:
 		var peer:Node=_yielding_peer.get_ref()
@@ -500,7 +516,7 @@ func native_walk(nav:Node,destination:Vector3,house:Node3D=null,final:=Vector3.I
 		# them, so she walks through instead of braking at every one.
 		var at:=pony.global_position
 		for i in 6:
-			var next:Vector3=_room_waypoint(house,pony,at,final)
+			var next:Vector3=_room_waypoint(house,pony,at,final,segment)
 			if next.distance_to(at)<.01:break
 			points.append(next)
 			if next.distance_to(final)<.01:break
@@ -570,26 +586,43 @@ var _memo_pony:=0
 var _memo_from:=Vector3.INF
 var _memo_to:=Vector3.INF
 var _memo_next:=Vector3.INF
-func _room_waypoint(house:Node3D,pony:Node3D,from:Vector3,to:Vector3) -> Vector3:
+func _room_waypoint(house:Node3D,pony:Node3D,from:Vector3,to:Vector3,segment:=Callable()) -> Vector3:
 	if not WAYPOINT_MEMO:return _waypoint(house,pony,from,to)
 	var frame:=Engine.get_physics_frames()
 	if frame==_memo_frame and house.get_instance_id()==_memo_house and pony.get_instance_id()==_memo_pony and from==_memo_from and to==_memo_to:
 		return _memo_next
-	var next:Vector3=_waypoint(house,pony,from,to)
+	var next:Vector3=segment.call(house,from,to) if segment.is_valid() else _waypoint(house,pony,from,to)
 	_memo_frame=frame;_memo_house=house.get_instance_id();_memo_pony=pony.get_instance_id()
 	_memo_from=from;_memo_to=to;_memo_next=next
 	return next
+## Follow-slot admission must use the same start recovery as native_walk. A body
+## stopped legally beside furniture may overlap the wider planning capsule.
+## Certify its short departure and the remaining authored route before admitting
+## the final slot; normal collision and stair routing still own execution.
+func can_start(nav:Node,house:Node3D,final:Vector3) -> bool:
+	var pony:CharacterBody3D=nav.pony
+	var from:=pony.global_position
+	if from.distance_to(final)<=float(nav.arrival_distance):return true
+	if _waypoint(house,pony,from,final).distance_to(from)>=.05:return true
+	var departure:=_departure(nav,house,final)
+	if not departure.is_finite():return false
+	return _waypoint(house,pony,departure,final).distance_to(departure)>=.05
 
 func _departure(nav:Node,house:Node3D,final:Vector3) -> Vector3:
 	var pony:CharacterBody3D=nav.pony
 	var at:=pony.global_position
-	if _escape_goal.is_finite() and at.distance_to(_escape_goal)>.06: return _escape_goal
+	if _escape_goal.is_finite() and at.distance_to(_escape_goal)>.06:
+		# A door or a peer may have moved into the short leg since it was chosen.
+		if controller_clear(pony,_escape_goal):return _escape_goal
+		_escape_goal=Vector3.INF
 	var now:=Time.get_ticks_msec()
 	if now<_escape_retry_at:return Vector3.INF
 	_escape_retry_at=now+1000
 	_escape_goal=Vector3.INF
 	var holder:CollisionShape3D=pony.get("_collision") as CollisionShape3D
-	if holder==null or holder.disabled or holder.shape==null:return Vector3.INF
+	# Clip tiers disable the body in the physics world. Its shape and transform
+	# still describe the volume that controller_clear sweeps through the room.
+	if holder==null or holder.shape==null:return Vector3.INF
 	var space:=pony.get_world_3d().direct_space_state
 	var angle:=atan2(final.z-at.z,final.x-at.x)
 	# DEPARTURE_SWEEP_MEMO: one sweep memo for every candidate of this one retry (null = old path).

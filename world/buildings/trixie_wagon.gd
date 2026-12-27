@@ -21,8 +21,8 @@ const BUNK_FRAME := Vector3(.70 * 1.20 / .67, .13, 1.78 * 2.15 / 1.74)
 const BUNK_GROW_SHIFT := Vector3(-(BUNK_FRAME.x - .70) * .5, 0, -(BUNK_FRAME.z - 1.78) * .5)
 ## A 1.281m shift and 10-degree turn clear the fair tent without terrain changes.
 ## Native wheel support, ramp and drawn neighbor geometry: test_trixie_placed.gd.
-const SPOT := Vector3(316.8, 3.815, -229.0)
-const YAW := 5.93453292519943
+const SPOT := Vector3(198.5, -11.981, -158.5)
+const YAW := -2.617980
 const FLOOR := 0.88
 const DOOR := AABB(Vector3(-0.475, 0.89, -1.80), Vector3(0.95, 1.83, 0.24))
 ## The doorknob (inside and outside halves) pokes past DOOR's faces, so the cut left it floating in
@@ -68,6 +68,7 @@ func _ready() -> void:
 	for part: MeshInstance3D in ramp.find_children("*", "MeshInstance3D", true, false): part.visible = false
 	var door := Node.new(); door.name = "FrontDoor"; door.set_script(preload("res://world/buildings/open_doorway.gd")); add_child(door)
 	_add_home()
+	_dress()
 
 ## The scenery bake still carries the old, half-sunken wagon: this one replaces it.
 func _retire_scenery_wagon() -> void:
@@ -125,6 +126,18 @@ func _add_home() -> void:
 	_add_clutter(home)
 
 func label() -> String: return "Trixie's wagon"
+
+const ART := preload("res://world/buildings/show_rooms/room_art.gd")
+
+## The inside in the show look (v0.5.1): violet and blue with stars, warm brass instead of iron. The older pieces keep
+## their places, collision and use; the painted ones hang on the same nodes.
+func _dress() -> void:
+	ART.piece(self, "trixie_room", Vector3.ZERO, 0.0, 40.0, "ShowRoom")
+	for spec: Array in [["Bed", "trixie_bunk"], ["WagonGalley", "trixie_galley"], ["ShelvesAndStageProps", ""]]:
+		var place := find_child(spec[0], true, false) as Node3D
+		if place == null: continue
+		for old: Node in place.find_children("*", "MeshInstance3D", true, false): (old as MeshInstance3D).visible = false
+		if spec[1] != "": ART.piece(place, spec[1], Vector3.ZERO, 0.0, 40.0, "ShowPiece")
 
 ## Compact side-wall kitchen. Metre-sized prop inside the house's 10x convention.
 ## Stops before the bed's foot and leaves the centre aisle and front doorway free.

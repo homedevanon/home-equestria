@@ -13,6 +13,11 @@ const EVERY:=4
 ## From here on, metres, the steps through the cloud grow with the distance. A pixel does too.
 const FINE:=600.
 const LONGEST:=3.
+# When a flyer approaches before the streets load, the distant bank
+# can fill the entire screen. Share the streets' depth-aware pass in
+# that band. A different camera, XR and the distant skyline keep the box.
+const ENTER:=610.
+const LEAVE:=725.
 
 class Air extends "res://world/cloudsdale/sky.gd".Banks:
 	## Not a quad over the whole view but the box: the far sides of it, so that it also works from inside.
@@ -24,13 +29,22 @@ class Air extends "res://world/cloudsdale/sky.gd".Banks:
 		code=code.left(from)+"""void vertex() {
 	POSITION=PROJECTION_MATRIX*VIEW_MATRIX*MODEL_MATRIX*vec4(VERTEX,1.);
 	POSITION.z=.5*POSITION.w;
+	if (small_on>.5 && small_rims>.5 && small_mine(CAMERA_POSITION_WORLD,INV_VIEW_MATRIX,PROJECTION_MATRIX,VIEWPORT_SIZE.x))POSITION=vec4(2.,2.,2.,1.);
 	if (bc_refl.x>0. && abs(CAMERA_POSITION_WORLD.y-bc_refl.z)<.01)POSITION=vec4(2.,2.,2.,1.);
 }
 """+code.substr(to)
 		var modes:=code.find("cull_disabled",code.find("render_mode"))
 		return code.left(modes)+"cull_front"+code.substr(modes+"cull_disabled".length())
-	## No small picture: from this far the city is a small part of the view.
-	func _make_small()->void:pass
+	# At this point the geometry is still a quad. _dress changes
+	# the source to a box afterwards. A distant view never requests
+	# a frame or retains the compositor's depth effect.
+	func _make_small()->void:
+		small_on=false
+		super()
+
+	func _draw_small()->void:
+		if not small_on and _worn==null and _kept.is_empty() and not small_drawn.has(true):return
+		super()
 
 var _air:Air
 ## The plain skin of the distant view. A big city has it in several pieces.
@@ -48,8 +62,18 @@ func _ready()->void:
 	for item:Node in get_parent().find_children("*","MeshInstance3D",true,false):
 		var paint:=(item as MeshInstance3D).mesh.surface_get_material(0) as ShaderMaterial
 		if paint!=null and paint.shader!=null and paint.shader.resource_path.ends_with("/cloudominium/cloud.gdshader"):_skins.append(item)
+	_keep_far()
 	visibility_changed.connect(_seen)
 	_seen()
+
+## The city is a landmark like the mountains. far_landscape.gd ends every other object at the draw distance, which is
+## 600 m on Very Low, and the town lies 1.7 km away. Its group is the exception; what was capped on the way in is undone.
+func _keep_far()->void:
+	var city:=get_parent()
+	city.add_to_group(preload("res://world/terrain/far_landscape.gd").LANDSCAPE_GROUP)
+	for part:Node in city.find_children("*","GeometryInstance3D",true,false):
+		if part.has_meta("far_cap_own_end"):(part as GeometryInstance3D).visibility_range_end=float(part.get_meta("far_cap_own_end"))
+
 
 func _exit_tree()->void:
 	if _air!=null:_air.drop()
@@ -85,13 +109,17 @@ func _draw(delta:float)->bool:
 			_pause=30.
 			return false
 		_dress(_air.fields[0])
+	# Very Low and Low switch the clouds of the sky off. Then the plain skin has to stand here.
 	if sky.process_mode==Node.PROCESS_MODE_DISABLED:
 		_air.hide()
-		return true
+		return false
 	var camera:=VIEW.camera(self)
 	if camera==null or not camera.is_inside_tree():return true
-	var steps:=clampf(camera.global_position.distance_to(global_transform*_box.get_center())/FINE,1.,LONGEST)
-	(_air.fields[0].material_override as ShaderMaterial).set_shader_parameter(&"layer_step",snappedf(steps,.05))
+	var distance:=camera.global_position.distance_to(global_transform*_box.get_center())
+	var step:=snappedf(clampf(distance/FINE,1.,LONGEST),.05)
+	_air.small_on=distance<(LEAVE if _air.small_on else ENTER) and not camera.get_viewport().use_xr
+	_air._give(_air.fields[0].material_override,&"layer_step",step)
+	if not _air.small_mats.is_empty():_air._give(_air.small_mats[0],&"layer_step",step)
 	return _air.sync(camera)
 
 func _dress(drawn:MeshInstance3D)->void:

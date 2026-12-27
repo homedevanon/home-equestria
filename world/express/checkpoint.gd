@@ -26,6 +26,7 @@ static func save(line:Node,doc:Dictionary) -> void:
 	data.rooms=[]
 	for train:TRAIN in line.trains:data.rooms.append(train.cabin_flags.duplicate(true))
 	doc.express=data
+	line.party.save_standing(doc)
 	var feet:Vector3=line.rider.feet()
 	var seat:Node3D=line.rider.current_seat()
 	for train:TRAIN in line.trains:

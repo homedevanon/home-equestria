@@ -98,12 +98,36 @@ static func fade_begin() -> float:
 
 # The mesh flare is gone at 100 m and the clustered light fades even sooner.
 # Keep a margin beyond both ends for fast flight between profile samples.
-static func refresh_posts(tree:SceneTree, eye:Vector3, level:float) -> void:
+static func refresh_posts(tree:SceneTree, eye:Vector3, level:float, desktop_budget := false) -> void:
+	var night := desktop_budget and level > 0.75
 	for light: OmniLight3D in tree.get_nodes_in_group(OUTDOORS):
 		if not light.is_inside_tree():continue
 		var r:=maxf(POST_DISTANCE,light.distance_fade_begin+light.distance_fade_length+50.)
-		var visible_now:=level>.001 and (not eye.is_finite() or eye.distance_squared_to(light.global_position)<r*r)
+		var distance_sq := eye.distance_squared_to(light.global_position) if eye.is_finite() else 0.0
+		var visible_now:=level>.001 and distance_sq<r*r
 		if light.visible!=visible_now:light.visible=visible_now
+		_post_shadow(light, distance_sq if night else 0.0)
+
+## The post and lantern share one mesh. Retain their near shadow, the pool
+## of light and the glow. Restore before the next 12 m camera step can take
+## the player into the first cascade. Only undo our own change.
+const POST_SHADOW := &"distant_post_shadow"
+static func _post_shadow(light: OmniLight3D, distance_sq: float) -> void:
+	if light.has_meta(POST_SHADOW):
+		if distance_sq >= 34.0 * 34.0: return
+		var saved := light.get_meta(POST_SHADOW) as WeakRef
+		light.remove_meta(POST_SHADOW)
+		if saved == null: return
+		var prior := saved.get_ref() as MeshInstance3D
+		if prior != null and prior.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			prior.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	elif distance_sq > 42.0 * 42.0:
+		var model := light.get_node_or_null(^"../../model-clean")
+		if model == null or model.get_child_count() != 1: return
+		var post := model.get_child(0) as MeshInstance3D
+		if post == null or post.mesh == null or post.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON: return
+		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		light.set_meta(POST_SHADOW, weakref(post))
 
 static func apply(light: OmniLight3D, level: float) -> void:
 	light.light_energy = float(light.get_meta("night_energy", 3.0)) * level

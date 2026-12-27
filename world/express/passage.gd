@@ -28,21 +28,48 @@ func _available() -> bool:
 	return is_instance_valid(rider.body) and not line.cut and not line.halted \
 		and not game.player_sleeping and rider.body.get("controls_locked")!=true
 
-func board_prompt(upper:bool) -> String:
+func _beside(upper:bool,board:Node3D)->bool:
+	if not is_instance_valid(board) or not board.is_inside_tree() or board.is_queued_for_deletion():return false
+	if board==line.halt or board.host!=line or board.high!=upper or not line.stops.panels.has(board):return false
+	if not is_instance_valid(board.target) or not rider.feet().is_finite():return false
+	return board.target.global_position.distance_squared_to(rider.feet())<=4.*4.
+
+
+func _platform_clear(upper:bool,board:Node3D)->bool:
+	if not _beside(upper,board) or rider.train>=0 or rider.current_seat():return false
+	if SUPPORT.airborne(rider.body) or SUPPORT.owner_of(rider.body)!=null:return false
+	# Both trains share a clock. A requested stop always gets served.
+	if sheet.standing!=0 or sheet.called(true) or sheet.called(false):return false
+	return not sheet.blocked and not sheet.brake and not line.halted and not game.player_sleeping
+
+
+func can_skip(upper:bool,board:Node3D)->bool:
+	return _available() and sheet.seconds>=WAY.RUN-CLOCK.SUMMON and sheet.seconds<WAY.RUN \
+		and _platform_clear(upper,board)
+
+
+func board_prompt(upper:bool,board:Node3D=null) -> String:
 	if not _available():return ""
 	if sheet.open():return "Board for "+KIT.station(not upper)
 	if sheet.seconds<.0:return "Hold the doors"
-	if sheet.seconds<WAY.RUN-CLOCK.SUMMON:return "Call the next train · 1:00"
-	return "Train arriving · "+preload("res://world/express/departures.gd").clock_text(ceili(WAY.RUN-sheet.seconds))
+	if sheet.seconds<WAY.RUN-CLOCK.SUMMON:
+		if board!=null and not _platform_clear(upper,board):return ""
+		return "Call the next train · 1:00"
+	var eta:=preload("res://world/express/departures.gd").clock_text(ceili(WAY.RUN-sheet.seconds))
+	return ("Skip wait · " if can_skip(upper,board) else "Train arriving · ")+eta
 
 func _docked(upper:bool) -> int:
 	return int(sheet.swapped!=upper)
 
-func book(upper:bool) -> bool:
-	if not _available():return false
+func book(upper:bool,board:Node3D=null) -> bool:
+	if not _available() or (board!=null and not _beside(upper,board)):return false
 	var id:=_docked(upper)
 	if sheet.seconds>=.0:
-		if rider.train>=0:return false
+		if rider.train>=0 or sheet.standing!=0 or sheet.called(true) or sheet.called(false):return false
+		if board!=null and not _platform_clear(upper,board):return false
+		if can_skip(upper,board):
+			_wait_at_station(upper,board)
+			return true
 		if sheet.summon():
 			line.refresh(rider.feet(),true,.0)
 			line.effect(1-id,"call")
@@ -57,6 +84,37 @@ func book(upper:bool) -> bool:
 		line.ring(id)
 		return true
 	return board(id,2)
+
+# Use the train's real arrival and manifest transition under cover. The
+# visitor stays on the platform and never inherits a seat or passenger pin.
+func _wait_at_station(upper:bool,board:Node3D)->void:
+	var circuit:=sheet.circuit
+	var before:=sheet.seconds
+	line.cut=true
+	locked_before=rider.body.controls_locked
+	rider.body.controls_locked=true
+	line.effect(1-_docked(upper),"skip",board.target)
+	curtain=COVER.new()
+	add_child(curtain)
+	curtain.setup(game)
+	await curtain._fade(1.,.29)
+	if not _alive() or not curtain.same_world():
+		_finish()
+		return
+	if sheet.circuit==circuit and sheet.seconds==before and _platform_clear(upper,board):
+		var id:=1-_docked(upper)
+		sheet.arrive()
+		line.refresh(rider.feet(),true,.0)
+		line.party.step_over()
+		line.visits.tick(.0,true)
+		_elapsed_time(WAY.RUN-before)
+		line.effect(id,"arrive")
+		if not await SHUTDOWN.physics_frame(self):
+			_finish()
+			return
+	if _alive() and curtain.same_world():await curtain.open_eyes(.426)
+	_finish()
+
 
 func board(id:int,coach:int) -> bool:
 	var train:Node3D=line.trains[id]

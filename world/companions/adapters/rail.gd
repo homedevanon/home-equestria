@@ -63,8 +63,13 @@ func matches(pony: Node3D, ticket: Dictionary) -> bool:
 ## A pronoun in a spoken question can refer to a single departure
 ## just named by the player. Never infer a destination from vague talk
 ## about objects aboard the train or two competing routes.
-static var _proposal:=RegEx.create_from_string(r"^(?:(?:how|what) about |(?:please )?(?:(?:can|could|should|shall|would|will) (?:we|you) |let's |do you want to )?(?:take|taking|catch|catching|board|boarding|ride|riding) )(?:the |a |this |that )?(?:next |current )?(?:train|express)(?: (up|down))?(?: (?:to|for) (canterlot|cantertown|ponyville|horseville|the capital|the valley))?(?: with me| together)?$")
-static var _reference:=RegEx.create_from_string(r"^(?:(?:(?:could|can|may|would|should|shall|will) we|(?:do you want|want|would you like) to) (?:take|catch|board|ride)|(?:how|what) about (?:taking|catching|boarding|riding)) (?:it|(?:this|that) one)(?: (?:together|with me))?$")
+const BOARD:=r"(?:take|catch|board|ride|(?:get|come|hop|step) on)"
+const BOARDING:=r"(?:taking|catching|boarding|riding|(?:getting|coming|hopping|stepping) on)"
+static var _proposal:=RegEx.create_from_string(
+	r"^(?:(?:how|what) about (?:"+BOARDING+r" )?|(?:please )?(?:(?:can|could|should|shall|would|will) (?:we|you) (?:please )?|let's |do you want to )?(?:"+BOARD+"|"+BOARDING+r") )"+
+	r"(?:the |a |this |that )?(?:next |current )?(?:train|express)(?: (up|down))?(?: (?:to|for) (canterlot|cantertown|ponyville|horseville|the capital|the valley))?(?: with me| together)?(?:,? please)?$")
+static var _reference:=RegEx.create_from_string(
+	r"^(?:(?:(?:could|can|may|would|should|shall|will) we|(?:do you want|want|would you like) to) "+BOARD+r"|(?:how|what) about "+BOARDING+r") (?:it|(?:this|that) one)(?: (?:together|with me))?$")
 
 
 static func discussing(words:String,ticket:Dictionary)->bool:
@@ -125,6 +130,8 @@ func choices(id: String, pony: Node3D) -> Dictionary:
 
 func choose(id: String, verb: String) -> bool:
 	if verb=="skip_trip":
+		# Skipping this departure leaves the underlying walk intact.
+		if service.paired(id):service.members[id].skipped_train=departure(service.actor(id))
 		cancel_trip(id)
 		service.hint.emit(id,"I'll stay here.")
 		return true
@@ -136,8 +143,18 @@ func going(id: String) -> bool:
 	var member: Dictionary = service.members.get(id,{})
 	return service.paired(id) and requests.has(id) and requests[id].uid==member.get("uid")
 
+## Following the player through a door can continue onto the train. A
+## pending answer, a refusal, or a ticket for a different leg takes priority.
+func following(id: String, on_deck:=false) -> bool:
+	var member: Dictionary = service.members.get(id,{})
+	if member.has("skipped_train") and matches(service.actor(id),member.skipped_train):return false
+	# Picking up a companion temporarily pauses the existing follow.
+	return (member.get("phase")=="active" or (on_deck and service.paired(id))) and member.get("mode")=="follow" \
+		and not requests.has(id) and not service.offers.has(id) and "journey" not in service.declined(id)
+
 func accept(id: String, key: int, ticket: Dictionary) -> bool:
 	if not service.paired(id) or not matches(service.actor(id),ticket): return false
+	service.members[id].erase("skipped_train")
 	requests[id] = ticket.duplicate()
 	requests[id].uid=service.members[id].uid
 	requests[id].key=key
@@ -160,13 +177,13 @@ func wanted(line: Node, train: Node3D) -> Array:
 func before_board(id: String) -> void:
 	# Pause ground actions only after a place is guaranteed. The moving
 	# support and membership survive independently of page-turn control.
-	if not going(id): return
+	if not service.paired(id): return
 	# Only an explicit arrival wait may span the handover. Clear the old
 	# navigator, controls, speech tickets, grants and claims as usual. Keep
 	# the callback-free wait only for this body and this exact journey.
 	var waiting: RefCounted = service.runs.get(id)
 	var rev: int = service.revision(id)
-	if waiting!=null and waiting.matches() and waiting.op.get("tool")=="wait_for" and waiting.op.has("journey") and waiting.op.journey==service.members[id].uid:
+	if going(id) and waiting!=null and waiting.matches() and waiting.op.get("tool")=="wait_for" and waiting.op.has("journey") and waiting.op.journey==service.members[id].uid:
 		service.runs.erase(id)
 	else: waiting=null
 	service.invalidate(id,"boarding",false,"reading")
@@ -175,9 +192,6 @@ func before_board(id: String) -> void:
 			waiting.revision=rev+1
 			service.runs[id]=waiting
 		else: waiting.stop()
-	if not going(id): return
-	service.members[id].mode = "journey"
-	service.members[id].phase = "paused"
 
 func aboard(id: String) -> void:
 	requests.erase(id)

@@ -45,7 +45,7 @@ func setup(owner: Node) -> void:
 	_setting=Node3D.new()
 	_setting.name="Places"
 	_tea.add_child(_setting)
-	_piece("Pennants",Vector3(-6.,.904,1.58),PI*.5,_setting)
+	_piece("Pennants",Vector3(-5.05,.904,1.58),PI*.5,_setting)
 	_piece("Mat",TOP,0.,_setting)
 	_piece("Pot",TOP+Vector3(-.139,.011,-.139),.32,_setting)
 	_piece("Sugar",TOP+Vector3(.031,.011,-.213),0.,_setting)

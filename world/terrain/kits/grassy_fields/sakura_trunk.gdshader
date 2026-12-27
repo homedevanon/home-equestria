@@ -47,15 +47,18 @@ vec3 unpack_unreal_normal(vec3 encoded) {
 	return normalize(n);
 }
 
+#include "res://world/look/look_switch.gdshaderinc"
+
 void fragment() {
 	vec2 bark_uv = source_uv2 * uv_scale_base;
-	vec3 bark = texture(bark_color, bark_uv).rgb;
+	// Show look (v0.5.1): broad patches of colour only, no bark grain, hardly any relief.
+	vec3 bark = mix(texture(bark_color, bark_uv, 2.0 * show_look).rgb, textureLod(bark_color, bark_uv, 6.0).rgb, 0.78 * show_look);
 	float rough = texture(bark_orm, bark_uv).g;
 	vec3 detail_n = unpack_unreal_normal(texture(bark_normal, bark_uv).xyz);
 	float moss_variation_value = texture(moss_variation, bark_uv).r;
 	// BlendMaterialAttributes selects source TEXCOORD_2 and TEXCOORD_1 with
 	// vertex red. Godot exposes them as CUSTOM0.xy and UV2 respectively.
-	vec3 second_bark = texture(bark_color, UV2 * uv_scale_base).rgb;
+	vec3 second_bark = mix(texture(bark_color, UV2 * uv_scale_base, 2.0 * show_look).rgb, textureLod(bark_color, UV2 * uv_scale_base, 6.0).rgb, 0.78 * show_look);
 	float second_rough = texture(bark_orm, UV2 * uv_scale_base).g;
 	vec3 second_detail_n = unpack_unreal_normal(texture(bark_normal, UV2 * uv_scale_base).xyz);
 	float second_moss_variation = texture(moss_variation, UV2 * uv_scale_base).r;
@@ -77,7 +80,10 @@ void fragment() {
 	contact = mix(1.0, contact, foot_fade);
 	ALBEDO = mix(season_ground_turn(ground_color.rgb, world_position), local_color, contact);
 	NORMAL_MAP = normalize(mix(vec3(0.0, 0.0, 1.0), combined_n, contact)) * 0.5 + 0.5;
+	NORMAL_MAP_DEPTH = mix(1.0, 0.35, show_look);
 	ROUGHNESS = mix(1.0, rough, contact);
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
 }
+
+#include "res://world/look/show_light.gdshaderinc"

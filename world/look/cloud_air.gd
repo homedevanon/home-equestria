@@ -3,8 +3,7 @@ extends RefCounted
 ## clouds over the land in a second pass. In the heart of a cloud the two were a shade apart and a
 ## few percent of the land came through, so a mountain's outline stood in the white. In there the
 ## fog closes in on the land, and the surface haze stops tinting the sky (sky_controller.gd
-## _write_cloud_air). This is only how deep in a cloud the eye is. The mod's own source stays as
-## its author wrote it: its cloud is read through its own function when it runs.
+## _write_cloud_air). Ask the active mod for the same density and night clearing as the sky.
 const MOD := ^"/root/Mods/better_clouds"
 const EVERY := 0.1            # seconds between reads
 const EASE := 1.4             # of the whole change, a second
@@ -36,11 +35,19 @@ func advance(sky: Node, eye: Vector3, delta: float) -> bool:
 
 ## The cloud's density at a point, as the sky's shader has it: 0 in clear air, up to about 1.6.
 func density(sky: Node, at: Vector3) -> float:
+	overlaid = false
 	var material: ShaderMaterial = sky.get("_sky_material")
 	if at.y < LOWEST or material == null or material.get_shader_parameter(&"volume_clouds") != true: return 0.0
 	var mod := sky.get_node_or_null(MOD)
-	overlaid = mod != null and mod.has_method(&"_body_at") and mod.has_method(&"_cloud_facts") and material.get_shader_parameter(&"cloud_detail") != null
-	if overlaid:
+	if mod == null or material.get_shader_parameter(&"cloud_detail") == null:
+		return _stock(sky, material, at)
+	if mod.has_method(&"cloud_air_density"):
+		overlaid = true
+		return float(mod.call(&"cloud_air_density", sky, material, at))
+	# Older external versions expose only the individual sampling helpers.
+	if mod.has_method(&"_body_at") and mod.has_method(&"_cloud_facts") \
+			and mod.has_method(&"_noise_ready") and mod.has_method(&"_even_noise"):
+		overlaid = true
 		if not mod.call(&"_noise_ready", mod.call(&"_even_noise", material.get_shader_parameter(&"cloud_noise"))): return 0.0
 		var facts: Dictionary = mod.call(&"_cloud_facts", sky, material)
 		return float(mod.call(&"_body_at", at, facts.c, facts.seed, facts.off, facts.shape, facts.thick))

@@ -6,6 +6,7 @@ const LIBRARY := preload("res://world/books/book_library.gd")
 const COVER := preload("res://world/books/jacket_art.gd")
 const INK := preload("res://world/books/binding.gdshader")
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
+const TRY := preload("res://world/perf/try_switch.gd")
 const SHELF_SIZE := Vector2i(192,320)
 const HAND_SIZE := Vector2i(768,864)
 const SET_SIZE := 16
@@ -15,16 +16,29 @@ const PRINT_RUN := 12
 static var _queue: Array[Dictionary] = []
 static var _running := false
 static var _pool := {}
-static var _packs := {}
+static var _packs := {}   # only a binding or a MultiMesh should keep a sheet alive
 static var _next := {}
 static var _painted := 0
 static var _reading := 0   # prints on their way back from the card
 
-static func _paper(size: Vector2i, color: Color) -> Image:
+## The binding shader reads RGB only. Keep hand jackets uncompressed. On shelves use the
+## same codec in the editor and exports, and keep each layer in its sheet's initial format.
+static func _ink(image: Image, packed: bool, opaque := false) -> Image:
+	if packed and not opaque:
+		# The native codec needs alpha 255 everywhere. Even 254 (opaque to detect_alpha)
+		# would make one BC3 layer incompatible with its BC1 sheet.
+		image.convert(Image.FORMAT_RGB8)
+		image.convert(Image.FORMAT_RGBA8)
+	image.generate_mipmaps()
+	if packed:
+		var compressed: Image = ClassDB.class_call_static("PonyTextureCodec","compress",image)
+		if compressed != null and compressed.get_format() == Image.FORMAT_DXT1: return compressed
+	return image
+
+static func _paper(size: Vector2i, color: Color, packed: bool) -> Image:
 	var img := Image.create(size.x,size.y,false,Image.FORMAT_RGBA8)
-	img.fill(color)
-	img.generate_mipmaps()
-	return img
+	img.fill(Color(color,1.0))
+	return _ink(img,packed,true)
 
 static func _sheet(size: Vector2i, layers: int) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
@@ -32,7 +46,9 @@ static func _sheet(size: Vector2i, layers: int) -> ShaderMaterial:
 	if DisplayServer.get_name() != "headless":
 		var pages: Array[Image] = []
 		pages.resize(layers)
-		pages.fill(_paper(size,Color("573350")))
+		var packed := layers > 1 and not OS.has_feature("android") and not TRY.off("shelf_bc") \
+			and RenderingServer.has_os_feature("s3tc") and ClassDB.class_exists("PonyTextureCodec")
+		pages.fill(_paper(size,Color("573350"),packed))
 		var atlas := Texture2DArray.new()
 		var error := atlas.create_from_images(pages)
 		assert(error == OK)
@@ -53,13 +69,14 @@ static func binding(which: Variant, shelf: bool, tree: SceneTree, upright := fal
 	if shelf:
 		var count := SPINES_PER_SET if strip else SET_SIZE
 		index = _next.get(strip,count)
-		if index >= count:
-			_packs[strip] = _sheet(size,count)
-			_packs[strip].set_shader_parameter("spine_only",strip)
+		if index < count: batch = _packs[strip].get_ref() as ShaderMaterial
+		if batch == null:
+			batch = _sheet(size,count)
+			batch.set_shader_parameter("spine_only",strip)
+			_packs[strip] = weakref(batch)
 			index = 0
 			for old: String in _pool.keys():
 				if _pool[old].get_ref() == null: _pool.erase(old)
-		batch = _packs[strip]
 		_next[strip] = index + 1
 	else:
 		batch = _sheet(size,1)
@@ -74,7 +91,7 @@ static func binding(which: Variant, shelf: bool, tree: SceneTree, upright := fal
 	var sheets: Texture2DArray = batch.get_shader_parameter("sheets")
 	material.set_shader_parameter("sheets",sheets)
 	var color := LIBRARY.cover_color(id)
-	sheets.update_layer(_paper(size,color),index)
+	sheets.update_layer(_paper(size,color,sheets.get_format() == Image.FORMAT_DXT1),index)
 	var job := {"target":weakref(material), "id":id, "meta":meta, "color":color,
 		"pitch":size, "index":index, "shelf":shelf, "strip":strip}
 	if shelf: _queue.append(job)
@@ -165,8 +182,7 @@ static func _bind(vp: SubViewport, jobs: Array[Dictionary], pitch: Vector2i) -> 
 		var material := piece.target.get_ref() as ShaderMaterial
 		if material == null: continue
 		var layer := image if jobs.size() == 1 else image.get_region(Rect2i(Vector2i(index * pitch.x,0),pitch))
-		layer.generate_mipmaps()
 		var sheets: Texture2DArray = material.get_shader_parameter("sheets")
-		sheets.update_layer(layer,piece.index)
+		sheets.update_layer(_ink(layer,sheets.get_format() == Image.FORMAT_DXT1),piece.index)
 		material.set_meta("printed",true)
 		_painted += 1

@@ -43,6 +43,8 @@ void vertex() {
 	float eye = distance(CAMERA_POSITION_WORLD, vec3(lip.x, lip.y - d, lip.z));
 	float pixel = 2.0 * eye / max(abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y, 1.0);
 	float thin = ends > 0.0 ? 1.0 - smoothstep(ends * 0.45, ends, UV.y) : 1.0;
+	// From the town a fall is a rainbow and not a grey thread: it stays wide enough for its colours, up to three times its width.
+	wide = max(wide, min(pixel * 12.0, wide * 3.0) * smoothstep(500.0, 1100.0, eye));
 	wide = max(wide, pixel * 2.5) * thin;
 	float deep = wide * mix(0.12, 0.34, open);
 	float leap = form.z * (1.0 - exp(-d / max(form.z * 1.6, 1.0))) - back * 1.4;

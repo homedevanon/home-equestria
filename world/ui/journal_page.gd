@@ -46,6 +46,7 @@ var panel: Node
 var worlds: Array[String] = []
 var world_index := 0
 var _world: Dictionary = {}
+var _playing_world := ""
 var _chosen: Array[String] = []
 var _day := -1
 var _moments := true
@@ -318,6 +319,7 @@ func relayout(page_size: Vector2) -> void:
 
 ## Opens on `world` when it has a journal (the game being played), else the newest world.
 func open(world := "") -> void:
+	_playing_world = world
 	worlds = CONTEXT.world_ids(worlds_root)
 	var at := worlds.find(world)
 	world_index = at if at >= 0 else clampi(world_index, 0, maxi(0, worlds.size() - 1))
@@ -349,7 +351,7 @@ func _apply_search() -> void:
 
 # ------------------------------------------------------------------ choosing
 func _load_world() -> void:
-	_world = DATA.read_world(worlds_root, worlds[world_index]) if not worlds.is_empty() else {}
+	_world = DATA.read_world(worlds_root, worlds[world_index], worlds[world_index] == _playing_world) if not worlds.is_empty() else {}
 	_chosen.clear(); _day = -1; _picked.clear(); _limit = SCENES_SHOWN; _all_chips = false
 	_query = ""; _unfolded.clear()
 	if _search != null: _search.text = ""; _search_wait.stop()
@@ -448,7 +450,7 @@ func _show() -> void:
 	_show_world()
 	_show_chips()
 	var days: Array = _world.get("days", [])
-	_day_label.text = "All days" if _day < 0 else "Day %d" % DATA.day_number(_day)
+	_day_label.text = "All days" if _day < 0 else "Day %d" % DATA.day_number(_day, int(_world.get("first_day", -1)))
 	_day_back.disabled = days.is_empty() or _day == days[0]
 	_day_on.disabled = _day < 0
 	_moments_chip.set_pressed_no_signal(_moments)
@@ -593,7 +595,7 @@ func _scene_card(scene: Dictionary) -> void:
 	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 10); rows.add_child(top)
 	var about := VBoxContainer.new(); about.add_theme_constant_override("separation", 0)
 	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL; top.add_child(about)
-	about.add_child(_clipped(STYLE.label(DATA.scene_line(scene), "Subheading", FONT - 1)))
+	about.add_child(_clipped(STYLE.label(DATA.scene_line(scene, int(_world.get("first_day", -1))), "Subheading", FONT - 1)))
 	var cast := (scene.cast as Array).map(func(id: String) -> String: return DATA.name_of(id))
 	about.add_child(_clipped(STYLE.label(", ".join(cast) if not cast.is_empty() else "Around town", "Faint", FONT - 6)))
 	var lines: Array[Control] = []
@@ -768,7 +770,7 @@ func _reset_options() -> void:
 
 func _spec(preview: bool) -> Dictionary:
 	return {"entries": _studio_entries, "scenes": _studio_scenes, "world": _world_title(), "tint": _tint(),
-		"player": str(_world.player), "options": options.duplicate(), "preview": preview}
+		"player": str(_world.player), "first_day": int(_world.get("first_day", -1)), "options": options.duplicate(), "preview": preview}
 
 
 ## Draws the first page again; changes made while it draws are drawn once it is done.
@@ -797,7 +799,7 @@ func _save_picture() -> void:
 	_save_button.disabled = true; _studio_status.text = "Drawing the picture…"; _studio_status.tooltip_text = ""; _refresh_panel()
 	var spec := _spec(false)
 	var first: Dictionary = _studio_entries[0]
-	var when := "Day %d %s" % [DATA.day_number(int(first.day)), DATA.clock(int(first.minute)).replace(":", "h")]
+	var when := "Day %d %s" % [DATA.day_number(int(first.day), int(spec.first_day)), DATA.clock(int(first.minute)).replace(":", "h")]
 	var picture := PICTURE.new(); add_child(picture)
 	var images: Array[Image] = await picture.render(spec)
 	picture.queue_free()

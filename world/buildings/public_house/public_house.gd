@@ -11,6 +11,7 @@ const DARTS := preload("res://world/buildings/public_house/darts.gd")
 const TAP := preload("res://world/buildings/public_house/draught.gd")
 const STAGE := preload("res://world/buildings/public_house/stage.gd")
 const WAYS := preload("res://world/buildings/public_house/pub_ways.gd")
+const ART := preload("res://world/buildings/show_rooms/room_art.gd")
 const GAMES := preload("res://world/buildings/public_house/table_games.gd")
 var business_open := true
 var chairs: Array[Node3D] = []
@@ -130,6 +131,38 @@ func _ready() -> void:
 	timer.timeout.connect(_refresh)
 	timer.start()
 	_refresh()
+	for part: String in ["CommonRoom/Fittings", "CommonRoom/Hall", "CommonRoom/SmallGoods", "Fittings", "Hall", "SmallGoods", "Shell", "Trimming", "FrontDoor/OriginalDoorArtwork"]:
+		var view := art.get_node_or_null(part) as MeshInstance3D
+		if view != null: ART.repaint(view)
+	_end_porch_at_wall()
+	if ResourceLoader.exists(ART.DIR + "public_house.res"):
+		ART.piece(self, "public_house", Vector3.ZERO, 0., 36., "PubDressing")
+		ART.block(self, Vector3(-1.85, .46, -6.3), Vector3(.74, .92, .74), 0., "CiderCask")
+		ART.block(self, Vector3(-.92, .25, -6.34), Vector3(.72, .5, .56), 0., "LogBasket")
+
+
+## The two boards of the porch gable ran back through the wall and hung as brown wedges under the room's ceiling.
+## They end behind the front wall now; outside nothing changes.
+func _end_porch_at_wall() -> void:
+	var view := art.get_node_or_null("Street") as MeshInstance3D
+	if view == null or not view.mesh is ArrayMesh or view.mesh.has_meta("porch_ends"): return
+	var street := view.mesh as ArrayMesh
+	street.set_meta("porch_ends", true)
+	for s: int in street.get_surface_count():
+		var points: PackedVector3Array = street.surface_get_arrays(s)[Mesh.ARRAY_VERTEX]
+		var data := {}
+		for i: int in points.size():
+			var p := points[i]
+			if p.z < .5 or p.z > 6.9 or absf(p.x) > 4.2 or p.y < 4.1: continue
+			p.z = 6.92
+			if not street.surface_get_format(s) & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES:
+				street.surface_update_vertex_region(s, i * 12, PackedVector3Array([p]).to_byte_array())
+				continue
+			if data.is_empty(): data = RenderingServer.mesh_get_surface(street.get_rid(), s)
+			var box: AABB = data.aabb
+			var bytes: PackedByteArray = (data.vertex_data as PackedByteArray).slice(i * 8, i * 8 + 8)
+			bytes.encode_u16(4, clampi(roundi((p.z - box.position.z) / box.size.z * 65535.), 0, 65535))
+			street.surface_update_vertex_region(s, i * 8, bytes)
 
 
 func piece(key: String, point: Vector3, owner: Node3D = null) -> MeshInstance3D:

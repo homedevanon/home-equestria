@@ -9,15 +9,7 @@ static func attach(game: Node3D, town: Node) -> void:
 	# walked straight through. Make every triangle-mesh collider in the town two-sided.
 	for holder:CollisionShape3D in town.find_children("*","CollisionShape3D",true,false):
 		if holder.shape is ConcavePolygonShape3D:(holder.shape as ConcavePolygonShape3D).backface_collision=true
-	# Props that stood on ground the building pads raised come up with it (tools/terrain/
-	# pad_lifts.gd writes the list; the kit dressing applies its own rows).
-	var lifts_path := "res://world/towns/horseville/pad_lifts.json"
-	if FileAccess.file_exists(lifts_path):
-		var lifts: Variant = JSON.parse_string(FileAccess.get_file_as_string(lifts_path))
-		if lifts is Dictionary:
-			for path: String in (lifts as Dictionary).get("nodes", {}):
-				var prop := town.get_node_or_null(path) as Node3D
-				if prop != null: prop.global_position.y += float(lifts.nodes[path])
+	preload("res://world/props/horseville_kit/kit_lifts.gd").fit_nodes(town)
 	# Ramps, stoops and foundations in cartoon flagstone instead of flat grey (stone_dressing.gd).
 	preload("res://world/buildings/stone_dressing.gd").apply(town)
 	# Trixie's wagon is her home: its own house space, bed and doorway.

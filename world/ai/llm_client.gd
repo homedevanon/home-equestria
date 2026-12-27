@@ -56,6 +56,11 @@ const HISTORY_STEP := 8
 ## generated tokens are billed); a local server keeps 1024, as its context may be small.
 const SPEECH_REASONING_ROOM := 3072
 const LOCAL_REASONING_ROOM := 1024
+## max_tokens 0 or less is Unlimited (the default since 2026-12-27): the request carries no output
+## limit. The Anthropic Messages API requires the field, so it gets this ceiling.
+const UNLIMITED_CEILING := 8192 # The most every Claude model still served accepts.
+## Stands in for the OUTPUT BUDGET sentence when there is no number to give.
+const UNLIMITED_NOTE := "Keep to a normal spoken length. Finish every sentence and tag."
 ## One chat completion at a time against an OpenAI-compatible endpoint or the Anthropic
 ## Messages API. `complete(system, messages, on_done)`; `on_done(text: String, error: String)`.
 
@@ -69,7 +74,7 @@ signal idle
 @export var api_key := ""
 @export var model := "sonnet"
 @export var temperature := 0.8
-@export var max_tokens := 220
+@export var max_tokens := 0
 @export var timeout := 90.0
 @export var debug := false
 
@@ -193,7 +198,8 @@ func warm_up() -> void:
 	print("[llm] warming up the local model %s" % model)
 	purpose = "warm_up"
 	complete_limited("Reply with one word.", [{"role": "user", "content": "Hi"}], func(_reply: String, error: String) -> void:
-		print("[llm] local model %s" % ("ready" if error.is_empty() else "warm-up: " + error)), {"max_attempts": 1})
+		print("[llm] local model %s" % ("ready" if error.is_empty() else "warm-up: " + error)),
+		{"max_attempts": 1, "output_tokens": 220, "reasoning_room": LOCAL_REASONING_ROOM})
 
 
 ## This request's whole time window: at least the old 120 s, else room for one full Timeout.
@@ -222,6 +228,11 @@ func build_request(system: String, messages: Array, limits: Dictionary = {}) -> 
 	var output_budget := maxi(max_tokens, 2400) if structured else max_tokens
 	# Story ledger notes (story_memory.gd BRAIN_INSTRUCTION) need room beside the speech.
 	output_budget += maxi(0, int(limits.get("extra_output", 0)))
+	# A call's own cap (limits.output_tokens) holds whatever the player's setting is.
+	# Unlimited is for talk. A drawing or another errand that names its purpose keeps the size it was planned with.
+	var errand: bool = limits.has("purpose") and not limits.has("output_tokens")
+	var unlimited := max_tokens <= 0 and not limits.has("output_tokens") and not errand
+	if max_tokens <= 0: output_budget = 220 + int(limits.get("extra_output", 0)) if errand else UNLIMITED_CEILING
 	if limits.has("output_tokens"): output_budget = clampi(int(limits.output_tokens),1,output_budget)
 	# Recovery needs generation headroom, not an invitation to speak for longer.
 	var generation_budget := maxi(output_budget, 4096) if limits.get("output_recovery", false) else output_budget
@@ -229,11 +240,13 @@ func build_request(system: String, messages: Array, limits: Dictionary = {}) -> 
 	elif provider != "anthropic" and not structured and not limits.get("output_recovery", false) and not generation_overrides.has("max_tokens"):
 		generation_budget = output_budget + (LOCAL_REASONING_ROOM if is_local() else SPEECH_REASONING_ROOM)
 	if limits.has("companion_interface"):
-		notes.append("Finish within %d tokens. Past dialogue is context only." % output_budget)
+		notes.append("Keep speech to a normal spoken length. Past dialogue is context only." if unlimited else "Finish within %d tokens. Past dialogue is context only." % output_budget)
 	elif str(limits.get("purpose","")).begins_with("companion_") and limits.has("output_tokens"):
 		notes.append("Only the JSON object, up to %d tokens." % output_budget)
-	else:
+	elif not unlimited and not errand:
 		notes.append("OUTPUT BUDGET: %d tokens max, including tags. Finish every sentence and tag within this limit, keeping your answer shorter so it doesn't get cut off. Drop optional thoughts and unchanged feelings before cutting dialogue." % output_budget)
+	elif not limits.has("purpose"): # a call that names its own purpose is no spoken line (a drawing)
+		notes.append(UNLIMITED_NOTE)
 	if live_mode: live += "\n" + "\n".join(notes)
 	else: system += "\n" + "\n".join(notes)
 	if (structured or limits.has("companion_interface")) and messages.size() > 1:
@@ -290,6 +303,9 @@ func build_request(system: String, messages: Array, limits: Dictionary = {}) -> 
 		# bounded program needs its visible JSON budget as well.
 		if str(limits.get("purpose","")).begins_with("companion_") and limits.has("output_tokens"):
 			body.max_tokens = output_budget + clampi(int(limits.get("reasoning_room",0)),0,1024)
+		elif limits.get("purpose", "") == "story_summary" and limits.has("output_tokens"):
+			# The story writer reserves reasoning room separately from its visible notes.
+			body.max_tokens = output_budget + maxi(0, int(limits.get("reasoning_room", 0)))
 	elif provider == "gemini":
 		# Native generateContent (base URL https://generativelanguage.googleapis.com). Gemini caches a
 		# repeated prefix implicitly: the stable system text and history need no markers.
@@ -312,6 +328,7 @@ func build_request(system: String, messages: Array, limits: Dictionary = {}) -> 
 			config.maxOutputTokens = maxi(output_budget, 16384 if limits.get("output_recovery", false) else 8192)
 		if limits.has("output_tokens") and int(limits.get("reasoning_room", 0)) > 0:
 			config.maxOutputTokens = output_budget + int(limits.reasoning_room)
+		if unlimited: config.erase("maxOutputTokens")
 		for key: String in GEMINI_OPTIONS:
 			if generation_overrides.has(key): config[GEMINI_OPTIONS[key]] = generation_overrides[key]
 		body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents, "generationConfig": config}
@@ -341,6 +358,7 @@ func build_request(system: String, messages: Array, limits: Dictionary = {}) -> 
 		# max_tokens, so a speech-sized cap cut whole conversations off. Callers without it keep theirs.
 		if limits.has("output_tokens") and int(limits.get("reasoning_room", 0)) > 0:
 			body.max_tokens = output_budget + int(limits.reasoning_room)
+		if unlimited: body.erase("max_tokens")
 		# Other OpenAI-compatible servers may reject the unknown field, so it goes to OpenRouter only.
 		if not openrouter_provider.is_empty() and preload("res://world/ai/ai_config.gd").is_openrouter(base_url):
 			body.provider = {"order": [openrouter_provider], "allow_fallbacks": openrouter_fallbacks}
@@ -803,19 +821,19 @@ static func extract_text(parsed: Variant) -> String:
 		var message: Variant = d.choices[0].get("message", {})
 		if message is Dictionary and message.has("content"):
 			var content: Variant = message.content
-			if content is String: return content.strip_edges()
+			if content is String: return without_reasoning(content)
 			if content is Array:
 				var parts: PackedStringArray = []
 				for block: Variant in content:
 					if block is Dictionary and block.get("type", "text") in ["text", "output_text"] and block.get("text") is String:
 						parts.append(str(block.text))
-				return "".join(parts).strip_edges()
+				return without_reasoning("".join(parts))
 	if d.has("content") and d.content is Array:
 		var parts: PackedStringArray = []
 		for block in d.content:
 			if block is Dictionary and block.get("type", "") == "text" and block.get("text") is String:
 				parts.append(str(block.text))
-		return " ".join(parts).strip_edges()
+		return without_reasoning(" ".join(parts))
 	if d.get("candidates") is Array and not d.candidates.is_empty() and d.candidates[0] is Dictionary:
 		var candidate: Variant = d.candidates[0].get("content", {})
 		if not candidate is Dictionary or not candidate.get("parts") is Array: return ""
@@ -823,8 +841,23 @@ static func extract_text(parsed: Variant) -> String:
 		for part: Variant in candidate.parts:
 			# Thought summaries are private reasoning, not her reply.
 			if part is Dictionary and part.get("text") is String and part.get("thought", false) != true: parts.append(str(part.text))
-		return "".join(parts).strip_edges()
+		return without_reasoning("".join(parts))
 	return ""
+
+
+## Some OpenRouter providers write the model's reasoning into the answer: <think>...</think> before
+## the reply. A block that never closes has no reply after it, so nothing of it is left to speak.
+static func without_reasoning(text: String) -> String:
+	text = text.strip_edges()
+	if text.to_lower() in ["<think", "<thinking", "<reasoning", "<thought"]: return ""
+	for tag: String in ["think", "thinking", "reasoning", "thought"]:
+		if text.findn(tag + ">") < 0: continue
+		text = RegEx.create_from_string("(?is)<" + tag + "\\s*>.*?</" + tag + "\\s*>").sub(text, "", true)
+		var closer := text.findn("</" + tag + ">") # The opening tag is sometimes sent apart.
+		if closer >= 0: text = text.substr(closer + tag.length() + 3)
+		var open := text.findn("<" + tag + ">")
+		if open >= 0 and text.left(open).strip_edges().is_empty(): text = ""
+	return text.strip_edges()
 
 
 func _capture(event: String, details: Dictionary) -> void:

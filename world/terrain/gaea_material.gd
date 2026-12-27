@@ -203,6 +203,21 @@ static func _flat_layer_edits(source: String, assets: Object, flat: Texture2D) -
 	const TURF_NORMAL := "textureGrad(_texture_array_normal, vec3(g_coord,0.), base_ddx.xz*g_scale, base_ddy.xz*g_scale)"
 	return source.replace(UV, FETCH).replace(ID, FETCH).replace(TURF_NORMAL, FETCH)
 
+## The show look (v0.5.1): painted streets, lawns and drawn edges, show_ground.gdshaderinc. false = the ground of v0.5.0.
+const SHOW_GROUND := true
+const SHOW_BEFORE := "\t// Seasons: green ground turns toward the season's colour (value kept)."
+static func _show_edits(source: String) -> String:
+	if not SHOW_GROUND or "--show-ground-off" in preload("res://world/dev_tools.gd").user_args(): return source
+	if source.count(SHOW_BEFORE) != 1:
+		push_warning("[terrain] painted ground not applied: the ground shader changed")
+		return source
+	source = source.replace("\nvoid fragment() {", "\n#include \"res://world/terrain/show_ground.gdshaderinc\"\nvoid fragment() {")
+	source = source.replace(SHOW_BEFORE, "\tif (gaea_enabled && show_look > 0.0) ALBEDO = show_ground(ALBEDO, v_vertex.xz, uv, gaea_grass_share, gaea_style.r, v_vertex_xz_dist, normalize(w_normal));\n\tgaea_woodland *= mix(1.0, show_wild(v_vertex.xz), show_look);   // moss and bark only in the real woods\n" + SHOW_BEFORE)
+	# Snow lies on that lawn as well: only the real woods keep their floor free of it.
+	source = source.replace("float s_canopy = season_canopy(v_vertex.xz);", "s_forest *= mix(1.0, show_wild(v_vertex.xz), show_look);\n\t\tfloat s_canopy = season_canopy(v_vertex.xz);")
+	# Shade of a cloud stays warm and light, as the houses' shade does.
+	return source.replace("vec3(.60, .66, .80), c_shade", "mix(vec3(.60, .66, .80), vec3(.78, .84, .88), show_look), c_shade")
+
 static func apply(terrain: Node, flat_normal: Texture2D = null) -> void:
 	# Land cover (gaea_surface land_cover_albedo) is a global shader value; --land-cover-off for A/B.
 	if "--land-cover-off" in preload("res://world/dev_tools.gd").user_args():
@@ -221,6 +236,7 @@ static func apply(terrain: Node, flat_normal: Texture2D = null) -> void:
 	source=source.replace("void fragment() {",shader_prelude())
 	source=source.replace("\t// Struct to accumulate all texture data.",FileAccess.get_file_as_string("res://world/terrain/gaea_prepare.gdshaderinc")+"\n\t// Struct to accumulate all texture data.")
 	source=source.replace(marker,marker+FileAccess.get_file_as_string("res://world/terrain/gaea_fragment.gdshaderinc"))
+	source=_show_edits(source)
 	# Sand (8) painted up the mountains reads as rusty brown (dev 2026-09-24): above ~160 m
 	# (the line wanders +-40 m) it samples mountain stone (21) instead. Desert below stays sand.
 	var ids_marker:="\tivec2 texture_ids[4] = ivec2[4]("

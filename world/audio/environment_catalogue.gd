@@ -103,6 +103,10 @@ const WINTER_WIND := preload("res://world/audio/designed/environment/breeze.ogg"
 const LEAF_RUSTLE := preload("res://world/audio/designed/environment/breeze.ogg")
 const EVENTS := {
 	"env_footstep": {"streams": GRASS, "materials": FOOT_MATERIALS, "volume_db": -13.0, "distance": 18.0, "cooldown": .45, "concurrency": 4, "priority": 1},
+	# Desktop locks are deduplicated at the visible sole. Keep the existing human
+	# sample sets and mix while allowing each true plant through the voice pool.
+	"env_anon_plant": {"streams": GRASS, "materials": FOOT_MATERIALS, "volume_db": -13.0, "distance": 18.0, "cooldown": 0.0, "concurrency": 4, "priority": 1},
+	"env_anon_wade": {"streams": SPLASH, "volume_db": -23.0, "distance": 10.0, "cooldown": 0.0, "concurrency": 4, "priority": 1},
 	# Footfalls arrive on the baked plants (pony_hoof_plants.gd), each hoof gated to one per
 	# landing: the fast trot's diagonal pair lands 39-51 ms apart at clip speed 1 and clip-tier
 	# ponies play up to 1.6x (24 ms), so the per-pony gap only stops same-tick duplicates.

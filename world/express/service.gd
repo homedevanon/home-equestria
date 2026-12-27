@@ -95,12 +95,7 @@ func setup(owner_game:Node,town:Node,terrain:Node3D) -> void:
 		plume.setup(kits.links)
 	sound=RAIL_SOUND.new()
 	sound.setup(self)
-	if is_instance_valid(district):
-		airship=SUNDROP.new()
-		add_child(airship)
-		if not airship.setup(self,district):
-			airship.queue_free()
-			airship=null
+	_bind_harbour()
 	TUNNEL.install(diagrams)
 	halt=HALT.new()
 	halt.open(self)
@@ -109,6 +104,33 @@ func setup(owner_game:Node,town:Node,terrain:Node3D) -> void:
 	add_to_group("express_service")
 	add_to_group("public_transport")
 	refresh(view.global_position,true,.0)
+
+## The distant city keeps its real hull. Only a late mount or loss of
+## that hull needs new landing controls.
+func _bind_harbour()->void:
+	if not is_instance_valid(ground):return
+	if not is_instance_valid(district) or not district.is_inside_tree():
+		district=ground.get_node_or_null("Cantertown")
+	stops.attach_capital(self,district)
+	if not is_instance_valid(district) or not is_instance_valid(district.get("places")):return
+	var places:Node3D=district.places
+	var deck:Variant=places.structures.get("airliner")
+	if deck==null or not is_instance_valid(deck.node) or not deck.node.is_inside_tree():return
+	if not places.structures.has("airship") or not deck.node.has_node("Fabric") or not deck.node.has_node("NavigationAnchor"):return
+	var route:Dictionary={}
+	if is_instance_valid(airship):
+		if is_instance_valid(airship.ship) and airship.ship==deck.node:return
+		route={"sundrop":{"dock":airship.dock,"time":airship.time,"flying":airship.running,"version":1}}
+		airship.queue_free()
+	var next:=SUNDROP.new()
+	add_child(next)
+	if not next.setup(self,district):
+		next.queue_free()
+		airship=null
+		return
+	airship=next
+	if not route.is_empty():airship.restore(route,Vector3.INF,false)
+
 
 func _process(dt:float) -> void:
 	if tracked:_tick(dt)
@@ -135,6 +157,7 @@ func _tick(dt:float) -> void:
 	var fast:=rider.train>=0
 	var blocked:=false
 	if fast or trains[0].close or trains[1].close:
+		party.decks(dt)
 		rider.hitch(trains)
 		fast=rider.train>=0
 		if sheet.standing!=0 or (sheet.seconds<.0 and sheet.seconds>=WORK.READY-.55):
@@ -173,6 +196,8 @@ func refresh(eye:Vector3,jump:bool,dt:float) -> void:
 	var signs:=probe<=.0 or jump or sheet.changed
 	if signs:
 		probe=.219
+		if not is_instance_valid(airship) or not is_instance_valid(airship.ship) or not is_instance_valid(stops.high):
+			_bind_harbour()
 		stops.focus(eye,clock.hours if clock else 11.,sheet.seconds)
 	for i in 2:
 		var train:=trains[i]
@@ -284,11 +309,11 @@ func blow(i:int) -> void:
 func effect(which:int,what:String,source:Node3D=null) -> void:
 	if sound and not silenced:sound.play(which,what,source)
 
-func board_prompt(upper:bool) -> String:
-	return travel.board_prompt(upper)
+func board_prompt(upper:bool,board:Node3D=null) -> String:
+	return travel.board_prompt(upper,board)
 
-func at_booking(upper:bool) -> bool:
-	return travel.book(upper)
+func at_booking(upper:bool,board:Node3D=null) -> bool:
+	return travel.book(upper,board)
 
 func car_prompt(id:int,index:int,action:String) -> String:
 	return travel.hint(id,index,action)
@@ -313,6 +338,8 @@ func welcome(id:String,actor:Node3D)->void:
 func situation(pony:Node3D,id:="")->String:
 	for guest in party.members.values():
 		if guest.actor==pony:return party.situation()
+	for guest in party.standing.values():
+		if guest.actor==pony:return "You are aboard the Friendship Express."
 	return visits.situation(pony,id)
 
 func _exit_tree() -> void:

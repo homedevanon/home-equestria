@@ -56,6 +56,19 @@ enum BodyMode { FULL, HANDS }
 ## passed). World position of the contact, for footstep audio.
 signal stepped(world_position: Vector3)
 
+## Only a human desktop presentation with the matching motor uses the clip
+## soles. The procedural feet still provide the same fallback IK targets.
+var _desktop_motor: CharacterBody3D
+var _animated_steps := false
+var _sole_mask := 3
+var _sole_origin := Vector3.INF
+var _sole_moving := false
+var _sole_wait := 0.0
+var _last_sole := -1
+var _sole_walked := 0.0
+var _sole_phase := 0.0
+var _sole_span := 0.5
+
 ## Eye height of the unscaled model: the point between the eyebrows, from the
 ## face profile measured by tools/probe_anon_hand_offsets.gd (head bone rest
 ## at y 1.631, brow surface at y 1.72, 8.3 cm in front of the bone).
@@ -235,6 +248,11 @@ func setup(camera: Node3D, left_hand: Node3D, right_hand: Node3D, gloves: Array[
 	_left_hand = left_hand
 	_right_hand = right_hand
 	_gloves = gloves
+	if is_instance_valid(desktop_pose_driver) and not camera is XRCamera3D:
+		_desktop_motor = desktop_pose_driver.get("player_body") as CharacterBody3D
+		_animated_steps = is_instance_valid(_desktop_motor) and _desktop_motor.has_method("_accept_anon_stride") \
+				and desktop_pose_driver.has_method("is_busy") \
+				and not bool(_desktop_motor.get("headset_view"))
 	if not is_instance_valid(desktop_pose_driver):
 		left_hand_offset=FINGERS.controller(_skeleton,"Left",left_hand_offset)
 		right_hand_offset=FINGERS.controller(_skeleton,"Right",right_hand_offset)
@@ -249,6 +267,8 @@ func reset_desktop_pose() -> void:
 	_interaction_hands.clear()
 	_hand_capture_pending = false
 	_last_hip = Vector3.INF
+	_sole_origin = Vector3.INF
+	_sole_moving = false
 	for foot: Dictionary in _feet: foot.planted = Vector3.INF
 
 
@@ -256,6 +276,9 @@ func reset_desktop_pose() -> void:
 ## rider. Both the native and script step solvers then see just the walk
 ## on the deck. A seat has no stride, even during head or couch motion.
 func carry_footing(before: Vector3, after: Vector3, turn: Basis, course: float, fixed: bool) -> void:
+	if _animated_steps:
+		if fixed: _sole_origin = Vector3.INF
+		elif _sole_origin.is_finite(): _sole_origin = after + turn * (_sole_origin - before)
 	if fixed:
 		_last_hip = Vector3.INF
 		_hip_speed = 0.0
@@ -781,10 +804,21 @@ func _apply_desktop_motion(delta: float, hip_flat: Vector3, yaw_angle: float, bo
 	var state: Dictionary = {}
 	if not is_instance_valid(couch_rest_frame) and desktop_pose_driver.has_method("motion_state"):
 		state = desktop_pose_driver.motion_state()
+	if _animated_steps and is_instance_valid(_desktop_motor) and state.has("speed") and float(state.speed) < 0.1 \
+			and _desktop_motor._stair_tick >= 0 and Engine.get_physics_frames() - _desktop_motor._stair_tick <= 1:
+		# GroundStep refreshes support with a vertical slide after its forward
+		# sweep. That slide alone would look stationary to get_real_velocity.
+		var travel := _desktop_motor.velocity
+		state.speed = Vector2(travel.x, travel.z).length()
 	if not state.is_empty(): state["scale"] = body_scale
 	var was_on: bool = _motion.amount > 0.0
+	if _animated_steps and _motion.get_script() == MOTION:
+		_motion.desktop_stride(state, delta)
 	_motion.update(delta, state)
 	if _motion.amount <= 0.0:
+		if _animated_steps:
+			_reset_soles()
+			if "stride_pose" in _body_ik: _body_ik.stride_pose.clear()
 		if was_on:
 			_motion.reset_pose()
 			_body_ik.knee_hints = {}
@@ -818,6 +852,7 @@ func _apply_desktop_motion(delta: float, hip_flat: Vector3, yaw_angle: float, bo
 		_left_foot.global_transform = _blend_frame(_left_foot.global_transform, _motion.foot_target(0, _motion_frame, body_scale, delta), feet)
 		_right_foot.global_transform = _blend_frame(_right_foot.global_transform, _motion.foot_target(1, _motion_frame, body_scale, delta), feet)
 	if _motion.get_script()==MOTION:
+		if _animated_steps: _publish_soles(state, delta)
 		var drop:float=_motion.pelvis_drop(_motion_frame,body_scale,_left_foot.global_position,_right_foot.global_position)
 		if drop!=.0:_hip_target.global_position.y-=drop
 		# Let the authored lean drive the visible shoulders during a
@@ -830,9 +865,74 @@ func _apply_desktop_motion(delta: float, hip_flat: Vector3, yaw_angle: float, bo
 	_body_ik.knee_hints = {"left": _motion.point("LeftLowerLeg", _motion_frame, body_scale),
 		"right": _motion.point("RightLowerLeg", _motion_frame, body_scale)} if animated_legs else {}
 	_body_ik.leg_stretch = not animated_legs
+	if _animated_steps and _motion.get_script() == MOTION and "stride_pose" in _body_ik:
+		var free := desktop_pose_driver.has_method("free_stride_arms") and bool(desktop_pose_driver.free_stride_arms()) \
+				and not (_hand_override.get("left") is Transform3D or _hand_override.get("right") is Transform3D)
+		_motion.apply_stride(_body_ik, _motion_frame, body_scale, free)
+		if free and _motion._stride_blend > 0.001:
+			# Carry some recorded head nod on the avatar only. Look direction,
+			# the first-person camera and all action targets stay player-owned.
+			var nod: float = _motion.stride_nod()
+			_head_target.global_basis = _head_target.global_basis * Basis(Vector3.RIGHT, nod)
 	if state.get("seat") is Vector3 and _motion.seated>.0:
 		_seated_gaze(state.seat,body_yaw,body_scale,_motion.seated)
 	if seated_guest!=null:seated_guest.place(self)
+
+
+func uses_animated_steps() -> bool:
+	return _animated_steps
+
+
+func _reset_soles() -> void:
+	_sole_origin = Vector3.INF
+	_sole_moving = false
+	_sole_mask = 3
+	_last_sole = -1
+	if is_instance_valid(_desktop_motor): _desktop_motor._accept_anon_stride(0.0, false, false)
+
+
+## Require both the clip's transition onto support and the visible ankle
+## lock. A trailing sole can unlock and re-lock within one crouched stance.
+func _publish_soles(state: Dictionary, delta: float) -> void:
+	if not is_instance_valid(_desktop_motor): return
+	var at := _desktop_motor.global_position
+	var phase: float = _motion._phase
+	var mask := (1 if _motion.foot_locked(0) else 0) | (2 if _motion.foot_locked(1) else 0)
+	var support: int = _motion._support_mask
+	var edge := mask & support & ~_sole_mask
+	var distance := at.distance_to(_sole_origin) if _sole_origin.is_finite() else INF
+	var moving: bool = bool(state.get("on_floor", false)) and float(state.get("speed", 0.0)) > 0.12 \
+			and _desktop_motor.is_on_floor() and not _desktop_motor.controls_locked and not _desktop_motor.view_hold \
+			and distance > 0.0001 and distance <= maxf(0.75, delta * 25.0) and delta > 0.0 and delta <= 0.15
+	_sole_wait += delta
+	_sole_walked += absf(wrapf(phase - _sole_phase, -0.5, 0.5))
+	var side := 0 if edge == 1 else (1 if edge == 2 else -1)
+	var strike: bool = moving and _sole_moving and side >= 0 and _sole_wait >= 0.075 \
+			and (_last_sole < 0 or _sole_walked >= (0.65 if side == _last_sole else 0.22))
+	_sole_origin = at
+	_sole_phase = phase
+	_sole_mask = support
+	_sole_moving = moving
+	if not moving:
+		_last_sole = -1
+		_sole_span = 0.5
+	if strike:
+		# Left/right contact spacing differs within each clip. The crouch
+		# alternates 19 and 41 source frames. Learn the opposite interval
+		# from completed phase travel, including reversed playback.
+		if _last_sole >= 0 and _last_sole != side:
+			_sole_span = clampf(1.0 - _sole_walked, 0.25, 0.75)
+		_sole_walked = 0.0
+		_sole_wait = 0.0
+		_last_sole = side
+	var progress := clampf(_sole_walked / _sole_span, 0.0, 1.0)
+	var bob_phase := 0.5 * (float(_last_sole) + progress) if _last_sole >= 0 else phase
+	_desktop_motor._accept_anon_stride(bob_phase, moving, strike)
+	if not strike: return
+	var foot: Node3D = _left_foot if side == 0 else _right_foot
+	var contact: Vector3 = foot.global_position
+	contact.y = at.y
+	if contact.is_finite(): stepped.emit(contact)
 
 
 ## Desktop only. The seated hips and the shoulders are oriented by
@@ -887,13 +987,21 @@ func _ordinary_hand_marker(side: String) -> Variant:
 		var at := global_transform
 		if _marker_serial[i] == _motion_serial and _marker_at[i] == at and _marker_scale[i] == model_scale and _marker_offset[i] == offset:
 			return _marker_value[i]
-		var target: Transform3D = _motion.target("LeftHand" if side == "left" else "RightHand", at * _motion_frame_local, model_scale)
+		var target := _resting_arm(side, at * _motion_frame_local)
 		var value := target * offset.affine_inverse()
 		_marker_serial[i] = _motion_serial; _marker_at[i] = at; _marker_scale[i] = model_scale
 		_marker_offset[i] = offset; _marker_value[i] = value
 		return value
-	var bone_target: Transform3D = _motion.target("LeftHand" if side == "left" else "RightHand", global_transform * _motion_frame_local, model_scale)
+	var bone_target := _resting_arm(side, global_transform * _motion_frame_local)
 	return bone_target * (left_hand_offset if side == "left" else right_hand_offset).affine_inverse()
+
+
+func _resting_arm(side: String, frame: Transform3D) -> Transform3D:
+	var bone := "LeftHand" if side == "left" else "RightHand"
+	var target: Transform3D = _motion.target(bone, frame, model_scale)
+	if _animated_steps and _motion.get_script() == MOTION and not desktop_pose_driver.is_busy():
+		target.origin = _motion.supported_point(bone, frame, model_scale)
+	return target
 
 
 ## Reclining along the mattress uses a spine-length hip offset and reachable foot targets.
@@ -1111,7 +1219,7 @@ func _step_feet(delta: float, hip_flat: Vector3, spread: Vector3, yaw_angle: flo
 		_glide_travel += _hip_speed * delta
 		if _glide_travel >= 1.1 * model_scale:
 			_glide_travel = 0.0
-			stepped.emit(hip_flat)
+			if not _animated_steps: stepped.emit(hip_flat)
 		for i in 2:
 			var foot: Dictionary = _feet[i]
 			foot.planted = Vector3(foot.planted).lerp(ideals[i], 1.0 - exp(-delta / 0.08))
@@ -1126,7 +1234,7 @@ func _step_feet(delta: float, hip_flat: Vector3, spread: Vector3, yaw_angle: flo
 			if foot.progress >= 1.0:
 				foot.planted = foot.to
 				_step_cooldown = min_step_interval
-				stepped.emit(foot.to)
+				if not _animated_steps: stepped.emit(foot.to)
 			continue
 		if any_stepping:
 			continue

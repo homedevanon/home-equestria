@@ -381,7 +381,7 @@ func notebook_lines() -> PackedStringArray:
 		if worked >= 0.01: parts.append("%.1f h" % worked)
 		var day := _number(row.get("day"), -1)
 		var at: float = float(row.get("at", 0.0)) if (row.get("at") is float or row.get("at") is int) else 0.0
-		var when := ("today, " if day == _today() else "day %d, " % day) + clock_text(at)
+		var when := ("today, " if day == _today() else "day %d, " % preload("res://world/life/world_days.gd").player_day(day)) + clock_text(at)
 		lines.append("- Paid %d bits: %s, %s (%s)." % [_number(row.get("bits"), 0), str(job.get("name", row.job)), ", ".join(parts) if not parts.is_empty() else "work", when])
 	if lines.is_empty(): return lines
 	lines.insert(0, "Work")

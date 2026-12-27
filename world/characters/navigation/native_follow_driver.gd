@@ -129,6 +129,8 @@ func submit_steering(navigator: Node, body: Node3D, service: Node, handle: Packe
 
 
 func _physics_process(delta: float) -> void:
+	# An engine time-scale freeze leaves the pending steering commands for the next real step.
+	if delta <= 0.0 or not is_finite(delta): return
 	if NATIVE_FOLLOW_STATE and OBSERVER_CACHE:
 		var started := Time.get_ticks_usec() if CPU_PROFILE.enabled else 0
 		if native_batch(delta) > 0 and started > 0:

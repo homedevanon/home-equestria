@@ -43,16 +43,24 @@ func open()->void:
 	face.position=(room-side*big)*.5
 	face.labels=rows.map(func(row:Array)->String:return row[0])
 	face.heading="Actions"
-	face.clock_text="Day %d  %s"%[TimeOfDay.day_number(),TimeOfDay.time_string()]
-	face.weekday=SCHEDULE.day_name()
+	_update_clock()
+	TimeOfDay.time_changed.connect(_update_clock)
 	_reach=Vector2.ZERO
 	_since=Time.get_ticks_msec()*.001
 	_held=true
 	ui.player_body.controls_locked=true
 	_point(-1)
 
+func _update_clock(_hours:=0.0)->void:
+	var stamp:="Day %d  %s"%[TimeOfDay.day_number(),TimeOfDay.time_string()]
+	if face.clock_text==stamp:return
+	face.clock_text=stamp
+	face.weekday=SCHEDULE.day_name()
+	face.queue_redraw()
+
 func close()->void:
 	if face==null:return
+	if TimeOfDay.time_changed.is_connected(_update_clock):TimeOfDay.time_changed.disconnect(_update_clock)
 	face.queue_free()
 	face=null
 	if is_instance_valid(game) and is_instance_valid(game.inventory.player_body):game.inventory.player_body.controls_locked=false

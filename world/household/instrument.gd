@@ -32,11 +32,16 @@ func setup(body: Node3D, family: String, pieces: Array, inventory: Node) -> void
 		if not part.has("note"): continue
 		var n:int=part.note
 		keys[n]=part
-	# One sound every sixth semitone. Pitch shifts stay within a minor third.
-	for note in range(48,73 if harp else 85,6):
-		samples[note]=load("res://world/household/sounds/"+("harp" if harp else "piano")+str(note)+".res")
+	samples=load_notes(harp)
 	set_process_input(false)
 	bind_inventory(inventory)
+
+# One sound every sixth semitone. Pitch shifts stay within a minor third.
+static func load_notes(strings: bool) -> Dictionary:
+	var notes:={}
+	for note in range(48,73 if strings else 85,6):
+		notes[note]=load("res://world/household/sounds/"+("harp" if strings else "piano")+str(note)+".res")
+	return notes
 
 func bind_inventory(inventory: Node) -> void:
 	if music_mode and ui != inventory: cancel_desktop_activity()

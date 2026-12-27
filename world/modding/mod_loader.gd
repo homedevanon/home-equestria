@@ -47,6 +47,9 @@ const CORE_SCRIPTS := ["res://world/game.gd", "res://world/game_saves.gd"]
 ## wagon_wheel/). A pack that still carries one of these ids is not mounted, or the feature would
 ## run twice (two mailboxes, two letters from Applesack).
 const BUILT_IN := {"mailbox": "0.3.2", "wagon_wheel": "0.3.2"}
+## The town is a core feature. Older add-ons can still declare the versions
+## they require, but mounting the former whole-project overlays would undo it.
+const CORE_TOWN := {"ponyville_overhaul": "1.0.3", "ponyville_overhaul_compat": "1.0.3-he.1"}
 ## The scenario rules (mod.json "scenario"); loaded when first needed (it preloads this script).
 const SCENARIO_PATH := "res://world/modding/scenario.gd"
 ## The hook API number of this game (mods.gd API; the same number, kept here because the loader
@@ -90,6 +93,16 @@ static var hooked_override: Variant = null
 ## so a second boot (tests) never takes a mounted pack's copy for the game's.
 static var _base_bytes := {}
 
+## Only committed layers publish a replacement. The same in-process
+## lifetime as extensions below, with no additional Script references.
+static var _extension_targets: Dictionary = {}
+
+## A replacement or an extension can publish its own constants or callbacks.
+## Ordinary lookups never load a script just to check for an override.
+static func replacement_script(path: String) -> Script:
+	if not replaced_scripts.has(path) and not _extension_targets.has(path): return null
+	return load(path) as Script
+
 ## `bundled`: the bundled-mods folder (null = BUNDLED.dir(); "" = none).
 static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Variant = null, bundled: Variant = null) -> void:
 	booted = true
@@ -123,13 +136,9 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 		# downloaded update was not, so it is judged by its own mod.json like any other pack.
 		if update.is_empty():
 			row.checked_game = str(entry.get("checked_game", ""))
-			# The generated library ships the town and board game adapters from
-			# this checkout. Its built-in entries retain the upstream mod.json
-			# versions, which predate the matching adapters. Never grant this to
-			# standalone packs, including replacements with the same mod ID.
-			if bundled_dir == BUNDLED.INTERNAL and int(row.offset) > 0 and entry.id in [
-				"board_games_compat", "ponyville_overhaul_compat", "ponyville_overhaul", "hair_lite"
-			]:
+			# Board Games now includes the reviewed game-side adapters. Keep the
+			# age check for external packs and downloaded updates of the same ID.
+			if bundled_dir == BUNDLED.INTERNAL and int(row.offset) > 0 and entry.id in ["board_games", "hair_lite"]:
 				row.checked_game = game_version()
 		row.enabled = BUNDLED.is_on(str(entry.id), bool(entry.default_on))
 		if not FileAccess.file_exists(str(row.path)):
@@ -158,6 +167,8 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 	_one_scenario(ordered)
 	_settle_patches(rows)
 	clock.mark("rules")
+	# Reporting individual mounts must not reset the total phase timer.
+	var mounts := _Clock.new()
 	for i in ordered.size():
 		var row: Dictionary = ordered[i]
 		if row.enabled and not row.overrides.is_empty() and not row.held:
@@ -167,12 +178,21 @@ static func boot(dirs: Array = [], loose_dirs: Array = [], disabled_override: Va
 		if row.mounted:
 			for path: String in row.overrides:
 				if path.get_extension() == "gd": replaced_scripts[path] = true
-			# Scenes and scripts this pack brought, for the native-type scene migration below.
+			# A pack's imported scenes can reference textures absent from
+			# the game's UID cache. Only declare missing IDs under the
+			# pack's own mod directories, never under a game override.
+			var namespaces := _ids_of(row)
 			for path: String in (row.get("index", {}) as Dictionary):
+				if path.ends_with(".png.import") and path.begins_with("res://mods/") \
+						and path.get_slice("/", 3) in namespaces and path.simplify_path() == path:
+					var source := path.trim_suffix(".import")
+					var uid := ResourceLoader.get_resource_uid(source)
+					if uid != ResourceUID.INVALID_ID and not ResourceUID.has_id(uid):
+						ResourceUID.add_id(uid, source)
 				var logical := path.trim_suffix(".remap")
 				if logical.get_extension() in ["tscn", "scn"]: _pack_scenes.append(logical)
 				elif logical.get_extension() in ["gd", "gdc"]: _pack_scripts.append(logical.get_basename() + ".gd")
-		clock.mark("mount " + str(row.file), 20.0)
+		mounts.mark("mount " + str(row.file), 20.0)
 		if row.mounted and row.has("checked"): _refresh_checked(row)
 		row.erase("index"); row.erase("checked")
 		# The game takes its hooked files back once the old pack and all its patch packs are mounted,
@@ -408,6 +428,9 @@ static func switch(file: String, enabled: bool) -> bool:
 ## A patch pack with "live_switch": true in its mod.json lives in its parent's own node and replaces
 ## nothing of the game, so it stops and starts with the parent. With any other the change waits.
 static func _patches_go_along(row: Dictionary) -> bool:
+	# The integrated adapters previously required a restart. A later external
+	# extension may still hold a reference to one of the parent's scripts.
+	if row.has("integrated"): return false
 	return (row.patched_by as Array).all(func(entry: Dictionary) -> bool:
 		var patch := _row(str(entry.file))
 		return not patch.is_empty() and (patch.overrides as PackedStringArray).is_empty() and not (patch.declared as Dictionary).is_empty() \
@@ -562,6 +585,10 @@ static func _inspect(row: Dictionary) -> void:
 		if doc.get("depends") is Dictionary: info.depends = (doc.depends as Dictionary).duplicate()
 		if doc.get("scenario") is Dictionary and doc.scenario.get("id") is String and RegEx.create_from_string(ID_PATTERN).search(str(doc.scenario.id)) != null:
 			info.scenario = {"id": str(doc.scenario.id), "name": str(doc.scenario.get("name", doc.scenario.id)) if doc.scenario.get("name", doc.scenario.id) is String else str(doc.scenario.id)}
+		# Only generated first-party entries can supply an old patch ID. This
+		# version follows the parent and never grants privileges to an update.
+		if row.bundled and bundled_dir == BUNDLED.INTERNAL and int(row.offset) > 0 and id == row.bundle_id and doc.get("integrated") is Dictionary:
+			row.integrated = (doc.integrated as Dictionary).duplicate()
 		row.declared[id] = info
 		if str(row.title).is_empty() and doc.get("name") is String: row.title = str(doc.name).strip_edges()
 		if str(row.author).is_empty() and doc.get("author") is String: row.author = str(doc.author).strip_edges()
@@ -719,9 +746,23 @@ static func _supersede(rows: Array) -> void:
 ## A pack carrying a mod the game now has built in (BUILT_IN) stays off, with the reason on the
 ## Mods screen. It has no switch: like a superseded copy, it follows the thing that replaced it.
 static func _built_in(rows: Array) -> void:
+	var integrated := {}
+	for row: Dictionary in rows:
+		if row.has("integrated") and str(row.superseded_by).is_empty():
+			integrated.merge(row.integrated)
 	for row: Dictionary in rows:
 		if not str(row.superseded_by).is_empty(): continue
 		for id: String in _ids_of(row):
+			if bundled_dir == BUNDLED.INTERNAL and CORE_TOWN.has(id):
+				row.superseded_by = "the game"
+				row.enabled = false
+				row.reason = "The game already includes the Ponyville overhaul."
+				break
+			if integrated.has(id) and not BUNDLED.newer(_version_of(row, id), str(integrated[id])):
+				row.superseded_by = "the integrated fixes"
+				row.enabled = false
+				row.reason = "The bundled mod already includes these fixes."
+				break
 			if not BUILT_IN.has(id): continue
 			row.superseded_by = "the game"
 			row.enabled = false
@@ -920,6 +961,7 @@ static func read_manifest(id: String, row: Dictionary) -> Dictionary:
 	var mod := {"id": id, "name": id, "version": "", "author": "", "description": "", "game_version": "",
 		"entry": "", "extends": [], "depends": {}, "patches": {}, "update_url": "", "scenario": {}, "file": row.file,
 		"bundled": bool(row.get("bundled", false)), "enabled": row.enabled, "errors": [], "api": 0}
+	if row.has("integrated") and row.bundle_id == id: mod.integrated = row.integrated
 	var errors: Array = mod.errors
 	var regex := RegEx.create_from_string(ID_PATTERN)
 	if regex.search(id) == null: errors.append("folder name must be lower-case letters, digits or _")
@@ -979,7 +1021,10 @@ static func _check_depends() -> void:
 		changed = false
 		var running := {}
 		for mod: Dictionary in mods:
-			if mod.enabled and mod.errors.is_empty(): running[mod.id] = str(mod.version)
+			if mod.enabled and mod.errors.is_empty():
+				running[mod.id] = str(mod.version)
+				if mod.has("integrated"): running.merge(mod.integrated)
+		if bundled_dir == BUNDLED.INTERNAL: running.merge(CORE_TOWN)
 		for mod: Dictionary in mods:
 			if not mod.enabled or not mod.errors.is_empty(): continue
 			for id: String in mod.depends:
@@ -1042,6 +1087,8 @@ static func _depends_first(ordered: Array) -> Array:
 			if not str(row.get("superseded_by", "")).is_empty(): continue
 			for id: String in _ids_of(row):
 				if not owner.has(id): owner[id] = i
+			for alias: String in row.get("integrated", {}):
+				if not owner.has(alias): owner[alias] = i
 	var waits: Array = []   # group index -> the group indexes it waits for
 	var any := false
 	for i in groups.size():
@@ -1143,10 +1190,10 @@ static func deep_merge(base: Variant, patch: Variant) -> Variant:
 ##
 ## A plain take_over_path() left the subclass named after the mod's file while the parser read
 ## the game's file for that path, so every later `preload()` of the game script failed to parse
-## (player board #40). Instead what stands at the game path is copied to BASES as N.gd, the mod's
+## (player board #40). Instead what stands at the game path is copied to BASES as N_hash.gd, the mod's
 ## source is compiled at the game path extending that copy, and preloads find the class they expect.
 ## In an exported game the game script is binary tokens (x.gdc behind x.gd.remap): the copy is
-## then N.gdc behind an N.gd.remap and the mod extends N.gd, the way the exported game reaches its
+## then N_hash.gdc behind N_hash.gd.remap and the mod extends N_hash.gd, the way the exported game reaches its
 ## own scripts (Godot names a script's class after its .gd path, so extending "N.gdc" directly
 ## cannot compile; the remap technique comes from HorseBucker's Watch Party loader, ported here).
 ## A copy never keeps the game script's global class_name: source copies drop the line, token
@@ -1159,18 +1206,102 @@ const BASES := "user://mods/.bases"
 ## The resource cache does not own what it lists: an extension nothing references is freed and
 ## the next load() reads the game script from disk again.
 static var extensions: Array[Script] = []
-## Numbers the copies across boots in one run, so a new copy never meets a cached older one.
+## Keep in-process copies distinct when a tool runs boot() more than once.
 static var _serial := 0
+static var _extends_line := RegEx.create_from_string("(?m)^extends\\s+[\"']([^\"']+)[\"']")
+static var _static_field := RegEx.create_from_string("\\bstatic\\s+var\\b")
+# Empty containers contain no initializer expressions. A populated
+# literal can run arbitrary code and still needs both setup passes.
+static var _plain_field := RegEx.create_from_string("^[ \\t]+\\w+(?:[ \\t]*:[ \\t]*\\w+)?(?:[ \\t]*:?=[ \\t]*(?:true|false|null|\\{\\}|\\[\\]))?[ \\t\\r]*$")
+
+static var _script_preload := RegEx.create_from_string("\\bpreload\\s*\\(\\s*(?:[\"']([^\"']+\\.gd)[\"']\\s*\\))?")
+
+## Preserve both original static initialization passes if a mod might run code
+## while its own script is loading. Plain fields cannot reorder later mods.
+static func _has_static_setup(code: String, seen: Dictionary = {}) -> bool:
+	if code.contains("_static_init"): return true
+	for field: RegExMatch in _static_field.search_all(code):
+		var declaration := code.substr(field.get_end()).get_slice("\n", 0)
+		if _plain_field.search(declaration) == null: return true
+	# A helper can snapshot the resource currently at the target before its
+	# mod takes over (Watch Party's hooks.gd). Follow uncached source imports
+	# and retain the original load order for opaque or relative dependencies.
+	for imported: RegExMatch in _script_preload.search_all(code):
+		var path := imported.get_string(1)
+		if path.is_empty() or seen.size() >= 128: return true
+		if seen.has(path) or ResourceLoader.has_cached(path): continue
+		if not path.begins_with("res://") or not FileAccess.file_exists(path) or FileAccess.file_exists(path + ".remap"): return true
+		seen[path] = true
+		if _has_static_setup(FileAccess.get_file_as_string(path), seen): return true
+	return false
+
+## A cache key identifies the mounted input, never a promise that the file on disk
+## is safe to load. Check the exact payload against the mounted bytes on every hit.
+## The digest in the name keeps different game processes from replacing one
+## another's active bases. Earlier layers' names are part of the next layer's text.
+class _ExtensionCache:
+	var folder: DirAccess
+	var order: String
+	var hits := 0
+	var writes := 0
+	var double_loads := 0
+	var profile := OS.get_environment("EQ_MODS_PROFILE") == "1"
+
+	func _init(list: Array) -> void:
+		# Include enabled order now but read extension paths only at their turn.
+		var selected := []
+		for mod: Dictionary in list:
+			selected.append([mod.id, mod.get("version", ""), mod.get("file", "")])
+		order = JSON.stringify([1, Engine.get_version_info().hex, selected]).sha256_text()
+
+	func key(index: int, target: String, base: PackedByteArray, binary: bool, global: String, source_hash: String) -> String:
+		var digest := HashingContext.new()
+		digest.start(HashingContext.HASH_SHA256)
+		digest.update(JSON.stringify([order, target, binary, global, source_hash]).to_utf8_buffer())
+		digest.update(base)
+		return BASES.path_join("%d_%s" % [index, digest.finish().hex_encode()])
+
+	func put(path: String, bytes: PackedByteArray) -> bool:
+		if folder == null:
+			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(BASES))
+			folder = DirAccess.open(BASES)
+		if folder == null or folder.is_link(path): return false
+		if FileAccess.file_exists(path):
+			var old := FileAccess.open(path, FileAccess.READ)
+			if old != null and old.get_length() == bytes.size() and old.get_buffer(bytes.size()) == bytes:
+				hits += 1
+				return true
+		# Publish only complete files, including repairs after an interrupted write.
+		var temp := path + ".%d.tmp" % OS.get_process_id()
+		if folder.is_link(temp): return false
+		var file := FileAccess.open(temp, FileAccess.WRITE)
+		if file == null or not file.store_buffer(bytes): return false
+		file.flush()
+		if file.get_error() != OK: return false
+		file.close()
+		if folder.rename(temp, path) != OK: return false
+		writes += 1
+		return true
+
+	func put_source(path: String, code: String) -> bool:
+		# Godot honors a sibling remap even for a plain .gd. Never let an
+		# unexpected cache file redirect execution away from the verified text.
+		if FileAccess.file_exists(path + ".remap") and not put(path + ".remap", ("[remap]\n\npath=\"%s\"\n" % path).to_utf8_buffer()):
+			return false
+		return put(path, code.to_utf8_buffer())
 
 static func apply_extensions(list: Array) -> void:
-	var standing := {}   # game path -> [source text compiled there, Script]
+	var cache := _ExtensionCache.new(list)
+	var standing := {}   # game path -> source text compiled there
 	for mod: Dictionary in list:
-		var applied: Array = []   # [target, previous standing entry or null, own path, Script]
+		var applied: Array = []   # [target, previous source or null, own path, Script, prior Resource]
 		var failed := ""
 		# mod.extends is read live: a mod's earlier extension may reorder later lists (homestead).
 		for path: String in mod.extends:
+			var started := Time.get_ticks_usec() if cache.profile else 0
 			var text := FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
 			var target := _extends_target(text, path)
+			cache.order = JSON.stringify([cache.order, mod.id, path]).sha256_text()
 			if text.is_empty() or target.is_empty():
 				var script := load(path) as Script
 				var base: Script = script.get_base_script() if script != null else null
@@ -1179,29 +1310,41 @@ static func apply_extensions(list: Array) -> void:
 				failed = "could not extend %s in this build (%s has no source text)" % [base.resource_path, path]; break
 			var index := _serial; _serial += 1
 			var before: Resource = ResourceLoader.get_cached_ref(target) if ResourceLoader.has_cached(target) else null
-			var result: Variant = _compile_at(text, target, standing, index, before)
+			var copy := _copy_base(target, standing, index, cache, text.sha256_text())
+			if copy.is_empty():
+				failed = "could not extend %s in this build (the game's script cannot be read)" % target; break
+			var own := copy.get_basename() + "_extension.gd"
+			var code := _with_head(text, copy)
+			var result: Variant = _compile_at(code, target, own, cache, before)
+			if cache.profile:
+				# Includes the target's first uncached imports, shared by later layers.
+				print("[mods] apply %s -> %s: %.1f ms" % [mod.id, target, (Time.get_ticks_usec() - started) / 1000.0])
 			if result is String:
 				failed = "could not extend %s in this build (%s)" % [target, result]; break
 			var previous: Variant = standing.get(target)
-			standing[target] = [_with_head(text, BASES.path_join("%d.gd" % index)), result]
-			applied.append([target, previous, BASES.path_join("%d_extension.gd" % index), result, before])
+			standing[target] = code
+			applied.append([target, previous, own, result, before])
 			print("[mods] %s extends %s" % [mod.id, target])
 		if failed.is_empty():
-			for item: Array in applied: extensions.append(item[3])
+			for item: Array in applied:
+				extensions.append(item[3])
+				_extension_targets[item[0]] = true
 			continue
 		# Undo this mod's extensions, newest first: each game path gets back what stood there.
 		applied.reverse()
 		for item: Array in applied:
-			if item[1] is Array: standing[item[0]] = item[1]
+			if item[1] is String: standing[item[0]] = item[1]
 			else: standing.erase(item[0])
 			if item[4] != null: (item[4] as Resource).take_over_path(str(item[0]))
 			else: (item[3] as Script).take_over_path(str(item[2]))
 		(mod.errors as Array).append(failed)
 		push_warning("[mods] %s not loaded: %s; the game's scripts are unchanged" % [mod.id, failed])
+	if cache.profile:
+		print("[mods] extension files verified=%d written=%d static loads=%d" % [cache.hits, cache.writes, cache.double_loads])
 
 ## The res:// path a script's source extends by path, resolved against the script's folder; "".
 static func _extends_target(text: String, path: String) -> String:
-	var found := RegEx.create_from_string("(?m)^extends\\s+[\"']([^\"']+)[\"']").search(text)
+	var found := _extends_line.search(text)
 	if found == null: return ""
 	var target := found.get_string(1)
 	if not target.begins_with("res://"): target = path.get_base_dir().path_join(target).simplify_path()
@@ -1209,56 +1352,59 @@ static func _extends_target(text: String, path: String) -> String:
 
 ## The source with its `extends "<game path>"` line pointing at `base` instead.
 static func _with_head(text: String, base: String) -> String:
-	var found := RegEx.create_from_string("(?m)^extends\\s+[\"']([^\"']+)[\"']").search(text)
+	var found := _extends_line.search(text)
 	if found == null: return text
 	return text.substr(0, found.get_start()) + 'extends "%s"' % base + text.substr(found.get_end())
 
-## Compiles the mod's source at `target` over a copy of what stands there now. Returns the compiled
-## Script, or a String saying why it could not (nothing at `target` has changed then: `before`, the
-## script cached there, gets its path back).
-static func _compile_at(text: String, target: String, standing: Dictionary, index: int, before: Resource) -> Variant:
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(BASES))
-	var copy := _copy_base(target, standing, index)
-	if copy.is_empty(): return "the game's script cannot be read"
-	# Loaded from a file first so GDScript's own cache holds it; taking over the path then moves
-	# that cache entry onto the game path (a new GDScript() would leave the game script there),
-	# and the reload compiles it under the game path's class name.
-	var own := BASES.path_join("%d_extension.gd" % index)
-	if not _write(own, _with_head(text, copy)): return "cannot write %s" % own
-	var sub := ResourceLoader.load(own, "", ResourceLoader.CACHE_MODE_REPLACE) as GDScript
-	if sub == null: return "the extension did not compile"
+## Register an empty, private script before take_over_path(). In Godot 4.5
+## this moves the GDScript cache entry too, including when a prior layer
+## already held the target. Compile the actual extension just once, with
+## the game path's class name. A script with static setup keeps the original
+## two loads since that setup can run code and change later mod declarations.
+static func _compile_at(code: String, target: String, own: String, cache: _ExtensionCache, before: Resource) -> Variant:
+	if not cache.put_source(own, code): return "cannot write %s" % own
+	var sub: GDScript
+	if _has_static_setup(code):
+		cache.double_loads += 1
+		sub = ResourceLoader.load(own, "", ResourceLoader.CACHE_MODE_REPLACE) as GDScript
+		if sub == null: return "the extension did not compile"
+	else:
+		sub = GDScript.new()
+		sub.take_over_path(own)
+		sub.source_code = "extends RefCounted\n"
+		if sub.reload() != OK: return "cannot register the extension"
+		sub.source_code = code
 	sub.take_over_path(target)
 	if sub.reload() != OK:
-		# Gives the game path back: what stood there, else the game's own script loads from disk.
 		if before != null: before.take_over_path(target)
 		else: sub.take_over_path(own)
 		return "the extension did not compile over it"
 	return sub
 
-## Copies what stands at `target` now to BASES/N.gd: as source (an earlier mod's extension, a
-## source run, or a pack that replaced the file with source), else as binary tokens N.gdc behind
-## N.gd.remap. Returns "user://mods/.bases/N.gd", or "" when the script cannot be read.
-static func _copy_base(target: String, standing: Dictionary, index: int) -> String:
-	var copy := BASES.path_join("%d.gd" % index)
-	var tokens := BASES.path_join("%d.gdc" % index)
-	if FileAccess.file_exists(copy + ".remap"): DirAccess.remove_absolute(ProjectSettings.globalize_path(copy + ".remap"))
-	if standing.has(target): return copy if _write(copy, _without_class_name(str(standing[target][0]))) else ""
+## Cache the exact current base: the preceding extension, source or exported tokens.
+## Exported scripts still need a .gd.remap pointing to the matching .gdc.
+static func _copy_base(target: String, standing: Dictionary, index: int, cache: _ExtensionCache, source_hash: String) -> String:
 	var real := target
-	if FileAccess.file_exists(target + ".remap"):
-		var remap := ConfigFile.new()
-		if remap.load(target + ".remap") == OK: real = str(remap.get_value("remap", "path", target))
-	elif not FileAccess.file_exists(target) and FileAccess.file_exists(target.get_basename() + ".gdc"):
-		real = target.get_basename() + ".gdc"
-	if real.get_extension() == "gdc":
-		var bytes := _tokens_renamed(FileAccess.get_file_as_bytes(real), _global_name(target))
-		if bytes.is_empty(): return ""
-		var file := FileAccess.open(tokens, FileAccess.WRITE)
-		if file == null: return ""
-		file.store_buffer(bytes); file.close()
-		return copy if _write(copy + ".remap", "[remap]\n\npath=\"%s\"\n" % tokens) else ""
-	var source := FileAccess.get_file_as_string(real)
+	if not standing.has(target):
+		if FileAccess.file_exists(target + ".remap"):
+			var remap := ConfigFile.new()
+			if remap.load(target + ".remap") == OK: real = str(remap.get_value("remap", "path", target))
+		elif not FileAccess.file_exists(target) and FileAccess.file_exists(target.get_basename() + ".gdc"):
+			real = target.get_basename() + ".gdc"
+	var binary := not standing.has(target) and real.get_extension() == "gdc"
+	var global := _global_name(target) if binary else ""
+	var bytes := str(standing[target]).to_utf8_buffer() if standing.has(target) else FileAccess.get_file_as_bytes(real)
+	if bytes.is_empty(): return ""
+	var stem := cache.key(index, target, bytes, binary, global, source_hash)
+	var copy := stem + ".gd"
+	if binary:
+		var tokens := stem + ".gdc"
+		bytes = _tokens_renamed(bytes, global)
+		if bytes.is_empty() or not cache.put(tokens, bytes): return ""
+		return copy if cache.put(copy + ".remap", ("[remap]\n\npath=\"%s\"\n" % tokens).to_utf8_buffer()) else ""
+	var source := bytes.get_string_from_utf8()
 	if source.is_empty(): return ""
-	return copy if _write(copy, _without_class_name(source)) else ""
+	return copy if cache.put_source(copy, _without_class_name(source)) else ""
 
 ## The global class_name the game declares at `path` ("" when none).
 static func _global_name(path: String) -> String:
@@ -1268,6 +1414,7 @@ static func _global_name(path: String) -> String:
 
 ## A copy must not claim the game script's global class name.
 static func _without_class_name(text: String) -> String:
+	if not text.contains("class_name"): return text
 	return RegEx.create_from_string("(?m)^class_name\\s+\\w+\\s*").sub(text, "", true)
 
 ## Binary tokens (Godot 4.5 GDScriptTokenizerBuffer: "GDSC", version, decompressed size, then
@@ -1307,13 +1454,6 @@ static func _tokens_renamed(bytes: PackedByteArray, class_name_: String) -> Pack
 		out.append_array(contents.slice(at + 4 + length * 4))
 		return out
 	return bytes
-
-static func _write(path: String, text: String) -> bool:
-	var file := FileAccess.open(path, FileAccess.WRITE)
-	if file == null: return false
-	file.store_string(text)
-	file.close()
-	return true
 
 static func _escape(text: String) -> String:
 	var out := ""

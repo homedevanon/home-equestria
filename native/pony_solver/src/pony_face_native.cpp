@@ -127,22 +127,23 @@ void HybridAttentionNative::_native_advance(double delta, Object *p_mare, const 
 		}
 		const Vector3 to_target = target->get_global_position() - head_height;
 		const double distance = (double)to_target.length();
-		if ((conversation || distance < notice_distance) && distance > min_distance) {
+		if (std::isfinite(distance) && (conversation || distance < notice_distance) && distance > min_distance) {
 			const Vector3 local = mare->get_global_basis().inverse().xform(to_target);
 			double yaw_now = UtilityFunctions::atan2((double)-local.x, (double)-local.z);
 			const bool seen = std::abs(yaw_now) < field_of_view;
-			// Up close keep the last turn; behind her keep its side.
+			// Keep the close hold. Release past the shoulder before atan2 changes sign.
 			const double flat = (double)Vector2(local.x, local.z).length();
+			double reach = 1.0;
 			if (flat < 0.25) { // FLAT_DEAD_ZONE
 				yaw_now = yaw;
-			} else if (std::abs(yaw_now) > yaw_limit && std::abs(yaw) > yaw_limit * .5 && pf_sign(yaw_now) != pf_sign(yaw)) {
-				yaw_now = pf_sign(yaw) * yaw_limit;
+			} else if (std::abs(yaw_now) > Math_PI * .5) {
+				reach = 1.0 - UtilityFunctions::smoothstep(Math_PI * .5, Math::deg_to_rad(165.0), std::abs(yaw_now));
 			}
-			yaw = pf_clamp(yaw_now, -yaw_limit, yaw_limit);
+			yaw = pf_clamp(yaw_now, -yaw_limit, yaw_limit) * reach;
 			if (conversation || seen) {
-				const double pitch = UtilityFunctions::atan2((double)local.y, (double)Vector2(local.x, local.z).length());
-				angles = Vector3((real_t)pf_clamp(pitch, (double)pitch_limits.x, (double)pitch_limits.y),
-						(real_t)pf_clamp(yaw_now, -yaw_limit, yaw_limit), (real_t)0.0);
+				const double pitch = UtilityFunctions::atan2((double)local.y, flat);
+				angles = Vector3((real_t)(pf_clamp(pitch, (double)pitch_limits.x, (double)pitch_limits.y) * reach),
+						(real_t)yaw, (real_t)0.0);
 				visible = true;
 				closeness = 1.0 - UtilityFunctions::smoothstep(close_distance, notice_distance, distance);
 				eye_target = target->get_global_position();
@@ -166,6 +167,13 @@ void HybridAttentionNative::_native_advance(double delta, Object *p_mare, const 
 		}
 	} else {
 		session = 0.0;
+	}
+	// A timed look expires before the secondary spring forgets its target.
+	if (engaged && !visible) {
+		Object *secondary = pf_variant_object(mare->get(secondary_name));
+		if (secondary != nullptr) {
+			secondary->call(look_toward_name, Vector3(), 0.4);
+		}
 	}
 	engaged = visible && session > 0.0;
 	interest = pf_move_toward(interest, engaged ? 1.0 : 0.0, delta / 0.6);

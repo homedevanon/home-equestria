@@ -19,6 +19,11 @@ const FORMAT := 2
 ## The baker still writes individual grids in format 2.
 const LAYOUT_FORMAT := 3
 const DIR := "res://world/navigation/baked"
+## The optional furnished street file has the same directory as format 2.
+## One coordinate may have several geometry keys. Each packet stores the
+## changes to the ordinary street underneath it and a digest of the result.
+const ROOM_MAGIC := "WGR1"
+const ROOMS := DIR + "/cantertown_rooms.wgb"
 const SLOTS := WalkGrid.CHUNK_CELLS * WalkGrid.CHUNK_CELLS * WalkGrid.SPANS
 const COLUMNS := WalkGrid.CHUNK_CELLS * WalkGrid.CHUNK_CELLS
 ## Raw size of one chunk: three float arrays, three byte arrays per slot, one byte per column.
@@ -34,6 +39,10 @@ static func path_for(zone_id: String, half := false) -> String:
 
 
 static func pack(chunk: WalkChunk) -> PackedByteArray:
+	return _raw(chunk).compress(FileAccess.COMPRESSION_ZSTD)
+
+
+static func _raw(chunk: WalkChunk) -> PackedByteArray:
 	var raw := PackedByteArray()
 	raw.append_array(chunk.floor_y.to_byte_array())
 	raw.append_array(chunk.slope_deg)
@@ -45,11 +54,15 @@ static func pack(chunk: WalkChunk) -> PackedByteArray:
 	if trail.size() != SLOTS:
 		trail = PackedByteArray(); trail.resize(SLOTS)
 	raw.append_array(trail)
-	return raw.compress(FileAccess.COMPRESSION_ZSTD)
+	return raw
 
 
 static func unpack(coord: Vector2i, blob: PackedByteArray) -> WalkChunk:
-	var raw := blob.decompress(RAW_SIZE, FileAccess.COMPRESSION_ZSTD)
+	if blob.is_empty(): return null
+	return _chunk(coord, blob.decompress(RAW_SIZE, FileAccess.COMPRESSION_ZSTD))
+
+
+static func _chunk(coord: Vector2i, raw: PackedByteArray) -> WalkChunk:
 	if raw.size() != RAW_SIZE: return null
 	var chunk := WalkChunk.new()
 	chunk.coord = coord
@@ -77,7 +90,7 @@ static func strip_paint(chunk: WalkChunk) -> void:
 
 ## entries: Array of [coord: Vector2i, key: String, blob: PackedByteArray, derive_key: String].
 ## Returns bytes written.
-static func write(path: String, key_version: int, entries: Array) -> int:
+static func write(path: String, key_version: int, entries: Array, rooms := false) -> int:
 	var coords := PackedInt32Array()
 	var keys := PackedStringArray()
 	var derive_keys := PackedStringArray()
@@ -95,7 +108,7 @@ static func write(path: String, key_version: int, entries: Array) -> int:
 	var index := var_to_bytes({"coords": coords, "keys": keys, "derive_keys": derive_keys, "offsets": offsets, "sizes": sizes})
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null: return -1
-	f.store_buffer(MAGIC.to_ascii_buffer())
+	f.store_buffer((ROOM_MAGIC if rooms else MAGIC).to_ascii_buffer())
 	f.store_32(FORMAT); f.store_32(key_version); f.store_32(index.size())
 	f.store_buffer(index)
 	for entry: Array in entries: f.store_buffer(entry[2])
@@ -106,12 +119,14 @@ static func write(path: String, key_version: int, entries: Array) -> int:
 
 ## {coord: [key, absolute offset, size, derive key ("" in format 1)]} or {} when the file is
 ## missing, foreign or of another key version.
-static func read_index(path: String, key_version: int, layout := "") -> Dictionary:
+static func read_index(path: String, key_version: int, layout := "", streets: Dictionary = {}) -> Dictionary:
 	if not FileAccess.file_exists(path): return {}
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null: return {}
-	if f.get_buffer(4).get_string_from_ascii() != MAGIC: return {}
+	var rooms := not streets.is_empty()
+	if f.get_buffer(4).get_string_from_ascii() != (ROOM_MAGIC if rooms else MAGIC): return {}
 	var format := f.get_32()
+	if rooms and format != FORMAT: return {}
 	if format < 1 or format > LAYOUT_FORMAT or f.get_32() != key_version: return {}
 	var length := f.get_32()
 	var base := 16 + length
@@ -137,15 +152,65 @@ static func read_index(path: String, key_version: int, layout := "") -> Dictiona
 	if not derive_keys.is_empty() and derive_keys.size() != keys.size(): return {}
 	var out := {}
 	for i in keys.size():
-		out[Vector2i(coords[i * 2], coords[i * 2 + 1])] = [keys[i], base + offsets[i], sizes[i], derive_keys[i] if i < derive_keys.size() else ""]
+		var cell := Vector2i(coords[i * 2], coords[i * 2 + 1])
+		var row := [keys[i], base + offsets[i], sizes[i], derive_keys[i] if i < derive_keys.size() else ""]
+		if rooms:
+			if not streets.has(cell): continue
+			row.append(streets[cell])
+			if not out.has(cell): out[cell] = {}
+			out[cell][keys[i]] = row
+		else:
+			out[cell] = row
 	return out
 
 
-## One chunk by its index entry (any thread).
-static func load_chunk(path: String, coord: Vector2i, entry: Array) -> WalkChunk:
+## Unchanged words compress to zero. Keep the original float bits,
+## including empty spans. Reconstruction runs only in cache I/O or tooling.
+static func _difference(data: PackedByteArray, street: PackedByteArray) -> PackedByteArray:
+	if data.size() != RAW_SIZE or street.size() != RAW_SIZE: return PackedByteArray()
+	var result := data.to_int64_array()
+	var source := street.to_int64_array()
+	for i in result.size(): result[i] ^= source[i]
+	return result.to_byte_array()
+
+
+static func _digest(data: PackedByteArray) -> PackedByteArray:
+	var context := HashingContext.new()
+	context.start(HashingContext.HASH_SHA256)
+	context.update(data)
+	return context.finish()
+
+
+static func pack_room(chunk: WalkChunk, street: Array) -> PackedByteArray:
+	var raw := _raw(chunk)
+	var changes := _difference(raw, _base(street))
+	if changes.is_empty(): return PackedByteArray()
+	return _digest(raw) + changes.compress(FileAccess.COMPRESSION_ZSTD)
+
+
+static func _blob(path: String, entry: Array) -> PackedByteArray:
 	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null: return null
-	f.seek(int(entry[1]))
-	var blob := f.get_buffer(int(entry[2]))
-	f.close()
-	return unpack(coord, blob)
+	if f == null: return PackedByteArray()
+	var offset := int(entry[1])
+	var length := int(entry[2])
+	if offset < 16 or length < 1 or offset + length > f.get_length(): return PackedByteArray()
+	f.seek(offset)
+	return f.get_buffer(length)
+
+
+static func _base(entry: Array) -> PackedByteArray:
+	var data := _blob(path_for("cantertown"), entry)
+	if data.is_empty(): return data
+	return data.decompress(RAW_SIZE, FileAccess.COMPRESSION_ZSTD)
+
+
+## One chunk by its index entry (any thread). If the installed street
+## has changed, reject the reconstructed packet and use the live survey.
+static func load_chunk(path: String, coord: Vector2i, entry: Array) -> WalkChunk:
+	var data := _blob(path, entry)
+	if entry.size() == 4: return unpack(coord, data)
+	if entry.size() != 5 or data.size() <= 32: return null
+	var changes := data.slice(32).decompress(RAW_SIZE, FileAccess.COMPRESSION_ZSTD)
+	var raw := _difference(changes, _base(entry[4]))
+	if raw.is_empty() or _digest(raw) != data.slice(0, 32): return null
+	return _chunk(coord, raw)

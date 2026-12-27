@@ -53,6 +53,7 @@ var _limbs: Array = []                      # [upper, lower, leaf, target, pole]
 ## toward, keyed "left"/"right"; empty uses the fixed forward knee pole. While animated the legs
 ## keep their native length (the clip's feet are reachable by construction).
 var knee_hints: Dictionary = {}
+var stride_pose: Dictionary = {}
 var leg_stretch := true
 
 ## Desktop renders several frames per physics tick, but anon_body.gd moves the targets and the
@@ -148,6 +149,11 @@ func _find(skel: Skeleton3D, suffix: String) -> int:
 
 func _process_modification() -> void:
 	var started := Time.get_ticks_usec() if CPU_PROFILE.enabled else 0
+	if not stride_pose.is_empty() and is_inside_tree():
+		var pose_skeleton := get_skeleton()
+		if is_instance_valid(pose_skeleton):
+			for id: int in stride_pose:
+				pose_skeleton.set_bone_pose_rotation(id, stride_pose[id])
 	_modification_step()
 	if started > 0: CPU_PROFILE.record("anon_ik", started)
 

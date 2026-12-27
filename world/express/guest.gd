@@ -5,6 +5,9 @@ extends RefCounted
 const OWNER:="vehicle:express"
 var actor:Node3D
 var seat:Node3D
+var support:Node3D
+var circuit:int
+var accompanied:=false
 var nav:Node
 var previous_owner:String
 var follow:Node3D
@@ -46,7 +49,7 @@ static func together(game:Node,pony:Node3D,pilot:Node)->bool:
 static func capable(pony:Node3D)->bool:
 	if not is_instance_valid(pony) or not pony.is_inside_tree() or pony.is_queued_for_deletion():return false
 	if not pony.has_method("reset_motion") or not pony.has_method("set_moving_support"):return false
-	if pony.get("_held")==true or pony.get("sleeping")==true or pony.get("motion_paused")==true:return false
+	if pony.get("_held")==true or pony.get("sleeping")==true or pony.get("motion_paused")==true or pony.has_meta("player_rider"):return false
 	for key in ["seating","seated","balloon_pilot","balloon_passenger","express_passenger","cuddle_active","fishing_companion"]:
 		if pony.has_meta(key):return false
 	if is_instance_valid(pony.get("moving_support")):return false
@@ -68,10 +71,29 @@ static func park(pilot:Node)->bool:
 	return active
 
 func board(line:Node,pony:Node3D,place:Node3D,coach:int,slot:int,resuming:bool)->void:
-	actor=pony
 	car=coach
 	index=slot
 	seat=place
+	_claim(line,pony,seat,resuming)
+	seat.set_meta("occupant",actor)
+	actor.set_meta("seated",true)
+	bench_back=seat.get_parent().get_node_or_null("SeatUpper") as StaticBody3D
+	if bench_back and actor is PhysicsBody3D:actor.add_collision_exception_with(bench_back)
+	actor.reset_motion(Transform3D(seat.global_basis.orthonormalized(),anchor()))
+	actor.set_moving_support(seat)
+	actor.reset_physics_interpolation()
+
+func ride(line:Node,pony:Node3D,frame:Node3D)->void:
+	circuit=line.sheet.circuit
+	_claim(line,pony,frame,false)
+	# Keep the released body above the same spot while gravity settles it.
+	# Carriage velocity is already supplied by the support transform.
+	if pony is CharacterBody3D:pony.velocity=Vector3(.0,minf(.0,pony.velocity.y),.0)
+	actor.set_moving_support(frame)
+
+func _claim(line:Node,pony:Node3D,frame:Node3D,resuming:bool)->void:
+	actor=pony
+	support=frame
 	nav=actor.get_node("Navigator")
 	previous_owner=nav.command_owner
 	was_wandering=nav.wander_enabled
@@ -90,29 +112,25 @@ func board(line:Node,pony:Node3D,place:Node3D,coach:int,slot:int,resuming:bool)-
 	nav.stay()
 	nav.command_owner=OWNER
 	nav.reserve(OWNER,[OWNER])
-	seat.set_meta("occupant",actor)
-	actor.set_meta("seated",true)
 	actor.set_meta("express_passenger",line)
-	bench_back=seat.get_parent().get_node_or_null("SeatUpper") as StaticBody3D
-	if bench_back and actor is PhysicsBody3D:actor.add_collision_exception_with(bench_back)
-	actor.reset_motion(Transform3D(seat.global_basis.orthonormalized(),anchor()))
-	actor.set_moving_support(seat)
-	actor.reset_physics_interpolation()
 
 func anchor()->Vector3:
 	return seat.to_global(Vector3(.0,.022,-.041))
 
 func lost()->bool:
-	if not is_instance_valid(actor) or not is_instance_valid(seat):return true
-	if actor.get("_held")==true or actor.get("moving_support")!=seat:return true
+	if not is_instance_valid(actor) or not actor.is_inside_tree() or actor.is_queued_for_deletion():return true
+	if not is_instance_valid(support) or not support.is_inside_tree() or support.is_queued_for_deletion():return true
+	if not is_instance_valid(nav) or nav.reserved_by!=OWNER:return true
+	if actor.get("_held")==true or actor.get("moving_support")!=support:return true
 	var thrown:Variant=actor.get("thrown")
-	return is_instance_valid(thrown) and thrown.active()
+	var flight:Variant=actor.get("flight")
+	return (is_instance_valid(thrown) and thrown.active()) or (is_instance_valid(flight) and flight.active())
 
 func adjust(dt:float,jump:bool)->void:
 	if jump and actor.has_method("_follow_moving_support"):
 		actor._follow_moving_support()
 		actor.reset_physics_interpolation()
-	if sitting or not actor.has_method("request_posture"):return
+	if not is_instance_valid(seat) or sitting or not actor.has_method("request_posture"):return
 	retry-=dt
 	if retry>.0:return
 	retry=.37
@@ -122,10 +140,10 @@ func release(where:Vector3=Vector3.INF)->void:
 	if is_instance_valid(seat) and seat.has_meta("occupant") and is_same(seat.get_meta("occupant"),actor):seat.remove_meta("occupant")
 	if is_instance_valid(actor):
 		if is_instance_valid(bench_back) and actor is PhysicsBody3D:actor.remove_collision_exception_with(bench_back)
-		if actor.has_meta("seated"):actor.remove_meta("seated")
+		if seat!=null and actor.has_meta("seated"):actor.remove_meta("seated")
 		if actor.has_meta("express_passenger"):actor.remove_meta("express_passenger")
-		if is_instance_valid(seat) and actor.get("moving_support")==seat:actor.set_moving_support(null)
-		if actor.has_method("request_posture"):actor.request_posture("stand")
+		if is_instance_valid(support) and actor.get("moving_support")==support:actor.set_moving_support(null)
+		if seat!=null and actor.has_method("request_posture"):actor.request_posture("stand")
 		if where.is_finite():
 			var face:=actor.global_basis.orthonormalized()
 			if is_instance_valid(follow):
@@ -134,7 +152,7 @@ func release(where:Vector3=Vector3.INF)->void:
 				if direction.length_squared()>.01:face=Basis.looking_at(direction,Vector3.UP)
 			actor.reset_motion(Transform3D(face,where))
 			actor.reset_physics_interpolation()
-	if is_instance_valid(nav):
+	if is_instance_valid(nav) and nav.reserved_by in ["",OWNER]:
 		nav.release_reservation(OWNER)
 		nav.set_physics_process(navigating)
 		if nav.command_owner==OWNER:

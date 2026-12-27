@@ -12,11 +12,9 @@ extends RefCounted
 ##   headset:   user://quest_profile.cfg  [cuts] off="water_no_depth,tree_cards"
 ## Quality pins (the packages' pins()) are values the headset reads in place of the preset's, at every tier.
 ##
-## Files that a bundled mod layer replaces on the headset (148 of them: autoload/quality.gd, the
-## water and terrain shaders, world_terrain.gd ...) cannot be changed from the APK: the layer in the
-## downloaded data wins. Their Quest copies live in quest/overlay_src/<layer>/<res path> and ship as
-## quest/overlay/<layer>.pck (tools/quest/build_overlay.gd). mount_overlay() mounts each pack right
-## after the bundled layers, and only when that layer itself is mounted.
+## Quality pins now apply in autoload/quality.gd. A future bundle that
+## needs a Quest-only replacement can still supply a gated overlay via
+## tools/quest/build_overlay.gd. An empty layers dictionary is valid.
 
 const PROXY_ARG := "--quest-proxy"
 const OVERLAY_DIR := "res://quest/overlay"
@@ -28,7 +26,7 @@ const BUILD := "quest-perf-3"
 ## The work packages (world/performance/quest/<name>.gd). Each is a script of static functions,
 ## all optional:
 ##   pins() -> Dictionary            Quality keys the headset pins: key -> [value, cut name]. Read by
-##                                   the Quest copy of autoload/quality.gd (get_config, get_value). A
+##                                   autoload/quality.gd (get_config, get_value). A
 ##                                   pin wins over the preset, the player's overrides and the XR
 ##                                   overrides; the labs' diagnostic overrides still win over it.
 ##   shader_patches() -> Array       [{"cut": name, "path": "res://x.gdshader", "edits": [[find, replace], ...]}]

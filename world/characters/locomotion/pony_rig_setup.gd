@@ -12,8 +12,10 @@ const SOLVE_BATCH := preload("res://world/characters/locomotion/pony_solve_batch
 const POSE_BATCH := preload("res://world/characters/locomotion/gpu/pony_pose_batch.gd")
 
 
-static func build(pony: CharacterBody3D) -> void:
-	pony.hoof_hold.bind(pony)
+## Calibrate the fitted body in its own local frame. The pivot belongs
+## to the actor immediately, including while it waits off tree. The
+## spawn scope can therefore cancel without leaving detached nodes.
+static func bind_model(pony: CharacterBody3D) -> bool:
 	var pivot := Node3D.new()
 	pivot.name = "ModelPivot"
 	pony.pivot = pivot
@@ -31,9 +33,31 @@ static func build(pony: CharacterBody3D) -> void:
 	if skeleton == null or animation == null or not profile.bind(skeleton, animation):
 		push_error("Cannot bind native mare locomotion")
 		pony.set_physics_process(false)
-		return
-	pony._model_frame = pony.global_transform.affine_inverse() * skeleton.global_transform
+		if not pony.is_inside_tree():
+			# A declined preparation must not leave a second model for
+			# the regular in-tree setup to find.
+			pivot.free()
+			pony.pivot = null
+			pony._model = null
+			pony.skeleton = null
+			pony.animation = null
+		return false
 	pony.joint_limits.bind(profile, skeleton)
+	return true
+
+
+static func build(pony: CharacterBody3D) -> void:
+	pony.hoof_hold.bind(pony)
+	if pony.pivot != null and pony.has_meta(&"_prepared_motion"):
+		pony.remove_meta(&"_prepared_motion")
+	elif not bind_model(pony):
+		return
+	var model_scene: PackedScene = pony.model_scene
+	var model: Node = pony._model
+	var skeleton: Skeleton3D = pony.skeleton
+	var animation: AnimationPlayer = pony.animation
+	var profile: Resource = pony.profile
+	pony._model_frame = pony.global_transform.affine_inverse() * skeleton.global_transform
 	var native: RefCounted = NATIVE.create()
 	pony._native = native
 	if native != null:

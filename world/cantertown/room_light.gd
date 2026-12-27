@@ -26,11 +26,15 @@ var last:=Vector3.INF
 var day:=-1.
 var dirty:=true
 
+
 static func paint()->ShaderMaterial:
 	if not _paint:
 		_paint=ShaderMaterial.new()
 		_paint.shader=ROOM
 		_paint.set_shader_parameter("indoors",true)
+		# Wallpaper of the show look (v0.5.1): four patterns and the frieze of swags, see house_surface.gdshaderinc.
+		_paint.set_shader_parameter("show_papers",load("res://world/cantertown/show_papers.res"))
+		_paint.set_shader_parameter("show_frieze",load("res://world/cantertown/show_frieze.res"))
 	return _paint
 
 func install(home:Node3D,room:Node,residence:Node3D)->void:
@@ -60,7 +64,15 @@ func install(home:Node3D,room:Node,residence:Node3D)->void:
 			"lamp","pendant","lamp_table":
 				var lamp:=at.get_node_or_null("Bulb") as OmniLight3D
 				if not lamp:continue
-				if row.action=="lamp":continue # exterior porch lantern
+				if row.action=="lamp":
+					# Small luminous porch housings sit against the wall.
+					# Keep their light and switch without an opaque cast.
+					if quality != null and quality.get("xr_mode")==false:
+						for part:Dictionary in room.parts[id]:
+							var housing:=part.node as MeshInstance3D
+							if housing and housing.get_aabb().get_longest_axis_size()<.85:
+								housing.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					continue
 				var ceiling:bool=row.action=="pendant"
 				if ceiling:
 					lamp.position.y=-.259
@@ -112,6 +124,8 @@ func install(home:Node3D,room:Node,residence:Node3D)->void:
 			fire.distance_fade_length=2.8
 			piece.node.add_child(fire)
 			break
+	if str(room.addr).begins_with("cantertown:") and room.name==&"Fittings" and not preload("res://world/perf/try_switch.gd").off("fitting_shadows"):
+		_remember_shadows(room)
 	process_callback=Timer.TIMER_PROCESS_PHYSICS
 	timeout.connect(refresh)
 	start(REFRESH_SECONDS)
@@ -126,12 +140,15 @@ func _changed()->void:
 func refresh()->void:
 	if not is_inside_tree() or is_queued_for_deletion():return
 	var camera:=VIEW.camera(self)
-	if not camera:return
+	if not camera:
+		if not _casting:_shadows(true,Vector3.ZERO)
+		return
 	var next:=clampi(int(quality.preset),0,4) if quality else 2
 	var eye:=sockets.to_local(camera.global_position)
 	var sun:float=clock.daylight() if clock else 1.
 	var direction:Vector3=clock.sun_direction() if clock else Vector3.UP
 	var indoors:bool=address.contains(camera.global_position,true)
+	if not _furniture.is_empty():_shadows(indoors or camera.get_viewport().use_xr,eye)
 	if not dirty and next==tier and indoors==enclosed and eye.distance_squared_to(last)<.168*.168 and absf(day-sun)<.016 and direction.distance_squared_to(sun_angle)<.0025:return
 	sun_angle=direction
 	tier=next
@@ -218,3 +235,54 @@ func _sunlight(eye:Vector3,indoors:bool)->void:
 		beams[j].hide()
 		beams[j].shadow_enabled=false
 		j+=1
+
+## Closed homes already have walls, floor slabs, roof and the fixed
+## structural fitout. The enclosed cabinetry and furnishings can omit a shadow. Their visible
+## meshes and lit panes stay in place. The room and sun rigs keep using
+## the same occupancy sample, including after a teleport or passage.
+var _furniture:Array[MeshInstance3D]=[]
+var _openings:Array[Node3D]=[]
+var _shut:Array[Transform3D]=[]
+var _casting:=true
+
+func _remember_shadows(room:Node)->void:
+	var cabinet:=sockets.get_node_or_null("Cabinetry") as MeshInstance3D
+	if cabinet and cabinet.layers==WALL and cabinet.material_override==_paint and cabinet.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+		_furniture.append(cabinet)
+	for id:String in room.rows:
+		var row:Dictionary=room.rows[id]
+		var exterior:bool=row.get("exterior",false)
+		if row.action=="window" or (row.action=="door" and exterior):
+			# Keep the rest transform even when this session starts with a
+			# window open. A moving sash or swinging leaf is not closed.
+			var body:Node3D=room.items[id]
+			_openings.append(body)
+			var p:Array=row.p
+			_shut.append(Transform3D(Basis(Vector3.UP,row.angle),Vector3(p[0],p[2],-p[1])))
+			continue
+		if exterior or row.action in ["shutter","lamp"]:continue
+		for part:Dictionary in room.parts[id]:
+			var mesh:=part.node as MeshInstance3D
+			if mesh==null or mesh.layers!=WALL or mesh.material_override!=_paint:continue
+			if mesh.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+				_furniture.append(mesh)
+
+func _shadows(inside:bool,eye:Vector3)->void:
+	var want:=inside or _openings.is_empty()
+	if not want:
+		for i in _openings.size():
+			var leaf:=_openings[i]
+			if not is_instance_valid(leaf) or not leaf.transform.is_equal_approx(_shut[i]) or eye.distance_squared_to(_shut[i].origin)<9.:
+				want=true
+				break
+			if leaf.has_meta("movement"):
+				var motion:=leaf.get_meta("movement") as Tween
+				if motion and motion.is_valid():
+					want=true
+					break
+	if want==_casting:return
+	_casting=want
+	for mesh in _furniture:
+		if not is_instance_valid(mesh):continue
+		if mesh.cast_shadow in [GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,GeometryInstance3D.SHADOW_CASTING_SETTING_ON]:
+			mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if want else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

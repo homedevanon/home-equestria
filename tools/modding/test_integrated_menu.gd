@@ -70,7 +70,10 @@ func _run() -> void:
 	loader = load("res://world/modding/mod_loader.gd")
 	fallback = "--fallback" in OS.get_cmdline_user_args()
 	_check(loader.bundled_dir == "res://builtins/runtime", "wrong catalog")
-	_check(loader.switched_on("bundled/ponyville_overhaul.pck"), "missing overhaul")
+	_check(ResourceLoader.exists("res://world/towns/horseville/overhaul_migration.gd"), "missing core town")
+	for row: Dictionary in loader.pack_rows():
+		_check(str(row.file) not in ["bundled/ponyville_overhaul.pck", "bundled/ponyville_overhaul_compat.pck"], "obsolete town switch")
+	var before_games: bool = loader.switched_on("bundled/board_games.pck")
 	_check(not loader.switched_on("bundled/anonfilly.pck"), "Anonfilly default")
 	_check(loader.switched_on("bundled/modchads_modmanager.pck") != fallback, "manager state")
 	root.size = Vector2i(1240, 810)
@@ -100,7 +103,7 @@ func _run() -> void:
 				_check(loader.switched_on(sample) == value, "toggle did not persist")
 	await _press("User Mods")
 	await _view("user")
-	_check(loader.switched_on("bundled/ponyville_overhaul.pck"), "changed unrelated switch")
+	_check(loader.switched_on("bundled/board_games.pck") == before_games, "changed unrelated switch")
 	page.queue_free()
 	await process_frame
 	await process_frame

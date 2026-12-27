@@ -3,20 +3,22 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dc0ktyiarb1cm"
-path="res://.godot/imported/bird_fly_sheet.png-479c1e478f27e332c8936603c84e0bc6.ctex"
+path.bptc="res://.godot/imported/bird_fly_sheet.png-479c1e478f27e332c8936603c84e0bc6.bptc.ctex"
+path.astc="res://.godot/imported/bird_fly_sheet.png-479c1e478f27e332c8936603c84e0bc6.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://world/vfx/textures/bird_fly_sheet.png"
-dest_files=["res://.godot/imported/bird_fly_sheet.png-479c1e478f27e332c8936603c84e0bc6.ctex"]
+dest_files=["res://.godot/imported/bird_fly_sheet.png-479c1e478f27e332c8936603c84e0bc6.bptc.ctex", "res://.godot/imported/bird_fly_sheet.png-479c1e478f27e332c8936603c84e0bc6.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

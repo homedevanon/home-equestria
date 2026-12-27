@@ -42,8 +42,14 @@ static func sizes(id: String) -> Array:
 static func storable_sizes(id: String) -> Array:
 	return PRINT_SIZES if id.begins_with("art:") else [1.0]
 
+## A thing kept in the Town Hall's storage chest (Horseville overhaul, world/props/town_chest/chest_store.gd): any
+## item may be "set out" there, where it never has a body in the world.
+const CHEST_HOME := "town_hall_chest"
+
 static func valid_loan(loan: Dictionary) -> bool:
 	if not loan.has("furnishing_home"): return true
+	if str(loan.furnishing_home) == CHEST_HOME:
+		return loan.has("world_transform") and not loan.get("equipped", false) and not loan.has("furnishing_size")
 	if loan.has("furnishing_size"):
 		var size: Variant = loan.furnishing_size
 		if not (size is float or size is int) or not float(size) in storable_sizes(str(loan.get("id", ""))): return false

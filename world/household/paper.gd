@@ -75,6 +75,8 @@ func _select_copy()->void:
 
 
 func mounted()->void:
+	var seasons:=get_tree().get_first_node_in_group("season_state")
+	if seasons!=null and seasons.has_signal("day_stepped"):seasons.connect("day_stepped",queue_redraw.unbind(1))
 	_select_copy()
 	drawing=PAINT.new(SIZE.x,SIZE.y)
 	drawing.name_dips=false
@@ -198,6 +200,10 @@ func _orchard(c:Vector2)->void:
 		else:_apple(p,11.,Color("dfe989") if home.doc.id=="07" else Color("f9ad54"))
 	for side in [-1,1]:_branch(c+Vector2(side*76,55),.644,side)
 
+func _date_line()->String:
+	var day:=preload("res://world/life/world_days.gd").player_day()
+	return "Day %d    ·    %d of 2"%[day,journal+1]
+
 func _draw()->void:
 	if not drawing:return
 	regions.clear()
@@ -216,7 +222,7 @@ func _draw()->void:
 	_center(row[0],344,416,492,25,HEAD,INK)
 	draw_multiline_string(BODY,Vector2(115,464),row[1],HORIZONTAL_ALIGNMENT_LEFT,454,20,5,SUB)
 	_button("flip",Rect2(142,612,388,54),"Next entry" if journal==0 else "Previous entry")
-	_center("Day "+str(home.day()+1)+"    ·    "+str(journal+1)+" of 2",345,693,473,16,STRONG,PENCIL)
+	_center(_date_line(),345,693,473,16,STRONG,PENCIL)
 	_center("A page for you",960,86,328,24,HEAD,INK)
 	_box(PAD.grow(4.),RULE,5)
 	_box(PAD,NIGHT if kind=="night_chart" else IVORY,4)

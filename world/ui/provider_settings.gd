@@ -26,7 +26,10 @@ const CONFIG:=preload("res://world/ai/ai_config.gd")
 const STYLE:=preload("res://world/ui/menu_style.gd")
 const ICON:=preload("res://world/ui/menu_icon.gd")
 const PICKER:=preload("res://world/ui/menu_picker.gd")
-const LLM:=preload("res://world/ai/llm_client.gd")
+# Settings can be compiled before the first client extension. Resolve
+# the final client when creating one, without capturing the old script.
+static var LLM: GDScript:
+	get: return load("res://world/ai/llm_client.gd") as GDScript
 const PROFILES := preload("res://world/ai/llm_profiles.gd")
 ## Presets fill protocol and base URL; the model entry is only a placeholder hint.
 const PRESETS:=[
@@ -186,7 +189,7 @@ func setup(surface:Node, in_tab := false)->void:
 	_buttons.cache=choice("Prompt cache hints",CACHE_MODES,_set_to.bind("cache_hints"))
 	label("Prompt caching bills the unchanged start of each request at a discount. Anthropic and OpenAI-style providers need nothing here; the hints are for Claude through OpenRouter or similar routers.",19)
 	label("Generation options",25)
-	label("Check an option to override it. Unchecked sampling options use the provider's defaults; output tokens and timeout use the game's limits. Only enable options your model supports.",19)
+	label("Check an option to override it. Unchecked sampling options use the provider's defaults; output tokens are unlimited and timeout uses the game's limit. Only enable options your model supports.",19)
 	_build_options()
 	var profile_toggle := action("Saved presets ▸", "save")
 	_profile_box = VBoxContainer.new(); _profile_box.add_theme_constant_override("separation",10)
@@ -809,17 +812,27 @@ func _build_options() -> void:
 		value.step = float(spec[3]); value.value = float(spec[4]); value.custom_minimum_size.x = 115
 		value.add_theme_font_size_override("font_size",19); value.editable = false; row.add_child(value)
 		_options[key] = {"check":check,"value":value}
+		if key == "max_tokens": value.custom_minimum_size.x = 170; _label_unlimited()
 		_ordered.append(check); _ordered.append(value.get_line_edit())
 		check.toggled.connect(func(enabled: bool): value.editable = enabled; _connection_changed(false); refresh())
-		value.value_changed.connect(func(_number): _connection_changed(false); refresh())
+		value.value_changed.connect(func(_number): _label_unlimited(); _connection_changed(false); refresh())
+
+## Output tokens 0 reads "0 Unlimited".
+func _label_unlimited() -> void:
+	if not _options.has("max_tokens"): return
+	var value: SpinBox = _options.max_tokens.value
+	value.suffix = "Unlimited" if value.value <= 0.0 else ""
 
 func _load_options(connection: Dictionary) -> void:
 	var selected: Dictionary = CONFIG.OPTIONS.selected(connection)
 	for key: String in _options:
 		var option: Dictionary = _options[key]
 		option.check.set_pressed_no_signal(selected.has(key))
-		option.value.set_value_no_signal(float(selected.get(key, CONFIG.OPTIONS.SPECS[key][4])))
+		# An older preset can hold an output limit without an override: show the one in force.
+		var unset: Variant = connection.get(key, 0) if key == "max_tokens" else CONFIG.OPTIONS.SPECS[key][4]
+		option.value.set_value_no_signal(float(selected.get(key, unset)))
 		option.value.editable = selected.has(key)
+	_label_unlimited()
 
 func _connection_changed(clear_models := true) -> void:
 	_overwrite_confirm = ""

@@ -11,12 +11,12 @@
 // The scene roots that carry the script (player/desktop_player.tscn, player/seated_player.tscn) must
 // be type DesktopPlayerNative: a script with a native base cannot be set on a plain CharacterBody3D.
 //
-// native_physics_process() is the old tick statement for statement. It calls back into the same
+// native_physics_process() mirrors the script motor. It calls back into the same
 // helper scripts (wing_flight, knockdown, swimming, _ground_step, companion_pace,
 // pony_body_contact.gd, the form driver) in the same order. The tick-only helpers of the script
 // (_apply_look, typing, _walking, _sprint_held, _auto_run, _drive, _fly, _pony_step,
-// _update_crouch, _update_bob, _set_eye_y) have C++ copies here; the script copies stay for
-// other callers. stand_up, force_stand_up and toggle_couch_sleep are still called by name.
+// _desktop_velocity, _update_crouch, _update_bob, _set_eye_y) have C++ copies here. Jump
+// buffering, headroom and stair transitions stay on the script across tick changes.
 #pragma once
 
 #include <godot_cpp/classes/node3d.hpp>
@@ -90,6 +90,7 @@ class DesktopPlayerNative : public CharacterBody3D {
 	// desktop_player.gd constants, read from the script on the first native tick, so an edit to the
 	// script's const (or a subclass that shadows it) also changes the native path.
 	bool constants_read = false;
+	bool legacy_desktop_script = false;
 	double CROUCH_RATIO = 0.55;
 	double CROUCH_LERP = 12.0;
 	double WALK_TAP = 0.3;
@@ -110,6 +111,7 @@ class DesktopPlayerNative : public CharacterBody3D {
 	void n_drive(double p_delta, const Vector2 &p_move, bool p_sprint, bool p_slow);
 	void n_fly(const Vector2 &p_input, bool p_sprinting);
 	void n_pony_step(double p_delta, const Vector2 &p_input);
+	Vector3 n_desktop_velocity(const Vector3 &p_current, const Vector3 &p_dir, double p_speed, double p_delta) const;
 	void n_update_crouch(double p_delta);
 	void n_update_bob(double p_delta, double p_speed, Object *p_swimming);
 	void n_set_eye_y(double p_h);

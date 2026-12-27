@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dmffpp3s0n28e"
-path="res://.godot/imported/shell_rnl_zecora_revamp24.png-5058d15dc3442b78603e4df4a49ff09e.ctex"
+path.bptc="res://.godot/imported/shell_rnl_zecora_revamp24.png-5058d15dc3442b78603e4df4a49ff09e.bptc.ctex"
+path.astc="res://.godot/imported/shell_rnl_zecora_revamp24.png-5058d15dc3442b78603e4df4a49ff09e.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1b368f13f6e521dc0b506d3850828089"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://world/buildings/zecora/assets/shell_rnl_zecora_revamp24.png"
-dest_files=["res://.godot/imported/shell_rnl_zecora_revamp24.png-5058d15dc3442b78603e4df4a49ff09e.ctex"]
+dest_files=["res://.godot/imported/shell_rnl_zecora_revamp24.png-5058d15dc3442b78603e4df4a49ff09e.bptc.ctex", "res://.godot/imported/shell_rnl_zecora_revamp24.png-5058d15dc3442b78603e4df4a49ff09e.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

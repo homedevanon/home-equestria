@@ -6,9 +6,14 @@ extends RefCounted
 ## (25 December 2026). Here points spread over the full surface look for the simpler one along their normal and along the axes.
 ## The third farthest of them counts: about one hundredth of the surface may be farther off, a door may not.
 ## Data only, safe on a worker thread.
+const SWITCH := preload("res://world/perf/try_switch.gd")
 const POINTS := 256
 const FARTHEST := 3
 const AXES: Array[Vector3] = [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]
+static var _available := FARTHEST == 3 and preload("res://world/performance/draw_source.gd").supported \
+		and ClassDB.class_exists(&"TownLevelsNative") and ClassDB.class_has_method(&"TownLevelsNative", &"residual") \
+		and ClassDB.class_has_method(&"TownLevelsNative", &"measure")
+static var _measured := _available and not SWITCH.off("level_checks")
 
 ## [point, normal] pairs, evenly by area. Always the same ones for the same shape.
 static func spread(vertices: PackedVector3Array, indices: PackedInt32Array) -> Array[PackedVector3Array]:
@@ -60,16 +65,31 @@ static func gap(points: Array[PackedVector3Array], vertices: PackedVector3Array,
 ## The same levels under their true size. A coarser level never claims less than a finer one, and two never share a size.
 static func honest(vertices: PackedVector3Array, indices: PackedInt32Array, levels: Dictionary, floor_size := 0.0) -> Dictionary:
 	if levels.is_empty(): return levels
-	var box := AABB(vertices[indices[0]], Vector3.ZERO)
-	for i in indices: box = box.expand(vertices[i])
-	var points := spread(vertices, indices)
+	var points: Array[PackedVector3Array] = []
+	var reach := 0.0
+	if _measured:
+		var sample: Array = ClassDB.class_call_static(&"TownLevelsNative", &"measure", vertices, indices, POINTS)
+		if sample.size() == 3:
+			points.append(sample[0])
+			points.append(sample[1])
+			reach = sample[2]
+	if points.is_empty():
+		var box := AABB(vertices[indices[0]], Vector3.ZERO)
+		for i in indices: box = box.expand(vertices[i])
+		reach = box.size.length() * 0.5
+		points = spread(vertices, indices)
 	var sizes: Array = levels.keys()
 	sizes.sort_custom(func(a: float, b: float) -> bool: return (levels[a] as PackedInt32Array).size() > (levels[b] as PackedInt32Array).size())
 	var out := {}
 	var last := 0.0
 	for size: float in sizes:
 		var level: PackedInt32Array = levels[size]
-		var real := maxf(maxf(size, floor_size), gap(points, vertices, level, box.size.length() * 0.5))
-		last = maxf(real, last * 1.02 + 0.0001)
+		var minimum := maxf(maxf(size, floor_size), last * 1.02 + 0.0001)
+		# Only a residual greater than this minimum can change the LOD.
+		var value := -1.0
+		if _measured:
+			value = ClassDB.class_call_static(&"TownLevelsNative", &"residual", points[0], points[1], vertices, level, reach, minimum)
+		if value < 0.0: value = gap(points, vertices, level, reach)
+		last = maxf(minimum, value)
 		out[last] = level
 	return out

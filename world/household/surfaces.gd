@@ -32,7 +32,9 @@ static func box(parent: CollisionObject3D, center: Vector3, extent: Vector3, yaw
 	return collision
 
 static func shell(home: Node3D, data: Dictionary) -> StaticBody3D:
-	var solid := body(home,"Structure")
+	# Give Jolt the finished static body once. Adding one shape at a time
+	# to an active house rebuilds its compound over and over.
+	var solid := StaticBody3D.new()
 	for b: Array in data.boxes:
 		var tag: String = b[3]
 		if tag.contains("@") or tag in ["rest_back","tub","glass"]: continue
@@ -49,7 +51,7 @@ static func shell(home: Node3D, data: Dictionary) -> StaticBody3D:
 		collision.name = "Footfall"
 		collision.shape = shape
 		solid.add_child(collision)
-	return solid
+	return body(home,"Structure",WALL,Transform3D.IDENTITY,solid)
 
 static func seat_parts(piece: StaticBody3D, spec: Dictionary) -> void:
 	var w: float=spec.width

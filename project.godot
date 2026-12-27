@@ -120,10 +120,15 @@ common/physics_interpolation=true
 
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=1
+reflections/reflection_atlas/reflection_count=12
 environment/defaults/default_clear_color=Color(0.35, 0.5, 0.7, 1)
 
 [shader_globals]
 
+show_look={
+"type": "float",
+"value": 1.0
+}
 season_leaf={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)
@@ -288,6 +293,7 @@ sky_cloud_shape={
 [xr]
 
 openxr/startup_alert=false
+openxr/extensions/hand_tracking=false
 shaders/enabled=true
 openxr/enabled.android=true
 openxr/foveation_level.android=0

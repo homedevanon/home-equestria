@@ -225,6 +225,8 @@ func _changed(id: String, reason: String) -> void:
 		var detail := "R · Accept    Shift+R · Decline"
 		if service.game.get("xr_active")==true: detail = "Ponies · Company" if service.has_node("/root/Mods/vr_action_wheel") else "Look at me · Left trigger + stick click"
 		_hint(id,detail," · "+str(service.offers[id].get("label",service.offers[id].scope.capitalize()))+"?")
+	elif reason == "follow" and int(service.members.get(id,{}).get("tries",0))>0:
+		return   # She catches up again on the same walk. He was told once.
 	elif reason == "save_failed" or (shortcuts and reason in ["declined","accepted","expired","withdrawn","follow","wait","wait_over"]):
 		var lines := {"declined":"Invitation declined","accepted":"Invitation accepted","expired":"Invitation ended",
 			"withdrawn":"Left company","follow":"Following you","wait":"Waiting here","wait_over":"Finished waiting",

@@ -85,7 +85,15 @@ static func build(host: Node3D, ring: Dictionary, level: int) -> void:
 	var high := float(ring.outer)+slack
 	if not flowers: high += BANDS.get(float(lod.outer),BAND)*.5
 	ring.reach = high
+	# Near the eye all four corners usually draw together. On the coarser
+	# four-cell snap, the eye can leave a corner behind. Keep those tiles.
+	var near_eye := float(lod.outer) <= 8.0
+	var one_batch := near_eye and level == 16
 	var chunk := float(lod.tile)
+	# Outside that patch use three strips per axis centred on the snap
+	# interval. The middle strip spans 1/5 of the diameter. This keeps
+	# the corner boxes off the eye and avoids tiny outer-edge batches.
+	var core := high * .2
 	var n := ceili(high/spacing)+steps
 	var centre := Vector2.ONE*spacing*.5*steps
 	var buckets := {}
@@ -102,7 +110,13 @@ static func build(host: Node3D, ring: Dictionary, level: int) -> void:
 			var cell := Vector2(i+.5,j+.5)*spacing
 			var d2 := cell.distance_squared_to(centre)
 			if d2<low*low or d2>high*high: continue
-			var sector := Vector2i((cell/chunk).floor())
+			var sector := Vector2i.ZERO
+			if not near_eye:
+				var delta := cell - centre
+				sector.x = int(delta.x > core) - int(delta.x < -core)
+				sector.y = int(delta.y > core) - int(delta.y < -core)
+			elif not one_batch:
+				sector = Vector2i((cell/chunk).floor())
 			if not buckets.has(sector): buckets[sector]=[]
 			if later:
 				if not spring.has(sector): spring[sector]=[]

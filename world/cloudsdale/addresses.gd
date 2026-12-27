@@ -11,6 +11,8 @@ const PREFIX:=REGION+":"
 const GROUP:=&"cloudsdale_homes"
 ## Homes that belong to somepony who is not in the roster. Nopony else moves in.
 const KEPT:={"shy_home":"Flustershy's parents"}
+## A row marked "vacant" in places.json opens to visitors. No resident is given it, because the walk
+## map has no floor for it, and so every resident keeps the house she has.
 ## One bed for two at most.
 const ROOM:=2
 
@@ -72,7 +74,7 @@ static func pending(address:String)->bool:
 
 ## `waiting`: residents missing for this session only. Their addresses stay theirs.
 static func assign(ids:Array,saved:Dictionary,waiting:Dictionary={})->bool:
-	var vacant:Array=_homes().keys().filter(func(id:String)->bool:return not KEPT.has(id) and not PLANS.of(str(_homes()[id].get("kind",""))).is_empty())
+	var vacant:Array=_homes().keys().filter(func(id:String)->bool:return not KEPT.has(id) and not _homes()[id].get("vacant",false) and not PLANS.of(str(_homes()[id].get("kind",""))).is_empty())
 	vacant.sort()
 	if vacant.is_empty():return false
 	var groups:={}

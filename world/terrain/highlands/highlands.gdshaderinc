@@ -162,10 +162,23 @@ void highland_press(vec4 print_depth, float snow, inout vec3 albedo, inout vec2 
 	roughness = mix(roughness,.58,floor_mask);
 }
 
+// Show look (v0.5.1): the scanned rock stays as it is, its own colours only a little stronger (dev 26 December: "restore them but make
+// the colors slightly more vibrant"). Snow, meadow and the dark woods keep theirs. Rollback: SHOW_ROCK = 0.0.
+#include "res://world/look/look_switch.gdshaderinc"
+#define SHOW_ROCK (0.38 * show_look)
+#include "res://world/look/show_wild.gdshaderinc"
+void show_mountain(vec3 p, inout vec3 col) {
+	float lum = dot(col, vec3(.2126, .7152, .0722));
+	float amount = (1. - smoothstep(.012, .070, col.g - max(col.r, col.b))) * (1. - smoothstep(.50, .70, lum));
+	float up = abs(normalize(cross(dFdx(p), dFdy(p)) + vec3(0., 1e-6, 0.)).y);
+	amount *= max(smoothstep(60., 150., p.y), 1. - smoothstep(.74, .90, up)) * (1. - show_wild(p.xz) * (1. - smoothstep(120., 200., p.y)));
+	col = max(col + (col - lum) * SHOW_ROCK * amount, vec3(0.)) * (1. + .06 * amount * show_look);
+}
 // Integrate a short bank of cold mist below the observer. Use the fraction
 // of this particular sight line under the inversion, not a white overlay on
 // every high-altitude camera. Close terrain and detail stay clear.
 void highland_air(vec3 p, vec3 eye, inout vec3 col, inout vec3 ambient) {
+	show_mountain(p,col);
 	float lift = smoothstep(150.,620.,max(eye.y,p.y));
 	if (lift < .001) return;
 	float d = length(p-eye);
@@ -188,7 +201,7 @@ void highland_belt(vec3 p, vec3 n, float coverage, float dist, float natural, in
 	float forest = textureLod(fir_canopy,uv,1.15+1.8*smoothstep(1600.,6500.,dist)).r;
 	float shadow = smoothstep(.08,.93,forest)*natural*smoothstep(.53,.91,n.y);
 	float far_mix = smoothstep(1200.,4900.,dist);
-	vec3 shade = col*vec3(.71,.80,.72);
-	vec3 distant = mix(shade,vec3(.038,.083,.046),.68+.16*coverage);
+	vec3 shade = col*vec3(.80,.92,.86);
+	vec3 distant = mix(shade,vec3(.070,.235,.140),.68+.16*coverage);
 	col = mix(col,mix(shade,distant,far_mix),shadow);
 }

@@ -48,7 +48,10 @@ func reserve(input_bytes: int) -> bool:
 func flush() -> bool:
 	if not writable: return false
 	if path.is_empty(): return true
-	writable = preload("res://world/ai/world_context.gd")._write(path,{"version":1,"elapsed":elapsed,"entries":entries}) == OK
+	# The ledger is compiled before extensions to WorldContext are in
+	# place. Only a real write needs the final mounted implementation.
+	var context := load("res://world/ai/world_context.gd") as GDScript
+	writable = context._write(path,{"version":1,"elapsed":elapsed,"entries":entries}) == OK
 	return writable
 
 func statistics() -> Dictionary:

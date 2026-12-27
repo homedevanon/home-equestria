@@ -1,6 +1,7 @@
-// One texture array shared by the active terrain, the horizon and the bank.
+// The terrain, horizon and spring share the survey and repeating detail arrays.
 // Skip all projection samples outside the actual Mount Canter paint mask.
 uniform sampler2DArray ct_stone_bank : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray ct_stone_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool ct_stone_ready = false;
 uniform bool ct_spring_visible = false;
 
@@ -19,9 +20,9 @@ vec3 ct_project(float slice, vec3 pos, vec3 n, mat3 basis, float scale) {
 	w *= w;
 	w *= w;
 	w /= max(w.x + w.y + w.z, 0.0001);
-	vec4 a = texture(ct_stone_bank, vec3(p.y, -p.z, slice));
-	vec4 b = texture(ct_stone_bank, vec3(p.x, -p.z, slice));
-	vec4 c = texture(ct_stone_bank, vec3(p.x, -p.y, slice));
+	vec4 a = texture(ct_stone_detail, vec3(p.y, -p.z, slice));
+	vec4 b = texture(ct_stone_detail, vec3(p.x, -p.z, slice));
+	vec4 c = texture(ct_stone_detail, vec3(p.x, -p.y, slice));
 	vec4 texel = w.x * a + w.y * b + w.z * c;
 	return vec3(texel.r, texel.b * 2.0 - 1.0, texel.a * 2.0 - 1.0);
 }
@@ -55,10 +56,10 @@ void ct_limestone(vec3 world_pos, vec3 base_normal, out vec3 stone_rgb, out vec3
 	vec3 bend = sin(p.yzx*.0125 + sin(p.zxy*.0132)) + .54*sin(p.zxy*.0302 + p.yzx*.0081);
 	vec3 p_big = p + bend*9.6;
 	vec3 p_little = p + bend*2.45;
-	vec3 joint = ct_project(2., p_big, n, mat3(vec3(0.8347897,0.4669469,0.2916965), vec3(-0.5189253,0.8443347,0.1334745), vec3(-0.1839640,-0.2627918,0.9471524)), 334.);
-	vec3 ledge = ct_project(3., p_big, n, mat3(vec3(0.9204190,0.1485367,0.3616154), vec3(0.0000974,0.9249182,-0.3801662), vec3(-0.3909333,0.3499474,0.8512978)), 187.);
-	vec3 grain = ct_project(2., p_little, n, mat3(vec3(0.5722119,-0.7360759,-0.3616154), vec3(0.7508090,0.6475800,-0.1300999), vec3(0.3299383,-0.1970594,0.9232055)), 48.);
-	vec3 flake = ct_project(3., p_little, n, mat3(vec3(0.6898901,0.7103375,0.1395431), vec3(-0.7184188,0.6481065,0.2526509), vec3(0.0890286,-0.2745518,0.9574420)), 15.3);
+	vec3 joint = ct_project(0., p_big, n, mat3(vec3(0.8347897,0.4669469,0.2916965), vec3(-0.5189253,0.8443347,0.1334745), vec3(-0.1839640,-0.2627918,0.9471524)), 334.);
+	vec3 ledge = ct_project(1., p_big, n, mat3(vec3(0.9204190,0.1485367,0.3616154), vec3(0.0000974,0.9249182,-0.3801662), vec3(-0.3909333,0.3499474,0.8512978)), 187.);
+	vec3 grain = ct_project(0., p_little, n, mat3(vec3(0.5722119,-0.7360759,-0.3616154), vec3(0.7508090,0.6475800,-0.1300999), vec3(0.3299383,-0.1970594,0.9232055)), 48.);
+	vec3 flake = ct_project(1., p_little, n, mat3(vec3(0.6898901,0.7103375,0.1395431), vec3(-0.7184188,0.6481065,0.2526509), vec3(0.0890286,-0.2745518,0.9574420)), 15.3);
 	vec3 a = mix(ledge, joint, .548);
 	vec3 b = mix(grain, flake, .43);
 	float lightness = mix(1., a.x*b.x*3.83, .86);

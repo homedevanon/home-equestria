@@ -61,7 +61,20 @@ const MOON_CYCLE_DAYS := 29.5
 ## "Day N" as the player reads it: 1 on the first day of this world. Pass a calendar day for a
 ## past or coming one, nothing for today.
 func day_number(calendar_day: int = -1) -> int:
-	return maxi(1, (day if calendar_day < 0 else calendar_day) - first_day + 1)
+	return number_from(day if calendar_day < 0 else calendar_day, first_day)
+
+
+## Checkpoint lists and journals can be viewing a world other than the active one.
+static func number_from(calendar_day: int, origin: int) -> int:
+	return maxi(1, calendar_day - maxi(0, origin) + 1)
+
+
+## Save previews use the same origin as restore. Older clocks counted from zero.
+static func saved_first_day(value: Dictionary, calendar_day: int) -> int:
+	var first: Variant = value.get("first_day", 0)
+	return clampi(int(first), 0, calendar_day) if (first is float or first is int) and is_finite(float(first)) else 0
+
+
 ## World seconds skipped in one go (sleeping sets the clock straight to morning). Real-time "a
 ## moment ago" windows add it (conversation_director._now, player_bonds.now) so a night's sleep
 ## reads as a night, not as 30 seconds (dev 2026-10-29). Saved with the clock.
@@ -89,6 +102,20 @@ func _ready() -> void:
 		day_length_minutes = float(settings.get_value("world/day_length_minutes"))
 		settings.changed.connect(func(key: String):
 			if key == "world/day_length_minutes": day_length_minutes = float(settings.get_value(key)))
+
+
+## New games share this autoload with the previous scene. Neither the old
+## world's sleep nor the calendar change to late summer is elapsed play.
+## Only the manual pause belongs to the bootstrap. Other holds stay intact.
+func start_world(start_day: int) -> void:
+	day = maxi(0, start_day)
+	first_day = day
+	active_seconds = 0.0
+	skipped_seconds = 0.0
+	_seen_hours = -1.0
+	_last_clock_usec = _clock_usec()
+	hours = 8.5
+	paused = false
 
 
 func _process(_delta: float) -> void:
@@ -167,7 +194,8 @@ static func valid_state(value: Variant) -> bool:
 
 func restore_state(value: Dictionary) -> bool:
 	if not valid_state(value): return false
-	day = int(value.day); hours = float(value.hours)
+	day = int(value.day)
+	first_day = saved_first_day(value, day)
 	# Day length is a player setting (Settings), not part of the world: a save made with
 	# another length must not override it.
 	var settings := get_node_or_null("/root/Settings")
@@ -176,10 +204,10 @@ func restore_state(value: Dictionary) -> bool:
 	sunset_clock_rate = float(value.sunset_clock_rate)
 	var skip: Variant = value.get("skipped_seconds", 0.0)
 	skipped_seconds = float(skip) if (skip is float or skip is int) and is_finite(float(skip)) and float(skip) >= 0.0 else 0.0
-	var first: Variant = value.get("first_day", 0)
-	first_day = clampi(int(first), 0, day) if (first is float or first is int) and is_finite(float(first)) else 0
 	_seen_hours = -1.0   # loading another day is not a skip
 	_last_clock_usec = _clock_usec()
+	# The setter emits time_changed. Its listeners must see this world's complete clock.
+	hours = float(value.hours)
 	return true
 
 

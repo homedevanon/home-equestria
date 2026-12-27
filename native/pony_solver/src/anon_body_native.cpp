@@ -36,6 +36,7 @@ constexpr int64_t PONY_HAND_CONTACT_LAYER = 4;
 struct Names {
 	StringName input_serial = "input_serial", amount = "amount", active = "active", weights = "weights";
 	StringName stepped = "stepped", interaction_hands_updated = "interaction_hands_updated";
+	StringName animated_steps = "_animated_steps";
 	StringName apply_desktop_motion = "_apply_desktop_motion", apply_couch_targets = "_apply_couch_targets";
 	StringName apply_torso_pose = "apply_torso_pose", first_chosen_height = "_first_chosen_height";
 	StringName calibration_tick = "_calibration_tick", begin_height_calibration = "begin_height_calibration";
@@ -191,7 +192,11 @@ void AnonBodyNative::step_feet(double p_delta, const Vector3 &p_hip_flat, const 
 		_glide_travel += _hip_speed * p_delta;
 		if (_glide_travel >= 1.1 * model_scale) {
 			_glide_travel = 0.0;
-			emit_signal(n.stepped, p_hip_flat);
+			// Animated desktop soles report the final lock after both targets
+			// have been placed. Seated and room-scale XR keep inferred steps.
+			if (_ab_get_desktop_pose_driver() == nullptr || !bool(get(n.animated_steps))) {
+				emit_signal(n.stepped, p_hip_flat);
+			}
 		}
 		for (int i = 0; i < 2; i++) {
 			Dictionary foot = _feet[i];
@@ -210,7 +215,9 @@ void AnonBodyNative::step_feet(double p_delta, const Vector3 &p_hip_flat, const 
 			if (progress >= 1.0) {
 				foot[n.planted] = foot[n.to];
 				_step_cooldown = min_step_interval;
-				emit_signal(n.stepped, foot[n.to]);
+				if (_ab_get_desktop_pose_driver() == nullptr || !bool(get(n.animated_steps))) {
+					emit_signal(n.stepped, foot[n.to]);
+				}
 			}
 			continue;
 		}

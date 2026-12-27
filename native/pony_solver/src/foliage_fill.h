@@ -139,6 +139,8 @@ public:
 	// `multiply` is false: the same floats as biome_foliage.gd instance_buffer and
 	// painted_tree_batches.gd _pack_placed.
 	PackedFloat32Array pack_transforms(const Array &p_transforms, const Transform3D &p_part, bool p_multiply) const;
+	// One [ordered transform chunks, tile offset, world bounds centre] per complete source draw.
+	PackedFloat32Array pack_region_cards(const Array &p_sources, int64_t p_count, double p_reach) const;
 	// Merges (transforms[i] * part) * local (transforms[i] * local when `multiply` is false) into
 	// `start` in order (the first box replaces `start` when `first`), exactly as the GDScript
 	// loops do. Returns [AABB, first].

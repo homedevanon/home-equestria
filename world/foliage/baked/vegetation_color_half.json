@@ -1,10 +1,10 @@
 {
-	"build_ms": 40184,
+	"build_ms": 12046,
 	"cell": 16.0,
-	"fingerprint": "8f33c883449282306c3e223769d0d6cbb71856de59e6de279644ed73c1a3a9aa",
+	"fingerprint": "1c9c4afaf2d51ac0105c1348595fbddf398efeae325a53bdccf48ab82848e507",
 	"format": "rgba8-srgb",
 	"half_resolution": true,
-	"image_md5": "2fcce243e0828cf5c5773a837a4ed7e4",
+	"image_md5": "7960e5b59a92b5a0ed0faa793ea52700",
 	"origin": [
 		-8192.0,
 		-10240.0

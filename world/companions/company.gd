@@ -231,13 +231,12 @@ func _move(run: RefCounted, op: Dictionary) -> Dictionary:
 		if run.appointment.get("scope")=="garden" and op.tool=="approach" and not op.get("station_step",false):
 			if not service.promises.is_site(run,target,target.node):return fail("permission_revoked")
 	if op.tool!="face" and pony.has_meta("seating"):
-		if not service.adapters.places.owns_seat(id):
-			if pony.has_meta("seated"): return fail("busy")
-			op.getting_up = true
-			return pending()
-		service.adapters.places.stand(id,pony)
-		op.getting_up = true
-		return pending()
+		# Any seat, whoever put her there: she gets up for what she agreed to.
+		match service.adapters.places.rise(id,pony):
+			"held": return fail("busy")
+			"rising":
+				op.getting_up = true
+				return pending()
 	var aim: Node3D = service.player()
 	var targets := {}
 	if aim != null: targets.player = aim
@@ -288,7 +287,9 @@ func _move(run: RefCounted, op: Dictionary) -> Dictionary:
 		"go_home","go_to_bed":
 			var home:Node3D=service.home(id)
 			if not is_instance_valid(home) or not home.has_method("contains") or not home.has_method("center"):return fail("unknown_place")
-			if service.paired(id):return fail("busy")
+			if service.paired(id):
+				if run.origin!="request":return fail("busy")
+				service.part(id)
 			if op.tool=="go_home" and home.contains(pony.global_position):return ok(null,"already_home")
 			op.home=weakref(home)
 			op.deadline=service.now+minf(590.,95.+pony.global_position.distance_to(home.center())/1.2)
@@ -484,7 +485,9 @@ func poll(run: RefCounted, op: Dictionary) -> Dictionary:
 	if op.tool == "delay": return ok() if service.now>=op.resume_at else pending()
 	if op.tool == "wait_for": return _condition(run,op)
 	if op.get("getting_up",false):
-		if run.actor.has_meta("seating"): return pending()
+		var up: String = service.adapters.places.rise(run.id,run.actor)
+		if up=="held": return fail("busy")
+		if up=="rising": return pending()
 		op.erase("getting_up")
 		return _move(run,op)
 	var unit: Node = op.unit.get_ref()
@@ -657,6 +660,19 @@ func meet_here(id: String) -> void:
 	_meeting(id,m.meeting)
 
 
+## She lost him or her way was blocked. She agreed to come along, so she tries again, first at once and
+## then with longer pauses, and goes on with her day only when he has been far away for LONG_GONE seconds.
+const PAUSES := [0.,3.,6.,12.,20.]
+const LONG_GONE := 600.
+const REACH := 15.
+
+func _again(id: String, m: Dictionary, pony: Node3D, now: float) -> void:
+	var tries: int = m.get("tries",0)
+	m.tries = tries+1
+	m.retry_at = now+float(PAUSES[mini(tries,PAUSES.size()-1)])
+	if not VIEW.near(pony,service.player(),REACH): service.quietly(id,"follow","looking_for_player")
+
+
 func tick(now: float) -> void:
 	if now < _next_check: return
 	_next_check = now+.45
@@ -677,15 +693,18 @@ func tick(now: float) -> void:
 			m.phase = "paused"
 			continue
 		pony.set_meta(&"company_slot",m.slot)
+		if m.mode!="follow" or VIEW.near(pony,service.player(),REACH):
+			for key in ["apart_since","tries","retry_at"]: m.erase(key)
+		elif now-float(m.get_or_add("apart_since",now))>=LONG_GONE:
+			service.withdraw(id,"lost")
+			continue
 		if service.runs.has(id) or service.occupied(id): continue
 		m.phase = "active"
 		if m.has("rendezvous"):
 			m.erase("rendezvous")
 			if m.mode=="together":
-				m.mode="wait"
-				m.until=now+120.
-				m.meeting=pony.global_position
-				service.hint.emit(id,"That path is blocked. I’ll wait here for two minutes. Check the map.")
+				m.mode="follow"
+				_again(id,m,pony,now)
 		if m.mode == "wait" and now > float(m.get("until",INF)):
 			service.withdraw(id,"wait_over")
 			continue
@@ -713,7 +732,7 @@ func tick(now: float) -> void:
 			if m.has("meeting"):_meeting(id,m.meeting)
 		if m.mode not in ["follow","wait","meet","journey"]: continue
 		if pony.has_meta("seating"):
-			if m.mode == "follow" and not VIEW.near(pony,service.player(),4.): service.adapters.places.stand(id,pony)
+			if m.mode == "follow" and not VIEW.near(pony,service.player(),4.): service.adapters.places.rise(id,pony)
 			continue
 		var unit: Node = service.executor(id)
 		if unit == null: continue
@@ -725,6 +744,7 @@ func tick(now: float) -> void:
 		if _guarded.has(id):
 			_guarded.erase(id)
 			_clear_place(id,pony)
+			if m.mode == "follow": _again(id,m,pony,now)
 			if m.mode == "follow" and not VIEW.near(pony,service.player(),15.):
 				if m.has("destination") and service.allowed("places") and not service._tickets.has(id):
 					# Loss of sight is different from an unknown destination.
@@ -735,26 +755,18 @@ func tick(now: float) -> void:
 						var resume: Dictionary=service.ticket(id,"resume")
 						var meet:={"version":1,"goal":"rendezvous","steps":[
 							{"tool":"find_place","args":{"place":key},"as":"p"},
-							{"tool":"approach","args":{"target":"$p"}},
-							{"tool":"wait","args":{"seconds":120}}]}
+							{"tool":"approach","args":{"target":"$p"}}]}
 						if service.submit(resume,meet)=="ok":
 							m.mode="together"
 							m.rendezvous=true
 							continue
-				# The original destination is unknown. Wait on this side for
-				# two minutes, then release the agreement and return to work.
-				m.mode = "wait"
-				m.until = now + 120.
-				m.meeting = pony.global_position
-				_meeting(id,m.meeting)
-				service.hint.emit(id,"I lost the path. I’ll wait here for two minutes. Check the map.")
-				service.changed.emit(id,"separated")
 		if m.mode == "journey":
 			var line: Node = game.get("express")
 			if is_instance_valid(line) and line.party.owns(id): continue
 			meet_here(id)
 			continue
 		if service._tickets.has(id) or service.offers.has(id): continue
+		if m.mode == "follow" and now < float(m.get("retry_at",0.)): continue
 		# Restore an agreement, not a stored target or a path from yesterday.
 		var args := {}
 		if m.mode=="follow":

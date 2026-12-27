@@ -40,5 +40,9 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = lamplit_glass(UV) * (strength * v_glow);
+	// Match the far card's footprint at hand-off, also on oblique
+	// panes. The close-range clear glass and sash remain independent.
+	vec2 footprint = fwidth(UV);
+	float detail = 1.0 - smoothstep(.09,.76, max(footprint.x,footprint.y));
+	ALBEDO = mix(vec3(.245,.098,.031),lamplit_glass(UV),detail) * (strength * v_glow);
 }

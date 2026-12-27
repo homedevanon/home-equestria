@@ -213,6 +213,7 @@ void PonyFoliageFill::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_ready"), &PonyFoliageFill::is_ready);
 	ClassDB::bind_method(D_METHOD("collect"), &PonyFoliageFill::collect);
 	ClassDB::bind_method(D_METHOD("pack_transforms", "transforms", "part", "multiply"), &PonyFoliageFill::pack_transforms);
+	ClassDB::bind_method(D_METHOD("pack_region_cards", "sources", "count", "reach"), &PonyFoliageFill::pack_region_cards);
 	ClassDB::bind_method(D_METHOD("merge_bounds", "start", "first", "transforms", "part", "local", "multiply"), &PonyFoliageFill::merge_bounds);
 }
 
@@ -563,6 +564,58 @@ PackedFloat32Array PonyFoliageFill::pack_transforms(const Array &p_transforms, c
 		}
 	}
 	return data;
+}
+
+PackedFloat32Array PonyFoliageFill::pack_region_cards(const Array &p_sources, int64_t p_count, double p_reach) const {
+	// This method uses only the existing immutable per-cell draw buffers.
+	// Partial, stale or oversized inputs leave the original draws intact.
+	constexpr int64_t max_cards = 4 * 4 * 512; // CARD_WIDTH squared times MAX_SOURCE.
+	const float reach = static_cast<float>(p_reach);
+	if (p_count <= 0 || p_count > max_cards || !std::isfinite(reach) || reach <= 0.0f) {
+		return PackedFloat32Array();
+	}
+	PackedFloat32Array data;
+	if (data.resize(p_count * 16) != 0) {
+		return PackedFloat32Array();
+	}
+	float *out = data.ptrw();
+	int64_t remaining = p_count;
+	for (int64_t s = 0; s < p_sources.size(); ++s) {
+		if (p_sources[s].get_type() != Variant::ARRAY) {
+			return PackedFloat32Array();
+		}
+		const Array source = p_sources[s];
+		if (source.size() != 3 || source[0].get_type() != Variant::ARRAY ||
+				source[1].get_type() != Variant::VECTOR3 || source[2].get_type() != Variant::VECTOR3) {
+			return PackedFloat32Array();
+		}
+		const Array chunks = source[0];
+		const Vector3 shift = source[1];
+		const Vector3 middle = source[2];
+		for (int64_t i = 0; i < chunks.size(); ++i) {
+			if (chunks[i].get_type() != Variant::PACKED_FLOAT32_ARRAY) {
+				return PackedFloat32Array();
+			}
+			const PackedFloat32Array chunk = chunks[i];
+			if (chunk.size() % 12 != 0 || chunk.size() / 12 > remaining) {
+				return PackedFloat32Array();
+			}
+			remaining -= chunk.size() / 12;
+			const float *src = chunk.ptr();
+			for (int64_t j = 0; j < chunk.size(); j += 12, out += 16) {
+				std::copy_n(src + j, 12, out);
+				out[3] += shift.x;
+				out[7] += shift.y;
+				out[11] += shift.z;
+				// Preserve the original world-space range for each view.
+				out[12] = middle.x;
+				out[13] = middle.y;
+				out[14] = middle.z;
+				out[15] = -reach;
+			}
+		}
+	}
+	return remaining == 0 ? data : PackedFloat32Array();
 }
 
 Array PonyFoliageFill::merge_bounds(const AABB &p_start, bool p_first, const Array &p_transforms, const Transform3D &p_part, const AABB &p_local, bool p_multiply) const {

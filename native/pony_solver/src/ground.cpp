@@ -2,6 +2,7 @@
 // object instead of a new PhysicsRayQueryParameters3D per ray; the same ray, mask and exclusion,
 // the same seam retry and slope test) and the free-standing branch of _update_body() (its ten
 // rays go through probe() in the same order). Main thread only: physics-space queries.
+#include "crowd_ground.h"
 #include "engine_math.h"
 #include "pony_solver_native.h"
 
@@ -47,17 +48,34 @@ void PonySolverNative::bind_probe(Object *p_pony, const RID &p_exclude) {
 // pony_locomotion.gd _probe()
 Dictionary PonySolverNative::probe(const Vector3 &p_point, double p_rise, double p_hip_height, int64_t p_mask,
 		double p_max_slope_degrees) {
-	Node3D *pony = Object::cast_to<Node3D>(ObjectDB::get_instance(probe_owner));
-	ERR_FAIL_NULL_V(pony, Dictionary());
-	ERR_FAIL_COND_V(probe_query.is_null(), Dictionary());
-	PhysicsDirectSpaceState3D *space = pony->get_world_3d()->get_direct_space_state();
-	ERR_FAIL_NULL_V(space, Dictionary());
+	PonyGroundRays rays;
+	rays.begin(*this, p_hip_height, p_mask, p_max_slope_degrees);
+	return rays.probe(p_point, p_rise);
+}
+
+void PonyGroundRays::begin(PonySolverNative &solver, double height, int64_t mask, double max_slope_degrees) {
+	reset();
+	Node3D *pony = Object::cast_to<Node3D>(ObjectDB::get_instance(solver.probe_owner));
+	ERR_FAIL_NULL(pony);
+	ERR_FAIL_COND(solver.probe_query.is_null());
+	space = pony->get_world_3d()->get_direct_space_state();
+	ERR_FAIL_NULL(space);
+	bound_query = &solver.probe_query;
+	hip_height = height;
+	min_normal_y = engine_cos(deg_to_rad(max_slope_degrees));
+	solver.probe_query->set_collision_mask((uint32_t)mask);
+}
+
+Dictionary PonyGroundRays::probe(const Vector3 &p_point, double p_rise) const {
+	if (!ready()) {
+		return Dictionary();
+	}
+	const Ref<PhysicsRayQueryParameters3D> &probe_query = *bound_query;
 	const Keys &k = keys();
-	const double h = p_hip_height;
+	const double h = hip_height;
 	PhysicsRayQueryParameters3D *query = probe_query.ptr();
 	query->set_from(p_point + UP * (real_t)(h * 0.9 + p_rise));
 	query->set_to(p_point - UP * (real_t)h * (real_t)1.5);
-	query->set_collision_mask((uint32_t)p_mask);
 	Dictionary hit = space->intersect_ray(probe_query);
 	if (hit.is_empty()) {
 		// Jolt can miss a ray exactly on a shared triangle edge. Retry only that miss,
@@ -83,7 +101,7 @@ Dictionary PonySolverNative::probe(const Vector3 &p_point, double p_rise, double
 		hit[k.position] = (Vector3(first[k.position]) + Vector3(second[k.position])) * (real_t)0.5;
 		hit[k.normal] = (Vector3(first[k.normal]) + Vector3(second[k.normal])).normalized();
 	}
-	if (hit.is_empty() || (double)Vector3(hit[k.normal]).dot(UP) < engine_cos(deg_to_rad(p_max_slope_degrees))) {
+	if (hit.is_empty() || (double)Vector3(hit[k.normal]).dot(UP) < min_normal_y) {
 		return Dictionary();
 	}
 	return hit;

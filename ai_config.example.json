@@ -7,7 +7,8 @@
     "api_key": "",
     "model": "gpt-4o-mini",
     "temperature": 0.8,
-    "max_tokens": 220,
+    "max_tokens": 0,
+    "_max_tokens": "Output token limit for a reply; 0 = Unlimited",
     "timeout": 90.0
   },
   "stt": {

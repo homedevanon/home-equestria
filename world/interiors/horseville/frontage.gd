@@ -5,6 +5,30 @@ const PAINT := preload("res://world/interiors/horseville/palette.gd")
 const SURFACE := preload("res://world/interiors/horseville/frontage.gdshader")
 const BOOK := "res://world/interiors/horseville/frontage.json"
 const FLOURISHES := preload("res://world/interiors/horseville/flourishes.res")
+## Designs in the show's shape. Their closed houses carry three sets of parts and may stand mirrored, chosen by the lot.
+const SHOW := "abcdefgh"
+const PARTS := "res://world/interiors/horseville/house_parts.gdshaderinc"
+## Where the painted sprigs sit on the new fronts: centre and height, clearance, width and height of one sprig.
+## Small letters are the closed houses, capitals the homes with rooms.
+const BAYS := {
+	"a": [0.0, 4.154, 1.694, 1.363, 1.081],
+	"b": [0.0, 4.172, 1.582, 0.987, 1.081],
+	"c": [0.0, 60.0, 0.0, 1.0, 1.0],
+	"d": [-0.52, 4.503, 0.851, 0.987, 0.799],
+	"e": [-2.27, 4.977, 1.655, 1.081, 1.034],
+	"f": [0.0, 4.388, 3.925, 0.799, 0.94],
+	"g": [-0.685, 4.428, 1.613, 0.893, 1.034],
+	"h": [-1.385, 4.444, 1.668, 1.034, 1.034],
+	"A": [-0.3, 7.454, 0.135, 1.081, 1.081],
+	"B": [0.1, 4.172, 1.539, 1.222, 1.081],
+	"C": [0.99, 4.4, 1.524, 0.423, 0.517],
+	"D": [-0.17, 4.253, 5.238, 0.564, 0.517],
+	"E": [-2.42, 5.252, 2.494, 0.752, 0.987],
+	"F": [0.1, 4.263, 1.472, 0.705, 0.799],
+	"G": [-0.735, 4.203, 0.059, 0.752, 0.705],
+	"H": [-1.385, 4.194, 1.611, 0.799, 0.658],
+}
+static var _show_parts: Shader
 static var _book := {}
 static var _street := PackedVector4Array()
 
@@ -35,7 +59,17 @@ static func scenery(design: String) -> ShaderMaterial:
 				var c := _ink(html)
 				_street.append(Vector4(c.x,c.y,c.z,drawings[row.mark]))
 	mat.set_shader_parameter(&"street_palette",_street)
+	if design in SHOW: mat.shader = _with_parts(mat.shader)
 	return mat
+
+# The same paint, with the choice of parts in front of it. Built from the shader text like the sheets below.
+static func _with_parts(paint: Shader) -> Shader:
+	if _show_parts == null:
+		_show_parts = Shader.new()
+		_show_parts.code = paint.code.replace("void vertex() {",
+			"#include \"" + PARTS + "\"\nvoid vertex() {\n\tturned = house_parts(MODEL_MATRIX, UV2, VERTEX, NORMAL);").replace(
+			"FRONT_FACING", "(FRONT_FACING != (turned == 1))")
+	return _show_parts
 
 static func finish(design: String, place: String, stock: ShaderMaterial, plan := {}) -> ShaderMaterial:
 	if _book.is_empty():
@@ -81,7 +115,7 @@ static func finish(design: String, place: String, stock: ShaderMaterial, plan :=
 		mat.set_shader_parameter(&"house_lean",stock.get_shader_parameter(&"house_lean"))
 	mat.set_shader_parameter(&"pigments",colors)
 	mat.set_shader_parameter(&"returns",returns)
-	var panel: Array = _book.bays[design]
+	var panel: Array = BAYS[design if stock.get_shader_parameter(&"closed_house") else design.to_upper()]
 	var drawings: Dictionary = FLOURISHES.get_meta(&"drawings")
 	mat.set_shader_parameter(&"flourishes",FLOURISHES)
 	mat.set_shader_parameter(&"panel",Vector4(panel[0],panel[1],1.0/float(panel[3]),1.0/float(panel[4])))

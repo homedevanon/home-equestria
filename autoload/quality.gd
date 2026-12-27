@@ -1,4 +1,5 @@
 extends Node
+const QUEST := preload("res://world/performance/quest_profile.gd")
 ## Quality ladder.
 ##
 ## Dev box is a 4080 Super but the shipping floor is a 3060 holding 90 fps in
@@ -61,7 +62,7 @@ const CONFIG := {
 	#   nav_search_limit       cells one route search may expand before giving up [walk_grid_service]
 	#   nav_sample_budget_us   main-thread walk-grid sampling per physics tick (x6 for an urgent route) [walk_grid_service]
 	#   far_mesh_lods          generate LODs on the merged far pony mesh [hybrid_far_mesh]
-	#   terrain_window_m       Terrain3D regions resident around the player, 0 = whole world (12 MB each) [world_terrain]
+	#   terrain_window_m       Terrain3D regions resident around the player, 0 = whole world (8 MiB per RF pair) [world_terrain]
 	#   terrain_texel_m        2.0 loads the baked 512-texel regions (3 MB each) [world_terrain]
 	#   texture_mip_drop       imported textures lose this many top mip levels at load; needs a restart [settings, texture_mip_loader]
 	#   volume_clouds/cloud_steps  volumetric raymarch layer vs the flat painted clouds, march steps [sky_controller]
@@ -87,6 +88,7 @@ const CONFIG := {
 	#     (Low..Ultra FAR decide every 6th step, 10 Hz, since 2026-10-13: their motion still runs every step)
 	#   season keys            see SEASON_CONFIG below (merged into every tier)
 	Preset.VERY_LOW: {
+		"town_density": "minimum",   # Horseville's houses when Town density follows the preset (town_density.gd)
 		# 1.5 km: the valley and the town; Cantertown and the far ranges sit in the fog.
 		"draw_distance": 600.0,
 		"sdfgi": false,
@@ -120,6 +122,7 @@ const CONFIG := {
 		"mipmap_bias": 1.0,
 		"volume_clouds": false,
 		"cloud_steps": 12,
+		"flower_meadow": false,   # Horseville's flower meadow (kit_dressing.gd): about 500 draw calls near it before the 2026-11-17 cost pass
 		"grass_density": 0.2,
 		"grass_range_mul": 0.6,
 		"grass_rings": 1,
@@ -156,6 +159,7 @@ const CONFIG := {
 		"nav_sample_budget_us": 1000,
 	},
 	Preset.LOW: {
+		"town_density": "low",   # Horseville's houses when Town density follows the preset (town_density.gd)
 		"draw_distance": 3000.0,
 		"sdfgi": false,
 		"volumetric_fog": false,
@@ -218,6 +222,7 @@ const CONFIG := {
 		"nav_sample_budget_us": 1000,
 	},
 	Preset.MEDIUM: {
+		"town_density": "medium",   # Horseville's houses when Town density follows the preset (town_density.gd)
 		# The old Low look (fog, god rays, 6 km) with lighter shadows.
 		"draw_distance": 6000.0,
 		"sdfgi": false,
@@ -279,6 +284,7 @@ const CONFIG := {
 		"nav_sample_budget_us": 1000,
 	},
 	Preset.HIGH: {
+		"town_density": "high",   # Horseville's houses when Town density follows the preset (town_density.gd)
 		# Camera far clip and the end of the depth fog (15 km world, WORLD.md).
 		"draw_distance": 12000.0,
 		"sdfgi": false,
@@ -330,9 +336,10 @@ const CONFIG := {
 		"ocean": "fft",
 		"ocean_cascades": 4,
 		"terrain_mesh_size": 32,
-		"terrain_mesh_lods": 10,  # whole world resident: the clipmap reaches across it (2026-11-30)
+		"terrain_mesh_lods": 10,
 		"terrain_projection": true,
-		"terrain_window_m": 0.0,
+		# Keep the 1 m ground past FarLandscape’s 3,825 m inner edge.
+		"terrain_window_m": 4500.0,
 		"terrain_texel_m": 1.0,
 		"texture_mip_drop": 0,
 		"zone_resident_budget": 3,
@@ -347,6 +354,7 @@ const CONFIG := {
 		"nav_sample_budget_us": 1000,
 	},
 	Preset.ULTRA: {
+		"town_density": "high",   # Horseville's houses when Town density follows the preset (town_density.gd)
 		# Camera far clip and the end of the depth fog (15 km world, WORLD.md).
 		"draw_distance": 15000.0,
 		"sdfgi": false,
@@ -440,7 +448,7 @@ const SEASON_CONFIG := {
 const SEASON_EFFECT_KEYS := ["season_particle_scale", "snow_trails", "leaf_piles"]
 const SEASON_EFFECT_LEVELS := {"off": 0, "reduced": 1, "full": 2}
 ## Quest/Android: season keys come from the Very Low column at every tier (tests flip it).
-var season_force_very_low := OS.has_feature("android")
+var season_force_very_low := QUEST.active()
 
 ## Look and ambience systems that had no quality gate (perf overhaul 2026-11-21, lane card), one
 ## column per tier, Very Low .. Ultra, merged into every tier like SEASON_CONFIG. Every value is
@@ -791,12 +799,14 @@ func get_config() -> Dictionary:
 		for key: String in XR_OVERRIDES:
 			if vr_desktop_effects and key in DESKTOP_EFFECTS: continue
 			config[key] = _xr_value(key, config.get(key, null))
+	QUEST.pin_config(config)
 	config.merge(diagnostic_overrides, true)
 	return config
 
 
 func get_value(key: String, fallback: Variant = null) -> Variant:
 	if diagnostic_overrides.has(key):return diagnostic_overrides[key]
+	if QUEST.pinned(key):return QUEST.pin_value(key)
 	if xr_mode and XR_OVERRIDES.has(key) and not (vr_desktop_effects and key in DESKTOP_EFFECTS):
 		return _xr_value(key, user_overrides.get(key, CONFIG[preset].get(key, null)))
 	if user_overrides.has(key):return user_overrides[key]
@@ -969,7 +979,7 @@ func auto_render_scale(size: Vector2) -> float:
 	return minf(float(CONFIG[preset].get("render_scale", 1.0)), auto_cap(size))
 
 
-func _apply_render_scale(vp: Viewport, cfg: Dictionary, android: bool = OS.has_feature("android")) -> void:
+func _apply_render_scale(vp: Viewport, cfg: Dictionary, android: bool = QUEST.active()) -> void:
 	var scale := float(cfg["render_scale"])
 	var mode: int = cfg.get("scaling_mode", Viewport.SCALING_3D_MODE_BILINEAR)
 	var aa: int = cfg["screen_space_aa"]
@@ -1033,7 +1043,7 @@ static func _prepare_pipelines_for(samples: int) -> void:
 	if int(ProjectSettings.get_setting(SAMPLES, 0)) != samples: ProjectSettings.set_setting(SAMPLES, samples)
 
 
-func _apply_viewport_settings(android: bool = OS.has_feature("android")) -> void:
+func _apply_viewport_settings(android: bool = QUEST.active()) -> void:
 	_apply_physics_rate()
 	_applied = true
 	var vp := get_viewport()

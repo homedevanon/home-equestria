@@ -9,7 +9,8 @@ extends Node
 ##    HERO/NEAR pony standing on the ground leave alternating hoofprints; the window scrolls in
 ##    whole texels when the camera moves STEP metres; falling snow (season_snow_fresh) fills the
 ##    prints again. Off on Low/Very Low (quality key snow_trails, read with a default) and with
-##    Seasonal effects Off. Without snow it holds no image and the rect width is 0 (shader early-out).
+##    Seasonal effects Off. Without snow there is no CPU image or active rect.
+##    Keep one R8 sampler bound for this world (16 or 64 KiB on Medium or above).
 ## 2. Tree-crown shelter: a SHELTER_SIZE map over SHELTER_SPAN metres from the public tree records
 ##    (world/seasons/tree_query.gd canopies, else biome_foliage.bird_perches), rebuilt when the camera crosses a SHELTER_STEP grid line, only
 ##    while snow, leaf litter or wetness is on the ground. Bound on the terrain and grass materials
@@ -55,6 +56,7 @@ var auto_tick := true
 var size := 0
 var image: Image
 var texture: ImageTexture
+var _trail_map: ImageTexture
 ## World xz of the trail image's (0, 0) corner.
 var origin := Vector2.ZERO
 var shelter_image: Image
@@ -95,6 +97,19 @@ func setup(state: Node) -> void:
 	if quality != null and quality.has_signal("preset_changed") and not quality.is_connected("preset_changed", _on_changed):
 		quality.connect("preset_changed", _on_changed)
 
+	# Bind before the thousands of outdoor surfaces that share this global.
+	# A new texture at the snow line invalidates all their material sets.
+	var pixels := trail_size()
+	if pixels > 0 and _trail_map == null and DisplayServer.get_name() != "headless":
+		_bind_trail(Image.create(pixels, pixels, false, Image.FORMAT_R8))
+
+func _bind_trail(blank: Image) -> void:
+	if _trail_map != null and _trail_map.get_width() == blank.get_width():
+		_trail_map.update(blank)
+		return
+	_trail_map = ImageTexture.create_from_image(blank)
+	RenderingServer.global_shader_parameter_set("snow_trail_map", _trail_map)
+
 func _ready() -> void:
 	if not auto_tick: return
 	_timer = Timer.new(); _timer.name = "GroundSeasonTick"; _timer.wait_time = SLOW_TICK; _timer.autostart = true
@@ -103,6 +118,8 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	if size > 0: RenderingServer.global_shader_parameter_set("snow_trail_rect", Vector4.ZERO)
+	if _trail_map and ResourceLoader.exists(BLACK):
+		RenderingServer.global_shader_parameter_set("snow_trail_map", load(BLACK))
 
 func _on_changed(_value: Variant = null) -> void:
 	_switch_clock = SLOW_TICK
@@ -203,12 +220,11 @@ func resize(pixels: int, eye: Vector3) -> void:
 	if pixels <= 0:
 		image = null; texture = null
 		_publish_rect()
-		if ResourceLoader.exists(BLACK): RenderingServer.global_shader_parameter_set("snow_trail_map", load(BLACK))
 		return
 	image = Image.create(pixels, pixels, false, Image.FORMAT_R8)
-	texture = ImageTexture.create_from_image(image)
+	_bind_trail(image)
+	texture = _trail_map
 	origin = window_origin(eye)
-	RenderingServer.global_shader_parameter_set("snow_trail_map", texture)
 	_publish_rect()
 
 func trail_rect() -> Vector4:
@@ -461,7 +477,7 @@ func _bind(param: String, value: Variant, terrain_only := false) -> void:
 # ------------------------------------------------------------------ CPU mirror of the shelter
 
 static func road_id(id: int) -> float:
-	return 1.0 if id == 1 or id == 4 or id == 5 else 0.0
+	return 1.0 if id == 1 or id == 4 or id == 5 or id == 22 else 0.0      # 22: the town's sage streets (play test 2026-11-16)
 
 static func forest_id(id: int) -> float:
 	return 0.8 if id == 11 else (0.45 if id == 10 else 0.0)

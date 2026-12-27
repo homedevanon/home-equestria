@@ -5,6 +5,13 @@ const PAINT := preload("res://world/buildings/golden_oak/reference_materials.gd"
 const SHELVES := preload("res://world/buildings/golden_oak/furniture_shelves.gd")
 const WINDOWS := preload("res://world/buildings/golden_oak/windows.gd")
 const DOOR := preload("res://world/buildings/hinged_door.gd")
+## Show pieces of v0.5.1 in room metres: moss, door leaf, reading sign, lilac windows, flower balcony.
+## Blender source: art-source/show-look-v051/boutique/src/Oak*.py.
+const SHOW := preload("res://world/buildings/golden_oak/art/show_entrance.res")
+const SHOW_LEAF := preload("res://world/buildings/golden_oak/art/show_entrance_leaf_flat_door.res")
+## The flat sign of the source mesh, replaced by the new one (room metres).
+const OLD_SIGN := AABB(Vector3(-6.6,-.8,7.65),Vector3(4.0,5.5,3.15))
+const GLASS_SURFACE := 2
 const STATE := &"golden_oak_shell"
 const ROOM_ORIGIN := Vector3(.8, .39, 2.5)
 const LEAF := AABB(Vector3(-.02, .38, 6.87), Vector3(1.80, 3.40, .30))
@@ -25,8 +32,9 @@ static func prepare(tree: Node3D) -> Dictionary:
 	var leaf := ArrayMesh.new()
 	var surfaces: Array = []
 	WINDOWS.begin_shell()
-	var report := {"source_triangles": 0, "door_triangles": 0, "cap_triangles": 0, "kept_triangles": 0}
+	var report := {"source_triangles": 0, "door_triangles": 0, "cap_triangles": 0, "sign_triangles": 0, "kept_triangles": 0}
 	for s: int in source.get_surface_count():
+		if s == GLASS_SURFACE: continue # the show windows bring their own panes
 		var arrays: Array = source.surface_get_arrays(s)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
@@ -41,6 +49,8 @@ static func prepare(tree: Node3D) -> Dictionary:
 			if s == 0 and LEAF.has_point(a) and LEAF.has_point(b) and LEAF.has_point(c):
 				moving.append_array(face)
 				report.door_triangles += 1
+			elif s == 0 and _old_sign(a) and _old_sign(b) and _old_sign(c):
+				report.sign_triangles += 1
 			elif s == 0 and _back_cap(a) and _back_cap(b) and _back_cap(c):
 				report.cap_triangles += 1
 			else:
@@ -104,6 +114,7 @@ static func prepare(tree: Node3D) -> Dictionary:
 	tree.add_child(frame)
 	_build_room(frame)
 	WINDOWS.build(frame)
+	_build_show(frame)
 	_build_crown_fill(frame)
 	var door: Node3D = _build_door(frame, tree, leaf)
 	var layout := {"radius": 5.0, "floor_y": 0.0, "loft_y": 3.4, "ceiling_y": 7.2,
@@ -145,6 +156,30 @@ static func _shell_vertex(vertex: Vector3) -> Vector3:
 	compact.y -= ROOT_EXTENSION * (1.0 - smoothstep(.40, 1.0, vertex.y))
 	return compact
 
+static func _old_sign(vertex: Vector3) -> bool:
+	return OLD_SIGN.has_point((_shell_vertex(vertex) - ROOM_ORIGIN) * 2.0)
+
+static func _build_show(frame: Node3D) -> void:
+	var view := MeshInstance3D.new()
+	view.name = "ShowEntrance"
+	view.mesh = SHOW
+	view.visibility_range_end = 700.0
+	frame.add_child(view)
+	# The sign stands at the path: board and posts are solid, as the old one was.
+	var body := StaticBody3D.new()
+	body.name = "ReadingSign"
+	body.collision_mask = 0
+	body.position = Vector3(-4.56, 0, 9.14)
+	body.rotation.y = atan2(.53, .848)
+	frame.add_child(body)
+	for part: Array in [[Vector3(4.05,3.2,.34),Vector3(0,3.0,0)], [Vector3(.5,2.4,.3),Vector3(-1.07,.3,-.02)], [Vector3(.5,2.4,.3),Vector3(1.0,.3,-.02)]]:
+		var collision := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = part[0]
+		collision.shape = box
+		collision.position = part[1]
+		body.add_child(collision)
+
 static func _back_cap(point: Vector3) -> bool:
 	return absf(point.z - BACK_CAP_Z) < .002 and point.x > .03 and point.x < 1.79 and point.y > .38 and point.y < 3.78
 
@@ -169,7 +204,7 @@ static func _build_door(frame: Node3D, tree: Node3D, source: ArrayMesh) -> Node3
 		surface.commit(mesh)
 	var artwork := MeshInstance3D.new()
 	artwork.name = "OriginalDoorArtwork"
-	artwork.mesh = mesh
+	artwork.mesh = SHOW_LEAF # hinge frame, inside the box of the measured leaf
 	door.add_child(artwork)
 	var leaf_bounds: AABB = mesh.get_aabb()
 	door.handle = Vector3(leaf_bounds.size.x - .30, 1.08, 0)
@@ -276,7 +311,7 @@ static func _build_approach(frame: Node3D) -> void:
 	var down := Vector3(0, -.20, 0)
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	surface.set_material(_wood(Color("9e8567")))
+	surface.set_material(_wood(Color("8f7076")))
 	_quad(surface, a, b, c, d)
 	_quad(surface, a + down, d + down, c + down, b + down)
 	_quad(surface, a, d, d + down, a + down)

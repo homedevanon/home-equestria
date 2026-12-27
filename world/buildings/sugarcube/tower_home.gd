@@ -16,6 +16,9 @@ var _bakery: Node3D
 
 func _init() -> void:
 	home_kind = "sugarcube_tower"
+	# Both flights use continuous sloped support. Keep the motor on its
+	# support plane across the landing as on cottage lofts and sky homes.
+	set_meta(&"cottage_stairs",true)
 	set_meta("reserved_for", "")
 
 func _ready() -> void:

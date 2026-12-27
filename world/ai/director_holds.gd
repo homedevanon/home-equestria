@@ -126,8 +126,8 @@ func _together_at_home(id: String) -> bool:
 	if not is_instance_valid(node): return false
 	var runtime: Node = host.get_tree().get_first_node_in_group("player_relationships")
 	var partner: bool = runtime != null and is_instance_valid(runtime.bonds) and str(runtime.bonds.record_for(id).stage) in ["dating", "engaged", "married"]
-	var house: Node3D = preload("res://world/buildings/house_interior.gd").at(host.get_tree(), host.player_head.global_position)
-	var same_house: bool = house != null and house == preload("res://world/buildings/house_interior.gd").at(host.get_tree(), (node as Node3D).global_position)
+	var house: Node3D = preload("res://world/buildings/house_lookup.gd").at(host.get_tree(), host.player_head.global_position)
+	var same_house: bool = house != null and house == preload("res://world/buildings/house_lookup.gd").at(host.get_tree(), (node as Node3D).global_position)
 	return partner or same_house
 
 

@@ -140,7 +140,7 @@ var _ink:ShaderMaterial
 ## The art's own paint, for as long as nobody is near.
 var _was:Material
 var _theme:Dictionary={}
-## [path, what to do with it once the loading thread has it]
+## [path, placement, ready resource if the room left the tree between request and placement]
 var _coming:Array[Array]=[]
 var _asked:=false
 
@@ -309,7 +309,7 @@ func _join()->void:
 		tool_.begin(Mesh.PRIMITIVE_TRIANGLES)
 		tool_.set_material(_ink)
 		for part:MeshInstance3D in parts:
-			tool_.append_from(part.mesh,0,(part.get_parent() as Node3D).transform)
+			preload("res://world/performance/draw_source.gd").append(tool_,part.mesh,(part.get_parent() as Node3D).transform)
 			part.hide()
 			# The outline shows the one piece again while he looks at it (world/ui/interact_outline.gd).
 			part.set_meta(&"batched_hidden",true)
@@ -390,7 +390,14 @@ func near(yes:bool)->void:
 	if yes==_near:return
 	_near=yes
 	visible=yes
-	body_of(home.site).material_override=_paper if yes else _was
+	var body := body_of(home.site)
+	body.material_override = _paper if yes else _was
+	# The baked sun shadow can arrive before or after the first room.
+	# Only change the blocks containing the original built-in furniture.
+	body.set_meta(&"uses_room_furniture", yes)
+	if body.has_meta(&"room_shadow"):
+		var update: Callable = body.get_meta(&"room_shadow")
+		if update.is_valid(): update.call(yes)
 
 ## The pictures of a few pieces are files of their own. They are read beside the game.
 func _ask()->void:
@@ -402,18 +409,27 @@ func _ask()->void:
 
 func _want(path:String,then:Callable)->void:
 	if not ResourceLoader.exists(path):return
-	if not ResourceLoader.has_cached(path):ResourceLoader.load_threaded_request(path)
-	_coming.append([path,then])
+	# A cache hit after request() still owns one get(), even when a
+	# neighbouring house or the furniture kit is reading the same file.
+	if ResourceLoader.load_threaded_request(path)==OK:
+		_coming.append([path,then,null])
+
+func _exit_tree()->void:
+	# Don't build furniture on departure. A room that re-enters can
+	# resume placing these ready pieces at the usual one per visit.
+	for i in range(_coming.size()-1,-1,-1):
+		var item:Array=_coming[i]
+		if item[2]!=null:continue
+		item[2]=ResourceLoader.load_threaded_get(item[0])
+		if item[2]==null:_coming.remove_at(i)
 
 func _receive()->void:
 	var next:Array=_coming[0]
 	var path:String=next[0]
-	var got:Resource
-	if ResourceLoader.has_cached(path):got=load(path)
-	else:
-		match ResourceLoader.load_threaded_get_status(path):
-			ResourceLoader.THREAD_LOAD_IN_PROGRESS:return
-			ResourceLoader.THREAD_LOAD_LOADED:got=ResourceLoader.load_threaded_get(path)
+	var got:Resource=next[2]
+	if got==null:
+		if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:return
+		got=ResourceLoader.load_threaded_get(path)
 	_coming.pop_front()
 	if got==null:return
 	set_meta(path.get_file().validate_node_name(),got)

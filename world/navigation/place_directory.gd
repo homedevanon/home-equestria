@@ -6,6 +6,37 @@ const HOUSE_KIND := "house"
 ## The streets of Cloudsdale climb about one metre in this many.
 const SKY_GRADE := 3.7
 const TOWN_BUILDINGS := {"town_hall": "Horseville Town Hall", "sugarcube_corner": "Sugarcube Corner"}
+## A bridge as a place to go is the bank beside its end, not the middle of its deck (Horseville overhaul, 2026-11-22:
+## "VERY commonly do I see a pony who looks like she's on her way somewhere, just to stop once she just about reaches
+## the half way point of the bridge and then do nothing for a long time": outings, views, sunny and riverside spots
+## sent ponies to a bridge's middle to stand there for half an hour). Beside its first end, 2 m on past it and 2.5 m
+## to the side, on the ground.
+static func beside_bridge(bridge: Node3D) -> Vector3:
+	var axis := bridge.global_basis.x; axis.y = 0.0; axis = axis.normalized()
+	var side := bridge.global_basis.z; side.y = 0.0; side = side.normalized()
+	var half := 0.0
+	for mesh: Node in bridge.find_children("*", "MeshInstance3D", true, false):
+		var box: AABB = (mesh as MeshInstance3D).global_transform * (mesh as MeshInstance3D).get_aabb()
+		for i in 8:
+			var corner := box.get_endpoint(i) - bridge.global_position
+			half = maxf(half, absf(corner.dot(axis)))
+	if half <= 0.0: return bridge.global_position
+	var at := bridge.global_position + axis * (half + 2.0) + side * 2.5
+	if is_instance_valid(WorldTerrain.instance):
+		var h: float = WorldTerrain.instance.height_at(at)
+		if is_finite(h): at.y = h
+	return at
+
+## The remade town's names for its bridges where the old town's no longer fit (the "Market road bridge" is nowhere
+## near the market now: asked to walk to the market, Golden Harvest led Anon onto it).
+const BRIDGE_NAMES := {"bridge_01": "South twin bridge", "bridge_02": "North twin bridge", "bridge_04": "Town Hall bridge"}
+
+## Horseville's named places a pony is always told of, however many houses stand nearer (prompt_lines keeps a place in
+## the list for each, within 500 m): Horseville overhaul, 2026-11-22: the remade town's houses filled the nearest 20,
+## and Purple Smart and Trixie said there was no Hayburger.
+const NAMED_PLACES := ["burger_joint_01", "spa_01", "rarityboutique_01", "goldenoaklibrary_01", "schoolhouse_01", "trainstation_01",
+	"general_hospital_01", "fountain_01", "cutiemarkcrusaders_clubhouse_01", "appleacres_barned_01", "snazzys_fluttershy_cottage_01",
+	"airballoon_01"]
 ## The river bridges. Their scenery label is the shared word "bridge", which the build step
 ## leaves out of ai_observable, so they are listed here by node name (tools/rnl_scenery/plan.py).
 const BRIDGES := {"bridge_01": "South bridge", "bridge_02": "Market road bridge", "bridge_03": "East bridge", "bridge_04": "Cottage bridge"}
@@ -14,6 +45,9 @@ const MARKET_STALL := "Town/Market/kiosk_01_02"
 ## the homestead, not to the region's map spawn (Sweet Apple Acres' is ~1 km east of the barn the
 ## Apples live by, so AJ, Apple Bloom and Purple Smart walked the opposite way; player report
 ## 2026-10-28). "alt" adds the words ponies use for it ("the farm", "the orchard").
+## (Horseville overhaul, 2026-11-23 play test: asked to lead him to the barn from the schoolhouse, Apple Bloom ran east
+## past Carrot Top's farm toward where the old map had the farm. Its barn is a walk-in home here, "house:...", not a
+## landmark, so the region fell back to its world spawn 950 m east: the places are tried in turn, a home at its door.)
 const HOMES := preload("res://world/navigation/homesteads.gd")
 const REGION_HOMESTEADS := HOMES.SITES
 ## Scenery that shares one name gets its own (thread 43716663, 2026-11-16: Applesack's "the windmill"
@@ -77,6 +111,15 @@ static func _refresh_index(tree: SceneTree) -> void:
 		# full resident name to disambiguate one house from another.
 		var lookup:String=label if residents.is_empty() else " and ".join(residents)+"'s house"
 		out.append({"id": home.place_id(), "label": label, "lookup":lookup, "alt": home.label() + (" player home" if player_home else ""), "kind": HOUSE_KIND, "position": home.center(), "node": home, "player_home": player_home})
+	# Every node with a walk-in home below it, found from the homes upward. The first home of the group wins,
+	# as when each landmark asked for each of the 120 homes whether it stands inside it.
+	var walk_in := {}
+	for home: Node in tree.get_nodes_in_group("house_interiors"):
+		if not home is Node3D or not home.has_method("place_id"): continue
+		var above := home.get_parent()
+		while above != null and not walk_in.has(above):
+			walk_in[above] = home
+			above = above.get_parent()
 	var seen := {}
 	for node: Node in tree.get_nodes_in_group("ai_observable"):
 		if not node is Node3D or not node.is_inside_tree(): continue
@@ -87,7 +130,11 @@ static func _refresh_index(tree: SceneTree) -> void:
 		# A walk-in building (the Day Spa) names where to meet with a NavigationAnchor child.
 		var anchor := node.get_node_or_null("NavigationAnchor") as Node3D
 		var at: Vector3 = anchor.global_position if anchor != null and anchor.is_inside_tree() else (node as Node3D).global_position
-		var place := {"id": "landmark:" + id, "label": label, "kind": "landmark", "position": at, "node": node}
+		if id.begins_with("bridge_"):
+			at = beside_bridge(node as Node3D)
+			label = str(BRIDGE_NAMES.get(id, label))
+		var place := {"id": "landmark:" + id, "label": label, "kind": "landmark", "position": at, "node": node,
+			"town_destination": id in NAMED_PLACES}
 		var own: Dictionary = LANDMARK_NAMES.get(id, {}) if QUALIFY_SHARED_NAMES else {}
 		# Its height is measured on a street in the sky. The land map must not move it.
 		if node.get_meta("exact_place", false):
@@ -95,6 +142,18 @@ static func _refresh_index(tree: SceneTree) -> void:
 			place.town_destination = true
 		if not own.is_empty():
 			place.label = str(own.label); place.alt = str(own.alt); place.shared_label = label
+		# Horseville overhaul (2026-11-23 play test): meeting at the Hayburger is on the street beside its front door,
+		# where its customers leave (hayburger_runtime.gd DeparturePoint), not a spot probed out from the middle of
+		# the building toward whoever asks (that put it against the side walls: "Search budget reached" 2.6 m short)
+		if id == "burger_joint_01":
+			var customers: Node = tree.get_first_node_in_group("hayburger_customers")
+			var markers: Variant = customers.get("_markers") if customers != null else null
+			var departure: Node3D = (markers as Dictionary).get("DeparturePoint") as Node3D if markers is Dictionary else null
+			if is_instance_valid(departure) and departure.is_inside_tree() and departure.global_position.distance_to(at) < 20.0:
+				place.position = departure.global_position; place.open_ground = true
+		# Horseville overhaul (2026-11-23 play test: asked to lead him into Flustershy's cottage, Applesack took him to its
+		# door and no further): a landmark with a walk-in home is its front door; going in is that home's place.
+		if walk_in.has(node): place.inside_id = str(walk_in[node].place_id())
 		out.append(place)
 	# Homes in the sky city that nopony has moved into: reached at the door, at their own height.
 	for home: Dictionary in preload("res://world/cloudsdale/ways.gd").homes(tree):
@@ -118,14 +177,14 @@ static func _refresh_index(tree: SceneTree) -> void:
 			if market != null and not market.is_queued_for_deletion():
 				# Meet in the customer aisle, not inside a counter or tent.
 				out.append({"id":"landmark:horseville_market", "label":"Horseville Market", "kind":"landmark",
-					"position":market.to_global(Vector3(0, 0, -4)), "node":market, "open_ground":true})
+					"position":market.to_global(Vector3(0, 0, -4)), "node":market, "open_ground":true, "town_destination":true})
 			var books:=scenery.get_node_or_null("Town/Market/Bookshop") as Node3D
 			if is_instance_valid(books) and not books.is_queued_for_deletion():
 				out.append({"id":"landmark:bookshop","label":"Bookshop","kind":"landmark",
 					"position":books.to_global(Vector3(0,0,2.03)),"node":books,"open_ground":true,"town_destination":true})
 			for key in BRIDGES:
 				var bridge := scenery.get_node_or_null("Bridges/" + key) as Node3D
-				if bridge != null: out.append({"id": "landmark:" + key, "label": BRIDGES[key], "kind": "landmark", "position": bridge.global_position, "node": bridge})
+				if bridge != null: out.append({"id": "landmark:" + key, "label": str(BRIDGE_NAMES.get(key, BRIDGES[key])), "kind": "landmark", "position": beside_bridge(bridge), "node": bridge})
 	# The hot-air balloon (world/vehicles/balloon/balloon.gd) while it rests on the ground: meet in
 	# front of its ramp. Aloft it is no destination (dev 2026-10-15: Blue Fast proposed the balloon and
 	# had no place to walk to).
@@ -357,6 +416,12 @@ static func resolve(tree: SceneTree, id: String) -> Vector3:
 	return at
 
 ## Closest places first, plus every region; each line is "id = label (kind, ~N m)".
+## The way an offset points on the map, in words: "north" (-z), "south-east" ...
+static func compass(offset: Vector3) -> String:
+	var names := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+	return names[posmod(roundi(atan2(offset.x, -offset.z) / (PI / 4.0)), 8)]
+
+
 static func prompt_lines(tree: SceneTree, from: Vector3, local_limit := 30) -> Array:
 	var local: Array = []
 	var regions: Array = []
@@ -367,7 +432,11 @@ static func prompt_lines(tree: SceneTree, from: Vector3, local_limit := 30) -> A
 		var distance := Vector2(e.position.x - from.x, e.position.z - from.z).length()
 		# In the sky city two streets can lie over each other: count the walk up or down as well.
 		if e.get("exact", false) or e.kind == HOUSE_KIND and preload("res://world/cloudsdale/sky_day.gd").aloft(from): distance = maxf(distance, absf(e.position.y - from.y) * SKY_GRADE)
-		var line := "%s = %s (%s, ~%d m)" % [e.id, e.label, e.kind, roundi(distance)]
+		# a named town place far off says which way it lies (2026-11-22: asked for the Hayburger, Trixie and Flustershy
+		# both said it was "just past the fountain", which it is not: the list gave no direction)
+		var where := ", %s of you" % compass(e.position - from) if bool(e.get("town_destination", false)) and distance > 40.0 else ""
+		var line := "%s = %s%s (%s, ~%d m)" % [e.id, e.label, where, e.kind, roundi(distance)]
+		if e.has("inside_id"): line += "; this is its front door, to go inside use %s" % e.inside_id
 		if e.kind.begins_with("region"): regions.append([distance, line])
 		else: local.append([distance, line, bool(e.get("town_destination", false)) and distance <= 500.0])
 		if bool(e.get("player_home", false)): home_lines.append(line)

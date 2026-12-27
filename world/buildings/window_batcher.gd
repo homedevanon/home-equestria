@@ -26,6 +26,7 @@ static var _shared_reused := 0
 static func merge(house: Node3D) -> int:
 	var shared := TRY.on("shared_window_meshes")
 	var groups := {}
+	var frames := house.get_node_or_null("Casements/MergedFrames") as MeshInstance3D
 	var order: Array = []
 	var boxes: Array = []
 	# Movable cottage windows share two baked draws. Keep the entire clear
@@ -54,6 +55,14 @@ static func merge(house: Node3D) -> int:
 				cast = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			var key := [material, node.material_overlay, node.layers, cast, node.visibility_range_begin,
 				node.visibility_range_end, node.visibility_range_end_margin, node.visibility_range_fade_mode, node.gi_mode]
+			# The movable cottage's doorway is a complete, single piece. Share the
+			# same street paint sheet as its frames. Only this entry uses that sheet.
+			if not shared and not TRY.off("cottage_sheet") and _shared_inset(house, node, frames, material):
+				var inset_id := "@cottage_door_inset"
+				groups[inset_id] = {"key": key, "count": 1, "inset": _inset_mesh(house, node),
+					"material": frames.material_override, "row": frames.get_instance_shader_parameter(&"cottage_offset")}
+				order.append(inset_id)
+				continue
 			# The house scenes carry one copy of the sash material per window; equal copies share a batch.
 			var id := str(key.map(func(v): return _signature(v) if v is Material else v))
 			if not groups.has(id):
@@ -75,16 +84,49 @@ static func merge(house: Node3D) -> int:
 		var entry: Dictionary = groups[id]
 		if int(entry.count) == 0: continue
 		var key: Array = entry.key
-		var tool: SurfaceTool = entry.tool
-		if key[0] != null: tool.set_material(key[0])
 		var mi := MeshInstance3D.new(); mi.name = "MergedWindows%d" % index; index += 1
-		mi.mesh = _shared_commit(id, key, entry.pieces, tool) if shared else tool.commit()
+		if entry.has("inset"):
+			mi.mesh = entry.inset
+			mi.material_override = entry.material
+			mi.set_instance_shader_parameter(&"cottage_offset", entry.row)
+		else:
+			var tool: SurfaceTool = entry.tool
+			if key[0] != null: tool.set_material(key[0])
+			mi.mesh = _shared_commit(id, key, entry.pieces, tool) if shared else tool.commit()
 		mi.material_overlay = key[1]; mi.layers = key[2]; mi.cast_shadow = key[3]
 		mi.visibility_range_begin = key[4]; mi.visibility_range_end = key[5]
 		mi.visibility_range_end_margin = key[6]; mi.visibility_range_fade_mode = key[7]; mi.gi_mode = key[8]
 		house.add_child(mi)
 	house.set_meta("window_glass_boxes", boxes)
 	return merged
+
+## Only the already instanced exterior finish is eligible. Other houses,
+## paintings, moving leaves and unsupported rendering methods stay as before.
+static func _shared_inset(house: Node3D, node: MeshInstance3D, frames: MeshInstance3D, material: Material) -> bool:
+	if node.name != &"DoorRevealInset" or node.get_parent() != house or node.top_level or not house.get_parent(): return false
+	if frames == null or not frames.has_meta(&"moving_leaf_finish") or not house.has_meta(&"horseville_cottage"): return false
+	if material == null or material != frames.get_meta(&"moving_leaf_finish") or node.material_overlay != null: return false
+	if not frames.material_override is ShaderMaterial or not frames.get_instance_shader_parameter(&"cottage_offset") is int: return false
+	var sheet := frames.material_override as ShaderMaterial
+	if sheet.shader == null or not sheet.shader.code.begins_with("#define COTTAGE_SHEET"): return false
+	var mesh := node.mesh as ArrayMesh
+	return mesh != null and mesh.get_surface_count() == 1 and mesh.get_blend_shape_count() == 0 and mesh.surface_get_primitive_type(0) == Mesh.PRIMITIVE_TRIANGLES and mesh.surface_get_array_index_len(0) == 1704
+
+## Use the direct parent transform instead of going through kilometre-scale
+## world coordinates and back. A different mesh or local pose gets its own
+## entry. The town releases the table and its meshes when it leaves.
+static func _inset_mesh(house: Node3D, node: MeshInstance3D) -> ArrayMesh:
+	var root := house.get_parent()
+	if not root.has_meta(&"_cottage_jambs"): root.set_meta(&"_cottage_jambs", {})
+	var table: Dictionary = root.get_meta(&"_cottage_jambs")
+	var key := [node.mesh, node.transform]
+	if not table.has(key):
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		tool.append_from(node.mesh, 0, node.transform)
+		tool.set_material(null)
+		table[key] = tool.commit()
+	return table[key]
 
 ## Trial shared_window_meshes: the mesh another house built from the same pieces with the same
 ## material object, or a new one built exactly as merge() builds it (pieces appended in order, then

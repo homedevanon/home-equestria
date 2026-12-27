@@ -392,7 +392,7 @@ func _build(spec: Dictionary) -> void:
 	for entry: Dictionary in entries:
 		var scene := int(scene_of.get(int(entry.id), maxi(0, scenes.size() - 1)))
 		if scene != scene_index:
-			if _o.headings and scenes.size() > 1: _scene_heading(DATA.scene_line(scenes[scene]).to_upper())
+			if _o.headings and scenes.size() > 1: _scene_heading(DATA.scene_line(scenes[scene], int(spec.get("first_day", -1))).to_upper())
 			last_speaker = ""
 		scene_index = scene
 		if entry.kind == "moment":
@@ -425,7 +425,7 @@ func _header(spec: Dictionary, entries: Array, scenes: Array) -> void:
 		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_content.add_child(heading); shown = true
 	if _o.when:
-		var when := _label(_when(entries, scenes), STYLE.BOLD, 21, _look.muted)
+		var when := _label(_when(entries, scenes, int(spec.get("first_day", -1))), STYLE.BOLD, 21, _look.muted)
 		when.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; when.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_content.add_child(when); shown = true
 	var cast: Array[String] = []
@@ -450,13 +450,13 @@ func _header(spec: Dictionary, entries: Array, scenes: Array) -> void:
 
 
 ## "Day 2 · 14:05–14:40 · Horseville", or the span of days and how many scenes.
-func _when(entries: Array, scenes: Array) -> String:
+func _when(entries: Array, scenes: Array, first_day := -1) -> String:
 	if entries.is_empty(): return ""
 	if scenes.size() <= 1:
 		var only: Dictionary = scenes[0] if not scenes.is_empty() else {"day": entries[0].day, "start": entries[0].minute, "end": entries[-1].end_minute, "place": entries[0].place}
-		return DATA.scene_line(only)
-	var first := DATA.day_number(int(entries[0].day))
-	var last := DATA.day_number(int(entries[-1].day))
+		return DATA.scene_line(only, first_day)
+	var first := DATA.day_number(int(entries[0].day), first_day)
+	var last := DATA.day_number(int(entries[-1].day), first_day)
 	return ("Day %d" % first if first == last else "Days %d–%d" % [first, last]) + " · %d scenes" % scenes.size()
 
 

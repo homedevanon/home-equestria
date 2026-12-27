@@ -206,6 +206,8 @@ var _impostor_pose := 0
 ## the command line) is the A/B switch; `set_near_mesh` toggles it live.
 @export var near_mesh_enabled := true
 var _near: Dictionary = {}
+var _near_mode := 0
+var _near_failed := 0
 var _near_waiting := true:
 	set(value):
 		_near_waiting = value
@@ -430,7 +432,7 @@ func _dress_head() -> void:
 					if source != null and source.resource_name.ends_with(" Head") and material != null:
 						var hull := material.next_pass as ShaderMaterial
 						if hull != null: hull.set_shader_parameter("native_eye_socket_mask", true)
-			if node.name == "Head" and not reference_face_enabled: SNOUT_DETAIL.dress(node)
+			if node.name == "Head" and not reference_face_enabled: SNOUT_DETAIL.dress(node, identity.stallion)
 	_lip_hulls = lips
 	_lip_tones = tones
 	var mouth: Variant = head.get("mouth")
@@ -557,6 +559,16 @@ func _lod_pass() -> void:
 	if lod != _hair_lod:
 		_hair_lod = lod
 		_apply_hair_lod()
+	var draw_mode := 0
+	if sim_tier == SimTier.NEAR and not _far_mesh_shown and near_mesh_enabled and NEAR_MESH.enabled:
+		draw_mode = NEAR_MESH.BATCH.mode(self, camera, distance, _near_mode)
+		if draw_mode == _near_failed: draw_mode = 0
+	if draw_mode != _near_mode:
+		_near_detach()
+		_near_mode = draw_mode
+		_near_waiting = true
+	if _near.has("dense_hair") and not _far_mesh_shown:
+		NEAR_MESH.update_hair_buffer(_near, camera, distance, _hair_lod)
 
 
 ## Full hair near, the decimated …LOD1 nodes far (only where the GLB carries them).
@@ -580,7 +592,10 @@ func _apply_hair_lod() -> void:
 ## changed this frame), the update reads the freed material ('Parameter "material" is null').
 ## Dropping the meshes first ends those updates.
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_POST_ENTER_TREE and _near.has("batch") and _near.batch.active:
+		for entry: Dictionary in _near.groups: _near.batch.driver.attach(entry.mi)
 	if what != NOTIFICATION_PREDELETE: return
+	NEAR_MESH.release_skin(_near)
 	for mi: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		mi.mesh = null
 
@@ -722,6 +737,10 @@ func _hybrid_face(delta: float) -> void:
 		attention.advance(delta,self,glance,resting,true)
 	else:
 		attention.advance(delta, self, listener if conversing or not _held else null, resting, conversing)
+	# The seated muzzle already points up. Split further lift with the eyes on
+	# this fresh fixation only. A held nose keeps its actual angle under a finger.
+	if posture != null and posture.kind == "sit" and posture.active() and attention.engaged and not attention.head_hold:
+		if secondary._look_angles.x > 0.0: secondary._look_angles.x *= .5
 	if hoof_hold.active() and hoof_hold.gesture_left <= 0.0:
 		expressions.touch("hoof",.6,.42)
 		if not has_meta("spa_client"): boop_node.sustain_blush()   # spa care never blushes
@@ -865,6 +884,11 @@ func set_sim_tier(tier: int, phase: int = 0) -> void:
 	var before := sim_tier
 	super.set_sim_tier(tier, phase)
 	if sim_tier == before: return
+	# The solver can refuse a requested tier. Change the render skin
+	# only after the real owner has accepted the transition.
+	if _near_mode != 0:
+		_near_detach()
+		_near_mode = 0
 	_wake_contact_ticks()
 	var far := sim_tier == SimTier.FAR
 	if eye_motion != null:
@@ -1060,6 +1084,12 @@ func _animate_impostor(delta: float) -> void:
 		impostor.set_instance_shader_parameter("pose", float(pose))
 
 
+## In play, near builds share one gather or assembly per frame with far builds.
+## Under the loading cover the near work runs freely, leaving the raised far quota intact.
+static func _take_near_step() -> bool:
+	return FAR_MESH.steps_per_frame > 1 or FAR_MESH._take_step()
+
+
 ## The merged near meshes once their geometry is built (worker thread, once per identity); until
 ## then, and in FAR, the rig meshes show.
 func _poll_near_mesh() -> void:
@@ -1073,15 +1103,24 @@ func _poll_near_mesh() -> void:
 		return
 	if _tick < 3:
 		return
-	var plan: Variant = NEAR_MESH.request(self)
+	var plan: Variant = NEAR_MESH.request(self, _take_near_step, _near_mode)
 	if plan == null:
 		return
 	_near_waiting = false
 	_near = NEAR_MESH.attach(self, plan, _hair_lod)
+	if _near.is_empty() and _near_mode != 0:
+		_near_failed = _near_mode
+		_near_mode = 0
+		_near_waiting = true
+		return
+	if _near.has("batch") and _near.batch.has("faces"):
+		RenderingServer.frame_pre_draw.connect(_update_near_face)
+		_update_near_face()
 	if _lip_open: NEAR_MESH.set_lip_width(_near, 0.0)
 	if _lip_tone > 0.0: NEAR_MESH.set_lip_tone(_near, _lip_tone)
 	if not _rig_watched.is_empty():
-		for mi in NEAR_MESH.instances(_near): _watch_rig_mesh(mi)  # hidden behind the far mesh
+		for mi: MeshInstance3D in NEAR_MESH.instances(_near):
+			if not mi.has_meta(&"near_shared_skin"): _watch_rig_mesh(mi)
 	if not _near.is_empty() and _ink:
 		_exclude_world_ink()
 
@@ -1117,8 +1156,14 @@ func set_lip_tone(tone: float) -> void:
 	NEAR_MESH.set_lip_tone(_near, tone)
 
 
+func _update_near_face() -> void:
+	if is_inside_tree(): NEAR_MESH.update_face(_near.batch)
+
+
 func _near_detach() -> void:
 	if _near.is_empty(): return
+	if RenderingServer.frame_pre_draw.is_connected(_update_near_face):
+		RenderingServer.frame_pre_draw.disconnect(_update_near_face)
 	for mi in NEAR_MESH.instances(_near):
 		_forget_rig_mesh(mi)
 	NEAR_MESH.detach(_near, _far_mesh_shown, _model)
@@ -1158,6 +1203,10 @@ func set_near_mesh(on: bool) -> void:
 
 ## Watch every skinned rig mesh (body, head, hair): hidden ones let go of their skeleton.
 func set_rig_parking(on: bool) -> void:
+	if not on and _near_mode != 0:
+		_near_detach()
+		_near_mode = 0
+		_near_waiting = true
 	park_hidden_rig_meshes = on
 	for mi in _rig_watched:
 		if not is_instance_valid(mi): continue
@@ -1245,6 +1294,7 @@ func _set_shadow_proxy(on: bool) -> void:
 	_shadow_proxy_waiting = on and shadow_proxy == null
 	if shadow_proxy != null: shadow_proxy.visible = shown
 	_shadow_proxy = shown
+	if shown and _near.has("batch"): NEAR_MESH.BATCH.apply_wings(self, _near.batch)
 	_set_rig_shadows(not shown and sim_tier != SimTier.FAR)
 
 
@@ -1411,7 +1461,7 @@ func request_show(moves: Array, centre := Vector3.INF, landing := Vector3.INF) -
 
 ## No flying inside a house: she took off into the ceiling and stuck there under the roof.
 func _indoors(point: Vector3) -> bool:
-	return is_inside_tree() and preload("res://world/buildings/house_interior.gd").at(get_tree(), point) != null
+	return is_inside_tree() and preload("res://world/buildings/house_lookup.gd").at(get_tree(), point) != null
 
 ## Glide in from where she is (placed in the air) and land at `landing` (princess visits).
 func request_arrival(landing: Vector3) -> bool:

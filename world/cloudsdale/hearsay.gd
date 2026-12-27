@@ -5,7 +5,7 @@ extends Node
 ## Child of the released city (city.gd), also while its zone is not loaded. Without one nothing asks.
 const SKY:=preload("res://world/cloudsdale/sky_day.gd")
 const FORM:=preload("res://world/life/player_form.gd")
-const DUTY:="res://world/life/day/actions/fly_balloon.gd"
+const PILOTS:=preload("res://world/vehicles/balloon/pilot_roster.gd")
 const CHART:="res://world/vehicles/balloon/cruise_chart.gd"
 const CARRIERS:=&"companion_air_carriers"
 const CLOUD:=1<<18
@@ -24,8 +24,8 @@ func _ready()->void:
 ## {"back": somepony can carry him, "pilot": who flies him to the harbour in the balloon, or ""}
 func ways_up()->Dictionary:
 	var pilot:=""
-	if ResourceLoader.exists(DUTY) and not load(CHART).call("harbour",self).is_empty():
-		var pilots:Array=(load(DUTY) as Script).get_script_constant_map().get("RIDE_PILOTS",[])
+	if ResourceLoader.exists(PILOTS.DUTY) and not load(CHART).call("harbour",self).is_empty():
+		var pilots:=PILOTS.available()
 		if not pilots.is_empty():pilot=str(pilots[0])
 	return {"back":get_tree().get_nodes_in_group(CARRIERS).size()==1,"pilot":pilot}
 

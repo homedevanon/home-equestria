@@ -22,6 +22,15 @@ uniform int fixture_kind = 0;
 // 1 only on the lake under Cloudsdale (world/cloudsdale/rainbow.gd). UV2.x is then the distance to the
 // nearest place where a rainbow fall lands. Every other water skips it.
 uniform float rainbow = 0.0;
+// Show look (v0.5.1, Anon 2026-12-26): rivers, lakes and canals are flat clear cyan paint with soft patches, a pale
+// line at the bank and thin white strokes in the current. Basins and taps (fixture_kind > 0) keep their own look.
+// Realism Style (show_look 0) has the water of v0.5.0.
+#include "res://world/look/look_switch.gdshaderinc"
+#define show_water (show_look > 0.5)
+const vec3 SHOW_SHALLOW = vec3(0.130, 0.570, 0.640);
+const vec3 SHOW_DEEP = vec3(0.045, 0.375, 0.530);
+const vec3 SHOW_BANK = vec3(0.330, 0.720, 0.760);
+const vec3 SHOW_LINE = vec3(0.860, 0.960, 0.970);
 uniform bool has_fft = false;
 uniform sampler2D ocean_derivatives[4] : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float cascade_size[4];
@@ -158,6 +167,11 @@ void vertex() {
         float wave = calculate_wave_height(world_position.xz, TIME + time_offset);
         VERTEX.y += wave * (1.0 - calm);
     }
+    // Seen from high up the far ground is coarser and cut the narrow streams into pieces: there the water lies a little higher.
+    if (show_water && fixture_kind == 0 && ice_kind != 0) {
+        vec3 eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
+        VERTEX.y += 0.5 * smoothstep(45.0, 90.0, distance(eye, world_position.xyz)) * smoothstep(12.0, 35.0, eye.y - world_position.y);
+    }
 }
 
 // World xz folded to keep the hash arguments small (one straight seam every 1024 m reads as a crack).
@@ -235,6 +249,12 @@ float moving_foam(vec2 xz, float depth, float t, float ice) {
     vec2 loc = mod(xz, 512.0);
     float a = textureLod(foam_texture, (loc - travel * p) / 9.0, 0.0).b;
     float b = textureLod(foam_texture, (loc - travel * q) / 9.0 + vec2(0.37), 0.0).b;
+    if (show_water) {
+        // Drawn strokes: a crisp thin line round the crests of the same drifting foam.
+        float crest = mix(a, b, abs(2.0 * p - 1.0));
+        float stroke = smoothstep(0.585, 0.605, crest) - smoothstep(0.640, 0.665, crest);
+        return stroke * near_eye * smoothstep(0.0, 0.25, strength) * (1.0 - smoothstep(0.1, 0.6, ice)) * 0.62;
+    }
     float lace = smoothstep(0.53, 0.76, mix(a, b, abs(2.0 * p - 1.0)));
     return lace * near_eye * strength * (1.0 - smoothstep(0.1, 0.6, ice)) * 0.22;
 }
@@ -260,13 +280,21 @@ void fragment() {
     if (ice_kind == 1) iced = still_ice_cover(water_ice, depth_diff, water_world.xz);
     else if (ice_kind == 2) iced = river_ice_rim(water_ice, UV.x, water_world.xz);
     
+    bool painted = show_water && fixture_kind == 0;
+    // Painted water reads the true height of water over the bed, so the drawn bank looks alike from every angle.
+    // The slow wobble rounds off the corners of the ground's triangles.
+    float bank = 0.0;
+    if (painted) {
+        float drop = depth_diff * max(CAMERA_POSITION_WORLD.y - water_world.y, 0.0) / max(linear_water_depth, 0.1);
+        bank = drop + (texture(foam_texture, water_world.xz / 7.0 + vec2(TIME * 0.004, 0.0)).b - 0.5) * 0.12 * smoothstep(0.0, 0.06, drop);
+    }
     vec4 final_color = vec4(0.0);
     if (iced < 0.999) {
         // Calculate basic water effect (skipped under whole ice: the costly part)
         // The sea's colour and surface (ocean_surface.gdshader fragment, inland scale).
         vec2 lag = water_world.xz;
         vec3 wn = vec3(0.0, 1.0, 0.0);
-        if (has_fft) {
+        if (has_fft && !painted) {
             vec4 dd = vec4(0.0);
             for (int c = 0; c < cascade_count; c++) dd += texture(ocean_derivatives[c], lag / cascade_size[c]);
             dd *= inland_amplitude * (1.0 - iced);
@@ -289,7 +317,14 @@ void fragment() {
             float shimmer = smoothstep(.59,.92,wavelet) - smoothstep(.92,1.13,wavelet);
             ocol = mix(ocol, sky_tint, .22 * shimmer);
         }
-        ocol *= mix(0.92, 1.07, mottle);
+        if (painted) {
+            ocol = mix(SHOW_SHALLOW, SHOW_DEEP, smoothstep(0.4, 5.0, depth_diff) * 0.85);
+            // Two sizes of soft-edged patches that breathe slowly, as brushed on.
+            float patch_a = texture(foam_texture, lag / 61.0 + vec2(TIME * 0.0021, TIME * 0.0013)).b;
+            ocol *= mix(0.90, 1.0, smoothstep(0.40, 0.47, mottle)) * mix(1.0, 1.10, smoothstep(0.54, 0.60, patch_a));
+            ocol = mix(SHOW_BANK, ocol, smoothstep(0.24, 0.34, bank));
+        }
+        else ocol *= mix(0.92, 1.07, mottle);
         float landing = 0.0;
         if (rainbow > 0.0) {
             vec4 pool = rb_pool(lag, UV2.x, TIME);
@@ -305,17 +340,22 @@ void fragment() {
         }
         float fres = pow(1.0 - clamp(dot(nv, VIEW), 0.0, 1.0), 3.0);
         float bands = smoothstep(0.16, 0.2, fres) * 0.45 + smoothstep(0.42, 0.46, fres) * 0.55;
-        ocol = mix(ocol, sky_tint, bands * reflection_strength);
+        ocol = mix(ocol, sky_tint, bands * reflection_strength * (painted ? 0.18 : 1.0));
         NORMAL = nv;
         vec4 water_color = vec4(ocol, 1.0);
         
         // Calculate foam
+        float final_line = 0.0;
         vec2 foam_uv = flow_enabled > 1.5 ? lag * 0.16 : UV;
-        float foam = calculate_foam(foam_uv, depth_diff, TIME) * foam_strength;
+        float foam = 0.0;
+        if (painted) // one thin pale line just inside the bank; gone where it would be thinner than a pixel
+            final_line = smoothstep(0.025, 0.045, bank) * (1.0 - smoothstep(0.085, 0.110, bank)) * (1.0 - smoothstep(45.0, 120.0, linear_water_depth)) * (1.0 - smoothstep(0.1, 0.6, water_ice));
+        else foam = calculate_foam(foam_uv, depth_diff, TIME) * foam_strength;
         foam += moving_foam(lag, linear_water_depth, TIME, water_ice) * smoothstep(0.0, edge_fade, depth_diff);
         
         // See-through over the bed in the shallows, as the sea (0.35 .. 1 over 2.5 m).
         float water_opacity = mix(0.35, 1.0, smoothstep(0.0, 2.5, depth_diff * basin_depth_scale)) * smoothstep(0.0, edge_fade, depth_diff);
+        if (painted) water_opacity = mix(0.74, 1.0, smoothstep(0.0, 0.7, bank)) * smoothstep(0.0, 0.03, bank);
         if (fixture_kind >= 2) {
             float film = fixture_kind == 3 ? .57 : .69;
             water_opacity = (film + .20 * bands) * smoothstep(0.0, edge_fade, depth_diff);
@@ -325,6 +365,7 @@ void fragment() {
         // Add foam
         // White edges toned down (Anon 2026-11-30: "a bit too prominent"; was the full foam).
         final_color = mix(final_color, vec4(FOAM_COL.rgb, 1.0), min(foam, 1.0) * FOAM_COL.a);
+        final_color = mix(final_color, vec4(SHOW_LINE, 1.0), final_line * 0.85);
         final_color = mix(final_color, vec4(0.93, 0.96, 1.0, 1.0), landing);
         
         // Rain rings on open water near the eye
@@ -350,6 +391,12 @@ void fragment() {
 
 // The sea's light: cel bands + a hard sun glint (ocean_surface.gdshader light()).
 void light() {
+    if (show_water && fixture_kind == 0) {
+        DIFFUSE_LIGHT += smoothstep(-0.05, 0.30, dot(NORMAL, LIGHT)) * ATTENUATION * LIGHT_COLOR / PI;
+        // The sun glitters on painted water too, softer than on the realistic one (dev 27 Dec).
+        float shine = smoothstep(0.25, 0.60, pow(max(dot(NORMAL, normalize(VIEW + LIGHT)), 0.0), glint_power)) * step(0.0, dot(NORMAL, LIGHT));
+        SPECULAR_LIGHT += shine * glint_strength * 0.6 * (SPECULAR_AMOUNT / 0.16) * ATTENUATION * LIGHT_COLOR;
+    } else {
     float ndl = dot(NORMAL, LIGHT);
     float band = ndl > 0.35 ? 1.0 : (ndl > 0.0 ? 0.72 : 0.48);
     DIFFUSE_LIGHT += band * ATTENUATION * LIGHT_COLOR / PI;
@@ -357,4 +404,5 @@ void light() {
     float spec = pow(max(dot(NORMAL, H), 0.0), glint_power);
     float glint = smoothstep(0.25, 0.45, spec) * step(0.0, ndl);
     SPECULAR_LIGHT += glint * glint_strength * (SPECULAR_AMOUNT / 0.16) * ATTENUATION * LIGHT_COLOR;
+    }
 }

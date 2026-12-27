@@ -3,6 +3,7 @@ extends Node3D
 const ARCHITECTURE := preload("res://world/buildings/boutique/architecture.gd")
 const KIT := preload("res://world/buildings/golden_oak/furniture_kit.gd")
 const PROPS := preload("res://world/buildings/boutique/props.gd")
+const LAYOUT := preload("res://world/buildings/boutique/layout.gd")
 const REST := preload("res://world/relationships/shared_bed.gd")
 const SEAT := preload("res://world/life/seat.gd")
 const FITTING := preload("res://world/buildings/boutique/showcase.gd")

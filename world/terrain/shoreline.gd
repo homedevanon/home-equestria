@@ -56,10 +56,14 @@ static func published(map: Image, key: String, layer := "height") -> void:
 ## Boot-only. A lone checkpoint on a now silted bank can be below the
 ## terrain. Existing seat, flight, room, clearance, and live hit tests
 ## still decide whether to move the player. Read no history on normal loads.
-static func heights(at: Vector3, half: bool) -> Vector3:
-	var world := WorldTerrain.instance
+static func heights(at: Vector3, half: bool, world: Node = null) -> Vector3:
+	# The resume owner supplies its active terrain. Standalone surveys can
+	# still ask the scene for the mounted ground without loading its builder.
+	if world == null:
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null: world = tree.get_first_node_in_group(&"world_terrain")
 	if not is_instance_valid(world) or not at.is_finite(): return Vector3.INF
-	var current := world.height_at(at)
+	var current: float = world.height_at(at)
 	if not is_finite(current) or at.y >= current - .3: return Vector3.INF
 	if _survey.is_empty(): revision()
 	if _fields.is_empty(): return Vector3.INF
@@ -98,7 +102,7 @@ static func heights(at: Vector3, half: bool) -> Vector3:
 		return Vector3(prior, query, _floor(new, cell, location))
 	return Vector3.INF
 
-static func _history(label: String, world: WorldTerrain) -> Resource:
+static func _history(label: String, world: Node) -> Resource:
 	if not _readback.has(label):
 		if _readback.is_empty(): world.get_tree().process_frame.connect(_drop, CONNECT_ONE_SHOT)
 		_readback[label] = ResourceLoader.load(DIR + label + ".res", "", ResourceLoader.CACHE_MODE_IGNORE)

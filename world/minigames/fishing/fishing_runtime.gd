@@ -16,10 +16,16 @@ func prepare(game: Node, ground_height: Callable) -> void:
 	host=game
 	dock=DOCK.new();dock.name="RiverDock";dock.ground_height=ground_height
 	add_child(dock)
+	# Show look (v0.5.1): honey planks, golden posts, brass. Tinted here, so the dock's own file keeps its walk grid key.
+	for paint: Array in [[dock.get("_wood"), Color("ecbd7c")], [dock.get("_dark"), Color("cf9560")], [dock.get("_metal"), Color("ffcf5a")]]:
+		if paint[0] is StandardMaterial3D: (paint[0] as StandardMaterial3D).albedo_color = paint[1]
+	if ResourceLoader.exists("res://world/look/pier_dress.gd"): load("res://world/look/pier_dress.gd").dress(dock)
 	dock.fish_landed.connect(_landed)
 
 func setup() -> void:
 	if is_instance_valid(hands) or not is_instance_valid(dock): return
+	# No grass through the planks of the bank ramp.
+	get_tree().call_group("grass_footprints","add_exclusion","fishing_pier",Transform3D(dock.global_basis,dock.to_global(Vector3(0,0,5.02))),Vector2(1.86,1.04))
 	hands=HANDS.new();hands.name="FishingHands";add_child(hands);hands.setup(dock,host.inventory)
 	companions=COMPANIONS.new();companions.name="FishingCompanions";add_child(companions)
 	companions.setup(host,dock,hands)

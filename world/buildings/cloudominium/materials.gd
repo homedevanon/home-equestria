@@ -71,7 +71,7 @@ static func _make(name: String) -> Material:
 		"column":
 			return _plain(Color("d3ebf4"), 0.45, 0.4)
 		"iron":
-			return _plain(Color("16171c"), 0.28, 0.55)
+			return _plain(Color("4b4580"), 0.6, 0.25) # show look: deep violet iron, never black
 		"glass":
 			var glass := _plain(Color(0.74, 0.9, 1.0, 0.24), 0.06, 0.7)
 			glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -117,9 +117,9 @@ static func _make(name: String) -> Material:
 		"banner_celeste":
 			return _picture("banner_celeste.svg", 0.95)
 		"statue":
-			return _plain(Color("50545e"), 0.72, 0.35)
+			return _plain(Color("8f98bd"), 0.8, 0.2)
 		"stone":
-			return _plain(Color("c5c9cc"), 0.9, 0.25)
+			return _plain(Color("dcdff2"), 0.9, 0.2)
 		"book":
 			# MultiMesh instance colours (or vertex colours) tint individual covers.
 			var book := _plain(Color("6b4fa8"), 0.85, 0.25)

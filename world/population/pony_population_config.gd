@@ -18,7 +18,7 @@ const STALLION_ROSTER_VERSION := 2
 const STALLIONS := {
 	"drwhooves": "horseville",
 	"soarin": "cloudsdale",
-	"thunderlane": "cloudsdale",
+	"thunderlane": "horseville",
 	"braeburn": "appleloosa",
 	"caramel": "horseville",
 	"pokey_pierce": "horseville",
@@ -69,47 +69,76 @@ var newcomers_moved := false
 ## installs had her in Cantertown.
 const HORSEVILLE_MOVES_2026_10_23 := ["sweetie_drops"]
 var bonbon_moved := false
+## Play test 2026-11-16: "Move the following ponies to Horseville, and give them houses": the town's plan has a
+## home for each. Moved once in existing worlds; later roster edits stay authoritative.
+const HORSEVILLE_MOVES_2026_11_16 := ["cloudchaser", "thunderlane", "sunshower_raindrops", "white_lightning"]
+var moved_2026_11_16 := false
 
-## False after catalogue() could not read the background catalogue (a damaged or half-written
-## merged mod pack, 2026-12-03): every pony missing from it is then still a resident, not one an
-## update removed. Readers keep such assignments instead of erasing them (load_file, apply_data,
-## game_saves.gd), and the population only skips spawning them.
-static var _catalogue_ok := true
+## Readers keep missing residents when the catalogue is damaged. A save worker
+## must never parse a pack or run a resource loader, even on a cold first call.
+## Publish a complete snapshot at once. Its values are immutable path strings.
+static var _catalogue_ok := false
+static var _main_catalogue: Dictionary = {}
+static var _catalogue_lock := Mutex.new()
 
 static func catalogue_ok() -> bool:
-	return _catalogue_ok
-
-## The last catalogue built on the main thread. The save worker (game_saves.gd _write_checkpoint ->
-## invalid_reason -> apply_data) reads this copy: ResourceLoader.exists there reached the mod
-## loader's scene-tree calls off the main thread and crashed the game (signal 11, 2026-12-05).
-static var _main_catalogue: Dictionary = {}
+	_catalogue_lock.lock()
+	var ready := _catalogue_ok
+	_catalogue_lock.unlock()
+	return ready
 
 static func catalogue() -> Dictionary:
-	if OS.get_thread_caller_id() != OS.get_main_thread_id():
-		if not _main_catalogue.is_empty(): return _main_catalogue.duplicate()
-		push_warning("[population] catalogue asked off the main thread before any main-thread build")
+	_catalogue_lock.lock()
+	var snapshot := _main_catalogue
+	_catalogue_lock.unlock()
+	if not snapshot.is_empty(): return snapshot.duplicate()
+	if OS.get_thread_caller_id() == OS.get_main_thread_id(): return refresh_catalogue()
+	# No published set yet. Treat unavailable residents as unknown, never removed.
+	return _fixed_scenes()
+
+static func _fixed_scenes() -> Dictionary:
 	var result := SIX.duplicate()
 	result.merge(PRINCESSES)
 	result["zecora"] = "res://world/characters/zecora/zecora.tscn"
 	result["spike"] = "res://world/characters/spike/spike.tscn"
-	if ResourceLoader.exists(BARBIEPONE_SCENE): result[BARBIEPONE] = BARBIEPONE_SCENE
+	return result
+
+static func _scene_available(path: String) -> bool:
+	# Loose scenes can be checked without dispatching through scripted loaders.
+	# Exported .remap files, virtual resources and nonstandard packs still need Godot.
+	if path.begins_with("res://") and path.ends_with(".tscn") and FileAccess.file_exists(path): return true
+	return ResourceLoader.exists(path)
+
+## Packs mount before world setup. A tool changing packs in-process calls this
+## explicitly after the mount, outside of a checkpoint. Autosaves call catalogue().
+static func refresh_catalogue() -> Dictionary:
+	if OS.get_thread_caller_id() != OS.get_main_thread_id(): return catalogue()
+	var result := _fixed_scenes()
+	if _scene_available(BARBIEPONE_SCENE): result[BARBIEPONE] = BARBIEPONE_SCENE
 	var path := "res://world/characters/background/catalog.json"
+	var extra: Variant
 	if FileAccess.file_exists(path):
 		var reader := JSON.new()
-		var extra: Variant = reader.data if reader.parse(FileAccess.get_file_as_string(path)) == OK else null
-		_catalogue_ok = extra is Dictionary
-		if not _catalogue_ok: push_warning("[population] background catalogue unreadable: residents are kept, not erased")
-		if extra is Dictionary:
-			for id: String in extra:
-				if id not in RETIRED and not result.has(id) and ResourceLoader.exists(str(extra[id])): result[id] = str(extra[id])
-	if OS.get_thread_caller_id() == OS.get_main_thread_id(): _main_catalogue = result.duplicate()
-	return result
+		if reader.parse(FileAccess.get_file_as_string(path)) == OK: extra = reader.data
+	if extra is Dictionary:
+		for id: String in extra:
+			if id in RETIRED or result.has(id): continue
+			var scene: String = str(extra[id])
+			if not scene.is_empty() and _scene_available(scene): result[id] = scene
+	else:
+		push_warning("[population] background catalogue unreadable, preserving residents")
+	result.make_read_only()
+	_catalogue_lock.lock()
+	_main_catalogue = result
+	_catalogue_ok = extra is Dictionary
+	_catalogue_lock.unlock()
+	return result.duplicate()
 
 static func regions() -> Array:
 	return WorldLayout.regions().filter(func(r): return int(r.get("phase", 0)) < 7)
 
 static func pony_name(id: String) -> String:
-	if id == "shoeshine": return "Linky (Shoeshine)"
+	if id == "shoeshine": return "Linky"      # (play test 2026-11-16: "Rename Linky (Shoeshine) to just Linky")
 	return id.replace("_", " ").capitalize()
 
 func defaults() -> void:
@@ -117,12 +146,13 @@ func defaults() -> void:
 	unavailable_assignments.clear()
 	for id: String in SIX: assignments[id] = "horseville"
 	for id: String in PRINCESSES: assignments[id] = "cantertown"
+	var available := catalogue()
 	for id: String in STALLIONS:
-		if catalogue().has(id): assignments[id] = STALLIONS[id]
+		if available.has(id): assignments[id] = STALLIONS[id]
 	for id: String in FILLIES:
-		if catalogue().has(id): assignments[id] = FILLIES[id]
+		if available.has(id): assignments[id] = FILLIES[id]
 	filly_households_added = false
-	_add_filly_households(catalogue())
+	_add_filly_households(available)
 	assignments["zecora"] = "everfree"
 	zecora_added = true
 	assignments["spike"] = "horseville"
@@ -130,9 +160,10 @@ func defaults() -> void:
 	teacherlee_added = true
 	newcomers_moved = true
 	bonbon_moved = true
+	moved_2026_11_16 = true
 	nearby_limit = 24; social_groups = true; error = ""
 	# dev's own region setup is the default (2026-09-29): it overrides the code defaults above.
-	_add_default_background(catalogue(), true)
+	_add_default_background(available, true)
 
 ## The shipped population (dev 2026-09-29: "my current region setup should be the default"):
 ## default_assignments.json is dev's own population file. A fresh install takes it whole
@@ -159,7 +190,7 @@ func _add_default_background(available: Dictionary, override := false) -> void:
 	background_added = true
 
 func as_dict() -> Dictionary:
-	var data := {"version": 1, "assignments": assignments.duplicate(), "nearby_limit": nearby_limit, "social_groups": social_groups, "stallions_added": true, "stallion_roster_version": STALLION_ROSTER_VERSION, "filly_households_added": filly_households_added, "zecora_added": zecora_added, "spike_added": spike_added, "teacherlee_added": teacherlee_added, "barbiepone": barbiepone, "background_added": background_added, "newcomers_moved": newcomers_moved, "bonbon_moved": bonbon_moved}
+	var data := {"version": 1, "assignments": assignments.duplicate(), "nearby_limit": nearby_limit, "social_groups": social_groups, "stallions_added": true, "stallion_roster_version": STALLION_ROSTER_VERSION, "filly_households_added": filly_households_added, "zecora_added": zecora_added, "spike_added": spike_added, "teacherlee_added": teacherlee_added, "barbiepone": barbiepone, "background_added": background_added, "newcomers_moved": newcomers_moved, "bonbon_moved": bonbon_moved, "moved_2026_11_16": moved_2026_11_16}
 	if not unavailable_assignments.is_empty(): data["unavailable_assignments"] = unavailable_assignments.duplicate()
 	return data
 
@@ -232,6 +263,7 @@ func apply_data(data: Variant, available: Dictionary = {}) -> bool:
 	if not data.get("barbiepone", false) is bool: error = "Invalid summoned pony flag."; return false
 	if not data.get("newcomers_moved", false) is bool: error = "Invalid Horseville newcomer migration flag."; return false
 	if not data.get("bonbon_moved", false) is bool: error = "Invalid Bon Bon migration flag."; return false
+	if not data.get("moved_2026_11_16", false) is bool: error = "Invalid Horseville move flag."; return false
 	assignments = data.assignments.duplicate()
 	unavailable_assignments = _valid_unavailable(data)
 	for id: String in unavailable_assignments.keys():
@@ -272,6 +304,11 @@ func apply_data(data: Variant, available: Dictionary = {}) -> bool:
 		for id: String in HORSEVILLE_MOVES_2026_10_23:
 			if available.has(id): assignments[id] = "horseville"
 		bonbon_moved = true
+	moved_2026_11_16 = data.get("moved_2026_11_16", false)
+	if not moved_2026_11_16:
+		for id: String in HORSEVILLE_MOVES_2026_11_16:
+			if available.has(id): assignments[id] = "horseville"
+		moved_2026_11_16 = true
 	# Missing regions must not be replaced with an unrelated default address.
 	for id: String in unavailable_assignments: assignments.erase(id)
 	return true
@@ -307,6 +344,12 @@ func load_file(path: String = LIVE_PATH) -> bool:
 	var needs_teacherlee_save: bool = not data.get("teacherlee_added", false) and teacherlee_added
 	var needs_newcomer_save: bool = not data.get("newcomers_moved", false)
 	var needs_bonbon_save: bool = not data.get("bonbon_moved", false)
+	var needs_move_save: bool = not data.get("moved_2026_11_16", false)
+	if needs_move_save:
+		var list_path := ProjectSettings.globalize_path(path)
+		var move_backup := list_path + ".before-horseville-2026-11-16"
+		if not FileAccess.file_exists(move_backup) and DirAccess.copy_absolute(list_path, move_backup) != OK:
+			error = "Could not back up the resident list."; return false
 	if needs_bonbon_save:
 		var original_list := ProjectSettings.globalize_path(path)
 		var bonbon_backup := original_list + ".before-bonbon-horseville"
@@ -334,7 +377,7 @@ func load_file(path: String = LIVE_PATH) -> bool:
 			error = "Could not back up the resident list."; return false
 		return save_file(path)
 	if needs_filly_save: return save_file(path)
-	if needs_zecora_save or needs_spike_save or needs_teacherlee_save or needs_newcomer_save or needs_bonbon_save: return save_file(path)
+	if needs_zecora_save or needs_spike_save or needs_teacherlee_save or needs_newcomer_save or needs_bonbon_save or needs_move_save: return save_file(path)
 	return true
 
 func assign(id: String, region_id: String) -> void:

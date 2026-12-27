@@ -22,7 +22,7 @@ const ITEM_CATALOG := preload("res://world/inventory/item_catalog.gd")
 const STATE_KEY := "stations"
 const VERSION := 1
 const DATA := "res://world/mechanics/data/stations.json"
-const PLOT_SCRIPT := "res://world/mechanics/stations/planting_plot.gd"   # grow-slot rules (water_slot, tree_id)
+const PLOT_SCRIPT := "res://world/mechanics/stations/planting_plot.gd"
 const TICK := 1.0
 const GROUP := "mechanics_stations"
 ## Physical station nodes (cider press, plot...) join this group; see station_input.gd.
@@ -492,7 +492,7 @@ func _dry_slots(id: String) -> Array[int]:
 
 ## A pony waters every dry slot of a grow station today (her water_saplings step, loaded or not).
 ## A loaded plot node waters through its own path (planting_plot.water_all: stage, trimming, the
-## sapling visual, its "watered" fact). Unloaded, the same slot rule (planting_plot.water_slot) and
+## sapling visual, its "watered" fact). Unloaded, the same slot rule (station_rules.water_slot) and
 ## the same fact with the plot's key "water:<plot>:<slot>:<day>" (a spray the same day never counts
 ## twice). Returns how many slots she watered.
 func water_plot(id: String, worker: String) -> int:
@@ -504,7 +504,9 @@ func water_plot(id: String, worker: String) -> int:
 				return int((plot as Node).call("water_all", worker))
 	var dry := _dry_slots(id)
 	if dry.is_empty(): return 0
-	var rules: Script = load(PLOT_SCRIPT)   # not preloaded: planting_plot.gd preloads this file
+	# A mod that replaces the plot may still define its own slot convention.
+	var rules := preload("res://world/modding/mod_loader.gd").replacement_script(PLOT_SCRIPT)
+	if rules == null: rules = RULES
 	var slots: Array = plot_state(id).get("slots", [])
 	var today := int(FACTS.clock().day)
 	var short := id.trim_suffix("_plot")

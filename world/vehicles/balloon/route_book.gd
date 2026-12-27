@@ -128,11 +128,11 @@ func _update_pass(dt:float)->void:
 	if dock!="":
 		ticket.display(title,{"hover":"Over the pad","down":"Landing","moored":"Moored","casting":"Casting off"}[dock],"Fly home","At the pad",ship.velocity.length())
 	elif crew.state=="preflight":
-		ticket.display(title,"Round trip","Change","Take off",.0)
+		ticket.display(title,tr("Harbour stop") if route==CHART.HARBOUR else "Round trip","Change","Take off",.0)
 	elif crew.state=="return":
 		ticket.display("Homeward","Pad","Home","Skip",ship.velocity.length())
 	elif reached:ticket.display(title,"Overlook","Go home","Skip home",ship.velocity.length())
-	else:ticket.display(title,"Sightseeing","Go home","Skip",ship.velocity.length())
+	else:ticket.display(title,tr("To harbour") if route==CHART.HARBOUR else "Sightseeing","Go home","Skip",ship.velocity.length())
 
 
 func before(dt:float)->bool:
@@ -358,7 +358,8 @@ func car_prompt(_unit:int,_seat:int,key:String)->String:
 	if ship._player.get("controls_locked")==true or ship.game.player_sleeping or not ship.hands.held.is_empty():return ""
 	if crew.state=="preflight":
 		if confirmed:return ""
-		return "Change balloon route" if key=="Next" else "Start round trip"
+		if key=="Next":return "Change balloon route"
+		return tr("Take off for the harbour") if route==CHART.HARBOUR else "Start round trip"
 	if not crew.state in ["climb","cruise","return"]:return ""
 	if dock!="":return "Fly home now" if key=="Next" and dock!="casting" else ""
 	if key=="Next":return "" if backwards or crew.state=="return" else "Turn for home"

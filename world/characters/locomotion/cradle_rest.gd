@@ -12,6 +12,7 @@ extends Node
 ## the night: its bedtime, its "asleep" phase and its wake-up.
 
 const MATTRESS := preload("res://world/life/couch/mattress.gd")
+const HOUSE := preload("res://world/buildings/house_lookup.gd")
 const BED_SLOT := preload("res://world/buildings/bed_slot.gd")
 const BED_FIT := preload("res://world/life/bed_fit.gd")
 ## Thread fix "beds" (2026-11-19, post 43717764: "I can't put her in bed, the only one that can do that
@@ -307,7 +308,7 @@ func _awake_spot(bed: Node3D, own: bool, spot: Transform3D) -> Dictionary:
 	if bed.has_meta("bed_rest") and is_instance_valid(bed.get_meta("bed_rest")) and BED_FIT._anon_lies_on(bed):
 		return {"bed": bed, "own": own, "spot": spot, "owner": "", "awake": true, "with": bed.get_meta("bed_rest")}
 	var house: Node3D = bed.get_meta("house") if bed.has_meta("house") and is_instance_valid(bed.get_meta("house")) else null
-	if house == null: house = load("res://world/buildings/house_interior.gd").at(pony.get_tree(), bed.global_position)
+	if house == null: house = HOUSE.at(pony.get_tree(), bed.global_position)
 	if house == null or not house.has_method("bed_rest"): return {}
 	var key: String = BED_SLOT.bed_key_for(house, bed)
 	if key == "\n": return {}
@@ -320,7 +321,7 @@ func _awake_spot(bed: Node3D, own: bool, spot: Transform3D) -> Dictionary:
 func _bed_owner(bed: Node3D) -> String:
 	var game := _game()
 	var population: Node = game.get("population") if game != null else null
-	var house: Node3D = load("res://world/buildings/house_interior.gd").at(pony.get_tree(), bed.global_position)
+	var house: Node3D = HOUSE.at(pony.get_tree(), bed.global_position)
 	if house == null or population == null or not population.has_method("residents_of") or not house.has_method("ensure_bed"): return ""
 	for resident: String in population.residents_of(house.place_id()):
 		if resident != _id() and house.ensure_bed(resident) == bed: return resident
@@ -487,7 +488,7 @@ func _bed_words(bed: Node3D, own: bool, owner_id: String) -> String:
 	if own: return "the bed you share with him" if his == bed else "your own bed"
 	if not owner_id.is_empty(): return "%s's bed" % owner_id.capitalize()
 	var guest := str(bed.name).to_lower().contains("guest")
-	var house: Node3D = load("res://world/buildings/house_interior.gd").at(pony.get_tree(), bed.global_position)
+	var house: Node3D = HOUSE.at(pony.get_tree(), bed.global_position)
 	var population: Node = game.get("population") if game != null else null
 	var residents: Array = population.residents_of(house.place_id()) if house != null and population != null and population.has_method("residents_of") else []
 	# A guest bed in her own home was also his fallback bed (player_sleep.gd _home_bed): hers first.

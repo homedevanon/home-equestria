@@ -3,10 +3,11 @@ extends Node
 ## when opening shops, homes and vehicles had none, leaving their contents
 ## visible from the mountain even after the exterior had gone.
 const PLAYER_VIEW := preload("res://world/player_view.gd")
-const OWN_END := &"far_cap_own_end"
+const RANGES := preload("res://world/performance/scenery_ranges.gd")
+const OWN_END := RANGES.OWN_END
 const SITE_ROOTS := [&"town_hall", &"sugarcube_corner", &"RNLScenery", &"OutdoorProps",
 	&"Hayburger", &"TrixieWagon", &"PlazaGameTable", &"TownHallChest", &"PaintingStation"]
-const SHELLS := [&"Shell", &"Exterior", &"spa_shell", &"ZecoraHut_shell", &"SchoolhouseShell"]
+const SHELLS := RANGES.SHELLS
 const SCHOOL := "RNLScenery/South/School/schoolhouse_01"
 var _shells: Dictionary = {}
 var _landmarks: Array[MeshInstance3D] = []
@@ -14,6 +15,7 @@ var _eye := Vector3.INF
 
 static func attach(town: Node) -> void:
 	if town.has_node("TownSceneryLOD"): return
+	preload("res://world/look/landmarks.gd").attach(town) # the show's outsides (v0.5.1), before the shells are collected
 	var helper := new()
 	helper.name = "TownSceneryLOD"
 	town.add_child(helper)
@@ -31,7 +33,7 @@ func _collect() -> void:
 		if branch.name in SITE_ROOTS: _scan(branch, branch.name)
 		elif branch.name.begins_with("MergedFlowerbeds") and branch is MeshInstance3D:
 			# One bounds centre serves the entire town's boxes.
-			_limit(branch, 160.0 + branch.get_aabb().size.length() * 0.5)
+			RANGES._limit(branch, 160.0 + branch.get_aabb().size.length() * 0.5)
 	_reach_kit(town)
 	# Only follow the branches which rebuild after setup. In particular, never
 	# walk houses, residents, or a new scene-wide list on a camera update.
@@ -85,7 +87,7 @@ static func _batch_table(table: Node) -> void:
 	if board:
 		for label in board.get_children():
 			if label is Label3D and label.text.length() == 1 and label.pixel_size * label.font_size <= 0.015:
-				_limit(label, 40.0)
+				RANGES._limit(label, 40.0)
 	var pieces := table.get_node_or_null("Board/Pieces") as Node3D
 	if not pieces or table.get("session") != null or pieces.get_child_count() != 32: return
 	for child in pieces.get_children():
@@ -97,7 +99,7 @@ func _school_child(child: Node) -> void:
 	if child.name == &"SchoolInterior": _scan.call_deferred(child, &"RNLScenery")
 
 func _chess_piece(child: Node) -> void:
-	if child is MeshInstance3D: _limit(child, 120.0)
+	if child is MeshInstance3D: RANGES._limit(child, 48.0 if RANGES.detail_ranges else 120.0)
 
 ## On High and Ultra keep two distinctive silhouettes across the valley.
 ## Only the exterior meshes get the extra distance. Apply the effective cap
@@ -124,7 +126,10 @@ func _farm_ranges(preset := -1) -> void:
 		if not child is MultiMeshInstance3D: continue
 		var distance: float
 		if child.name == &"FarmApples": distance = 136.0 if preset == 0 else 350.0
-		elif child.name in [&"FarmFencePosts", &"FarmFenceRails"]: distance = 214.0 if preset == 0 else 550.0
+		elif child.name in [&"FarmFencePosts", &"FarmFenceRails"]:
+			distance = 214.0 if preset == 0 else 550.0
+			child.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			child.visibility_range_end_margin = 22.0 if preset == 0 else 60.0
 		else: continue
 		# A per-preset range must never become a permanent cached cap.
 		if child.visibility_range_end <= 0.0 or child.visibility_range_end > distance:
@@ -141,23 +146,42 @@ func _scan(node: Node, site: StringName) -> void:
 	if node is MeshInstance3D and node.mesh != null and node.skin == null:
 		_mesh(node, site)
 	elif node is MultiMeshInstance3D or node is Label3D:
-		_limit(node, 450.0 if site == &"SkyBalloon" else 180.0)
+		RANGES._limit(node, 450.0 if site == &"SkyBalloon" else 180.0)
 	for child in node.get_children(): _scan(child, site)
 
 func _mesh(view: MeshInstance3D, site: StringName) -> void:
+	if RANGES.detail_ranges and site in [&"TownHallChest", &"PaintingStation", &"PlazaGameTable", &"SkyBalloon"]:
+		var size := view.mesh.get_aabb().size * view.global_basis.get_scale().abs()
+		var width := size[size.max_axis_index()]
+		if site == &"SkyBalloon":
+			# Preserve the envelope, basket, and its supporting ropes.
+			if width < 1.5 and view.name != &"LiftLine": RANGES.detail(view, 108.)
+		elif width > 0. and width < 3.:
+			RANGES.detail(view, 48. if width < .5 else 84.)
 	if view.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: return
 	# Range is part of the batch key. Keep already bounded props identical
 	# regardless of yaw or variation in scale, so they can still share a draw.
 	var own := float(view.get_meta(OWN_END, view.visibility_range_end))
 	if own > 0.0 and own <= 600.0 and view.name not in SHELLS: return
 	if site == &"SkyBalloon":
-		_limit(view, 450.0)
+		RANGES._limit(view, 450.0)
 		return
 	if site == &"TrixieWagon":
-		_limit(view, 1350.0 if view.name == &"Exterior" else 150.0)
+		RANGES._limit(view, 1350.0 if view.name == &"Exterior" else 150.0)
 		if view.name != &"Exterior": return
 	var extent := (view.global_transform * view.mesh.get_aabb()).size
 	var span := extent[extent.max_axis_index()]
+	# This wooded hollow has no city-distance skyline. The old size
+	# rule kept all 25 surfaces eligible from over a kilometre away.
+	if view.name == &"ZecoraHut_shell" and site == &"RNLScenery" and view.visibility_range_begin == 0.:
+		if own <= 0. or own > 1010.:
+			var radius := extent.length() * .5
+			if radius < 45. and view.global_position.distance_to(view.global_transform * view.mesh.get_aabb().get_center()) <= 45.:
+				RANGES._limit(view, 960. + radius)
+				view.visibility_range_end_margin = 100.
+				view.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	if view.name == &"SchoolhouseShell" and site == &"RNLScenery":
+		_school_draws(view)
 	if view.name in SHELLS or (site == &"RNLScenery" and view.name == &"Mesh1" and span > 10.0):
 		if view.name == &"Mesh1" and own == 1400.0 and view.get_parent().name in [&"goldenoaklibrary_01", &"rarityboutique_01"]:
 			_landmarks.append(view)
@@ -166,28 +190,18 @@ func _mesh(view: MeshInstance3D, site: StringName) -> void:
 		return
 	if site in [&"town_hall", &"sugarcube_corner"] and view.name in [&"Foundation", &"InsetBakeryFoundation", &"StoneRamp"]: return
 	if view.name in [&"FittedFoundation", &"FarWindowPanes"]:
-		_limit(view, 1400.0)
+		RANGES._limit(view, 1400.0)
 	elif site in [&"TownHallChest", &"PaintingStation", &"PlazaGameTable"]:
-		_limit(view, 120.0)
+		RANGES._limit(view, 120.0)
 	elif site == &"Hayburger" and view.find_parent("RestaurantInterior") != null:
-		_limit(view, 180.0)
+		RANGES._limit(view, 180.0)
 	elif view.find_parent("ShowInterior") != null or view.find_parent("Interior") != null:
-		_limit(view, 180.0)
+		RANGES._limit(view, 180.0)
 	elif view.name == &"Bunting":
-		_limit(view, 650.0)
+		RANGES._limit(view, 650.0)
 	else:
 		# Allow 110 m per metre of trim, with a 150 m minimum for small details.
-		_limit(view, clampf(span * 110.0, 150.0, 800.0))
-
-## Do not lengthen a hand-authored cutoff or split a pair of LODs. FarLandscape
-## reads each object's own range again whenever the player changes quality.
-static func _limit(view: GeometryInstance3D, distance: float) -> void:
-	if view.visibility_range_begin > 0.0 and view.name != &"FarWindowPanes": return
-	if view.has_meta(OWN_END):
-		var own := float(view.get_meta(OWN_END))
-		if own <= 0.0 or own > distance: view.set_meta(OWN_END, distance)
-	if view.visibility_range_end <= 0.0 or distance < view.visibility_range_end:
-		view.visibility_range_end = distance
+		RANGES._limit(view, clampf(span * 110.0, 150.0, 800.0))
 
 ## Keep the actual landmark silhouettes and their generated mesh LODs.
 ## Bias only distant shells. No extra meshes, materials or camera-facing cards.
@@ -206,4 +220,27 @@ func _process(_delta: float) -> void:
 		if d2 > 1400.0 * 1400.0: bias *= 0.035
 		elif d2 > 750.0 * 750.0: bias *= 0.12
 		elif d2 > 260.0 * 260.0: bias *= 0.4
+		elif d2 > 90.0 * 90.0: bias *= 0.60
 		if not is_equal_approx(shell.lod_bias, bias): shell.lod_bias = bias
+
+## One opaque cutout pass per ten original texture sheets. A replacement
+## scene, changed material, other renderer or mod override keeps its own
+## geometry. No change to doors, the building node or classroom physics.
+func _school_draws(shell: MeshInstance3D) -> void:
+	const ASSET := "res://world/towns/horseville/schoolhouse/models/building.scn"
+	const PACK := "res://world/performance/school_draws.res"
+	if RenderingServer.get_current_rendering_method() != "forward_plus" or not shell.mesh is ArrayMesh: return
+	if shell.material_override or shell.material_overlay or shell.skin or shell.mesh.get_surface_count()!=30: return
+	if not shell.mesh.resource_path.begins_with(ASSET+"::") or FileAccess.get_sha256(ASSET)!="f02e760ff9f6a4297ca0e07ac3585546beaa73aa14700f68dc044421b72060cc": return
+	if not ResourceLoader.exists(PACK): return
+	var batch := load(PACK) as ArrayMesh
+	if batch == null or not batch.has_meta(&"sheets"): return
+	var sheets: PackedStringArray = batch.get_meta(&"sheets")
+	if sheets.size()!=30: return
+	for i in 30:
+		if shell.get_surface_override_material(i): return
+		var mat := shell.mesh.surface_get_material(i) as StandardMaterial3D
+		if mat==null or mat.albedo_texture==null or mat.next_pass or mat.albedo_color!=Color.WHITE: return
+		if mat.albedo_texture.resource_path!=sheets[i] or mat.transparency!=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR: return
+		if mat.specular_mode!=BaseMaterial3D.SPECULAR_DISABLED or not is_equal_approx(mat.alpha_scissor_threshold,.5): return
+	shell.mesh = batch

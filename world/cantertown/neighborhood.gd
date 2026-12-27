@@ -56,7 +56,15 @@ class Address:
 
 	func roof(only:bool)->void:
 		if not collision:return
-		collision.shape=closed.get_meta("roof") if only else closed
+		var next_shape:Shape3D=closed.get_meta("roof") if only else closed
+		if collision.shape==next_shape:return
+		collision.shape=next_shape
+		# The guard and its shape node stay in place. A new roof or
+		# closed shell therefore has no node_added event of its own.
+		if collision.is_inside_tree():
+			for service:Node in collision.get_tree().get_nodes_in_group("pony_navigation"):
+				if service.has_method("street_shell_changed"):
+					service.street_shell_changed(collision.get_parent())
 
 var homes: Array[Address]=[]
 var cells: Dictionary={}
@@ -70,9 +78,10 @@ var visiting: Dictionary={}
 ## drawn frame, from any distance: 0.4 ms each, all day (measured 2026-12-24: 5 to 7 homes, 1.9 to 3.3 ms a frame).
 const ASK_AGAIN:=487
 var _ask_at:=0
+var _closed_on := -1
 ## Houses that are being put together, oldest first. A whole one in one frame stood the game still for 85 to 104 ms.
 var building:Dictionary={}
-const BUILD_US:=3000
+const BUILD_US:=1400
 const READ_MS:=1500
 const PATIENCE_MS:=2500
 const DOORSTEP:=1.7
@@ -214,7 +223,9 @@ func _open(h:Address)->void:
 	while not _step(building[h.id]):pass
 
 func _begin(h:Address)->void:
-	if not building.has(h.id):building[h.id]={"h":h,"home":null,"room":null,"since":Time.get_ticks_msec()}
+	if building.has(h.id):return
+	_request(h.design)
+	building[h.id]={"h":h,"home":null,"room":null,"since":Time.get_ticks_msec()}
 
 ## One part of a house, hidden until its last. True when it stands: from that call on it is furnished.
 func _step(job:Dictionary)->bool:
@@ -258,17 +269,19 @@ func _step(job:Dictionary)->bool:
 		var dwelling:=residence(h.id,get_tree().get_first_node_in_group("pony_populations"))
 		dwelling.attach_room(room)
 		if graphics:LIGHT_RIG.new().install(home,room,dwelling)
+	if graphics and SCENERY.detail_ranges: _room_ranges(home,room,h)
 	if facades:facades.show(h,-1)
 	return true
 
-## A fifth of a frame, 3 to 8 ms, for the oldest house. A frame that only waits for the disk costs nothing.
+## One construction slice shared by all approaching residents. A player
+## already on the doorstep still gets a complete room immediately.
 func _build(p:Vector3)->bool:
 	var job:Dictionary=building[building.keys()[0]]
 	var h:Address=job.h
 	if job.home==null and not templates.has(h.design) and Time.get_ticks_msec()-int(job.since)<READ_MS:
 		pending[h.design]=true
 		return false
-	var until:=Time.get_ticks_usec()+int(clampf(get_process_delta_time()*2.e5,BUILD_US,8000.))
+	var until:=Time.get_ticks_usec()+BUILD_US
 	while not _step(job):
 		if Time.get_ticks_usec()>=until:return false
 	# Opened for a resident far away: ask it to close in its turn, also when he stands still.
@@ -313,7 +326,6 @@ func _tick()->void:
 func _approach(p: Vector3) -> bool:
 	_bind()
 	_tick()
-	var jumped:=_eye.distance_squared_to(p)>4.
 	_eye=p
 	var now:=Time.get_ticks_msec()
 	var ask:=now>=_ask_at
@@ -329,7 +341,15 @@ func _approach(p: Vector3) -> bool:
 			visiting.erase(id)
 			continue
 		if not ask and visiting.has(id):continue
+		# A whole street can become vacant in one tick. Retire one
+		# furnished house per frame and check the others again even if
+		# the camera stops. A returning occupant or visitor still wins.
+		if graphics and _closed_on == Engine.get_process_frames():
+			visiting.erase(id)
+			last_approach = Vector3.INF
+			continue
 		if _shut(h):
+			_closed_on = Engine.get_process_frames()
 			visiting.erase(id)
 			changed=true
 		else:visiting[id]=true
@@ -339,7 +359,9 @@ func _approach(p: Vector3) -> bool:
 		if furnished.has(h.id):continue
 		var d:=h.distance_to(p)
 		if d<ENTER*ENTER:
-			if graphics and not jumped and d>DOORSTEP*DOORSTEP:_begin(h)
+			# Crossing town can land between several closed facades.
+			# Only an actual doorstep needs synchronous support.
+			if graphics and d>DOORSTEP*DOORSTEP:_begin(h)
 			else:
 				_open(h)
 				changed=true
@@ -365,7 +387,9 @@ func focus(eye:Vector3,quality:=3)->void:
 	if d>900.*900. and building.is_empty():
 		pending.clear()
 		templates.clear()
-	else:facades.read_ahead()
+	# The low city is visible from the neighbouring towns. Read ahead
+	# there too, including for a direct train or map arrival.
+	if d<=VIEW*VIEW or not building.is_empty():facades.read_ahead()
 	if d>VIEW*VIEW or far:
 		if facades.visible:
 			facades.display(false)
@@ -376,14 +400,20 @@ func focus(eye:Vector3,quality:=3)->void:
 	if not dirty and previous.distance_squared_to(p)<step*step and last_quality==quality:return
 	radius_scale=[.438,.624,.787,1.,1.17][clampi(quality,0,4)]
 	previous=p
+	var retain:=last_quality==quality
 	last_quality=quality
-	var mid:=19.*radius_scale
+	# The walk mesh carries door and window trim still clearly visible
+	# across the street. Only shift the exterior bands. Entry and room
+	# lifetime continue to use the doorway distances above.
+	var mid:=maxf(28.,38.*radius_scale)
 	var street:=104.*radius_scale
 	for h:Address in homes:
 		if furnished.has(h.id):continue
 		var sq:=h.distance_to(p)
-		if sq<mid*mid:facades.show(h,2)
-		elif sq<street*street:facades.show(h,1)
+		var walk_end:=mid+(2.5 if retain and h.level==2 else 0.)
+		var street_end:=street+(4. if retain and h.level==1 else 0.)
+		if sq<walk_end*walk_end:facades.show(h,2)
+		elif sq<street_end*street_end:facades.show(h,1)
 		else:facades.show(h,0)
 	facades.flush()
 
@@ -448,3 +478,36 @@ func restore(doc:Variant,at:Vector3,inventory:Node=null)->void:
 	focus(at,last_quality if last_quality>=0 else 3)
 	if palace:palace.restore(doc,at,ui,_read_row)
 	if venues:venues.restore(doc,at,ui,_read_row)
+
+const SCENERY := preload("res://world/performance/scenery_ranges.gd")
+const GLASS := preload("res://world/cantertown/leadlight.gdshader")
+
+## Residents may keep a distant house furnished while using it. A range
+## limits both the main view and the sun's shadow cascades. It does not
+## close the room, change the simulation, or disable its local light rig.
+static func _room_ranges(home:Node3D, room:Node3D, h:Address)->void:
+	# Cover the whole address from any seat, even in the largest design.
+	var end:=maxf(20.,h.half.length()*2.+3.)
+	for piece:GeometryInstance3D in home.find_children("*","GeometryInstance3D",true,false):
+		if piece.name==&"Outside":continue
+		var mesh:=piece as MeshInstance3D
+		if mesh and mesh.mesh and mesh.mesh.get_surface_count()>0:
+			var material:=mesh.get_active_material(0) as ShaderMaterial
+			if material and material.shader==GLASS:
+				# Keep the lit panes on the street long past the furniture.
+				SCENERY.detail(piece,144.)
+				continue
+		if piece.name==&"Leadlight":
+			SCENERY.detail(piece,144.)
+			continue
+		if room.is_ancestor_of(piece):
+			var parent:=piece.get_parent()
+			while parent!=null and parent!=room and not parent.has_meta("fixture_id"):
+				parent=parent.get_parent()
+			if parent!=null and parent.has_meta("fixture_id"):
+				var id:String=parent.get_meta("fixture_id")
+				var item:Dictionary=room.rows.get(id,{})
+				if item.get("exterior",false) or item.get("action","") in ["window","shutter","lamp"]:continue
+		elif piece.name!=&"Cabinetry" and (piece.layers & LIGHT_RIG.WALL)==0:
+			continue
+		SCENERY.detail(piece,end)

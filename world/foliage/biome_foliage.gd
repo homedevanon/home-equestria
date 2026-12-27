@@ -83,6 +83,9 @@ var _choices: Dictionary = {}
 var _paint_cells_revision := -1
 ## Pending navigation boxes; touching ones merge, far-apart ones stay separate.
 var _nav_boxes: Array[AABB] = []
+# Generated trunks can be hundreds of metres below a street. Keep their
+# actual footprints apart from edits to the persistent scene.
+var _nav_trunks: Dictionary = {}
 const NAV_MERGE_GAP := 16.0
 const NAV_MAX_BOXES := 24
 ## Highest tree slot of any tree-growing preset at density <= 1 (slots at or past it are never trees there).
@@ -141,6 +144,14 @@ func _ready() -> void:
 	_tree_batches.asset_parts=_asset;_tree_batches.asset_lods=_tree_lods;_tree_batches.native=_fill;add_child(_tree_batches)
 	_tree_batches.streaming=func()->bool:return is_processing() and not _pending.is_empty()
 	_build_leaves()
+	# In the town centre plan() skips the near woodland altogether.
+	# Prepare its seven empty batches under the loading cover, before
+	# the first cut to the mountains competes with shader compilation.
+	# Only plan() and stream() place trees or create trunk collision.
+	var quality := get_node_or_null("/root/Quality")
+	if quality != null and int(quality.preset) >= 2 and _density_scale > 0.0 and DisplayServer.get_name() != "headless":
+		_woodland._mount()
+		for batch: MultiMeshInstance3D in _woodland.batches: batch.hide()
 
 
 func _prune_native(id: String) -> void:
@@ -325,12 +336,29 @@ func _invalidate(box: AABB, _id: StringName) -> void:
 	_nav_boxes.assign([union])
 
 
+## Collect the actual cylinders being added or removed, including the
+## catalogue's trunk offset. Group nearby trunks only. Merging opposite
+## sides of the camera window invalidates all the streets between them.
+func _trunks_changed(holder: Node3D) -> void:
+	var basis := holder.global_transform
+	for spec: Array in holder.get_meta("tree_colliders", []):
+		var radius: float = spec[1]
+		var offset := Vector3(radius, 0.0, radius)
+		var area := basis * AABB((spec[0] as Vector3) - offset, Vector3(2.0 * radius, float(spec[2]), 2.0 * radius))
+		var cell := Vector3i((area.get_center() / 8.0).floor())
+		if _nav_trunks.has(cell): area = area.merge(_nav_trunks[cell])
+		_nav_trunks[cell] = area
+		_nav_dirty = true
+
+
 func _flush_navigation() -> void:
 	# Regional residents (including Everfree) own services outside ZoneManager.
 	# Every live walk-grid registers here; each service filters changes to its bounds.
 	for service: Node in get_tree().get_nodes_in_group("pony_navigation"):
 		if not service.is_queued_for_deletion() and service.has_method("notify_geometry_changed"):
 			for box in _nav_boxes: service.notify_geometry_changed(box)
+			for box: AABB in _nav_trunks.values(): service.notify_geometry_changed(box)
+	_nav_trunks.clear()
 	_nav_boxes.clear(); _nav_dirty = false
 
 
@@ -430,7 +458,7 @@ func _discard_generated(cells: Array, preserve_pending := false) -> void:
 	_schedule_signature.clear()
 	for cell: Vector2i in cells:
 		var old: Node = _cells[cell]
-		if old.get_meta("physics_active",false): _invalidate(AABB(Vector3(cell.x * CELL, -500, cell.y * CELL), Vector3(CELL, 2000, CELL)), &"")
+		if old.get_meta("physics_active",false): _trunks_changed(old)
 		old.queue_free(); _cells.erase(cell)
 		if _painted.has(cell): _unbuilt[cell] = true
 		if _tree_batches != null: _tree_batches.erase(cell)
@@ -633,14 +661,14 @@ func _painted_cells(name: String) -> Array:
 func _sync_physics(holder: Node3D, near: bool) -> void:
 	if holder.get_meta("physics_active",false)==near:return
 	holder.set_meta("physics_active",near)
-	if not holder.get_meta("tree_colliders",[]).is_empty():
-		_invalidate(AABB(holder.global_position-Vector3(0,500,0),Vector3(CELL,2000,CELL)),&"")
+	_trunks_changed(holder)
 	if not near:
 		for child in holder.get_children():
 			if child is StaticBody3D:child.collision_layer=0;child.queue_free()
 		return
 	for spec: Array in holder.get_meta("tree_colliders",[]):
 		var body:=StaticBody3D.new();body.collision_layer=1;body.collision_mask=0
+		body.set_meta(&"walk_streamed_trunk", true)
 		var shape:=CollisionShape3D.new();var cylinder:=CylinderShape3D.new();cylinder.radius=spec[1];cylinder.height=spec[2]
 		shape.shape=cylinder;shape.position.y=spec[2]*.5;body.add_child(shape);body.position=spec[0];holder.add_child(body)
 
@@ -861,7 +889,7 @@ func _build_cell(cell: Vector2i) -> void:
 		# Terrain3DData.get_control already returns the packed integer. Reinterpreting
 		# it as an RF pixel corrupts path/water/blocked flags and plants trees there.
 		var control: int = int(terrain.terrain.data.get_control(world))
-		if ((control >> 27) & 31) in [1, 4, 5, 6, 7, 18] or (control & 4) != 0: continue
+		if ((control >> 27) & 31) in [1, 4, 5, 6, 7, 18, 23] or (control & 4) != 0: continue
 		var blocked := false
 		var clearance := maxf(2.5, spacing * 0.45) if tree else 2.0
 		for trunk in native_points:
@@ -986,7 +1014,7 @@ func _build_cell_native(cell: Vector2i, result: Dictionary) -> void:
 		if family == "meadow": family = "woodland"
 		var spacing := spacings[k]
 		var control: int = int(terrain.terrain.data.get_control(world))
-		if ((control >> 27) & 31) in [1, 4, 5, 6, 7, 18] or (control & 4) != 0: continue
+		if ((control >> 27) & 31) in [1, 4, 5, 6, 7, 18, 23] or (control & 4) != 0: continue
 		var blocked := false
 		var clearance := maxf(2.5, spacing * 0.45) if tree else 2.0
 		for trunk in native_points:

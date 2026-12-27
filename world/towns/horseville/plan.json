@@ -269,7 +269,7 @@
 				"toe_z": 0.284857162833857,
 				"width": 0.187465053288017
 			},
-			"windows": "res://tools/buildings/house_d_windows.json"
+			"windows": "res://world/buildings/house_d_windows.json"
 		},
 		"e": {
 			"door": [
@@ -540,7 +540,6 @@
 		"sugarcube": {
 			"scene": "res://world/towns/horseville/sugarcube.scn",
 			"source": "res://world/buildings/sugarcube/rnl_bakery.scn",
-			"builder": "res://tools/sugarcube/build_rnl_bakery.gd",
 			"kind": "landmark",
 			"world_scale": 14,
 			"roof": [

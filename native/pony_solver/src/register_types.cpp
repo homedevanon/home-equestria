@@ -16,6 +16,8 @@
 #include "excitement_native.h"
 #include "pony_navigator_native.h"
 #include "world_misc_native.h"
+#include "world_selection_native.h"
+#include "town_draw_source.h"
 #include "player_ik_native.h"
 #include "desktop_player_native.h"
 #include "bird_flocks_native.h"
@@ -31,11 +33,13 @@
 #include "tail_motion_native.h"
 #include "body_modifiers_native.h"
 #include "rig_links_native.h"
+#include "near_palette.h"
 #include "nav_follow_native.h"
 #include "pony_solver_native.h"
 #include "terrain_overlay.h"
 #include "texture_codec.h"
 #include "trail_weights.h"
+#include "town_levels.h"
 
 #include <gdextension_interface.h>
 #include <godot_cpp/core/class_db.hpp>
@@ -49,11 +53,13 @@ void initialize_pony_solver(ModuleInitializationLevel p_level) {
 		return;
 	}
 	GDREGISTER_CLASS(PonySolverNative);
+	GDREGISTER_CLASS(TownLevelsNative);
 	// 2026-12-07 native port: excitement.gd calm beat, pony_navigator.gd avoidance answer,
 	// interior_range.gd door detail and water_contact.gd surface (the scripts extend these).
 	GDREGISTER_CLASS(PonyExcitementNative);
 	GDREGISTER_CLASS(PonyNavigatorNative);
 	GDREGISTER_CLASS(InteriorRangeNative);
+	GDREGISTER_CLASS(TownDrawSourceNative);
 	GDREGISTER_CLASS(WaterContactNative);
 	// 2026-12-07 native port, second round: locomotion core state, pony face, player body/IK/motion,
 	// desktop player, birds (each script extends or uses its class).
@@ -74,6 +80,7 @@ void initialize_pony_solver(ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(PonyAirNavigation);
 	GDREGISTER_CLASS(PonyTextureCodec);
 	GDREGISTER_CLASS(PonyTerrainOverlay);
+	GDREGISTER_CLASS(WorldSelectionNative);
 	GDREGISTER_CLASS(GrassRasterNative);
 	GDREGISTER_CLASS(PonyFoliageFill); // dev 2026-10-20 multithreading: foliage cell fill
 	GDREGISTER_CLASS(PonyPoneseVoice); // 2026-11-02 ponese v3: WORLD vocoder syllables
@@ -90,6 +97,7 @@ void initialize_pony_solver(ModuleInitializationLevel p_level) {
 	GDREGISTER_CLASS(PonyFillyProportionsNative);
 	GDREGISTER_CLASS(HybridNeckLinkNative); // 2026-11-21 lane links: neck link state and update
 	GDREGISTER_CLASS(HybridHairLinkNative); // 2026-11-21 lane links: hair link state and updates
+	GDREGISTER_CLASS(PonyNearPalette);
 	GDREGISTER_CLASS(PonyNavFollowDriverNative); // 2026-11-21 native pony step, lane follow: the follow driver gather and apply
 	GDREGISTER_CLASS(PonyCrowdBatchNative); // 2026-12-03 crowd batch: off-beat steps of clip-tier bodies and navigators in one call
 }

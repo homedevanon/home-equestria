@@ -32,6 +32,10 @@ var _prior_lock:=false
 var _locked:=false
 var _sign_at:=-1
 var _announced:=.0
+var _signal_in:=.0
+var _step_in:=.0
+const CLEAR_X:=5.49
+const SAFE_X:=5.30
 var _deck:RefCounted
 var _fabric:StaticBody3D
 var _loose:Array[RigidBody3D]=[]
@@ -108,12 +112,32 @@ func _refresh()->void:
 	if not is_instance_valid(ship):return
 	for i in 2:
 		gates[i].block(running or i!=dock)
-		if running:
-			bells[i].set_line(("Due in "+_remaining()) if i!=dock else "En route")
-		else:bells[i].set_line("Now boarding" if i==dock else "Ring to call")
+		if not running:bells[i].set_line("Now boarding" if i==dock else "Ring to call")
 	rail.block(running)
-	bells[2].set_line((_remaining()+" · " if running else "To ")+_city(1-dock))
+	if running:
+		bells[dock].set_line("En route")
+		_signals()
+	else:
+		bells[2].set_line("To "+_city(1-dock))
 	_sign_at=floori(time)
+
+
+# Only the receiving post and the bell aboard can finish this flight.
+# Local movement, a hand-off or switching to flight can revoke that offer
+# even while the printed second is unchanged.
+func _signals()->void:
+	_signal_in=.14
+	var end:=1-dock
+	var enabled:=available()
+	var shore:=enabled and _in_reach(bells[end]) and _can_wait(end)
+	var deck:=enabled and _in_reach(bells[2]) and _aboard() and _clear()
+	var eta:=_remaining()
+	bells[end].set_line("Due "+eta+" · Skip" if shore else "Due in "+eta,shore)
+	bells[2].set_line("Arrive · "+eta if deck else eta+" · "+_city(end),deck)
+
+
+func _in_reach(bell:Node3D)->bool:
+	return rider.feet().distance_squared_to(bell.global_position)<=10.24
 
 
 func _remaining()->String:
@@ -132,9 +156,13 @@ func transport_markers()->Array[Dictionary]:
 func prompt(port:int)->String:
 	if port<0:
 		if not _aboard():return ""
+		if _step_in>.0:return "Boarding"
+		if not _clear():return "Deck occupied"
+		if not running and line.tracked and absf(ship.to_local(rider.feet()).x)>CLEAR_X:return "Step inside the rail"
 		return "Skip to "+_city(1-dock)+" · "+_remaining() if running else "Sail to "+_city(1-dock)
 	if running:
-		return "Wait for Sundrop · "+_remaining() if port!=dock else "Sundrop in flight to "+_city(1-dock)
+		if port==dock:return "Sundrop in flight to "+_city(1-dock)
+		return "Skip wait · "+_remaining() if _can_wait(port) else "Due in "+_remaining()
 	if port!=dock:return "Call Sundrop from "+_city(dock)
 	return "Boarding · Ring for directions"
 
@@ -145,7 +173,17 @@ func ring(port:int,source:Node3D)->bool:
 	if source.global_position.distance_to(rider.feet())>3.2:return false
 	if port<0:
 		if running:return _request_skip(COURSE.DURATION)
-		return depart()
+		if _step_in>.0:return false
+		if depart():return true
+		# The bell is within reach from the boarding strip. Take a short
+		# physical step clear of the closing gate before capturing the rider.
+		# A tracked visitor always chooses their own footing.
+		if line.tracked or rider.current_seat() or not _aboard() or not _clear():return false
+		var foot:=ship.to_local(rider.feet())
+		if foot.x<=CLEAR_X or absf(foot.z)>3.6:return false
+		_step_in=.5
+		bells[2].set_line("Boarding")
+		return true
 	if port==dock:
 		if running:return false
 		_announced=5.8
@@ -154,6 +192,25 @@ func ring(port:int,source:Node3D)->bool:
 		return true
 	if running:return _request_skip(COURSE.DURATION,port)
 	return summon(port)
+
+
+func _board_step(dt:float)->void:
+	var at:=ship.to_local(rider.feet())
+	if available() and not running and not rider.current_seat() and _in_reach(bells[2]) and _aboard() and _clear():
+		var travel:=clampf(at.x-SAFE_X,.0,3.1*dt)
+		var blocked:=false
+		if travel>.0:
+			var hit:=rider.body.move_and_collide(-ship.global_basis.x.normalized()*travel)
+			blocked=hit!=null
+		if ship.to_local(rider.feet()).x<=CLEAR_X:
+			_step_in=.0
+			if depart():return
+		elif not blocked and _step_in>dt:
+			_step_in-=dt
+			return
+	_step_in=.0
+	_announced=2.
+	bells[2].set_line("Step inside the rail")
 
 
 func _aboard()->bool:
@@ -186,7 +243,7 @@ func _clear()->bool:
 func depart()->bool:
 	if not available() or running or not _aboard() or not _clear():return false
 	var local:=ship.to_local(rider.feet())
-	if absf(local.x)>5.49 or absf(local.z)>16.:return false
+	if absf(local.x)>CLEAR_X or absf(local.z)>16.:return false
 	if not rider.capture(ship,rider.feet(),rider.current_seat()):return false
 	_leave()
 	return true
@@ -201,6 +258,7 @@ func summon(port:int)->bool:
 
 
 func _leave()->void:
+	_step_in=.0
 	time=.0
 	speed=.0
 	_announced=.0
@@ -255,14 +313,16 @@ func _can_wait(port:int)->bool:
 
 func _request_skip(to:float,port:=-1)->bool:
 	if not available() or not running or to<=time:return false
-	if port<0 and not _aboard():return false
+	if port<0 and (not _aboard() or not _clear()):return false
 	if port>=0 and not _can_wait(port):return false
+	if not line.silenced:line.effect(0,"skip",bells[2 if port<0 else port].target)
 	_skip_cover(to,_generation,port)
 	return true
 
 
 func _skip_cover(to:float,generation:int,port:int)->void:
 	_locked=true
+	_signals()
 	_prior_lock=rider.body.get("controls_locked")==true
 	rider.body.controls_locked=true
 	curtain=COVER.new()
@@ -286,7 +346,9 @@ func _skip_cover(to:float,generation:int,port:int)->void:
 			_unlock()
 			return
 		var loader:=get_node_or_null("/root/ZoneManager")
-		if loader:await loader.wait_until_idle()
+		var until:=Time.get_ticks_msec()+5000
+		while is_instance_valid(loader) and loader.is_busy() and _same(generation) and Time.get_ticks_msec()<until:
+			if not await WAIT.frame(self):break
 	if _same(generation):await curtain._fade(.0,.42)
 	_unlock()
 
@@ -300,6 +362,7 @@ func _unlock()->void:
 	if is_instance_valid(curtain):curtain.finish()
 	curtain=null
 	_locked=false
+	_signal_in=.0
 
 
 func shorten(fraction:float)->bool:
@@ -373,6 +436,10 @@ func _move(goal:float,cut:bool)->void:
 func tick(dt:float,eye:Vector3)->void:
 	if _locked or not is_instance_valid(ship) or not is_instance_valid(rider.body):return
 	if not is_finite(dt) or dt<.0:return
+	if _step_in>.0 and dt>.0:_board_step(minf(dt,.05))
+	if running:
+		_signal_in-=dt
+		if _signal_in<=.0:_signals()
 	if _announced>.0:
 		_announced-=dt
 		if _announced<=.0:_refresh()
@@ -424,6 +491,7 @@ func reset()->void:
 	speed=.0
 	running=false
 	dock=1
+	_step_in=.0
 	_announced=.0
 	if not is_instance_valid(ship):return
 	ship.global_transform=berths[1]

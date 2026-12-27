@@ -4,6 +4,9 @@ extends Node3D
 ## outfit's own colours. `bounds` is the local box the inventory uses for its collision shape.
 const ITEMS := preload("res://world/shop/shop_items.gd")
 const PROFILE := preload("res://world/customization/clothing_profile.gd")
+const ART := preload("res://world/buildings/show_rooms/room_art.gd")
+## Greyish cloth that keeps its own colour in the bright paint: the armchair and the oval rug are sold as green.
+const CLOTH := {"armchair": Color(0.78, 1.0, 0.82), "rug-oval": Color(0.8, 1.0, 0.82), "footstool": Color(0.9, 1.0, 0.9), "floor-cushion": Color(0.88, 0.8, 1.0)}
 @export var item_id := ""
 var bounds := AABB(Vector3(-0.1, 0, -0.1), Vector3(0.2, 0.1, 0.2))
 
@@ -29,6 +32,8 @@ func _goods() -> void:
 	if not ResourceLoader.exists(path): return
 	var visual: Node3D = (load(path) as PackedScene).instantiate()
 	add_child(visual)
+	# The household models wear dark photographed wood and cloth: the show's clear colours instead (v0.5.1).
+	if not ITEMS.GOODS_MODELS.has(model): ART.grade(visual, {"*": {"soft": 1.0, "tint": CLOTH.get(model, Color.WHITE)}})
 	# The inventory's single body owns collision. Reused placed-world prefabs may
 	# contain their own StaticBody, which must not remain solid while being carried.
 	for body: CollisionObject3D in visual.find_children("*", "CollisionObject3D", true, false):

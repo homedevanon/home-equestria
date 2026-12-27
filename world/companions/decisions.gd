@@ -3,6 +3,7 @@ extends RefCounted
 ## the director's accounted connection and yields to the player's next turn.
 const CONFIG := preload("res://world/ai/ai_config.gd")
 const NAMES := preload("res://world/names/names.gd")
+const INTENT:=preload("res://world/ai/pony_intent_consistency.gd")
 const OUTING:=preload("res://world/companions/outing_request.gd")
 const EDIT:=preload("res://world/companions/blocks/library_edit.gd")
 const CLOSE_REQUEST:=preload("res://world/companions/close_request.gd")
@@ -28,18 +29,28 @@ var second_form:="readable"
 var _asked:=""
 var interface_example:=true
 var last_problem:=""
+## Where the second reading got stuck, for tests and /hsdebug.
+var last_mend:=""
 var inspect_blocks:Callable
 var inspect_compilation:Callable
 # Single transient trace for developer inspection. Never part of a
 # game save, prompt or history. Keep only the bounded program field.
 var last_compilation:={}
 const PROGRAM_CHANNEL:=preload("res://world/companions/blocks/channel.gd")
+const MEND:=preload("res://world/companions/authoring/mend.gd")
+const CHAIN:=preload("res://world/companions/authoring/chain.gd")
+## The short card with a list of plain tools. false brings back the long card of the chosen notation.
+const PLAIN_TOOLS:=true
 const TASTES := preload("res://world/mechanics/gifts/gifts.gd")
 const EVENTS := """Choose an idea for your free moment. Return one JSON object only, no prose or fences. {"hs":"quiet"} to pass or {"hs":"..."} with executable HoofScript. Optional prefix inside hs: save name on EVENT. Own things only. Shared activities require propose then wait_for(accepted)."""
 const INLINE := """Speak naturally. Only for an agreed task now, add one separate final line of executable HoofScript. Example:
 <plan>{"hs":"..."}</plan>
 No action tags, prose inside code, or plans for quotes, memories or factual questions. Ask proposals aloud. Don't claim success early."""
-const GROUP := """After speaking, each pony accepting work may add one separate final line of executable HoofScript e.g. <plan 1>{"hs":"..."}</plan> (1=speaker number). No action tags, plans for quotes, memories or factual questions. Speak only for yourself. Ask proposals aloud."""
+const GROUP_HS := """After speaking, each pony accepting work may add one separate final line of executable HoofScript e.g. <plan 1>{"hs":"..."}</plan> (1=speaker number). No action tags, plans for quotes, memories or factual questions. Speak only for yourself. Ask proposals aloud."""
+const GROUP := """A pony who agrees to do something now gets her plan on the line right after her words, or she will not do it. Example
+speaker_id: Sure, I'll get the door.
+<plan 1>go(door); wait(20)</plan>
+The number is her place in the list. Tools run in order and take plain words. No plan for quotes, memories, questions or a no, and never for somepony else. Ask proposals aloud."""
 # A recovery has no authority to repeat an effect, replace a saved
 # routine or introduce a new transaction. Re-observe, move, wait or ask.
 # Unknown mod actions are excluded until deliberately classified.
@@ -101,6 +112,9 @@ func use_game_settings()->void:
 	_language(director.get("config"))
 
 
+func _plain_group()->bool:return PLAIN_TOOLS and game_settings and _collective and configured_language=="python"
+
+
 func _language(config:Variant)->void:
 	var selected:=CONFIG.companion_language(config)
 	if not game_settings or configured_language==selected:return
@@ -114,6 +128,7 @@ func _language(config:Variant)->void:
 		return
 	authoring="readable" if selected=="readable" else "compact"
 	author_interface={"form":selected,"wire":"object","guide":true,"compact_names":false}
+	if PLAIN_TOOLS and selected=="python":author_interface.flat=true
 
 
 func configure(offline: Variant = null) -> void:
@@ -243,13 +258,19 @@ func _prepare_request(t:Dictionary,words:String)->bool:
 	return true
 
 
+## The player's words of this turn, for _supply_walk.
+var _words := ""
+
 func begin_chat(ids: Array, words := "", listener := "") -> void:
+	_words=words
 	_cancel_request()
 	clear_chat()
 	var contact:=CLOSE_REQUEST.read(words,listener) if listener in ids and ids.size()==1 else ""
 	# Local release is always available. No plan, reply or active
 	# provider is required to revoke an ongoing request.
 	var released:=contact=="end" and CLOSE_REQUEST.finish(service,listener)
+	# "Get up please" to a pony on a chair, "stop here" on a walk: with no contact to end, these are ordinary requests.
+	if contact=="end" and not released and OUTING.ordinary_halt(words,service,listener):contact=""
 	var ride:Dictionary=service.passengers.read(words,listener) if listener in ids and ids.size()==1 else {}
 	var homeward:bool=ride.get("home",false)
 	if ride.get("stop",false):
@@ -264,6 +285,9 @@ func begin_chat(ids: Array, words := "", listener := "") -> void:
 		if not released and service.promises.back_out(who,words):released=true
 		elif not released and not classic and mode!="off" and contact=="":booking=service.promises.invitation(who,words)
 	if not classic and service.enabled and not words.is_empty():
+		# The names the listener reads can come from outside the table: everypony the director knows, and who is here.
+		OUTING.learn_names(ids)
+		if is_instance_valid(service.director) and "characters" in service.director:OUTING.learn_names(service.director.characters.keys())
 		for id:String in ids.slice(0,4):
 			if released and ids.size()==1:continue
 			var prior:Dictionary=service.offers.get(id,{})
@@ -288,6 +312,7 @@ func begin_chat(ids: Array, words := "", listener := "") -> void:
 	_turn = service.turn()
 	_revoked.clear()
 	_collective = ids.size()>1
+	if not released and ids.any(func(id:String)->bool:return service.passengers.steered(id,service.actor(id))):return
 	if released:
 		_addressed_id=listener
 		_acknowledged="You are casting off now to fly the player home in the balloon, as they asked. No actions." if homeward else "The player stopped the activity. Give them space. No actions."
@@ -468,7 +493,7 @@ func begin_chat(ids: Array, words := "", listener := "") -> void:
 		if _instructions.is_empty():
 			for i in menus.size():
 				menus[i]=_reference(menus[i],words)
-			_instructions = "\n"+(GROUP if _collective else INLINE)+"\n"+FORMAT.catalogue(menus,details)
+			_instructions = "\n"+(GROUP if _plain_group() else GROUP_HS if _collective else INLINE)+"\n"+(TEACH.FLAT.group(menus,details,words) if _plain_group() else FORMAT.catalogue(menus,details))
 			if not _collective:_instructions+=FORMAT.hint(words,menus.front())
 		if booking.is_empty() and (_collective or (not game_settings and not _chat.values()[0].has("blocks"))):_instructions+="\nOptional expression holds: [face:shy 5s] or [face:sad 2t] (two of your own replies). [face:mask] hides it for this reply. [face:clear] ends it."
 		metrics.inline_chars += _instructions.length()
@@ -634,12 +659,34 @@ static func _invitation(doc:Dictionary,t:Dictionary,line:String)->bool:
 func _read_program(text:String,complete:bool)->Dictionary:
 	var channel:=PROGRAM_CHANNEL.new()
 	var ticket:Dictionary=_chat.values()[0]
+	if game_settings and complete and ticket.get("interface",{}).get("form")=="python" and ticket.interface.wire=="object" and not ticket.has("edit"):
+		var plain:=CHAIN.rewrite(text,ticket.tools,_now(ticket))
+		ticket.written=plain!=text and not CHAIN._record(CHAIN.plain(text)).get("steps",[]).is_empty()
+		text=plain
 	var wire:=WIRE.new() if ticket.has("interface") else null
 	var reply:Dictionary=wire.read(text,complete,ticket,service,channel) if wire!=null else channel.frame(text,complete)
+	if game_settings and wire!=null and wire.error=="" and wire.raw!="" and ticket.interface.form=="python" and not ticket.has("edit"):
+		var sensible:=MEND.sense(wire.raw)
+		if sensible!=wire.raw:
+			wire=WIRE.new()
+			channel=PROGRAM_CHANNEL.new()
+			reply=wire.read(JSON.stringify({"speech":reply.speech,"program":sensible}),true,ticket,service,channel)
+			channel.report.repairs.append("seat search")
 	var decoded:={"speech":reply.speech,"programs":{}}
 	var field:String=reply.body
-	if not field.is_empty() and service.fresh(ticket) and ticket.origin=="request" and ticket.get("retries",0)==0:
-		var doc:=channel.read(field,ticket,service,ticket.has("blocks"))
+	var live:bool=service.fresh(ticket) and ticket.origin=="request" and ticket.get("retries",0)==0
+	var doc:Dictionary=channel.read(field,ticket,service,ticket.has("blocks")) if live and not field.is_empty() else {}
+	if doc.is_empty() and live and complete and game_settings and wire!=null and wire.error+channel.report.reason!="" and ticket.interface.form=="python" and not ticket.has("edit"):
+		var again:=_mended(text,ticket)
+		if not again.is_empty():
+			reply=again.reply
+			decoded.speech=reply.speech
+			doc=again.doc
+			if not doc.is_empty():
+				channel=again.channel
+				wire=null
+			field=reply.body
+	if live and (not field.is_empty() or not doc.is_empty()):
 		var compiler:RefCounted=channel.compiler
 		if compiler!=null and inspect_blocks.is_valid():inspect_blocks.call(compiler)
 		if not doc.is_empty():
@@ -652,6 +699,9 @@ func _read_program(text:String,complete:bool)->Dictionary:
 				channel.report.reason="missing_handoff"
 			elif ticket.get("walk",{}).get("plans",false) and not doc.get("steps",[]).is_empty() and doc.steps[0].get("tool")=="invite_tea" and not _invitation(doc,ticket,reply.speech):
 				channel.report.reason="no_invitation"
+			elif OUTING.answered(reply.speech,doc.get("steps",[]),ticket.get("written",false) and not ticket.has("touch")):
+				decoded.programs[0]=doc
+				if repaired:ticket.repaired=true
 			elif (ticket.has("blocks") or repaired) and not ticket.has("booking") and (OUTING.declined(reply.speech) or _question(reply.speech)) and not _invitation(doc,ticket,reply.speech):
 				channel.report.reason="no_agreement"
 			else:
@@ -672,10 +722,132 @@ func _read_program(text:String,complete:bool)->Dictionary:
 	return decoded
 
 
+## The same finished reply once more after the strict reader refused it. No new
+## request. Every corrected version goes through the full reader and compiler.
+func _mended(text:String,ticket:Dictionary)->Dictionary:
+	var record:=MEND.envelope(text)
+	if record.is_empty():return {}
+	var out:={"reply":{"speech":record.speech,"body":""},"doc":{}}
+	var fix:=MEND.new()
+	var source:String=record.program
+	for i in MEND.LIMIT:
+		if source.is_empty():break
+		var again:=WIRE.new()
+		var channel:=PROGRAM_CHANNEL.new()
+		var reply:Dictionary=again.read(JSON.stringify({"speech":record.speech,"program":source}),true,ticket,service,channel)
+		var doc:Dictionary=channel.read(reply.body,ticket,service,true) if reply.body!="" else {}
+		if not doc.is_empty() and fix.lost and MEND.idles(doc.get("steps",[])):return out
+		if not doc.is_empty():
+			again.finish(channel.report)
+			channel.report.repairs.append_array(fix.notes)
+			channel.report.repairs.append("second reading")
+			return {"reply":reply,"channel":channel,"doc":doc}
+		last_mend=str(channel.report.reason)+" "+str(channel.report.get("where",""))+"\n"+source
+		source=fix.next(source,channel.report,ticket.tools)
+	return out
+
+
 static func _audible(value:String)->bool:
 	# Face controls, whitespace and punctuation alone are not speech.
 	var bare:=RegEx.create_from_string(r"\[[^\]]*\]").sub(value,"",true)
 	return RegEx.create_from_string(r"[\p{L}\p{N}]").search(bare)!=null
+
+
+## Does this label in a group reply mean this pony? Her key, her name or her number.
+func _labelled(id:String,label:String)->bool:
+	var name:=label.strip_edges().trim_prefix("speaker").trim_prefix("pony").strip_edges().trim_prefix("=").trim_prefix("#").strip_edges()
+	name=name.trim_prefix("\"").trim_suffix("\"").trim_prefix("'").trim_suffix("'").trim_prefix("*").trim_suffix("*").trim_prefix("*").trim_suffix("*").strip_edges()
+	if name.is_empty():return false
+	if name.is_valid_int():return int(name)-1==int(_chat[id].get("slot",-1))
+	if name.to_lower().replace(" ","_")==id:return true
+	var group:Variant=director.get("group") if is_instance_valid(director) else null
+	return group is Object and group.has_method("_member") and group._member(name)==id
+
+
+## Plans in a group reply that name their pony, or stand right under her line,
+## get the number the reader wants. A plan nobody can be matched to stays as it is
+## and runs nothing.
+func _numbered(text:String)->String:
+	var out:=""
+	var at:=0
+	for m:RegExMatch in RegEx.create_from_string(r"(?ms)^[ \t]*<plan\b[ \t:]*([^>\n]*)>(.*?)</plan[^>\n]*>").search_all(text):
+		out+=text.substr(at,m.get_start()-at)
+		at=m.get_end()
+		var label:=m.get_string(1).strip_edges()
+		if label=="":
+			var above:=out.strip_edges().get_slice("\n",out.strip_edges().count("\n"))
+			label=above.left(above.find(":")).trim_prefix("-") if above.find(":")>0 else ""
+		var owner:=""
+		for id:String in _chat:
+			if _labelled(id,label):owner=id
+		if owner=="" or "<plan" in m.get_string(2):
+			out+=m.get_string()
+			continue
+		var body:=m.get_string(2).strip_edges()
+		var chained:=_chained(body,_chat[owner])
+		if chained!="":body=chained
+		elif PROGRAM.decode(body).is_empty():body=MEND.group_body(body)
+		out+="<plan %d>%s</plan>"%[int(_chat[owner].slot)+1,body]
+	return out+text.substr(at)
+
+
+func _now(t:Dictionary)->Dictionary:
+	var speaker:Node3D=t.actor.get_ref()
+	return {"indoors":is_instance_valid(speaker) and speaker.has_method("_indoors") and speaker._indoors(speaker.global_position),
+		"following":service.paired(t.id) and service.members[t.id].mode=="follow","spending":t.get("spending",{}),
+		"seated":is_instance_valid(speaker) and speaker.has_meta("seated"),"staying":OUTING.asked_to_stay(_words),"words":_words}
+
+
+## One pony's plan in a group, written as plain tools, as a checked document. "" for the other notations.
+func _chained(body:String,ticket:Dictionary)->String:
+	var text:=CHAIN.halfwidth(body).strip_edges()
+	if text.begins_with("{") and not "\"do\"" in text and not "\"steps\"" in text or not text.begins_with("{") and not text.begins_with("[") and not CHAIN._flat(text):return ""
+	var rows:Variant=CHAIN._json(text) if text[0] in ["{","["] else text
+	if rows is Dictionary:rows=rows.get("do",rows.get("steps"))
+	if rows is Dictionary or rows is Array and rows.any(func(r:Variant)->bool:return r is Dictionary and r.has("args") and r.get("tool") in ticket.tools and not CHAIN.WORDS.has(r.tool)):return ""
+	var source:String=CHAIN.new().know(_now(ticket)).translate(CHAIN._list(rows),ticket.tools)
+	if source=="":return ""
+	ticket.written=true
+	var trial:=ticket.duplicate()
+	trial.interface={"form":"python","wire":"object","guide":true,"compact_names":false}
+	var found:=_mended(JSON.stringify({"speech":"Sure.","program":source}),trial)
+	return JSON.stringify(found.doc) if not found.get("doc",{}).is_empty() else ""
+
+
+## What this speaker says in the reply. A group reply is one line per beat, "speaker: words".
+func _line_of(id:String,text:String)->String:
+	if not _collective:return text
+	var group:Variant=director.get("group") if is_instance_valid(director) else null
+	var said:=PackedStringArray()
+	for row:String in text.split("\n",false):
+		var line:=row.strip_edges().trim_prefix("-").strip_edges()
+		var colon:=line.find(":")
+		if colon<=0:continue
+		var label:=line.left(colon).strip_edges()
+		if label.to_lower().replace(" ","_")==id or group is Object and group.has_method("_member") and group._member(label)==id:
+			said.append(line.substr(colon+1).strip_edges())
+	return RegEx.create_from_string(r"\[[^\]]*\]").sub(" ".join(said),"",true).strip_edges()
+
+
+## He asked her along and she comes, but her plan is missing or unreadable. follow() is the whole plan of such
+## a walk, so she just comes. She must have chosen it: her own broken program calls follow, or her words agree
+## by the check that used to end the turn with an error (pony_intent_consistency.gd).
+const FOLLOW:={"version":1,"goal":"follow","steps":[{"tool":"follow","args":{}}]}
+
+func _supply_walk(id:String,t:Dictionary,line:String)->bool:
+	if not game_settings:return false   # The notation comparisons count her own plans only.
+	if t.get("walk",{}).get("kind","") not in ["along",""] or not t.get("tools",{}).has("follow") or t.has("touch") or t.has("order") or t.has("booking"):return false
+	if not service.fresh(t) or not _audible(line) or last_problem in ["no_agreement","not_addressed"]:return false
+	var spoken:=OUTING.statement(line)
+	if spoken=="" or OUTING.declined(spoken):return false
+	var tried:bool=not _collective and last_problem!="" and RegEx.create_from_string(r"\bfollow\s*\(").search(str(last_compilation.get("original","")))!=null
+	if not tried and INTENT.missing(_words,spoken,[])=="":return false
+	_staged[id]=FOLLOW.duplicate(true)
+	t.agreed_walk=true
+	t.question=false
+	t.walk_declined=false
+	service.quietly(id,"follow","supplied")
+	return true
 
 
 func _debug_event(ticket: Dictionary, stage: String, value: String) -> void:
@@ -710,7 +882,8 @@ func extract(text: String, group: bool, complete: bool) -> String:
 	if not group and not _collective and not classic and service.enabled and service.turn()==_turn and _chat.size()==1:
 		decoded=_read_program(text,complete)
 	else:
-		decoded=FORMAT.split(text,group,complete)
+		if game_settings and not group and complete:text=CHAIN.spoken(text)
+		decoded=FORMAT.split(_numbered(text) if group and _collective and complete and game_settings else text,group,complete)
 		# A group reply has one numbered v1 program per speaker. Use
 		# that speaker's full checked menu, never a union or the shorter
 		# reference list. Do not stage malformed or unaddressed slots.
@@ -743,7 +916,20 @@ func extract(text: String, group: bool, complete: bool) -> String:
 		if t.has("order"):t.single_price=t.question and t.proposed
 		if t.has("booking"):t.deferred_decline=service.promises.refusal(decoded.speech)
 		if not group and not t.walk.is_empty():t.walk_declined=OUTING.declined(str(decoded.speech))
+		t.agreed_walk=not price_only and OUTING.answered(_line_of(id,str(decoded.speech)),_staged[id].get("steps",[]),t.get("written",false) and not t.has("touch") and not t.has("order"))
+		if t.agreed_walk:
+			t.question=false
+			t.walk_declined=false
 		if t.has("touch"):t.declined_contact=CLOSE_REQUEST.declined(str(decoded.speech))
+	if complete:
+		for id:String in _chat:
+			if not _staged.has(id) and _supply_walk(id,_chat[id],_line_of(id,str(decoded.speech))) and not group:last_problem=""
+	# In the game's talk she still says her line when her plan is unreadable. The plan is dropped and logged.
+	# The notation comparisons (second_try) keep the refusal.
+	if game_settings and not group and complete and last_problem!="" and CORRECTION.applies(last_problem) and last_problem!="not_addressed" and _audible(decoded.speech) \
+			and preload("res://world/companions/program_retry.gd").hushed(is_instance_valid(director) and director.get("_direction_turn")==_turn):
+		service.quietly(str(_chat.keys()[0]) if not _chat.is_empty() else "","plan",last_problem)
+		last_problem=""
 	return decoded.speech
 
 func staged(id: String) -> bool:
@@ -788,7 +974,8 @@ func delivered(id: String, witnessed: bool, last_spoken:Variant=null) -> void:
 	ticket.spoken_group=_collective
 	# Check the words that survived voice splitting, action tags and
 	# repeat filtering. Another speaker's question is never shared.
-	if last_spoken is String:ticket.question=_question(last_spoken)
+	var agreed:bool=ticket.get("agreed_walk",false) and (not last_spoken is String or OUTING.statement(last_spoken)=="" or not OUTING.declined(OUTING.statement(last_spoken)))
+	if last_spoken is String:ticket.question=_question(last_spoken) and not agreed
 	elif _collective:ticket.question=false
 	if last_spoken is String and ticket.get("walk",{}).get("plans",false) and not data.get("steps",[]).is_empty() and data.steps[0].get("tool")=="invite_tea" and not _invitation(data,ticket,last_spoken):
 		service.abandon(ticket)
@@ -804,7 +991,7 @@ func delivered(id: String, witnessed: bool, last_spoken:Variant=null) -> void:
 		var invitation:bool=(_collective or ticket.get("proposed",false)) and last_spoken is String and _invitation(data,ticket,last_spoken)
 		ticket.inviting=invitation
 		if ticket.has("order"):ticket.price_question=invitation and ticket.get("single_price",false) and _question(last_spoken)
-		if not invitation and (ticket.get("proposed",false) or ((game_settings or ticket.has("blocks")) and not last_spoken is String) or ticket.question or (last_spoken is String and not ticket.has("booking") and OUTING.declined(last_spoken))):
+		if not invitation and (ticket.get("proposed",false) or ((game_settings or ticket.has("blocks")) and not last_spoken is String) or ticket.question or (last_spoken is String and not agreed and not ticket.has("booking") and OUTING.declined(last_spoken))):
 			service.abandon(ticket)
 			_debug_event(ticket, "Delivery", "Declined")
 			service.trace(id,"plan","declined")
@@ -817,7 +1004,7 @@ func delivered(id: String, witnessed: bool, last_spoken:Variant=null) -> void:
 	if ticket.has("booking"):
 		ticket.confirmed=service.promises.confirms(ticket,last_spoken)
 	if not ticket.get("walk",{}).is_empty():
-		if last_spoken is String:ticket.walk_declined=ticket.get("walk_declined",false) or OUTING.declined(last_spoken)
+		if last_spoken is String:ticket.walk_declined=not agreed and (ticket.get("walk_declined",false) or OUTING.declined(last_spoken))
 		elif _collective:ticket.walk_declined=true
 	if ticket.has("passage") and not last_spoken is String:
 		service.abandon(ticket)
@@ -839,7 +1026,7 @@ func delivered(id: String, witnessed: bool, last_spoken:Variant=null) -> void:
 	else:
 		metrics.invalid += 1
 		service.trace(id,"plan",result)
-		if not ended(ticket.nonce,result):service.hint.emit(id,"That plan couldn't start. You can still ask me to wait or follow.")
+		if not ended(ticket.nonce,result) and result!="carrying":service.quietly(id,"plan",result)
 
 func _context(t: Dictionary, offered: Dictionary, personal: bool) -> String:
 	var lines := PackedStringArray()
@@ -1013,7 +1200,7 @@ func after(run: RefCounted, result: String) -> void:
 	if classic or run.origin in ["routine","promise"]: return
 	if result not in ["occupied","unreachable","too_narrow","target_changed","out_of_sight","out_of_reach","no_seats","no_door","no_ingredients","missing_copy","no_space","ask","busy"]: return
 	if run.one_shot or run.origin in ["direct","resume"] or mode!="full" or ideas<=0 or run.retries >= MAX_REPLANS or not _available("repair",MAX_REPLANS):
-		if run.origin in ["request","repair"]: service.hint.emit(run.id,"I need another choice. "+result.replace("_"," ").capitalize()+".")
+		if run.origin in ["request","repair"]: service.quietly(run.id,"plan",result)
 		return
 	if _queue.size() >= 4: return
 	_queue.push_front({"id":run.id,"event":result,"goal":run.goal,"last":run.last_op,"since":service.now,

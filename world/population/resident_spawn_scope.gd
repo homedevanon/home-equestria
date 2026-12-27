@@ -2,6 +2,7 @@ extends RefCounted
 ## Owns an unattached actor until safe placement commits it to the world.
 ## Tree exit wakes the suspended caller before the final physics frame disappears.
 signal resumed
+const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 var _host: Node3D
 var _tree: SceneTree
 var _rig: Node3D
@@ -21,6 +22,19 @@ func _deadline_passed() -> bool:
 
 func current() -> bool:
 	return not cancelled and not _deadline_passed() and is_instance_valid(_host) and _host.is_inside_tree() and not _host.is_queued_for_deletion() and not (is_instance_valid(_requester) and _requester.is_queued_for_deletion())
+
+## A slow frame can contain multiple physics ticks. Keep calibration
+## and attachment on distinct render frames, with the actor still owned
+## by this scope until both the world and its requester agree to commit.
+func after_frame() -> bool:
+	var frame := Engine.get_process_frames()
+	while current() and Engine.get_process_frames() == frame:
+		if not await SHUTDOWN.frame(_host):
+			finish(false)
+			return false
+	if current(): return true
+	finish(false)
+	return false
 
 func wait_physics_frame() -> bool:
 	if not current():

@@ -17,6 +17,8 @@ const BUDGET:=1800
 const NEAR:=Vector2(8.5,16.)
 const SLACK:=1.5
 const GLANCE:=.2
+const STREET:=preload("res://world/street_lamps.gd")
+var _indoor_body:MeshInstance3D
 var city:Node3D
 ## Id of places.json -> home.gd
 var homes:Dictionary={}
@@ -31,13 +33,23 @@ var _moving:Array[Node3D]=[]
 var _paint:Shader
 var _glance:=0.
 
-func open(owner_:Node3D,_body:Node3D)->void:
+var _pending:Array[Node3D]=[]
+var _shared:={}
+
+## Direct callers can still request complete homes synchronously.
+func open(owner_:Node3D,zone:Node3D)->void:
+	begin_open(owner_,zone)
+	while not advance_open():pass
+
+## Register and verify every address together. In particular a household
+## assignment must see all the homes (including the empty ones).
+func begin_open(owner_:Node3D,_body:Node3D)->void:
+	set_process(false)
 	city=owner_
 	var scene:Node3D=city.art()
 	var doors:Node=city.part("doors")
 	if doors==null:return
 	var rows:Dictionary=city.places().get("homes",{})
-	var shared:={}
 	var code:=_code(scene,rows)
 	if code!="":_paint=city.shader_of(code)
 	for id:String in rows:
@@ -51,7 +63,6 @@ func open(owner_:Node3D,_body:Node3D)->void:
 		home.assign(id,rows[id],site,leaf)
 		home.settle(city)
 		homes[id]=home
-		LAMP.hang(home,site,shared,city.shader_of,ROOMS.design(home.kind).get("lamp",[]) if _paint!=null else [])
 		_find_hands(site)
 	_open_hall(scene,doors)
 	if not refused.is_empty():push_warning("[cloudsdale] homes left shut: "+", ".join(refused.keys().map(func(id:String)->String:return "%s (%s)"%[id,refused[id]])))
@@ -59,12 +70,31 @@ func open(owner_:Node3D,_body:Node3D)->void:
 	if people!=null and people.has_method("_assign_houses") and people.get("config")!=null:
 		people._assign_houses()
 		for home:Node3D in homes.values():home.refresh_population(people)
-	for home:Node3D in homes.values():_furnish(home)
+	_pending.assign(homes.values())
+	var camera:=preload("res://world/player_view.gd").camera(self)
+	if camera!=null:
+		var at:=camera.global_position
+		_pending.sort_custom(func(a:Node3D,b:Node3D)->bool:return a.global_position.distance_squared_to(at)<b.global_position.distance_squared_to(at))
+
+## Reuse the room budget and the same lamp shape/material cache. Finish
+## one complete home before yielding. No deferred calls outlive the zone.
+func advance_open()->bool:
+	var deadline:=Time.get_ticks_usec()+BUDGET
+	while not _pending.is_empty():
+		var home:Node3D=_pending.pop_front()
+		LAMP.hang(home,home.site,_shared,city.shader_of,ROOMS.design(home.kind).get("lamp",[]) if _paint!=null else [])
+		_furnish(home)
+		if Time.get_ticks_usec()>=deadline and not _pending.is_empty():return false
+	_shared.clear()
 	var eye:=preload("res://world/player_view.gd").camera(self)
 	if eye!=null:_moving.sort_custom(func(a:Node3D,b:Node3D)->bool:return a.global_position.distance_squared_to(eye.global_position)<b.global_position.distance_squared_to(eye.global_position))
 	set_process(not _hands.is_empty() or homes.values().any(func(home:Node3D)->bool:return is_instance_valid(home.rooms)))
+	return true
 
 func close()->void:
+	_pending.clear()
+	_shared.clear()
+	_room_lighting(null)
 	for home:Variant in homes.values():
 		if not is_instance_valid(home):continue
 		home.remove_from_group("house_interiors")
@@ -122,13 +152,26 @@ func _show_rooms()->void:
 	var eye:=preload("res://world/player_view.gd").camera(self)
 	if eye==null:return
 	var at:=eye.global_position
+	var receiver:MeshInstance3D
 	var in_one:=homes.values().any(func(h:Variant)->bool:return is_instance_valid(h) and h.center().distance_squared_to(at)<100. and h.contains(at))
 	for home:Variant in homes.values():
 		if not is_instance_valid(home) or not is_instance_valid(home.rooms):continue
 		if home.moved and not home.rooms.visible:_furnish(home)
 		var far:float=home.center().distance_to(at)-(SLACK if home.rooms.visible else 0.)
 		var open_:bool=home.door()!=null and home.door().opening_angle()>.05
-		home.rooms.near(home.contains(at) if in_one else far<(NEAR.y if open_ else NEAR.x))
+		var inside:bool=in_one and home.contains(at)
+		if inside:receiver=ROOMS.body_of(home.site)
+		home.rooms.near(inside if in_one else far<(NEAR.y if open_ else NEAR.x))
+	_room_lighting(receiver)
+
+## Both sides of the wall share one draw. Use the existing indoor layer
+## only while the eye is in the room. Leave custom receiver masks alone.
+func _room_lighting(body:MeshInstance3D)->void:
+	if body==_indoor_body:return
+	if is_instance_valid(_indoor_body) and _indoor_body.layers==(1<<16):
+		STREET.room_layer(_indoor_body,false)
+	_indoor_body=null
+	if body!=null and body.layers==1 and STREET.room_layer(body):_indoor_body=body
 
 func _open_hall(scene:Node3D,doors:Node)->void:
 	var art:=scene.get_node_or_null("WeatherArt") as Node3D

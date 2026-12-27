@@ -62,6 +62,9 @@ func _ready() -> void:
 	for x: float in [-1.08,1.08]:
 		var spot: Marker3D=Marker3D.new(); spot.position=Vector3(x,.01,-2.7); add_child(spot); companion_spots.append(spot)
 	_sign()
+	if SCENERY.detail_ranges:
+		for branch in get_children(): _dock_ranges(branch)
+		child_entered_tree.connect(_dock_added)
 
 func rod_near(point: Vector3) -> Node3D:
 	var best: Node3D; var distance: float=.25
@@ -100,8 +103,29 @@ func _sign() -> void:
 	_box("Fishing sign",Vector3(1.6,.62,.075),Vector3(1.0,1.25,3.1),_wood,true)
 	# The sign names the place; the rod's own prompts show how to fish (dev 2026-09-30).
 	var words: Label3D=Label3D.new(); words.text="River Fishing"
-	words.font=preload("res://world/ui/fonts/PonyvilleMedium.ttf")
+	words.font=preload("res://world/ui/fonts/CelestiaMediumRedux.ttf")
 	words.font_size=44;words.pixel_size=.0019;words.modulate=Color("372a22");words.outline_size=0
 	words.position=Vector3(1.0,1.25,3.145);add_child(words)
 
 func _landed(rod:Node3D,at:Vector3) -> void:fish_landed.emit(rod,at)
+
+const SCENERY := preload("res://world/performance/scenery_ranges.gd")
+
+func _dock_added(branch: Node) -> void:
+	# The fishing module adds the live well after the rods have registered.
+	if branch.name in [&"FishingLiveWell", &"AnglersLog"]: _dock_ranges.call_deferred(branch)
+
+func _dock_ranges(branch: Variant) -> void:
+	if not is_instance_valid(branch) or not branch.is_inside_tree() or branch.get_parent()!=self: return
+	var tag := str(branch.name)
+	var distance := 160.
+	# Keep the plank platform, ramp and supports together beyond the racks.
+	if branch is StaticBody3D or tag.begins_with("Plank_"):
+		distance = 480.
+	elif tag in ["FishingLiveWell", "CatchBucket", "AnglersLog"]:
+		distance = 72.
+	elif tag.begins_with("Rod_"):
+		distance = 105.
+	if branch is GeometryInstance3D: SCENERY.detail(branch, 48. if branch is Label3D else distance)
+	for part: GeometryInstance3D in branch.find_children("*", "GeometryInstance3D", true, false):
+		SCENERY.detail(part, 48. if part is Label3D else distance)

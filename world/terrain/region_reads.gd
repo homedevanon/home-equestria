@@ -67,6 +67,24 @@ class Read:
 		return result
 
 
+## A demand miss can use the same detached preparation as a prediction.
+## The caller owns its containing group task. Only speculative reads enter
+## _work, and only stock stamps are permitted to run on a worker.
+func detached_read(path:String,cell:Vector2i,half:bool)->Read:
+	var job:=Read.new()
+	job.path=path
+	job.cell=cell
+	job.half=half
+	job.apply_fields=_prepare_fields
+	return job
+
+
+## The synchronous loader is the only publisher. Never lend out a
+## speculative slot whose resource or worker is still live.
+func unused_slots()->int:
+	return maxi(0,LIMIT-_work.size())
+
+
 func stop()->void:
 	_last=Vector2.INF
 	for job:Read in _work.values():job.finish()
@@ -102,11 +120,7 @@ func _refresh(paths:Dictionary,half:bool)->void:
 	for path:String in paths:
 		if _work.has(path):continue
 		if _work.size()>=LIMIT:break
-		var job:=Read.new()
-		job.path=path
-		job.cell=paths[path]
-		job.half=half
-		job.apply_fields=_prepare_fields
+		var job:=detached_read(path,paths[path],half)
 		job.task=WorkerThreadPool.add_task(job.decode,false,"Read terrain ahead")
 		if job.task>=0:
 			_work[path]=job
@@ -121,7 +135,10 @@ func predict(at:Vector2,center:Vector2i,region_size:float,reach:float,folder:Str
 		var future:=at
 		for i:int in PREDICTION_POLLS:
 			future+=motion
-			if Vector2i((future/region_size).floor())==center:continue
+			# A camera can now exhaust its far-land overlap inside a 1 km
+			# region. Keep the first boundary prediction, and also look
+			# three polls ahead when the next refit remains in this cell.
+			if i+1<PREDICTION_POLLS and Vector2i((future/region_size).floor())==center:continue
 			var radius:=reach+minf(motion.length()*.15,28.)
 			var size:=Vector2.ONE*region_size
 			for loc:Vector2i in files:

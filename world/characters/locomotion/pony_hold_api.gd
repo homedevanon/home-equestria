@@ -9,6 +9,9 @@ const RECOVERY := preload("res://world/characters/locomotion/placement_recovery.
 
 
 static func begin_grab(pony: Node, grip: String, world_target: Vector3, player_head: Vector3) -> void:
+	if pony.has_meta("express_passenger"):
+		var line := pony.get_meta("express_passenger") as Node
+		if is_instance_valid(line): line.party.lifted(pony)
 	pony.placement_recovery.picked_up(pony)
 	# Physically picking her up is a wake event, unlike residual navigation requests.
 	if pony.get("sleeping") == true: pony.set("sleeping", false)
@@ -93,6 +96,11 @@ static func end_interaction(pony: Node) -> void:
 	if was_held:
 		var recovery: RefCounted = pony.placement_recovery
 		RECOVERY.clear_release(pony, head, recovery.safe_transform.origin if recovery.has_safe else Vector3.INF)
+		# Capture the final, validated spot before the train can take its
+		# next step. A throw also ends the grip, but owns its entire arc.
+		if pony.is_inside_tree() and (pony.thrown == null or not pony.thrown.launching):
+			var line := pony.get_tree().get_first_node_in_group(&"express_service")
+			if is_instance_valid(line): line.party.dropped(pony)
 
 
 static func begin_hold(pony: Node, world_position: Vector3) -> void:

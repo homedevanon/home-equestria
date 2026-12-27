@@ -221,12 +221,37 @@ void DesktopPlayerNative::n_pony_step(double p_delta, const Vector2 &p_input) {
 	n_drive(p_delta, p_input, unheld && sprint_now, unheld && ((!typing_now && Input::get_singleton()->is_key_pressed(KEY_CTRL)) || walking));
 }
 
+// _desktop_velocity(current, dir, speed, delta) on foot only. Move in the plane
+// so releasing a diagonal brakes at the same rate as releasing forward.
+Vector3 DesktopPlayerNative::n_desktop_velocity(const Vector3 &p_current, const Vector3 &p_dir, double p_speed, double p_delta) const {
+	const Vector2 flat(p_current.x, p_current.z);
+	Vector2 target;
+	if (p_dir != Vector3()) {
+		target = Vector2(double(p_dir.x) * p_speed + double(drunk_drift.x), double(p_dir.z) * p_speed + double(drunk_drift.z));
+	}
+	const double full = Math::max(0.01, Math::max(walk_speed, sprint_speed));
+	// Compensate for integrating the post-brake speed in move_and_slide.
+	double rate = full / (0.080 + Math::min(p_delta, 1.0 / 30.0));
+	if (target != Vector2()) {
+		const double pace = flat.length();
+		const double wanted = target.length();
+		const double alignment = flat.dot(target);
+		if (wanted < walk_speed - 0.001 && pace > wanted) {
+			rate = Math::max(rate, (full - wanted) / 0.048);
+		} else if (Math::min(pace, wanted) >= walk_speed - 0.001 && alignment > 0.98 * pace * wanted) {
+			rate = Math::max(full * 0.20, sprint_speed - walk_speed) / 0.048;
+		} else if (wanted >= pace || alignment < 0.0) {
+			rate = Math::max(full * 0.70, walk_speed) / 0.048;
+		}
+	}
+	const Vector2 next = flat.move_toward(target, (real_t)(rate * p_delta));
+	return Vector3(next.x, p_current.y, next.y);
+}
+
 // _update_crouch(delta)
 void DesktopPlayerNative::n_update_crouch(double p_delta) {
 	static const NodePath collision_path("Collision");
-	const double target = stand_eye * (crouching ? CROUCH_RATIO : 1.0);
-	eye_height = lerpd(eye_height, target, Math::min(1.0, CROUCH_LERP * p_delta));
-
+	static const StringName stand_blocked("_stand_blocked");
 	CollisionShape3D *col = Object::cast_to<CollisionShape3D>(get_node_or_null(collision_path));
 	if (col == nullptr) {
 		return; // the script stops here with an error
@@ -235,9 +260,18 @@ void DesktopPlayerNative::n_update_crouch(double p_delta) {
 	if (capsule.is_null()) {
 		return;
 	}
-	const double target_h = stand_capsule_height * (crouching ? CROUCH_RATIO : 1.0);
 	const double current_height = double(capsule->get_height());
-	const double height = lerpd(current_height, target_h, Math::min(1.0, CROUCH_LERP * p_delta));
+	if (!headset_view && !crouching && stand_capsule_height - current_height > 0.0005 && bool(call(stand_blocked))) {
+		crouching = true;
+	}
+	const double ease = headset_view ? Math::min(1.0, CROUCH_LERP * p_delta) : 1.0 - std::exp(-CROUCH_LERP * p_delta);
+	const double target = stand_eye * (crouching ? CROUCH_RATIO : 1.0);
+	eye_height = lerpd(eye_height, target, ease);
+	double target_h = stand_capsule_height * (crouching ? CROUCH_RATIO : 1.0);
+	if (!headset_view) {
+		target_h = Math::max(double(capsule->get_radius()) * 2.0, target_h);
+	}
+	const double height = lerpd(current_height, target_h, ease);
 	if (CAPSULE_SETTLED_SKIP && std::abs(height - current_height) < 0.00001 && std::abs(double(col->get_position().y) - current_height * 0.5) < 0.00001) {
 		return;
 	}
@@ -248,25 +282,24 @@ void DesktopPlayerNative::n_update_crouch(double p_delta) {
 }
 
 // _update_bob(delta, speed)
-void DesktopPlayerNative::n_update_bob(double p_delta, double p_speed, Object *p_swimming) {
-	if (!bob_enabled) {
+void DesktopPlayerNative::n_update_bob(double p_delta, double /*p_speed*/, Object *p_swimming) {
+	if (!bob_enabled || view_hold) {
 		bob_offset = 0.0;
 		return;
 	}
 	const Vector3 velocity = get_velocity();
 	const double ground_speed = Vector2(velocity.x, velocity.z).length();
+	double target = 0.0;
 	if (is_on_floor() && !_swim_active(p_swimming) && ground_speed > 0.1) {
 		bob_phase += p_delta * bob_frequency * ground_speed;
-		double amp = bob_amplitude;
-		if (p_speed >= sprint_speed) {
-			amp *= bob_sprint_scale;
-		}
-		if (crouching) {
-			amp *= 0.5;
-		}
-		bob_offset = lerpd(bob_offset, -std::abs(std::sin(bob_phase)) * amp, 12.0 * p_delta);
-	} else {
-		bob_offset = lerpd(bob_offset, 0.0, 8.0 * p_delta);
+		const double run = clamp_d((ground_speed - walk_speed) / Math::max(0.01, sprint_speed - walk_speed), 0.0, 1.0);
+		double amp = bob_amplitude * 0.38 * lerpd(1.0, bob_sprint_scale, run);
+		amp *= Math::min(1.0, ground_speed / Math::max(0.01, stroll_speed));
+		target = -std::abs(std::sin(bob_phase)) * amp * (crouching ? 0.5 : 1.0);
+	}
+	bob_offset = lerpd(bob_offset, target, 1.0 - std::exp(-12.0 * p_delta));
+	if (target == 0.0 && std::abs(bob_offset) < 0.00001) {
+		bob_offset = 0.0;
 	}
 }
 
@@ -274,7 +307,7 @@ void DesktopPlayerNative::n_update_bob(double p_delta, double p_speed, Object *p
 void DesktopPlayerNative::n_set_eye_y(double p_h) {
 	static const StringName lean_down("lean_down");
 	static const StringName view_origin_name("view_origin");
-	if (valid_object(form_driver) != nullptr) {
+	if (valid_object(form_driver) != nullptr || view_hold) {
 		return;
 	}
 	if (!headset_view) {
@@ -327,11 +360,9 @@ void DesktopPlayerNative::_read_constants() {
 	if (v.get_type() == Variant::BOOL) CAPSULE_SETTLED_SKIP = bool(v);
 }
 
-// _physics_process(delta), statement for statement.
+// _script_physics_process(delta)
 void DesktopPlayerNative::native_physics_process(double p_delta) {
-	if (!constants_read) {
-		_read_constants();
-	}
+	static const StringName script_tick("_script_physics_process");
 	static const StringName wing_flight_name("wing_flight");
 	static const StringName knockdown_name("knockdown");
 	static const StringName swimming_name("swimming");
@@ -368,6 +399,15 @@ void DesktopPlayerNative::native_physics_process(double p_delta) {
 	static const StringName bank_input_name("bank_input");
 	static const StringName bank_buttons_method("bank_buttons");
 	static const StringName finish_method("finish");
+	static const StringName landing_name("landing");
+	static const StringName relax_air_view("_relax_air_view");
+	static const StringName stand_blocked("_stand_blocked");
+	static const StringName desktop_jump("_desktop_jump");
+	static const StringName jump_left("_jump_left");
+	static const StringName desktop_wall_step("_desktop_wall_step");
+	static const StringName desktop_floor_change("_desktop_floor_change");
+	static const StringName clip_stride("_clip_stride");
+	static const StringName stride_bob("_update_stride_bob");
 	static const StringName vertical_method("vertical");
 	static const StringName enabled_name("enabled");
 	static const StringName speed_method("speed");
@@ -375,6 +415,18 @@ void DesktopPlayerNative::native_physics_process(double p_delta) {
 	static const StringName reset_method("reset");
 	static const StringName move_method("move");
 	static const StringName transfer_method("transfer");
+
+	if (!constants_read) {
+		_read_constants();
+		// Older compatibility packs can mount the pre-polish desktop_player.gd.
+		// Check once, then let that script run its own complete input/motion tick.
+		legacy_desktop_script = has_method(script_tick) && (!has_method(desktop_jump) || !has_method(stand_blocked) ||
+				!has_method(desktop_wall_step) || !has_method(desktop_floor_change) || !has_method(relax_air_view));
+	}
+	if (legacy_desktop_script && !headset_view && valid_object(form_driver) == nullptr) {
+		call(script_tick, p_delta);
+		return;
+	}
 
 	Input *input_singleton = Input::get_singleton();
 
@@ -514,28 +566,44 @@ void DesktopPlayerNative::native_physics_process(double p_delta) {
 		const bool flap = !controls_locked && !typing_now && input_singleton->is_action_pressed(move_jump);
 		const bool retract = !controls_locked && !typing_now && input_singleton->is_key_pressed(KEY_CTRL);
 		set_velocity(wing_flight->call(step_name, velocity_before, view, input_vector, flap, sprint_now, retract, p_delta));
+		const double descent = get_velocity().y;
 		move_and_slide();
-		if ((wing_air_time > 0.6 && is_on_floor() && double(get_velocity().y) <= 0.0) || _swim_active(swimming)) {
+		const bool may_land = wing_air_time > 0.6 || (!headset_view && bool(wing_flight->get(landing_name)));
+		if ((may_land && is_on_floor() && double(get_velocity().y) <= 0.0) || _swim_active(swimming)) {
 			wing_flight->call(finish_method);
 		}
+		if (!headset_view) {
+			crouching = false;
+		}
 		n_update_crouch(p_delta);
-		bob_offset = 0.0;
-		n_set_eye_y(eye_height);
+		if (!headset_view) {
+			call(relax_air_view, p_delta, !bool(wing_flight->get(active_name)) && !_swim_active(swimming) ? descent : 0.0);
+		} else {
+			bob_offset = 0.0;
+		}
+		n_set_eye_y(eye_height + bob_offset);
 		return;
 	}
 
 	const bool swimming_now = _swim_active(swimming);
-	crouching = !swimming_now && !controls_locked && !typing_now && input_singleton->is_key_pressed(KEY_CTRL);
+	const bool wants_crouch = !swimming_now && !controls_locked && !typing_now && input_singleton->is_key_pressed(KEY_CTRL);
+	crouching = wants_crouch || (!headset_view && crouching && bool(call(stand_blocked)));
 
+	const bool was_floor = is_on_floor();
+	const bool jump_pressed = input_singleton->is_action_just_pressed(move_jump);
 	if (swimming_now) {
 		Vector3 velocity = get_velocity();
 		velocity.y = double(swimming->call(vertical_method, double(velocity.y), double(get_global_position().y), eye_height, !controls_locked && !typing_now && input_singleton->is_action_pressed(move_jump), p_delta));
 		set_velocity(velocity);
-	} else if (!is_on_floor()) {
+	} else if (!headset_view && (jump_pressed || double(get(jump_left)) > 0.0) && bool(call(desktop_jump, p_delta, jump_pressed, was_floor))) {
+		Vector3 velocity = get_velocity();
+		velocity.y = jump_velocity;
+		set_velocity(velocity);
+	} else if (!was_floor) {
 		Vector3 velocity = get_velocity();
 		velocity.y = double(velocity.y) - gravity * p_delta;
 		set_velocity(velocity);
-	} else if (!controls_locked && !typing_now && input_singleton->is_action_just_pressed(move_jump) && !crouching) {
+	} else if (headset_view && !controls_locked && !typing_now && jump_pressed && !crouching) {
 		Vector3 velocity = get_velocity();
 		velocity.y = jump_velocity;
 		set_velocity(velocity);
@@ -550,7 +618,10 @@ void DesktopPlayerNative::native_physics_process(double p_delta) {
 	if (_swim_active(swimming)) {
 		speed = double(swimming->get(speed_const));
 	}
-	if (dir != Vector3()) {
+	const bool desktop = !headset_view && !swimming_now && !controls_locked;
+	if (desktop) {
+		set_velocity(n_desktop_velocity(get_velocity(), dir, speed, p_delta));
+	} else if (dir != Vector3()) {
 		Vector3 velocity = get_velocity();
 		velocity.x = double(dir.x) * speed + double(drunk_drift.x);
 		velocity.z = double(dir.z) * speed + double(drunk_drift.z);
@@ -562,17 +633,23 @@ void DesktopPlayerNative::native_physics_process(double p_delta) {
 		set_velocity(velocity);
 	}
 	const Vector3 attempted = get_velocity();
+	const double previous_y = get_global_position().y;
 	bool stepped = false;
 	Object *ground_step = _member_object(ground_step_name);
 	if (_swim_active(swimming) || controls_locked || dir == Vector3()) {
 		if (ground_step != nullptr) {
 			ground_step->call(reset_method);
 		}
+	} else if (desktop && is_on_wall() && was_floor && attempted.y <= 0.01) {
+		stepped = bool(call(desktop_wall_step, p_delta));
 	} else if (ground_step != nullptr) {
 		stepped = bool(ground_step->call(move_method, this, p_delta));
 	}
 	if (!stepped) {
 		move_and_slide();
+	}
+	if (desktop && (stepped || was_floor != is_on_floor())) {
+		call(desktop_floor_change, was_floor, double(attempted.y), previous_y, stepped);
 	}
 	if (body_contact.is_null()) {
 		body_contact = ResourceLoader::get_singleton()->load("res://player/pony_body_contact.gd");
@@ -582,7 +659,11 @@ void DesktopPlayerNative::native_physics_process(double p_delta) {
 	}
 
 	n_update_crouch(p_delta);
-	n_update_bob(p_delta, speed, swimming);
+	if (!headset_view && bool(get(clip_stride))) {
+		call(stride_bob, p_delta);
+	} else {
+		n_update_bob(p_delta, speed, swimming);
+	}
 	n_set_eye_y(eye_height + bob_offset);
 }
 

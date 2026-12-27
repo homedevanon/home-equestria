@@ -1,6 +1,9 @@
 {
 	"version": 1,
 	"tags": {
+		"food:schoolhouse-worksheets": ["tool"],
+		"food:schoolhouse-globe": ["tool"],
+		"food:schoolhouse-telescope": ["tool"],
 		"garden-bluebell": ["plant"],
 		"garden-poppy": ["plant"],
 		"garden-daisy": ["plant"],

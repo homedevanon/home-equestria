@@ -34,6 +34,51 @@ static func _is_approved(design: String) -> bool:
 				for name: Variant in (parsed as Dictionary).get("approved", []): _approved[str(name)] = true
 	return (review_all or _approved.has(design)) and REFERENCE_SCALE.has(design) and ResourceLoader.exists(LININGS + design + "_lining.scn")
 
+## Closed or open, a house can be seen through its panes. Join its room
+## by paint and shadow function instead of hiding the walls, then keep the
+## existing range handoff to opaque window cards. No renderer readbacks.
+## A changed or modded lining falls back to its own draws.
+const ROOM_DRAW := "res://world/performance/cottage_rooms.res"
+const ROOM_FILES := {
+	"house_a": "5ce34b7d42a7a2791cab1fdeb01199290a727ad739c84288c57505c797bbfbdd",
+	"house_b": "75f417fb542e01ae4ca19d6d85948e2a0e0d96866c0c19ac69f4a4180bc8dc67",
+	"house_c": "d9d6dbe1171d1bf13265ec00cd333023faf99d78a528e14d166c9f432b977d3c",
+	"house_d": "e1b60e6830d409b1468f8473d47e346402ce7fee071024168e01dd9d9ba15ad5",
+	"house_e": "8c1f1e9b6ec17f385ed7b834183e7f3bb70c74a49bb1e6eed208f08be24251de",
+	"house_f": "3e0b4d44447d425af0ba4c1377147d99ed05206bfa1add9bf582223f47243914",
+	"house_g": "f13077ced0316d0d4eb2eb23e5c3ead48b134567fb51d7d56666ee7877b2a76e",
+	"house_h": "c355c217d900653fb2b13aa21ac8097daed6362fe976afe0e3ade75208df9552",
+}
+static var _room_cache := {}
+
+static func _join_room(lining: Node3D, design: String) -> void:
+	if review_all or DisplayServer.get_name() == "headless" or not ROOM_FILES.has(design): return
+	if not _room_cache.has(design):
+		var path := LININGS + design + "_lining.scn"
+		if FileAccess.get_sha256(path) != ROOM_FILES[design] or not ResourceLoader.exists(ROOM_DRAW):
+			_room_cache[design] = []
+		else:
+			var resource := load(ROOM_DRAW)
+			_room_cache[design] = resource.get_meta(design, []) if resource != null else []
+	var groups: Array = _room_cache[design]
+	if groups.size() != 2: return
+	# Stairs are deliberately separate. Their visibility follows the
+	# current residents and their physics and path ownership must survive.
+	var originals: Array[MeshInstance3D] = []
+	for batch: Dictionary in groups:
+		for key: StringName in batch.sources:
+			var part := lining.get_node_or_null(NodePath(key)) as MeshInstance3D
+			if part == null or not part.visible or part.mesh == null or not part.transform.is_equal_approx(Transform3D.IDENTITY): return
+			if part.layers != 1 or part.skin != null or part.material_overlay != null or part.get_active_material(0) != PAINT.BASE: return
+			originals.append(part)
+	for part in originals: part.visible = false
+	for i in 2:
+		var draw := MeshInstance3D.new()
+		draw.name = "Architecture_Paint" if i == 0 else "Architecture_WallsAndLoft"
+		draw.mesh = groups[i].mesh
+		draw.material_override = PAINT.BASE
+		lining.add_child(draw)
+
 static func _install_type(home: Node3D, design: String) -> void:
 	var house := home.get_parent() as Node3D
 	if not house.has_meta("horseville_cottage"): return
@@ -44,6 +89,7 @@ static func _install_type(home: Node3D, design: String) -> void:
 	var k := 1.0 / float(plan.reference_scale)
 	var lining := (load(LININGS + design + "_lining.scn") as PackedScene).instantiate() as Node3D
 	lining.transform = home.transform.affine_inverse() * Transform3D(Basis.from_scale(Vector3.ONE*k),Vector3.ZERO)
+	_join_room(lining,design)
 	_mark_surfaces(lining)
 	home.add_child(lining)
 	if plan.has("loft"):
@@ -75,8 +121,8 @@ static func _install_type(home: Node3D, design: String) -> void:
 				mesh.material_override = inside if lining.is_ancestor_of(mesh) or mesh.name == &"InsideArtwork" else outer
 				if mesh.material_override == outer and mesh.name in [&"MergedFrames",&"LeafThickness",&"StoneRamp"]:
 					trim.append(mesh)
+	trim.append(preload("res://world/interiors/horseville/chimney.gd").install(home,lining.transform,lean,outer))
 	FRONTAGE.bind_street(house.get_parent(),design,frontage,outer,walls,trim)
-	preload("res://world/interiors/horseville/chimney.gd").install(home,lining.transform,lean,outer)
 	_fit_stone(house,design,outer,k)
 	# The ramps and door landings are part of the authored floor. Do not expand it to the
 	# nearest physics hit. In particular this preserves the height change in each side room.

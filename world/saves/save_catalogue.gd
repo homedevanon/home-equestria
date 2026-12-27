@@ -12,6 +12,7 @@ extends RefCounted
 ## Neither ends in .json, so older builds' catalogues never mistake them for checkpoints.
 ##
 ## Continue and the top of every list are the same entry: newest() below.
+const CLOCK := preload("res://autoload/time_of_day.gd")
 const SAVE_FILE := preload("res://world/save_file.gd")
 const LAYOUT := preload("res://world/world_layout.gd")
 const FORM := preload("res://world/life/player_form.gd")
@@ -62,11 +63,12 @@ static func header_from_doc(doc: Dictionary, path: String) -> Dictionary:
 	if place.is_empty(): place = region_text(doc.get("position"))
 	var context: Dictionary = doc.get("context") if doc.get("context") is Dictionary else {}
 	var clock: Dictionary = doc.get("clock") if doc.get("clock") is Dictionary else {}
+	var day := int(_number(clock.get("day", doc.get("day"))))
 	return {"format": format_of(doc), "world_id": str(doc.get("world_id", _world_of(path))),
-		"saved_at": _number(doc.get("saved_at")), "day": _number(doc.get("day")), "hours": _number(doc.get("hours")),
+		"saved_at": _number(doc.get("saved_at")), "day": day, "hours": _number(clock.get("hours", doc.get("hours"))),
 		"kind": kind, "place": place, "form": form_text(FORM.saved(context)),
 		"play_seconds": _number(clock.get("active_seconds")),
-		"first_day": _number(clock.get("first_day"))}
+		"first_day": CLOCK.saved_first_day(clock, day)}
 
 
 static func _kind_from_path(path: String) -> String:
@@ -131,10 +133,14 @@ static func world_started(world_id: String) -> String:
 
 
 # ------------------------------------------------------------------ text for menus
+static func day_number(entry: Dictionary) -> int:
+	return CLOCK.number_from(int(_number(entry.get("day"))), int(_number(entry.get("first_day"))))
+
+
 ## "Day 5, 14:20": the day of the player's stay (the world's own first day reads Day 1).
 static func game_time_text(entry: Dictionary) -> String:
 	var hours := clampf(float(entry.get("hours", 0.0)), 0.0, 23.99)
-	return "Day %d, %02d:%02d" % [maxi(1, int(entry.get("day", 0)) - int(entry.get("first_day", 0)) + 1), int(hours), int((hours - int(hours)) * 60.0)]
+	return "Day %d, %02d:%02d" % [day_number(entry), int(hours), int((hours - int(hours)) * 60.0)]
 
 
 ## Local wall-clock time of a save: "today 21:03", "yesterday 08:10", "Oct 12, 21:03", "Oct 12 2025, 21:03".
@@ -196,6 +202,9 @@ static func _read_meta(path: String) -> Dictionary:
 	var length := file.get_length()
 	file.close()
 	if int(_number(meta.get("doc_bytes"))) != length or int(_number(meta.get("doc_mtime"))) != FileAccess.get_modified_time(path): return {}
+	# A pre-origin sidecar cannot distinguish an old clock from a late-summer start.
+	var first: Variant = meta.get("first_day")
+	if not (first is float or first is int) or not is_finite(float(first)): return {}
 	for key in ["world_id", "kind", "place", "form"]:
 		if not meta.get(key) is String: return {}
 	return meta
@@ -221,7 +230,7 @@ static func write_meta(path: String, header: Dictionary) -> void:
 
 ## Header of one checkpoint path, as the loader would see it: the file itself, else (missing or
 ## unreadable main file) its .previous copy, which GameSaves.open_save recovers. {} = not a save.
-static func _header(path: String) -> Dictionary:
+static func _header(path: String, read_only := false) -> Dictionary:
 	if FileAccess.file_exists(path):
 		var meta := _read_meta(path)
 		if not meta.is_empty(): return meta
@@ -229,7 +238,7 @@ static func _header(path: String) -> Dictionary:
 		if doc is Dictionary:
 			if doc.get("empty", false) or format_of(doc) < 1: return {}
 			var header := header_from_doc(doc, path)
-			if backfill: write_meta(path, header)
+			if backfill and not read_only: write_meta(path, header)
 			return header
 	var backup: Variant = SAVE_FILE.parse(path + ".previous", MAX_BYTES)
 	if not backup is Dictionary or backup.get("empty", false) or format_of(backup) < 1: return {}
@@ -263,7 +272,8 @@ static func _entry(path: String, header: Dictionary, shelf: Dictionary = {}) -> 
 	var look := SHELF.world_look(world_id, shelf)
 	var own: Dictionary = (shelf.get("saves", {}) as Dictionary).get(SHELF.key_of(path), {})
 	return {"path": path, "world_id": world_id, "label": label, "saved_at": _number(header.get("saved_at")),
-		"hours": _number(header.get("hours")), "day": _number(header.get("day")), "archived": archived, "newer": newer,
+		"hours": _number(header.get("hours")), "day": _number(header.get("day")),
+		"first_day": CLOCK.saved_first_day(header, int(_number(header.get("day")))), "archived": archived, "newer": newer,
 		"backup": bool(header.get("backup", false)), "kind": str(header.get("kind", _kind_from_path(path))),
 		"place": str(header.get("place", "")), "form": str(header.get("form", "Human")),
 		"play_seconds": _number(header.get("play_seconds")),
@@ -276,6 +286,21 @@ static func _entry(path: String, header: Dictionary, shelf: Dictionary = {}) -> 
 static func _newest_first(entries: Array[Dictionary]) -> Array[Dictionary]:
 	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.saved_at) > float(b.saved_at))
 	return entries
+
+
+## The title's journal can open another world without loading it. Its checkpoints
+## share the same origin. Prefer the autosave and leave the files untouched.
+static func journal_origin(folder: String) -> int:
+	var paths := _paths(folder)
+	var auto := folder.path_join("autosave.json")
+	if auto in paths:
+		paths.erase(auto)
+		paths.push_front(auto)
+	for path in paths:
+		var header := _header(path, true)
+		if not header.is_empty() and str(header.get("world_id", "")) == folder.get_base_dir().get_file():
+			return CLOCK.saved_first_day(header, int(_number(header.get("day"))))
+	return 0
 
 
 ## One world's checkpoints (its saves folder), newest first.

@@ -7,6 +7,7 @@ extends Node3D
 ## a planned duty is due, he leaves, or anything else needs her.
 ## Walking, seats and duties stay with their own systems.
 const KIT:=preload("res://world/buildings/golden_oak/furniture_kit.gd")
+const ART:=preload("res://world/buildings/show_rooms/room_art.gd")
 const FIX:=preload("res://world/companions/fixtures.gd")
 const KEY:="wagon_visit"
 ## Wagon metres from the middle of the floor. The door is at -Z.
@@ -38,11 +39,24 @@ func setup(house:Node3D,id:String)->void:
 		cushion.name="VisitCushion%d"%i
 		cushion.set_meta("house",house)
 		add_child(cushion)
+		_brighten(cushion)
 		for seat:Node in cushion.find_children("Seat*","Node3D",true,false):
 			if seat.is_in_group("player_seats"):
 				seats.append(seat)
 				seat.for_player=false
 				seat.for_ponies=false
+
+
+## The show's clear colours (v0.5.1): the cushion's cloth in a light violet of its own.
+static func _brighten(cushion:Node3D)->void:
+	ART.grade(cushion,{"*":{"soft":1.0}});ART.grade_prop(cushion,"floor-cushion")
+	for view:MeshInstance3D in cushion.find_children("*","MeshInstance3D",true,false):
+		for s:int in view.get_surface_override_material_count():
+			var paint:=view.get_surface_override_material(s) as ShaderMaterial
+			if paint==null or paint.shader!=ART.GRADE:continue
+			paint=paint.duplicate() as ShaderMaterial
+			paint.set_shader_parameter("tint",Color(.8,.7,1.))
+			view.set_surface_override_material(s,paint)
 
 
 func _game()->Node:

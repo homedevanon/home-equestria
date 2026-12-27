@@ -10,6 +10,7 @@ extends WorldEnvironment
 ## tunable number lives here in one readable place.
 
 const COLOR_GRADE := preload("res://world/sky/color_grade.gd")
+const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const ZoneProcessorRef := preload("res://world/zone_processor.gd")
 const StreetLamps := preload("res://world/street_lamps.gd")
 const GrassyFieldsCloudsRef := preload("res://world/sky/grassy_clouds.gd")
@@ -77,6 +78,51 @@ const AMBIENT_DAY_ENERGY := 0.85
 ## Broad, dim skylight keeps unlit surfaces legible without a camera-following lamp.
 ## Colour is authored in sRGB; Environment converts it to linear irradiance.
 const AMBIENT_NIGHT_ENERGY := 0.22
+
+# --- Show look (v0.5.1, dev 2026-12-25: "show colours, soft light") -------------
+## By day a surface in the sun shows exactly its own paint, and in shade the same paint at about half
+## light, warm. So fill + sun = 1 in linear light, and the picture keeps colours as they are painted
+## (COLOR_GRADE.HEAD, no AgX, no added saturation). Measured on the show's own street backgrounds: cream wall
+## #fef8d8 in the sun, #c2ba8c in shade. Night, blue hour, weather and snow keep their moods.
+## false = Realism Style, the light, sky, leaves, ground and water of v0.5.0. Switched live by set_style()
+## (Settings > Graphics > Visual style, Shift+F7, console: look).
+static var SHOW_LOOK := true
+## Whole picture by day, sky and rooms included (dev 26 Dec, evening: everything a little less bright). 1.0 = as before; night stays.
+const SHOW_DAY_EXPOSURE := 0.84
+# dev 27 Dec: stronger sun, cooler and deeper shade. Before: fill (0.955, 0.935, 0.900) x 1.0, sun (0.934, 0.96, 1.0) x 0.46.
+const SHOW_FILL := Color(0.850, 0.885, 0.940)
+const SHOW_FILL_ENERGY := 0.80
+const SHOW_SUN := Color(1.0, 0.965, 0.905)
+const SHOW_SUN_ENERGY := 0.80
+const SHOW_GOLDEN_SUN := Color(1.0, 0.80, 0.58)   # yellower than this, the lawn turned muddy olive at dawn
+const SHOW_GOLDEN_SUN_ENERGY := 0.90
+const SHOW_GOLDEN_FILL := Color(0.86, 0.81, 0.97)
+const SHOW_GOLDEN_EXPOSURE := 0.16
+const SHOW_OVERCAST_FILL := Color(0.86, 0.89, 0.94)
+const SHOW_OVERCAST_FILL_ENERGY := 1.06
+const SHOW_OVERCAST_EXPOSURE := 0.97
+const SHOW_HAZE := Color(0.70, 0.82, 0.92)
+## Night in the show is violet and easy to read (measured on MLP_FIM_220 Canterlot street, 412 town square, 810 Ponyville street):
+## lilac walls, violet sky, yellow windows. Rooms keep their own night light.
+const SHOW_NIGHT_FILL := Color(0.66, 0.55, 0.86)
+const SHOW_NIGHT_ENERGY := 0.80
+const SHOW_NIGHT_HAZE := Color(0.37, 0.27, 0.60)
+const SHOW_NIGHT_OVERCAST := Color(0.50, 0.47, 0.74)
+const SHOW_TWILIGHT_FILL := Color(0.70, 0.54, 0.86)
+const SHOW_TWILIGHT_ENERGY := 0.06
+const SHOW_TWILIGHT_HAZE := Color(0.62, 0.38, 0.66)
+## Colour strength of the whole picture by day.
+const SHOW_VIBRANCE := 1.14
+## Rooms by day: the old brightness, without the blue.
+const SHOW_ROOM := Color(0.700, 0.625, 0.550)
+## How the show light meets the clouds: white tops, a pale cool underside. Their shapes are Better Clouds' own in both styles
+## (dev 27 Dec: the round flat puffs, the fair-sky thinning and the curls of v0.5.1 are gone).
+const SHOW_CLOUD_LIGHT := {&"cloud_under_light": 2.6, &"cloud_under_cool": 0.0, &"cloud_inner_tint": Vector3(1.50, 1.48, 1.72), &"cloud_crevice": 0.42}
+## Better Clouds' shadow on the land in Show Style; its own values are made for the realistic light.
+const SHOW_CLOUD_SHADE := {&"shade_tint": Color(0.74, 0.81, 0.88), &"shade_back": 0.0, &"overcast_dim": 0.12, &"overcast_desat": 0.12}
+const REAL_DAY_SKY := {&"day_zenith": Color(0.18, 0.38, 0.78), &"day_horizon": Color(0.62, 0.78, 0.95)}
+## A room at night without a lamp: violet moonlight that still shows the room, as in the show; was a dim grey.
+const SHOW_ROOM_NIGHT := Color(0.863, 0.696, 1.225)
 
 # --- Look overhaul, stage 1: light and air (dev 2026-11-10) -------------------
 ## The moods the old rules got wrong, measured on the baseline sheets
@@ -203,6 +249,7 @@ const RADIANCE_REFRESH_SEC := 0.25
 ## The global uniforms shaders/sky.gdshader reads (project.godot [shader_globals] declares them;
 ## _ensure_sky_globals adds any a stale project settings file lacks before the shader compiles).
 const SKY_GLOBALS := {
+	&"show_look": [RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 1.0],
 	&"sky_time": [RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0],
 	&"sky_eye": [RenderingServer.GLOBAL_VAR_TYPE_VEC3, Vector3.ZERO],
 	&"sky_cloud_offset": [RenderingServer.GLOBAL_VAR_TYPE_VEC2, Vector2.ZERO],
@@ -237,7 +284,8 @@ const WINTER_SUN_DROP_DEG := 8.0
 ## Climate weight steps (each step re-applies the grade; the sky dome writes only on change).
 const SEASON_CLIMATE_STEP := 0.05
 ## shaders/sky.gdshader's day palette defaults, used when the renderer cannot report them (headless).
-const SKY_PALETTE_FALLBACK := {&"day_zenith": Color(0.18, 0.38, 0.78), &"day_horizon": Color(0.62, 0.78, 0.95)}
+const SKY_PALETTE_FALLBACK := {&"day_zenith": Color(0.366, 0.555, 0.80), &"day_horizon": Color(0.63, 0.755, 0.85),   # dev 26 Dec: "bring back the old color": the blue v0.5.0 showed on screen
+	&"night_zenith": Color(0.35, 0.24, 0.72), &"night_horizon": Color(0.68, 0.41, 0.88)}
 const SEASON_GRADES := {
 	"spring": {},
 	"summer": {},
@@ -291,6 +339,7 @@ func begin_luna_dream() -> void:
 	dream.sdfgi_enabled = false
 	dream.adjustment_color_correction = null
 	dream.adjustment_saturation = 1.0; dream.adjustment_contrast = 1.0
+	dream.tonemap_mode = Environment.TONE_MAPPER_AGX # the dream keeps the picture it was painted for
 	dream.tonemap_exposure = 1.0
 	environment = dream
 	process_mode = Node.PROCESS_MODE_DISABLED
@@ -302,6 +351,7 @@ func end_luna_dream() -> void:
 	for pair: Array in _dream_state.lights:
 		if is_instance_valid(pair[0]): pair[0].visible = pair[1]
 	_dream_state.clear()
+	set_style(_style_wanted())
 
 
 func _ready() -> void:
@@ -378,7 +428,65 @@ static func _ensure_sky_globals() -> void:
 		RenderingServer.global_shader_parameter_add(global_name, int(entry[0]) as RenderingServer.GlobalShaderParameterType, entry[1])
 
 
+## Show Style or Realism Style, at once: the light, the sky and the picture here, the surfaces by the shader value show_look.
+func set_style(show: bool) -> void:
+	SHOW_LOOK = show
+	RenderingServer.global_shader_parameter_set(&"show_look", 1.0 if show else 0.0)
+	if environment == null or not _dream_state.is_empty(): return   # end_luna_dream() comes back to it
+	_style_environment(environment)
+	_style_sky()
+	_refresh_season_mix()
+	_apply_quality()
+	_apply_time()
+	_restyle_ground()
+
+## The stored ground was worked out with the other style's paint; the grass takes its colour from it, so it comes after.
+func _restyle_ground() -> void:
+	if not is_instance_valid(WorldTerrain.instance): return
+	var store: Node = null
+	for node: Node in WorldTerrain.instance.get_children():
+		if node.has_method("refresh_area") and node.has_method("waiting"): store = node
+	if store != null: store.call("refresh")
+	var style := SHOW_LOOK
+	for i: int in 24:
+		if not await SHUTDOWN.seconds(self, 0.25): return
+		if style != SHOW_LOOK or not is_instance_valid(WorldTerrain.instance): return
+		if i > 1 and (not is_instance_valid(store) or int(store.call("waiting")) == 0): break
+	var grass := WorldTerrain.instance.get_node_or_null("GroundGrass")
+	if grass != null and grass.has_method("refresh_colour"): grass.call("refresh_colour")
+
+func _style_wanted() -> bool:
+	var settings := get_node_or_null("/root/Settings")
+	return settings == null or str(settings.get_value("video/visual_style")) != "realism"
+
+func _style_environment(env: Environment) -> void:
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR if SHOW_LOOK else Environment.TONE_MAPPER_AGX
+	# Show Style: only lamps, magic and the sun bloom; a white wall in the sun stays a clean white wall.
+	env.glow_bloom = 0.0 if SHOW_LOOK else 0.12
+	env.glow_intensity = 0.5 if SHOW_LOOK else 0.55
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN if SHOW_LOOK else Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.adjustment_contrast = 1.0 if SHOW_LOOK else 1.04
+
+var _clouds_own: Dictionary = {}   # mod node -> its own values of SHOW_CLOUD_SHADE
+func _style_sky() -> void:
+	# Said out loud: the city cloud, the clouds round a mountain top and the sea read the sky's colours from this material and
+	# fall back on the old deep blue when it only has its shader's defaults.
+	for key: StringName in SKY_PALETTE_FALLBACK: _sky_param(key, _sky_palette_default(key))
+	for key: StringName in SHOW_CLOUD_LIGHT: _sky_param(key, SHOW_CLOUD_LIGHT[key] if SHOW_LOOK else null)
+	for mod: Node in Mods.get_children(): _style_clouds(mod)
+
+func _style_clouds(mod: Node) -> void:
+	if not is_instance_valid(mod) or not &"shade_tint" in mod: return
+	if "/stock/" in str((mod.get_script() as Script).resource_path): return   # "Original version" keeps every value of its own
+	if not _clouds_own.has(mod):
+		var own := {}
+		for key: StringName in SHOW_CLOUD_SHADE: own[key] = mod.get(key)
+		_clouds_own[mod] = own
+	for key: StringName in SHOW_CLOUD_SHADE: mod.set(key, SHOW_CLOUD_SHADE[key] if SHOW_LOOK else _clouds_own[mod][key])
+
 func _build_environment() -> void:
+	SHOW_LOOK = _style_wanted()
+	RenderingServer.global_shader_parameter_set(&"show_look", 1.0 if SHOW_LOOK else 0.0)
 	_ensure_sky_globals()
 	_sky_material = ShaderMaterial.new()
 	_sky_material.shader = load("res://shaders/sky.gdshader")
@@ -397,7 +505,6 @@ func _build_environment() -> void:
 	# Reflections still come from the sky -- that part works.
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	# AgX compresses everything below the white point, so a high value reads as a
 	# flat, muddy image. Keep it low enough that daylight midtones stay bright.
 	env.tonemap_white = 2.2
@@ -423,10 +530,8 @@ func _build_environment() -> void:
 	env.volumetric_fog_gi_inject = 1.0
 
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
-	env.glow_bloom = 0.12
 	env.glow_hdr_threshold = 1.05
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	_style_environment(env)
 
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 1.4
@@ -479,11 +584,17 @@ func _build_volume_clouds() -> void:
 	tex.noise = noise
 	_sky_material.set_shader_parameter("cloud_noise", tex)
 	_sky_material.set_shader_parameter("volume_clouds", true)
+	_style_sky()
+	# Better Clouds switched on, or to its other version, while playing.
+	if not Mods.child_entered_tree.is_connected(_on_mod_entered): Mods.child_entered_tree.connect(_on_mod_entered)
 	_sky_material.set_shader_parameter("cloud_opacity", 0.0)
 	_sky_material.set_shader_parameter("cloud_bank_opacity", 0.0)
 
+func _on_mod_entered(mod: Node) -> void: _style_clouds.call_deferred(mod)
+
 func _on_setting_changed(key: String) -> void:
 	if key == "video/clouds": _apply_clouds()
+	elif key == "video/visual_style" and _style_wanted() != SHOW_LOOK: set_style(_style_wanted())
 
 
 ## The cloud layer for the current tier and the player's Clouds row: volumetric or flat, and
@@ -570,7 +681,9 @@ func _build_grassy_clouds() -> void:
 ## Street lamps and lanterns, lit by the zone processor and dimmed by daylight.
 func _update_lamps(daylight: float) -> void:
 	var level: float = 1.0 - smoothstep(LAMP_FULL_BELOW, LAMP_ON_BELOW, daylight)
-	if absf(level - _lamp_level) < 0.002: return
+	# Never stop just above the post visibility cutoff. Otherwise the last
+	# fraction of dawn can keep every lamp and glow live until evening.
+	if level == _lamp_level or (level > 0.0 and level < 1.0 and absf(level - _lamp_level) < 0.002): return
 	_lamp_level = level
 	for node in get_tree().get_nodes_in_group(ZoneProcessorRef.NIGHT_LIGHT_GROUP):
 		var light := node as OmniLight3D
@@ -585,7 +698,7 @@ func _lamp_range(force:bool=false) -> void:
 	var at:=eye.global_position if is_instance_valid(eye) else Vector3.INF
 	if not force and at.is_finite() and _lantern_eye.distance_squared_to(at)<12.*12.:return
 	_lantern_eye=at
-	StreetLamps.refresh_posts(get_tree(),at,_lamp_level)
+	StreetLamps.refresh_posts(get_tree(),at,_lamp_level,_desktop_shadow_budget)
 
 func _refresh_lamps() -> void:
 	_lamp_level = -1.0
@@ -683,6 +796,7 @@ func _refresh_season_mix() -> void:
 
 
 func _sky_palette_default(param: StringName) -> Color:
+	if not SHOW_LOOK and REAL_DAY_SKY.has(param): return REAL_DAY_SKY[param]
 	if _sky_palette_base.has(param): return _sky_palette_base[param]
 	var value: Variant = RenderingServer.shader_get_parameter_default(_sky_material.shader.get_rid(), param)
 	var base: Color = SKY_PALETTE_FALLBACK.get(param, Color(1, 1, 1))
@@ -847,8 +961,13 @@ func _apply_quality() -> void:
 		sun.directional_shadow_fade_start = 0.85
 		# 0 = hard edges (desktop default); XR asks for a real sun disc.
 		sun.light_angular_distance = Quality.get_value("sun_angular_distance", 0.0)
+	var desktop: bool = Quality.get("xr_mode") == false and RenderingServer.get_current_rendering_method() == "forward_plus" and not OS.has_feature("mobile")
+	if desktop != _desktop_shadow_budget:
+		_desktop_shadow_budget = desktop
+		if _lamp_level >= 0.0 and is_inside_tree(): _lamp_range(true)
 	if moon != null:
-		moon.directional_shadow_max_distance = minf(float(Quality.get_value("shadow_max_distance", 150.0)), 60.0)
+		_moon_reach = minf(float(Quality.get_value("shadow_max_distance", 150.0)), MOON_SHADOW_M)
+		moon.directional_shadow_max_distance = _moon_reach
 		moon.directional_shadow_mode = mini(int(Quality.get_value(
 			"shadow_splits", DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS)), DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS) as DirectionalLight3D.ShadowMode
 		moon.shadow_blur = Quality.get_value("shadow_blur", 1.0)
@@ -891,8 +1010,9 @@ func _apply_time() -> void:
 
 	if sun != null:
 		sun.look_at_from_position(Vector3.ZERO, -sun_dir, Vector3.UP)
-		sun.light_color = SUN_DAY_COLOR.lerp(SUN_GOLDEN_COLOR, golden) * _pcol("sun_tint") * _grade_sun
-		sun.light_energy = lerpf(SUN_DAY_ENERGY, SUN_GOLDEN_ENERGY, golden) * daylight * _pmul("sun_mul") * weather_sun * _grade_sun_mul
+		sun.light_specular = 0.6 if SHOW_LOOK else 1.0   # painted things have a soft sheen, wet ones shine
+		sun.light_color = (SHOW_SUN.lerp(SHOW_GOLDEN_SUN, golden) if SHOW_LOOK else SUN_DAY_COLOR.lerp(SUN_GOLDEN_COLOR, golden)) * _pcol("sun_tint") * _grade_sun
+		sun.light_energy = (lerpf(SHOW_SUN_ENERGY, SHOW_GOLDEN_SUN_ENERGY, golden) if SHOW_LOOK else lerpf(SUN_DAY_ENERGY, SUN_GOLDEN_ENERGY, golden)) * daylight * _pmul("sun_mul") * weather_sun * _grade_sun_mul
 		_keep_in_sky(sun)
 		# Fade the setting sun's shadow before handing the atlas workload to the
 		# moon. Both full four-cascade passes used to run throughout twilight.
@@ -901,7 +1021,7 @@ func _apply_time() -> void:
 		sun.shadow_opacity = smoothstep(0.30,0.55,daylight) * (1.0 - weather_overcast * (LOOK_OVERCAST_SHADOW_FADE if LOOK_MOODS else 0.85))
 		sun.shadow_enabled = sun.shadow_opacity > 0.0 and Quality.get_value("shadows_enabled", true)
 		# Shafts are strongest at low sun; this is the god-ray dial.
-		sun.light_volumetric_fog_energy = lerpf(2.2, 6.0, golden) * float(_profile.get("sun_mul", 1.0))
+		sun.light_volumetric_fog_energy = lerpf(2.2, 6.0, golden) * float(_profile.get("sun_mul", 1.0)) * (2.0 if SHOW_LOOK else 1.0)
 	if look_ground_bounce: _apply_ground_bounce(sun_dir)
 
 	if moon != null:
@@ -912,6 +1032,7 @@ func _apply_time() -> void:
 		_keep_in_sky(moon)
 		moon.shadow_opacity = 1.0-smoothstep(0.08,0.30,daylight)
 		moon.shadow_enabled = moon.shadow_opacity > 0.0 and moon_dir.y > 0.0 and Quality.get_value("shadows_enabled", true)
+		_apply_moon_range(moon_dir.y)
 		moon.light_volumetric_fog_energy = 1.2
 		_apply_twilight_shadow_budget()
 
@@ -923,8 +1044,8 @@ func _apply_time() -> void:
 		# Never fully dark: the night sky has to stay readable enough to walk by.
 		_sky_param(&"exposure", lerpf(0.55, 1.0, maxf(daylight, twilight * 0.6)))
 
-	var fog_color := FOG_NIGHT_COLOR.lerp(FOG_DAY_COLOR, daylight)
-	fog_color = fog_color.lerp(LOOK_TWILIGHT_HAZE, twilight * 0.8)
+	var fog_color := (SHOW_NIGHT_HAZE if SHOW_LOOK else FOG_NIGHT_COLOR).lerp(SHOW_HAZE if SHOW_LOOK else FOG_DAY_COLOR, daylight)
+	fog_color = fog_color.lerp(SHOW_TWILIGHT_HAZE if SHOW_LOOK else LOOK_TWILIGHT_HAZE, twilight * 0.8)
 	fog_color = fog_color.lerp(FOG_GOLDEN_COLOR, glow * 0.75) * _pcol("fog_tint") * _grade_fog
 	env.fog_light_color = fog_color
 
@@ -984,38 +1105,41 @@ func _apply_time() -> void:
 		_daylight_written = daylight
 		RenderingServer.global_shader_parameter_set(&"sky_daylight", daylight)
 
-	var ambient_boost: float = Quality.get_value("ambient_boost", 1.0)
-	var ambient_color := AMBIENT_NIGHT_COLOR.lerp(AMBIENT_DAY_COLOR, daylight)
+	# The boost of the small presets made up for AgX; with true colours it would burn the walls white.
+	var ambient_boost: float = 1.0 if SHOW_LOOK else float(Quality.get_value("ambient_boost", 1.0))
+	var ambient_color := (SHOW_NIGHT_FILL if SHOW_LOOK else AMBIENT_NIGHT_COLOR).lerp(SHOW_FILL if SHOW_LOOK else AMBIENT_DAY_COLOR, daylight)
 	# Region colour remains strong by day, subtler at night so dark-biome tints
 	# cannot erase the common visibility floor.
 	var ambient_tint := Color.WHITE.lerp(_pcol("ambient_tint"), lerpf(0.25, 1.0, daylight))
 	# The fill as the old rules had it. House interiors and the far window cards (interior_light)
 	# keep reading this one, so rooms and lit windows look as they did.
-	var legacy_ambient := ambient_color.lerp(AMBIENT_GOLDEN_COLOR, golden * 0.6) * ambient_tint * _grade_ambient
+	var legacy_ambient := (SHOW_ROOM_NIGHT.lerp(SHOW_ROOM / AMBIENT_DAY_ENERGY, daylight) if SHOW_LOOK else ambient_color).lerp(AMBIENT_GOLDEN_COLOR, golden * 0.6) * ambient_tint * _grade_ambient
 	var base_energy := lerpf(
-		AMBIENT_NIGHT_ENERGY, AMBIENT_DAY_ENERGY, daylight) * lerpf(1.0, ambient_boost, daylight) * lerpf(clampf(_pmul("ambient_mul"), 0.95, 1.10), _pmul("ambient_mul"), daylight)
+		SHOW_NIGHT_ENERGY if SHOW_LOOK else AMBIENT_NIGHT_ENERGY, SHOW_FILL_ENERGY if SHOW_LOOK else AMBIENT_DAY_ENERGY, daylight) * lerpf(1.0, ambient_boost, daylight) * lerpf(clampf(_pmul("ambient_mul"), 0.95, 1.10), _pmul("ambient_mul"), daylight)
 	if LOOK_MOODS:
 		# Shade opposite the light at sunset, deep blue through the blue hour.
-		ambient_color = ambient_color.lerp(LOOK_GOLDEN_FILL, glow * 0.6).lerp(LOOK_TWILIGHT_FILL, twilight * 0.7)
+		ambient_color = ambient_color.lerp(SHOW_GOLDEN_FILL if SHOW_LOOK else LOOK_GOLDEN_FILL, glow * (0.85 if SHOW_LOOK else 0.6)).lerp(SHOW_TWILIGHT_FILL if SHOW_LOOK else LOOK_TWILIGHT_FILL, twilight * 0.7)
 		ambient_color = ambient_color * ambient_tint * _grade_ambient
 	else:
 		ambient_color = legacy_ambient
 	env.ambient_light_color = ambient_color
-	env.ambient_light_energy = base_energy + LOOK_TWILIGHT_ENERGY * twilight
+	env.ambient_light_energy = base_energy + (SHOW_TWILIGHT_ENERGY if SHOW_LOOK else LOOK_TWILIGHT_ENERGY) * twilight
 	# The dense Everfree's dark bark falls below the contrast pivot at night.
 	# Neutral night contrast preserves the existing ambient fill instead of clipping it.
 	env.adjustment_contrast = lerpf(float(_profile.get("night_contrast", 1.04)), 1.04 - .052 * local_fog, daylight)
-	env.adjustment_saturation = lerpf(1.0, 1.22, daylight) * _pmul("saturation") * lerpf(1.0, LOOK_OVERCAST_SATURATION if LOOK_MOODS else 0.78, weather_overcast) * _grade_saturation
+	if SHOW_LOOK: env.adjustment_contrast = 1.0
+	env.adjustment_saturation = lerpf(1.0, SHOW_VIBRANCE if SHOW_LOOK else 1.22, daylight) * _pmul("saturation") * lerpf(1.0, LOOK_OVERCAST_SATURATION if LOOK_MOODS else 0.78, weather_overcast) * _grade_saturation
 	if LOOK_MOODS:
 		# Cloud cover: cooler and a little dimmer, but still coloured light.
-		env.ambient_light_color = env.ambient_light_color.lerp(LOOK_OVERCAST_FILL_NIGHT.lerp(LOOK_OVERCAST_FILL_DAY, daylight), weather_overcast * 0.6)
-		env.ambient_light_energy *= lerpf(1.0, LOOK_OVERCAST_FILL_ENERGY, weather_overcast)
-		env.tonemap_exposure = lerpf(1.0, LOOK_OVERCAST_EXPOSURE, weather_overcast * (1.0 - weather_sun)) * (1.0 + LOOK_GOLDEN_EXPOSURE * glow)
+		env.ambient_light_color = env.ambient_light_color.lerp((SHOW_NIGHT_OVERCAST if SHOW_LOOK else LOOK_OVERCAST_FILL_NIGHT).lerp(SHOW_OVERCAST_FILL if SHOW_LOOK else LOOK_OVERCAST_FILL_DAY, daylight), weather_overcast * 0.6)
+		env.ambient_light_energy *= lerpf(1.0, lerpf(LOOK_OVERCAST_FILL_ENERGY, SHOW_OVERCAST_FILL_ENERGY, daylight) if SHOW_LOOK else LOOK_OVERCAST_FILL_ENERGY, weather_overcast)
+		_exposure = lerpf(1.0, SHOW_OVERCAST_EXPOSURE if SHOW_LOOK else LOOK_OVERCAST_EXPOSURE, weather_overcast * (1.0 - weather_sun)) * (1.0 + (SHOW_GOLDEN_EXPOSURE if SHOW_LOOK else LOOK_GOLDEN_EXPOSURE) * glow)
+		if SHOW_LOOK: _exposure *= lerpf(1.0, SHOW_DAY_EXPOSURE, daylight)
 	else:
 		# Overcast: flat grey sky light instead of blue fill, a little dimmer.
 		env.ambient_light_color = env.ambient_light_color.lerp(Color(0.72, 0.74, 0.78), weather_overcast * 0.6)
 		env.ambient_light_energy *= lerpf(1.0, 0.72, weather_overcast)
-		env.tonemap_exposure = lerpf(1.0, 0.78, weather_overcast * (1.0 - weather_sun))
+		_exposure = lerpf(1.0, 0.78, weather_overcast * (1.0 - weather_sun))
 	env.fog_sky_affect = FOG_SKY_AFFECT
 	if LOOK_SNOW_AIR and weather_snow > 0.001:
 		env.fog_sky_affect = lerpf(FOG_SKY_AFFECT, LOOK_SNOW_AIR_SKY, clampf(weather_snow * 1.5, 0.0, 1.0))
@@ -1032,7 +1156,7 @@ func _apply_time() -> void:
 	_clear_air = [env.fog_depth_begin, env.fog_depth_end, env.fog_density, env.fog_light_color, env.fog_sky_affect, Color(cloud_white, 1.0)]
 	_write_cloud_air()
 	ambient_color = legacy_ambient
-	var legacy_energy := base_energy * lerpf(1.0, 0.72, weather_overcast)
+	var legacy_energy := (lerpf(AMBIENT_NIGHT_ENERGY, AMBIENT_DAY_ENERGY, daylight) * lerpf(clampf(_pmul("ambient_mul"), 0.95, 1.10), _pmul("ambient_mul"), daylight) if SHOW_LOOK else base_energy) * lerpf(1.0, 0.72, weather_overcast)
 	# Room shells bypass GI to avoid the thin-roof leak. Match the exterior's linear
 	# night irradiance, while retaining the accepted brighter daytime room fill.
 	var inside := (ambient_color * legacy_energy).lerp(
@@ -1104,14 +1228,20 @@ func _apply_ground_bounce(sun_dir: Vector3) -> void:
 
 
 ## Storybook colour grade (world/sky/color_grade.gd); video/color_grade turns it off.
+## The table also holds the soft end of the brightness scale (COLOR_GRADE.HEAD), so the exposure and
+## the table are always written together.
+var _exposure := 1.0
+
 func _apply_grade(daylight: float, golden: float) -> void:
 	var settings := get_node_or_null("/root/Settings")
 	if settings != null and not bool(settings.get_value("video/color_grade")):
 		if environment.adjustment_color_correction != null: environment.adjustment_color_correction = null
+		environment.tonemap_exposure = _exposure
 		return
-	var table: Texture3D = COLOR_GRADE.table(daylight, golden)
+	var table: Texture3D = COLOR_GRADE.table(daylight, golden, SHOW_LOOK)
 	if table != null and environment.adjustment_color_correction != table:
 		environment.adjustment_color_correction = table
+	environment.tonemap_exposure = _exposure / (COLOR_GRADE.head(SHOW_LOOK) if environment.adjustment_color_correction != null else 1.0)
 
 
 ## Low sun puts most of the view in shadow and stretches every caster across the
@@ -1121,6 +1251,8 @@ func _apply_grade(daylight: float, golden: float) -> void:
 ## soft-low, 9.2 no shadows; captures/shaders/shadow-variants.log, 2026-09-15). Under
 ## about 20 degrees of light elevation the atlas drops to 4096 and the filter one step;
 ## under about 9 degrees the filter drops another step. Day keeps the full preset.
+# Godot 4.5 RendererSceneRenderRD::directional_soft_shadow_filter_set_quality.
+const _PCF_RADIUS := [1.0, 1.5, 2.0, 2.0, 3.0, 4.0]
 var _shadow_budget_applied := -1
 ## Under the Everfree's canopy nothing far casts a shadow anyone sees, yet every tree within the
 ## preset's shadow reach was drawn into four cascades (dev 2026-10-02, opening at 35 FPS on Ultra:
@@ -1131,6 +1263,29 @@ const FOREST_SHADOW_M := 50.0
 const FOREST_SOFT_QUALITY := 3
 var _forest_shadows := false
 var _forest_box := Rect2()
+
+## A grazing moon draws distant streets into both cascades. Shorten only the
+## desktop outer cascade at low angles, easing back to full range as it rises.
+## The first boundary is measured from the near plane in Godot, so compensate
+## its fraction to keep the same close map, including hoof contact.
+const MOON_SHADOW_M := 60.0
+const LOW_MOON_SHADOW_M := 44.0
+var _desktop_shadow_budget := false
+var _moon_reach := MOON_SHADOW_M
+
+func _apply_moon_range(elevation: float) -> void:
+	if not _desktop_shadow_budget or _forest_shadows or _moon_reach <= LOW_MOON_SHADOW_M: return
+	var reach := _moon_reach
+	var split := 0.25
+	if moon.shadow_enabled and elevation < 0.42 and moon.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS:
+		var eye := PLAYER_VIEW.camera(self)
+		if eye != null and eye.projection == Camera3D.PROJECTION_PERSPECTIVE and eye.near < LOW_MOON_SHADOW_M * 0.5:
+			reach = lerpf(LOW_MOON_SHADOW_M, _moon_reach, smoothstep(0.20, 0.42, elevation))
+			split *= (_moon_reach - eye.near) / (reach - eye.near)
+	if not is_equal_approx(moon.directional_shadow_max_distance, reach):
+		moon.directional_shadow_max_distance = reach
+	if not is_equal_approx(moon.directional_shadow_split_1, split):
+		moon.directional_shadow_split_1 = split
 
 func _update_forest_shadows(pos: Vector3) -> void:
 	if _forest_box.size == Vector2.ZERO:
@@ -1150,7 +1305,7 @@ func _apply_forest_shadows() -> void:
 		if splits == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS: splits = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	for light: DirectionalLight3D in [sun, moon]:
 		if light == null: continue
-		light.directional_shadow_max_distance = minf(reach, 60.0) if light == moon else reach
+		light.directional_shadow_max_distance = minf(reach, MOON_SHADOW_M) if light == moon else reach
 		var light_splits := mini(splits, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS) if light == moon else splits
 		light.directional_shadow_mode = light_splits as DirectionalLight3D.ShadowMode
 		# Two cascades over 50 m: the near one covers the first quarter, not the first 6 %.
@@ -1175,6 +1330,15 @@ func _apply_twilight_shadow_budget() -> void:
 	var quality := base_quality if step == 0 else mini(base_quality, 3 - step)
 	var atlas := base_atlas if step == 0 else mini(base_atlas, 4096)
 	if Quality.has_method("apply_sun_shadows"):
+		var preset := int(Quality.get_value("soft_shadow_quality", 3))
+		if preset >= 2 and preset < _PCF_RADIUS.size() and quality > 0 and Quality.get("xr_mode") == false and RenderingServer.get_current_rendering_method() == "forward_plus" and not OS.has_feature("mobile"):
+			# Forward+ flushes all scene pipelines on a filter change. Keep the preset
+			# sample count and retain the intended PCF radius and depth bias per light.
+			var blur := float(Quality.get_value("shadow_blur", 1.0))
+			for light: DirectionalLight3D in [sun, moon]:
+				if light != null and light.light_angular_distance <= 0.0:
+					light.shadow_blur = blur * _PCF_RADIUS[quality] / _PCF_RADIUS[preset]
+			quality = preset
 		Quality.call("apply_sun_shadows", quality, atlas)
 	else:
 		# Older custom quality modules keep their own preset logic.

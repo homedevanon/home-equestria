@@ -74,6 +74,11 @@ func setup(view: Camera3D, body: Node3D) -> void:
 	avatar.name = "AnonBody"
 	avatar.calibration_path = ""
 	avatar.desktop_pose_driver = self
+	var hide := avatar.find_child("HeadHide", true, false) as SkeletonModifier3D
+	if hide != null and "hide_neck" in hide:
+		if not view is XRCamera3D and body.get("headset_view") != true:
+			hide.set("hide_neck", true)
+			hide.set("desktop_eye", view)
 	add_child(avatar)
 	avatar.setup(camera, _hands.left, _hands.right)
 	_blob_shadow()
@@ -133,6 +138,11 @@ func set_enabled(value: bool) -> void:
 
 func is_busy() -> bool:
 	return not _kind.is_empty()
+
+## A helper hand may support a carried item even if only one grip is set.
+func free_stride_arms() -> bool:
+	return not is_busy() and _holds.is_empty() and _rest_hands.is_empty()
+
 
 ## Turn of the boop hand about its pointing finger that lays it flat, palm down, back of the hand
 ## up (measured on the accepted rig: tools/anon/review_boop_hand.gd with EQ_BOOP_ROLL).

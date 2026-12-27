@@ -18,15 +18,10 @@ extends RefCounted
 ## outline and ink-mask passes): every cel-shaded or standard surface is merged into ONE
 ## surface whose colours come from a small atlas (one 64 px tile per source material, its
 ## `color` times its texture baked in) and whose two-tone and outline colour/width ride on the
-## vertices (far_pony.gdshader + far_pony_outline.gdshader). Eyes (iris, lashes) keep
-## their own shaders in a separate mesh (`eyes_cache`), drawn without outline or ink mask like
-## the rig's. Anything else stays one surface per material, as before.
-##
-## Far eye draws (perf push 2026-10-14: six per far pony, 180 for 30): the two lash rings share
-## one surface when their materials match uniform for uniform, the two irises share one through
-## far_iris.gdshader (iris.gdshader with the second eye's textures and gaze picked per vertex),
-## and the brows are left out because FarEyes never shows them (hybrid_mare sets its brow_amount
-## to 0, where openpony_brows.gdshader discards every fragment). Two draws, same pixels.
+## vertices (far_pony.gdshader + far_pony_outline.gdshader). On desktop the original
+## iris triangles can use this same draw, without atlas projection, simplification or hull.
+## The double-sided lash cards and unsupported eye materials remain separate in eyes_cache.
+## Brows are fully transparent on the far rig (brow_amount = 0) and stay omitted.
 
 const BODY_MESH := "MareBody"
 ## Surfaces per OpenPony mesh kept at distance ("*" = all). Only the mouth interior is dropped
@@ -42,12 +37,24 @@ static var cache: Dictionary = {}     # identity id -> ArrayMesh
 static var shadow_cache: Dictionary = {}  # identity id -> shadows-only ArrayMesh (one surface per weight stride)
 static var eyes_cache: Dictionary = {}    # identity id -> ArrayMesh of the eye surfaces (own shaders)
 const NEAR_MESH := preload("res://world/characters/hybrid_mare/hybrid_near_mesh.gd")
+const PLAYER_VIEW := preload("res://world/player_view.gd")
+const LOD := preload("res://world/characters/hybrid_mare/lod/pony_lod.gd")
 const SOURCES := preload("res://world/characters/crowd/mesh_source_cache.gd")
 const FAR_SHADER := preload("res://world/characters/hybrid_mare/far_pony.gdshader")
 const FAR_OUTLINE_SHADER := preload("res://world/characters/hybrid_mare/far_pony_outline.gdshader")
 const FAR_IRIS_SHADER := preload("res://world/characters/hybrid_mare/far_iris.gdshader")
-## iris.gdshader uniforms that differ per eye; far_iris.gdshader carries a "_b" copy of each.
-const IRIS_SIDE := ["tint_mask", "ink", "gaze_uv"]
+const SHOW_IRIS := preload("res://world/characters/openpony/show_eyes/iris.gdshader")
+const INK := preload("res://world/post_outline_exclusion.gd")
+## The shader combines the stock material equations. Preserve mounted shader
+## replacements and any future edits until both versions are in step again.
+const IRIS_REVISION := "af844c1230d13862e0014382f80daf577ae70fdb3f6e8edc8c14624e4a24c818"
+const BODY_REVISION := "34189bc847a4aa53879b9a73186c2e7b7722b741693599a87f0479bcc85111aa"
+const HULL_REVISION := "d294b1828583e84311a0854180132e816198f0cd0d79d2411c2107f73e38bc56"
+static var join_hulls := "--separate-far-hulls" not in OS.get_cmdline_user_args() \
+		and FAR_OUTLINE_SHADER.code.sha256_text() == HULL_REVISION
+const IRIS_SIDE := ["tint_mask", "gaze_uv", "tint_source", "pupil_metric", "nose_sign"]
+static var join_irises := "--separate-far-eyes" not in OS.get_cmdline_user_args() \
+		and SHOW_IRIS.code.sha256_text() == IRIS_REVISION and FAR_SHADER.code.sha256_text() == BODY_REVISION
 const TILE := 64
 const TILE_PAD := 4
 const ATLAS_COLUMNS := 8
@@ -72,6 +79,9 @@ static var steps_per_frame := 1
 ## load-time cost) runs once per install instead of once per session. The file name carries a stamp
 ## of the code and data that shape the bake (DISK_STAMP), so a changed bake never loads an old mesh.
 ## Rollback: DISK_CACHE = false, or `--far-mesh-disk=off`.
+## Keep the full caster for comparisons. The source assets and the far colour bake are shared.
+const SHADOW_TRIANGLES := 5000
+static var compact_shadows := "--full-pony-shadows" not in OS.get_cmdline_user_args()
 const DISK_CACHE := true
 const DISK_DIR := "user://cache/far_mesh"
 static var _disk_on := DISK_CACHE and "--far-mesh-disk=off" not in OS.get_cmdline_user_args()
@@ -82,7 +92,7 @@ static func _stamp() -> String:
 	if not _disk_stamp.is_empty(): return _disk_stamp
 	# The build version, not the base: a patch pack changes the bake under the same base (0.3.3.x on 0.3.2).
 	# Invalidate meshes baked with the head rig's spare decal and default artwork.
-	var parts := PackedStringArray(["fitted-marks-v2", preload("res://world/debug/version.gd").build_version(),
+	var parts := PackedStringArray(["fitted-marks-v2", "iris-coat-v2", LOD.stamp(), "joint-shadow-v5" if compact_shadows else "full-shadow-v2", "hair-index-v1" if NEAR_MESH.compact_hair else "full-hair", preload("res://world/debug/version.gd").build_version(),
 		Engine.get_version_info().get("hash", "")])
 	# A source run: the bake's own code and shaders (an exported game changes them only with its version).
 	for path in ["res://world/characters/hybrid_mare/hybrid_far_mesh.gd", "res://world/characters/hybrid_mare/far_pony.gdshader",
@@ -250,12 +260,31 @@ static func build_now(pony: Node) -> ArrayMesh:
 	return cache[id]
 
 
+## The spectator window may use a desktop viewport while the player is in
+## stereo. Test the actual player view on the main thread and freeze the result
+## on each job. Keep the two mesh sets distinct both in memory and on disk.
+static func _desktop_lod(pony: Node) -> bool:
+	if not LOD.enabled or pony.has_meta(&"custom_head") or pony.get("reference_face_enabled"):
+		return false
+	var view := PLAYER_VIEW.viewport(pony)
+	return view != null and not view.use_xr
+
+
+## The eye shader draws outside the ink mask. Keep a distinct cache key
+## for views that require that overlay or the independent iris surfaces.
+static func _join_allowed() -> bool:
+	return join_irises and not INK.enabled
+
+
 static func _id(pony: Node) -> String:
 	var identity: Resource = pony.get("identity")
 	# Keep width A/B variants separate: neutral face poses are gathered with the live rig.
 	var width: float = pony.get("head_width_factor")
 	var base_width: float = pony.get("head_width")
-	return (String(identity.id) if identity != null else "default") + (":reference-face" if pony.get("reference_face_enabled") else "") + ":head-width=" + str(base_width) + ":head-width-factor=" + str(width) + ("|geometry=" + str(pony.get_meta(&"geometry_variant")) if pony.has_meta(&"geometry_variant") and not str(pony.get_meta(&"geometry_variant")).is_empty() else "")
+	var detail := ":desktop-lod2" if _desktop_lod(pony) else ""
+	if not detail.is_empty() and _join_allowed():
+		detail += ":iris-hull" if join_hulls else ":iris-coat"
+	return (String(identity.id) if identity != null else "default") + (":reference-face" if pony.get("reference_face_enabled") else "") + ":head-width=" + str(base_width) + ":head-width-factor=" + str(width) + detail + ("|geometry=" + str(pony.get_meta(&"geometry_variant")) if pony.has_meta(&"geometry_variant") and not str(pony.get_meta(&"geometry_variant")).is_empty() else "")
 
 
 ## The meshes the far mesh is made of: [MeshInstance3D, kept surfaces ("*" or indices), Skeleton3D,
@@ -328,6 +357,7 @@ static func _gather(pony: Node) -> Dictionary:
 	# Inverse of the runtime matrix Godot applies per native bind right now: a world position
 	# through it lands in that bind's space, exact for the current pose.
 	var target_inverse: Array[Transform3D] = []
+	var pivots := PackedVector3Array()
 	# Gathering runs outside skeleton_updated, after modifier poses have been restored.
 	# Match the body frames that actually drove the linked head, not the plain body pose;
 	# otherwise head width and filly neck scale would be baked and then applied again.
@@ -337,6 +367,7 @@ static func _gather(pony: Node) -> Dictionary:
 		var bone := body.find_bone(name) if name != "" else body_skin.get_bind_bone(j)
 		var posed: Transform3D = linked_poses.get(bone, body.get_bone_global_pose(bone))
 		target_inverse.append((body.global_transform * posed * body_skin.get_bind_pose(j)).affine_inverse())
+		pivots.append(body_skin.get_bind_pose(j).affine_inverse().origin)
 	var groups := {}  # material -> surface group
 	var order: Array = []
 	var head_skeleton: Skeleton3D = pony.head.skeleton
@@ -366,6 +397,15 @@ static func _gather(pony: Node) -> Dictionary:
 			var pose: Transform3D = face_pose[bone] if skeleton == head_skeleton else skeleton.get_bone_global_pose(bone)
 			matrices.append(skeleton.global_transform * pose * skin.get_bind_pose(j))
 			remap.append(_target_for(skeleton, bone, skeleton == body, target_bind))
+		var hair_levels: Array = []
+		if NEAR_MESH.compact_hair and skeleton == pony.hair_skeleton and skin != null and mi.mesh is ArrayMesh:
+			# The authored LOD1 is already selected above when present. On dense exports
+			# without one, e.g. Blue Fast, use each stripe's own imported index buffer.
+			var node_name := String(mi.name)
+			if node_name.ends_with("DevkitMane") or node_name.ends_with("DevkitTail"):
+				var indices := 0
+				for i in mi.mesh.get_surface_count(): indices += mi.mesh.surface_get_array_index_len(i)
+				if indices >= 22000 * 3: hair_levels = SOURCES.stored(mi.mesh)
 		for si in mi.mesh.get_surface_count():
 			if keep is Array and not (si in keep):
 				continue
@@ -378,6 +418,10 @@ static func _gather(pony: Node) -> Dictionary:
 				var side := 0 if material.get_meta("left_eye") else 1
 				var angles: Vector2 = pony.eye_motion.surface_angles(side,Vector2.ZERO)
 				(material as ShaderMaterial).set_shader_parameter("gaze_uv",pony.head.show_gaze_uv(angles))
+				# This duplicate is rigid on the native head and has no CUSTOM0 pose
+				# stream. Keep the portrait and iris art in the neutral UV frame.
+				if (material as ShaderMaterial).shader == preload("res://world/characters/openpony/show_eyes/iris.gdshader"):
+					(material as ShaderMaterial).set_shader_parameter("baked_eye_uv", true)
 			var key := material.get_rid()
 			if not groups.has(key):
 				var kind := _kind(material)
@@ -402,18 +446,22 @@ static func _gather(pony: Node) -> Dictionary:
 				continue
 			var eight: bool = skin != null and (mi.mesh.surface_get_format(si) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) != 0
 			groups[key].eight = groups[key].eight or eight
-			groups[key].parts.append({"arrays": arrays, "eight": eight, "matrices": matrices, "remap": remap,
-				"copy": skeleton == body and skin != null, "primitive": mi.mesh.surface_get_primitive_type(si)})
+			var hair_indices: Array = []
+			if si < hair_levels.size() and arrays[Mesh.ARRAY_CUSTOM1] == null:
+				for level: Array in NEAR_MESH._lods(hair_levels[si]):
+					if level[0] <= 0.030: hair_indices = level
+			groups[key].parts.append({"arrays": arrays, "eight": eight, "matrices": matrices, "remap": remap, "hair_indices": hair_indices,
+				"fit_source": LOD.fit_source(mi), "copy": skeleton == body and skin != null, "primitive": mi.mesh.surface_get_primitive_type(si)})
 	var shadow := {}
 	for stride in [4, 8]:
 		shadow[stride] = {"vertices": PackedVector3Array(), "bones": PackedInt32Array(),
 			"weights": PackedFloat32Array(), "indices": PackedInt32Array()}
-	return {"id": _id(pony), "groups": groups, "order": order, "into_body": into_body,
-		"target_inverse": target_inverse, "shadow": shadow, "eye_plan": _plan_eyes(groups, order)}
+	return {"id": _id(pony), "reduce_geometry": _desktop_lod(pony), "join_hull": join_hulls, "groups": groups, "order": order, "into_body": into_body,
+		"target_inverse": target_inverse, "pivots": pivots, "shadow": shadow, "eye_plan": _plan_eyes(groups, order, _desktop_lod(pony) and _join_allowed())}
 
 
 ## Main thread: which eye groups share one far surface ([{members, iris}]); marks brows dropped.
-static func _plan_eyes(groups: Dictionary, order: Array) -> Array:
+static func _plan_eyes(groups: Dictionary, order: Array, join: bool) -> Array:
 	var plan: Array = []
 	var irises: Array = []
 	for key in order:
@@ -438,11 +486,12 @@ static func _plan_eyes(groups: Dictionary, order: Array) -> Array:
 				break
 		if not joined:
 			plan.append({"members": [key], "iris": false, "signature": signature})
-	if irises.size() == 2 and _signature(groups[irises[0]].material, IRIS_SIDE) == _signature(groups[irises[1]].material, IRIS_SIDE):
-		plan.append({"members": irises, "iris": true})
-	else:
-		for key in irises:
-			plan.append({"members": [key], "iris": false})
+	if join and irises.size() == 2:
+		var first := groups[irises[0]].material as ShaderMaterial
+		var second := groups[irises[1]].material as ShaderMaterial
+		if first.shader == SHOW_IRIS and second.shader == SHOW_IRIS and first.next_pass == null and first.render_priority == 0 \
+				and _signature(first, IRIS_SIDE) == _signature(second, IRIS_SIDE):
+			plan.append({"members": irises, "iris": true})
 	return plan
 
 
@@ -476,112 +525,155 @@ static func _target_for(skeleton: Skeleton3D, bone: int, is_body: bool, target_b
 	return target_bind.get("pony_hips", 0)
 
 
-## Worker thread: skin every part at the standing pose into body space, re-weight, and append.
+## Worker only. Use the same bind conversion for both passes. Depth-only
+## conversion skips the normal and texture work after any imported hair LOD.
+static func _skin_group(group: Dictionary, target_inverse: Array[Transform3D], stride: int,
+		reduce_geometry: bool, depth_only := false) -> Dictionary:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var indices := PackedInt32Array()
+	var eye_colors := PackedColorArray()
+	var has_uv := true
+	var has_normal := true
+	var dense_hair := false
+	var reduced := false
+	for part in group.parts:
+		# Remap before either skinning or atlas projection. The source cache is shared
+		# with the close mesh. A missing map keeps the original imported hair LOD.
+		var arrays: Array = part.arrays
+		var level: Array = part.get("hair_indices", [])
+		if reduce_geometry:
+			arrays = arrays.duplicate()
+			if LOD.reduce(arrays, 2, [], part.fit_source):
+				level = []
+				reduced = true
+		if not level.is_empty() and arrays[Mesh.ARRAY_NORMAL] != null and arrays[Mesh.ARRAY_TEX_UV] != null:
+			NEAR_MESH._decode_lods([level])
+			var compact := NEAR_MESH.compact_skin(arrays, {1.0: level[1]}, 1.0, 8 if part.eight else 4)
+			if not compact.is_empty():
+				arrays = compact.arrays
+				dense_hair = true
+		var src_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		if not depth_only and group.kind == "eye" and arrays[Mesh.ARRAY_COLOR] is PackedColorArray:
+			eye_colors.append_array(arrays[Mesh.ARRAY_COLOR])
+		var src_normals: Variant = null if depth_only else arrays[Mesh.ARRAY_NORMAL]
+		var src_uvs: Variant = null if depth_only else arrays[Mesh.ARRAY_TEX_UV]
+		var src_bones = arrays[Mesh.ARRAY_BONES]
+		var src_weights = arrays[Mesh.ARRAY_WEIGHTS]
+		var src_indices = arrays[Mesh.ARRAY_INDEX]
+		var src_stride: int = 8 if part.eight else 4
+		var matrices: Array[Transform3D] = part.matrices
+		var remap: PackedInt32Array = part.remap
+		var copy: bool = part.copy
+		var base := vertices.size()
+		var count := src_vertices.size()
+		for v in count:
+			if copy:
+				# Native body: already in these binds' space.
+				vertices.append(src_vertices[v])
+				if src_normals != null: normals.append(src_normals[v])
+				else: has_normal = false
+			else:
+				var position := Vector3.ZERO
+				var normal := Vector3.ZERO
+				var total := 0.0
+				var dominant := 0
+				var dominant_weight := -1.0
+				for k in src_stride:
+					var w: float = src_weights[v * src_stride + k]
+					if w <= 0.0:
+						continue
+					var m: Transform3D = matrices[int(src_bones[v * src_stride + k])]
+					position += (m * src_vertices[v]) * w
+					if src_normals != null:
+						normal += (m.basis * src_normals[v]) * w
+					total += w
+					if w > dominant_weight:
+						dominant_weight = w; dominant = int(src_bones[v * src_stride + k])
+				if total > 0.0 and absf(total - 1.0) > 0.001:
+					position /= total
+				# Into the dominant target bind's space through that bone's current pose.
+				var into: Transform3D = target_inverse[remap[dominant]]
+				vertices.append(into * position)
+				if src_normals != null:
+					normals.append((into.basis * normal).normalized())
+				else:
+					has_normal = false
+			if src_uvs != null:
+				uvs.append(src_uvs[v])
+			else:
+				has_uv = false
+			for k in stride:
+				if k < src_stride:
+					var w: float = src_weights[v * src_stride + k]
+					bones.append(remap[int(src_bones[v * src_stride + k])] if w > 0.0 else 0)
+					weights.append(w)
+				else:
+					bones.append(0)
+					weights.append(0.0)
+		if src_indices != null and src_indices.size() > 0:
+			for i in src_indices.size():
+				indices.append(int(src_indices[i]) + base)
+		else:
+			for i in count:
+				indices.append(i + base)
+	var out: Array = []
+	out.resize(Mesh.ARRAY_MAX)
+	out[Mesh.ARRAY_VERTEX] = vertices
+	if has_normal:
+		out[Mesh.ARRAY_NORMAL] = normals
+	if has_uv:
+		out[Mesh.ARRAY_TEX_UV] = uvs
+	# Authored lash blades and the lid liner use COLOR as a cutout mask.
+	if eye_colors.size() == vertices.size(): out[Mesh.ARRAY_COLOR] = eye_colors
+	out[Mesh.ARRAY_BONES] = bones
+	out[Mesh.ARRAY_WEIGHTS] = weights
+	out[Mesh.ARRAY_INDEX] = indices
+	return {"arrays": out, "dense_hair": dense_hair, "reduced": reduced}
+
+
+## A colour reduction can take the caster below SHADOW_TRIANGLES before the
+## joint-aware pass. It also loses the imported strand indices used for the
+## tip weld. Recreate only the changed groups from the same gathered snapshot,
+## with the original material boundaries, bind order and weight stride.
 static func _skin_all(job: Dictionary) -> void:
 	var target_inverse: Array[Transform3D] = job.target_inverse
+	var reduce_geometry: bool = job.get("reduce_geometry", false)
 	for key in job.order:
 		var group: Dictionary = job.groups[key]
 		var stride := 8 if group.eight else 4
-		var vertices := PackedVector3Array()
-		var normals := PackedVector3Array()
-		var uvs := PackedVector2Array()
-		var bones := PackedInt32Array()
-		var weights := PackedFloat32Array()
-		var indices := PackedInt32Array()
-		var has_uv := true
-		var has_normal := true
-		for part in group.parts:
-			var arrays: Array = part.arrays
-			var src_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var src_normals = arrays[Mesh.ARRAY_NORMAL]
-			var src_uvs = arrays[Mesh.ARRAY_TEX_UV]
-			var src_bones = arrays[Mesh.ARRAY_BONES]
-			var src_weights = arrays[Mesh.ARRAY_WEIGHTS]
-			var src_indices = arrays[Mesh.ARRAY_INDEX]
-			var src_stride: int = 8 if part.eight else 4
-			var matrices: Array[Transform3D] = part.matrices
-			var remap: PackedInt32Array = part.remap
-			var copy: bool = part.copy
-			var base := vertices.size()
-			var count := src_vertices.size()
-			for v in count:
-				if copy:
-					# Native body: already in these binds' space.
-					vertices.append(src_vertices[v])
-					if src_normals != null: normals.append(src_normals[v])
-					else: has_normal = false
-				else:
-					var position := Vector3.ZERO
-					var normal := Vector3.ZERO
-					var total := 0.0
-					var dominant := 0
-					var dominant_weight := -1.0
-					for k in src_stride:
-						var w: float = src_weights[v * src_stride + k]
-						if w <= 0.0:
-							continue
-						var m: Transform3D = matrices[int(src_bones[v * src_stride + k])]
-						position += (m * src_vertices[v]) * w
-						if src_normals != null:
-							normal += (m.basis * src_normals[v]) * w
-						total += w
-						if w > dominant_weight:
-							dominant_weight = w; dominant = int(src_bones[v * src_stride + k])
-					if total > 0.0 and absf(total - 1.0) > 0.001:
-						position /= total
-					# Into the dominant target bind's space through that bone's current pose.
-					var into: Transform3D = target_inverse[remap[dominant]]
-					vertices.append(into * position)
-					if src_normals != null:
-						normals.append((into.basis * normal).normalized())
-					else:
-						has_normal = false
-				if src_uvs != null:
-					uvs.append(src_uvs[v])
-				else:
-					has_uv = false
-				for k in stride:
-					if k < src_stride:
-						var w: float = src_weights[v * src_stride + k]
-						bones.append(remap[int(src_bones[v * src_stride + k])] if w > 0.0 else 0)
-						weights.append(w)
-					else:
-						bones.append(0)
-						weights.append(0.0)
-			if src_indices != null and src_indices.size() > 0:
-				for i in src_indices.size():
-					indices.append(int(src_indices[i]) + base)
-			else:
-				for i in count:
-					indices.append(i + base)
-		var out: Array = []
-		out.resize(Mesh.ARRAY_MAX)
-		out[Mesh.ARRAY_VERTEX] = vertices
-		if has_normal:
-			out[Mesh.ARRAY_NORMAL] = normals
-		if has_uv:
-			out[Mesh.ARRAY_TEX_UV] = uvs
-		out[Mesh.ARRAY_BONES] = bones
-		out[Mesh.ARRAY_WEIGHTS] = weights
-		out[Mesh.ARRAY_INDEX] = indices
-		group["out"] = out
-		group["vertex_count"] = vertices.size()
-		# Shadow proxy: every surface of this stride in one, no uv/normal/material.
+		var colour := _skin_group(group, target_inverse, stride, reduce_geometry)
+		group["out"] = colour.arrays
+		group["vertex_count"] = colour.arrays[Mesh.ARRAY_VERTEX].size()
+		# Cutout lash cards and invisible brows do not cast opaque rectangles.
+		if compact_shadows and group.kind == "eye" and (group.get("dropped", false) or _is_lashes(group.material)):
+			continue
+		var depth := _skin_group(group, target_inverse, stride, false, true) if colour.reduced else colour
+		var arrays: Array = depth.arrays
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 		var shadow: Dictionary = job.shadow[stride]
 		var offset: int = shadow.vertices.size()
 		shadow.vertices.append_array(vertices)
 		shadow.bones.append_array(bones)
 		shadow.weights.append_array(weights)
-		for i in indices.size():
-			shadow.indices.append(indices[i] + offset)
+		var caster := _hair_shadow_indices(vertices, bones, weights, indices, stride) if depth.dense_hair and compact_shadows else indices
+		for i in caster.size():
+			shadow.indices.append(caster[i] + offset)
 	_merge(job)
-	_merge_eyes(job)
 	# dev 2026-09-26: "add simplified models for the ponies at far FAR distances ... if i can see
 	# them off in the distance and SEE the transition youve failed". Continuous index LODs: the
 	# engine picks a simpler index set as the pony gets smaller on screen (about one pixel of
 	# error), with no separate model to pop to. Worked out here on the worker thread.
 	if job.has("merged"):
 		job.merged["lods"] = _lods(job.merged.arrays, job.merged.flags)
+	# Append both eye surfaces only after the coat index levels are final.
+	_merge_eyes(job)
 	for key in job.order:
 		var group: Dictionary = job.groups[key]
 		if not group.has("out") or group.vertex_count == 0 or group.get("merged", false) or group.get("folded", false) or group.get("dropped", false):
@@ -615,7 +707,89 @@ static func _skin_all(job: Dictionary) -> void:
 		arrays[Mesh.ARRAY_BONES] = shadow.bones
 		arrays[Mesh.ARRAY_WEIGHTS] = shadow.weights
 		arrays[Mesh.ARRAY_INDEX] = shadow.indices
-		shadow["lods"] = _lods(arrays, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if stride == 8 else 0)
+		var flags := Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if stride == 8 else 0
+		if compact_shadows and shadow.indices.size() > SHADOW_TRIANGLES * 3:
+			_shadow_buffer(shadow, arrays, flags, stride, job.pivots)
+		else:
+			shadow["lods"] = _lods(arrays, flags)
+
+
+## An open strand can end in a tight ring of points. The importer locks every open edge,
+## so those nearly coincident tips alone consumed thousands of shadow vertices. For the
+## depth pass only, redirect submillimetre duplicates with identical binding to an existing
+## corner of the same material. Do not move a vertex or change a single weight.
+static func _hair_shadow_indices(vertices: PackedVector3Array, bones: PackedInt32Array, weights: PackedFloat32Array,
+		indices: PackedInt32Array, stride: int) -> PackedInt32Array:
+	var cells := {}
+	var remap := PackedInt32Array()
+	remap.resize(vertices.size())
+	for i in vertices.size():
+		var cell := Vector3i((vertices[i] * 1000.0).round())
+		var prior: int = cells.get(cell, -1)
+		if prior < 0 or vertices[i].distance_squared_to(vertices[prior]) >= 0.000001:
+			cells[cell] = i
+			remap[i] = i
+			continue
+		remap[i] = prior
+		for k in stride:
+			if bones[i*stride+k] != bones[prior*stride+k] or weights[i*stride+k] != weights[prior*stride+k]:
+				remap[i] = i
+				break
+	var out := PackedInt32Array()
+	for i in range(0, indices.size(), 3):
+		var a := remap[indices[i]]
+		var b := remap[indices[i+1]]
+		var c := remap[indices[i+2]]
+		if a != b and a != c and b != c:
+			out.append(a)
+			out.append(b)
+			out.append(c)
+	return out if not out.is_empty() else indices
+
+
+## A depth-only surface has no normal stream. Leaving it empty makes the importer infer a
+## triangle normal for each index and then use it as a per-vertex attribute. That gives
+## unrelated triangles a say in the silhouette. Supply a constant normal and a temporary
+## colour encoding the weighted joint location instead. Keep weight changes at knees, the
+## neck and tail bends important to the simplifier. Neither attribute reaches the GPU.
+static func _shadow_buffer(shadow: Dictionary, arrays: Array, flags: int, stride: int, pivots: PackedVector3Array) -> void:
+	var normals := PackedVector3Array()
+	normals.resize(shadow.vertices.size())
+	normals.fill(Vector3.UP)
+	var joints := PackedColorArray()
+	var bones: PackedInt32Array = shadow.bones
+	var weights: PackedFloat32Array = shadow.weights
+	joints.resize(normals.size())
+	for i in normals.size():
+		var center := Vector3.ZERO
+		for k in range(i * stride, (i + 1) * stride):
+			if weights[k] > 0.0:
+				center += pivots[bones[k]] * weights[k]
+		center *= 0.3
+		joints[i] = Color(center.x, center.y, center.z)
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = joints
+	var levels := _lods(arrays, flags)
+	arrays[Mesh.ARRAY_NORMAL] = null
+	arrays[Mesh.ARRAY_COLOR] = null
+	shadow["lods"] = levels
+	var cut := 0.0
+	var count: int = shadow.indices.size()
+	for edge: float in levels:
+		var n: int = levels[edge].size()
+		if n < 3 * 1800 or edge > 0.045: continue
+		if (count > SHADOW_TRIANGLES * 3 and n < count) or (count < n and n <= SHADOW_TRIANGLES * 3):
+			cut = edge
+			count = n
+	if cut <= 0.0: return
+	var compact := NEAR_MESH.compact_skin(arrays, levels, cut, stride)
+	if compact.is_empty(): return
+	var packed: Array = compact.arrays
+	shadow.vertices = packed[Mesh.ARRAY_VERTEX]
+	shadow.bones = packed[Mesh.ARRAY_BONES]
+	shadow.weights = packed[Mesh.ARRAY_WEIGHTS]
+	shadow.indices = packed[Mesh.ARRAY_INDEX]
+	shadow.lods = compact.lods
 
 
 static func _is_lashes(material: Material) -> bool:
@@ -700,15 +874,12 @@ static func _assemble_eyes(job: Dictionary) -> ArrayMesh:
 			continue
 		var flags := Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if group.eight else 0
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, group.out, [], group.get("lods", {}), flags)
-		var material: Material = group.material
-		if group.has("iris_pair"):
-			material = _far_iris_material(group.iris_pair[0], group.iris_pair[1])
-		mesh.surface_set_material(mesh.get_surface_count() - 1, material)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, group.material)
 	return mesh
 
 
-## Worker thread: fold each eye_plan set into its first group's surface ("folded" marks the rest).
-## The iris pair also gets UV2.x = 0 / 1 so far_iris.gdshader knows which eye a vertex is on.
+## Worker thread. The double-sided lashes only merge with identical materials.
+## Their clipping and dynamic uniforms remain on the original material.
 static func _merge_eyes(job: Dictionary) -> void:
 	for entry: Dictionary in job.get("eye_plan", []):
 		var parts: Array = []
@@ -718,6 +889,10 @@ static func _merge_eyes(job: Dictionary) -> void:
 				parts.append(group)
 		if parts.size() < 2:
 			continue
+		if entry.iris:
+			if parts.size() == 2 and job.has("merged"):
+				_append_irises(job.merged, parts, job.join_hull)
+			continue
 		# Only surfaces with the same attributes fold together.
 		var first: Array = parts[0].out
 		var same := true
@@ -725,19 +900,20 @@ static func _merge_eyes(job: Dictionary) -> void:
 			var arrays: Array = group.out
 			if (arrays[Mesh.ARRAY_NORMAL] == null) != (first[Mesh.ARRAY_NORMAL] == null) or (arrays[Mesh.ARRAY_TEX_UV] == null) != (first[Mesh.ARRAY_TEX_UV] == null):
 				same = false
-		if not same or (entry.iris and (parts.size() != 2 or first[Mesh.ARRAY_TEX_UV] == null)):
+		if not same:
 			continue
 		# Lash rings keep each eye's own index LODs (paired level by level below), so the folded
 		# ring simplifies exactly as the two did.
 		var part_lods: Array = []
-		if not entry.iris and _is_lashes(parts[0].material):
+		if _is_lashes(parts[0].material):
 			for group: Dictionary in parts:
 				part_lods.append(_lods(group.out, Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if group.eight else 0))
 		var bases: Array = []
 		var eight: bool = parts.any(func(g): return g.eight)
 		var stride := 8 if eight else 4
 		var vertices := PackedVector3Array(); var normals := PackedVector3Array(); var uvs := PackedVector2Array()
-		var uv2 := PackedVector2Array(); var bones := PackedInt32Array(); var weights := PackedFloat32Array()
+		var eye_colors := PackedColorArray()
+		var bones := PackedInt32Array(); var weights := PackedFloat32Array()
 		var indices := PackedInt32Array()
 		for p in parts.size():
 			var src: Array = parts[p].out
@@ -750,10 +926,9 @@ static func _merge_eyes(job: Dictionary) -> void:
 			var src_vertices: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
 			var count := src_vertices.size()
 			vertices.append_array(src_vertices)
+			if src[Mesh.ARRAY_COLOR] != null: eye_colors.append_array(src[Mesh.ARRAY_COLOR])
 			if src[Mesh.ARRAY_NORMAL] != null: normals.append_array(src[Mesh.ARRAY_NORMAL])
 			if src[Mesh.ARRAY_TEX_UV] != null: uvs.append_array(src[Mesh.ARRAY_TEX_UV])
-			if entry.iris:
-				for v in count: uv2.append(Vector2(float(p), 0.0))
 			for v in count:
 				for k in stride:
 					bones.append(src_bones[v * src_stride + k] if k < src_stride else 0)
@@ -765,7 +940,7 @@ static func _merge_eyes(job: Dictionary) -> void:
 		out[Mesh.ARRAY_VERTEX] = vertices
 		if first[Mesh.ARRAY_NORMAL] != null: out[Mesh.ARRAY_NORMAL] = normals
 		if first[Mesh.ARRAY_TEX_UV] != null: out[Mesh.ARRAY_TEX_UV] = uvs
-		if entry.iris: out[Mesh.ARRAY_TEX_UV2] = uv2
+		if eye_colors.size() == vertices.size(): out[Mesh.ARRAY_COLOR] = eye_colors
 		out[Mesh.ARRAY_BONES] = bones
 		out[Mesh.ARRAY_WEIGHTS] = weights
 		out[Mesh.ARRAY_INDEX] = indices
@@ -773,8 +948,6 @@ static func _merge_eyes(job: Dictionary) -> void:
 		into["out"] = out
 		into["vertex_count"] = vertices.size()
 		into["eight"] = eight
-		if entry.iris:
-			into["iris_pair"] = [parts[0].material, parts[1].material]
 		if not part_lods.is_empty():
 			into["lods"] = _paired_lods(part_lods, bases)
 		for p in range(1, parts.size()):
@@ -811,20 +984,102 @@ static func _paired_lods(part_lods: Array, bases: Array) -> Dictionary:
 	return out
 
 
-## Main thread: both irises' material, uniforms from the first eye and the per-eye ones of the
-## second as far_iris.gdshader's "_b" copies.
-static func _far_iris_material(a: ShaderMaterial, b: ShaderMaterial) -> ShaderMaterial:
-	var material := ShaderMaterial.new()
-	material.shader = FAR_IRIS_SHADER
-	material.render_priority = a.render_priority
+## A skinned outline is the same set of vertices offset in the shader.
+## Repeat the attributes, then reverse each existing triangle. The original
+## index thresholds, primitive order and first corner all stay intact.
+static func _with_hull(indices: PackedInt32Array, base: int) -> PackedInt32Array:
+	var result := indices.duplicate()
+	var j := indices.size()
+	result.resize(j * 2)
+	for i in range(0, indices.size(), 3):
+		result[j] = base + indices[i]
+		result[j + 1] = base + indices[i + 2]
+		result[j + 2] = base + indices[i + 1]
+		j += 3
+	return result
+
+
+static func _append_hull(merged: Dictionary, base: int) -> void:
+	var arrays: Array = merged.arrays
+	for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV, Mesh.ARRAY_COLOR,
+			Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1, Mesh.ARRAY_BONES, Mesh.ARRAY_WEIGHTS]:
+		var initial: Variant = arrays[slot]
+		arrays[slot].append_array(initial)
+	arrays[Mesh.ARRAY_INDEX] = _with_hull(arrays[Mesh.ARRAY_INDEX], base)
+	for edge in merged.lods:
+		merged.lods[edge] = _with_hull(merged.lods[edge], base)
+	merged["integrated_hull"] = true
+
+
+## Neutral UVs stay in their original frame. The outline reads zero width
+## from CUSTOM0 on both eyes. Unknown streams keep the independent draws.
+static func _append_irises(merged: Dictionary, parts: Array, join_hull: bool) -> void:
+	var stride := 8 if int(merged.flags) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS else 4
+	for group: Dictionary in parts:
+		var src: Array = group.out
+		if src[Mesh.ARRAY_NORMAL] == null or src[Mesh.ARRAY_TEX_UV] == null or (group.eight and stride < 8):
+			return
+	var arrays: Array = merged.arrays
+	var tags := PackedVector2Array()
+	var body_count: int = arrays[Mesh.ARRAY_VERTEX].size()
+	tags.resize(body_count)
+	tags.fill(Vector2.ZERO)
+	if join_hull:
+		_append_hull(merged, body_count)
+		var shell := PackedVector2Array()
+		shell.resize(body_count)
+		shell.fill(Vector2(3.0, 0.0))
+		tags.append_array(shell)
+		body_count += shell.size()
+	var joints := PackedInt32Array()
+	var influences := PackedFloat32Array()
+	var indices := PackedInt32Array()
+	for side in parts.size():
+		var group: Dictionary = parts[side]
+		var src: Array = group.out
+		var base := tags.size()
+		var count: int = group.vertex_count
+		var src_stride := 8 if group.eight else 4
+		for slot in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL, Mesh.ARRAY_TEX_UV]:
+			arrays[slot].append_array(src[slot])
+		var bones: PackedInt32Array = src[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = src[Mesh.ARRAY_WEIGHTS]
+		for v in count:
+			tags.append(Vector2(side + 1, 0))
+			for k in stride:
+				joints.append(bones[v * src_stride + k] if k < src_stride else 0)
+				influences.append(weights[v * src_stride + k] if k < src_stride else 0.0)
+		for i: int in src[Mesh.ARRAY_INDEX]: indices.append(base + i)
+		group["folded"] = true
+	arrays[Mesh.ARRAY_TEX_UV2] = tags
+	arrays[Mesh.ARRAY_BONES].append_array(joints)
+	arrays[Mesh.ARRAY_WEIGHTS].append_array(influences)
+	var colors := PackedColorArray()
+	colors.resize(tags.size() - body_count)
+	colors.fill(Color.WHITE)
+	arrays[Mesh.ARRAY_COLOR].append_array(colors)
+	var clear := PackedByteArray()
+	clear.resize(colors.size() * 4)
+	clear.fill(0)
+	for slot in [Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM1]:
+		arrays[slot].append_array(clear)
+	arrays[Mesh.ARRAY_INDEX].append_array(indices)
+	for level in merged.lods:
+		merged.lods[level].append_array(indices)
+	merged["iris_pair"] = [parts[0].material, parts[1].material]
+
+
+## Main thread. The shared iris parameters still come from the live material.
+## Projection into the head frame is unnecessary on already-baked eyes.
+static func _bind_irises(material: ShaderMaterial, a: ShaderMaterial, b: ShaderMaterial) -> void:
 	for uniform: Dictionary in a.shader.get_shader_uniform_list():
 		var name := String(uniform.name)
+		if name in ["eye_rest_from_pose", "iris_projection", "baked_eye_uv"]: continue
 		var value: Variant = a.get_shader_parameter(name)
 		if value != null: material.set_shader_parameter(name, value)
 	for name: String in IRIS_SIDE:
 		var value: Variant = b.get_shader_parameter(name)
 		if value != null: material.set_shader_parameter(name + "_b", value)
-	return material
 
 
 ## "eye": iris/brows/lashes (procedural shaders, kept apart); "merge": cel-shaded or standard
@@ -998,11 +1253,13 @@ static func _tile_image(info: Dictionary) -> Image:
 ## Main thread: the merged surface's material, outline hull chained as next_pass.
 static func _merged_material(merged: Dictionary) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
-	material.shader = FAR_SHADER
+	material.shader = FAR_IRIS_SHADER if merged.has("iris_pair") else FAR_SHADER
+	if merged.has("iris_pair"): _bind_irises(material, merged.iris_pair[0], merged.iris_pair[1])
 	material.set_shader_parameter("atlas", ImageTexture.create_from_image(merged.atlas))
 	material.set_shader_parameter("alpha_test", merged.alpha)
 	material.set_shader_parameter("specular", merged.specular)
 	material.set_shader_parameter("fresnel", merged.fresnel)
+	if merged.has("integrated_hull"): return material
 	var hull := ShaderMaterial.new()
 	hull.shader = FAR_OUTLINE_SHADER
 	hull.set_shader_parameter("specular", merged.specular)

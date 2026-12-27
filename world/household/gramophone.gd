@@ -4,7 +4,7 @@ extends Node3D
 const ID:="goods:gramophone"
 const EVENTS:=preload("res://world/ai/awareness_events/audible.gd")
 const SFX:=preload("res://world/audio/interaction_sounds.gd")
-const HOUSE:=preload("res://world/buildings/house_interior.gd")
+const HOUSE:=preload("res://world/buildings/house_lookup.gd")
 const LIBRARY:=preload("res://world/household/records.gd")
 var records:Array[Dictionary]=[]
 const BELL:=Vector3(-.22,1.207,.033)

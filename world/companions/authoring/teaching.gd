@@ -11,6 +11,7 @@ const WORLD:=["door","seat","pony","player","held_item","food","furniture","book
 const FILTERS:=["free","occupied","left","right","open","awake","for_sale","available"]
 const SPEECH:=preload("res://world/companions/authoring/conversation.gd")
 const REFERENCE:=preload("res://world/companions/authoring/reference.gd")
+const FLAT:=preload("res://world/companions/authoring/flat_card.gd")
 
 
 ## Select a conversation format only. This never interprets words as
@@ -20,9 +21,10 @@ static func program_request(words:String,trip:Dictionary,service:Node,id:String)
 	if words.is_empty():return false
 	var kind:String=trip.get("kind","")
 	if kind in ["other","story","report","farewell","cancel"]:return false
-	var text:=TRIP._rx(r"\s+").sub(words.strip_edges().to_lower().replace("’","'")," ",true)
+	var text:=TRIP.plainly(TRIP._rx(r"\s+").sub(words.strip_edges().to_lower().replace("’","'")," ",true))
 	var terms:=REFERENCE.tokens(text)
-	if TRIP._has(text,r"^(?:hey[, ]+|well[, ]+|you know[, ]+)?(?:thank(?:s| you)|tell me (?:about|a story)|do you remember|remember when|how (?:do you feel|are you|was your)|i (?:feel like|used to|thought|remember|wish|enjoyed|love|like|liked|saw|really enjoyed)|that's (?:a|an)|what a |you (?:look|seem|told))\b") and not TRIP._has(text,r"[.!?] (?:please|would|could|can|now|let's)\b"):return false
+	if TRIP._has(text,r"^(?:hey[, ]+|well[, ]+|you know[, ]+)?(?:thank(?:s| you)|tell me (?:about|a story)|do you remember|remember when|how (?:do you feel|are you|was your)|i (?:feel like|used to|thought|remember|wish|enjoyed|love|like|liked|saw|really enjoyed)|that's (?:a|an)|what a |you (?:look|seem|told))\b") and not TRIP._has(text,r"[.!?] (?:please|would|could|can|now|let's)\b") and not TRIP._has(text,r", (?:so |now |please |go |then |and )*(?:make|eat|cook|bake|sit|come|follow|go|take|buy|grab|have|get|let's|help|bring|wait|stay)\b"):return false
+	if TRIP._has(text,r"^(?:(?:okay|ok|come on|now|and|then)[, ]+)*(?:everypony|everyone|everybody|all of you|both of you|you two|you all) (?:to|over|out|in|inside|outside|down|up|back)\b"):return true
 	if "hoofscript" in terms or (kind=="guide" and trip.has("purpose")):return true
 	if TRIP._has(text,r"^(?:(?:please |could you |can you |would you |do |perform )+)(?:an? )?[a-z_]+[!?.]*$") and REFERENCE.intersects(service.schema.get("trick",{}).get("move",[]),terms):return true
 	if REFERENCE.intersects(["show","fireworks","performance"],terms) and not REFERENCE.intersects(["price","cost","bits","bit","credit","paid","pay","paying","hire","buy","private"],terms) and service.allowed("abilities"):
@@ -33,10 +35,11 @@ static func program_request(words:String,trip:Dictionary,service:Node,id:String)
 		if is_instance_valid(writer) and writer.has_method("write_for"):return true
 	if SPEECH.owns(text,id):return false
 	if kind in ["along","guide","glance","inquiry"]:return true
+	if TRIP._has(text,r"(?:^|[.!?,] )(?:(?:okay|ok|alright|all right|well|hey|so|now|then|and|please)[, ]+)*(?:let's|lets|let us|(?:get|hop|head|run|fly|sit|hurry|climb|leave|lie|step|grab|fetch|open|close|keep|hang|stick|stop|split|up you) (?:\w+ )?(?:up|down|out|in|on|off|over|here|there|back|to|with|away|close|by|me|us|the|a|your|get)\b|over here\b)"):return true
 	if TRIP._has(text,r"\b(?:show me|your turn|take a look|what's (?:here|around)|what (?:is|are) (?:here|around))\b"):return true
 	if REFERENCE.explicit(terms):return true
 	if TRIP._has(text,r"^(?:(?:please|now|just|(?:would|will|can|could) you(?: please)?) )?(?:serve|spin|swap|release|prepare|raise|regroup|hold|land|orbit|return|adjust|offer|mark|stop|rejoin|catch up|head back)\b"):return true
-	if REFERENCE.intersects(["follow","come","lead","investigate","compare","inspect","use","read","approach","watch","wait","go","walk","pick","take","bring","buy","share","make","give","stay","put","drop","move","join","improvise","rehearse","routine","play","visit","check","find","look","show","perform","turn","stand","stop"],terms):return true
+	if REFERENCE.intersects(["follow","come","lead","investigate","compare","inspect","use","read","approach","watch","wait","go","walk","pick","take","bring","buy","share","make","give","stay","put","drop","move","join","improvise","rehearse","routine","play","visit","check","find","look","show","perform","turn","stand","stop","park","plop","split"],terms):return true
 	for group:Array in REFERENCE.TOPICS:
 		if REFERENCE.intersects(group[0],terms):return true
 	for name:String in service.library.skills.entries:
@@ -204,7 +207,7 @@ static func context(service:Node,t:Dictionary,words:String)->Dictionary:
 	var skills:PackedStringArray=service.library.skill_signatures(t.id,terms,menu,"tend_garden" if t.get("booking",{}).get("scope")=="garden" else "return_loan" if t.get("booking",{}).get("scope")=="handoff" else "")
 	if not custom.is_empty():details.append("Personal routines "+", ".join(custom))
 	if not skills.is_empty():details.append("Skills "+", ".join(skills))
-	return {"keys":chosen,"ops":ops,"routines":custom+skills,"facts":details,"advanced":complex_case,"deferred":deferred,"teach":REFERENCE.intersects(["remember","define","block","learn"],terms)}
+	return {"keys":chosen,"ops":ops,"custom":custom,"named_skill":service.library.skills.entries.keys().any(func(k:String)->bool:return service.library.skills.named(k,terms)),"routines":custom+skills,"facts":details,"advanced":complex_case,"deferred":deferred,"teach":REFERENCE.intersects(["remember","define","block","learn"],terms)}
 
 
 static func _signature(spec:Dictionary,form:String,compact_names:bool)->String:
@@ -339,6 +342,11 @@ static func contact(t:Dictionary,config:Dictionary)->String:
 	if config.wire=="tools":config.methods=WIRE.declarations(t.tools,[name] if supported else [],false)
 	var line:="\n"+_wire(form,config.wire,false)+"\n"
 	t.display_reference={"form":form,"signatures":PackedStringArray()}
+	if config.get("flat",false) and form=="python" and config.wire=="object" and supported:
+		var ride:Dictionary=t.passage.args if name=="give_ride" else {}
+		var step:=name+"("+(", ".join(PackedStringArray([ride.to,ride.via])) if not ride.is_empty() else "")+")"
+		t.display_reference.signatures=PackedStringArray([step])
+		return "\nReply with JSON only: {\"speech\":\"what you say\",\"do\":[\""+step+"\"]}. "+(preload("res://world/companions/passenger_request.gd").summary(ride)+" " if not ride.is_empty() else "")+"Put "+step+" there only if you agree now. Otherwise use [].\n"
 	if not supported:return line+t.get("ride_problem","That physical request isn't available here.")+" Speak without a program.\n"
 	if name=="give_ride":
 		var route:Dictionary=t.passage.args
@@ -360,6 +368,7 @@ static func render(service:Node,t:Dictionary,words:String,config:Dictionary,exam
 	var menu:Dictionary=t.tools
 	var ctx:=context(service,t,words)
 	if config.wire=="tools":config.methods={} if t.has("booking") else WIRE.declarations(menu,ctx["keys"],config.get("compact_names",false))
+	if config.get("flat",false) and form=="python" and config.wire=="object" and FLAT.fits(ctx,t):return FLAT.render(service,t,ctx,words)
 	var ops:Dictionary=ctx.ops
 	var signatures:=PackedStringArray()
 	var meaning:=PackedStringArray()

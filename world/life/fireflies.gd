@@ -167,12 +167,27 @@ func _open_ground(at: Vector3) -> Vector3:
 	if not is_finite(y) or y < WorldLayout.sea_level() + 0.5: return Vector3.INF
 	return Vector3(at.x, y, at.z)
 
+func _mesh(count: int) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = _quad
+	mm.instance_count = count
+	return mm
+
+func warm_sample() -> MultiMeshInstance3D:
+	var node := MultiMeshInstance3D.new()
+	node.name = "WarmFireflies"
+	node.multimesh = _mesh(1)
+	node.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
+	node.multimesh.set_instance_custom_data(0, Color(0., 0., 0., 3.))
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return node
+
 func _spawn(ground: Vector3) -> void:
 	var count := _rng.randi_range(14, 36)
 	var radius := _rng.randf_range(3.0, 6.5)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true
-	mm.mesh = _quad; mm.instance_count = count
+	var mm := _mesh(count)
 	for i in count:
 		var dir := Vector3(_rng.randfn(), 0.0, _rng.randfn()).normalized() * sqrt(_rng.randf()) * radius
 		dir.y = _rng.randf_range(0.3, 2.6)

@@ -275,7 +275,7 @@ func _route_mic() -> void:
 	# AudioServer input device selection above is all there is.
 	if mic_source == "" or OS.get_name() != "Linux" or not OS.has_feature("editor"):
 		return
-	var script := ProjectSettings.globalize_path("res://tools/ai/route_mic.sh")
+	var script := ProjectSettings.globalize_path("res://world/ai/route_mic.sh")
 	if script.is_absolute_path() and not script.begins_with("res://") and FileAccess.file_exists(script):
 		OS.create_process("bash", [script, mic_source])
 

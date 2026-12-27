@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, specular_disabled;
 uniform sampler2D artwork : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform mat4 world_to_room;
 uniform int surface_kind = 0;
@@ -24,3 +24,5 @@ void fragment() {
 	ROUGHNESS = 0.94;
 	SPECULAR = 0.18;
 }
+
+#include "res://world/look/show_light.gdshaderinc"

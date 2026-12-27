@@ -21,7 +21,7 @@ static func enter(pony: Node) -> void:
 	pony._clip_probe_logic = 0
 	pony._clip_floor_from_ray = false
 	pony._clip_ahead_certified = false
-	pony._clip_advance_delta = 0.0
+	pony._clip_stride_speed = 0.0
 	pony._clip_pivot_settled = false
 	pony._posture_pivot_settled = false
 	pony._posture_clip_held = false
@@ -40,6 +40,7 @@ static func enter(pony: Node) -> void:
 		pony._clip_gait = pony.travel.gait
 		pony._clip_enter_phase = pony.travel.phase
 		pony.travel.reset()
+	pony._hoof_plants.reset_cursor()
 	# The head keeps its look: the live head layer starts from the secondary's current angles.
 	var secondary: RefCounted = pony.secondary
 	var head := PackedVector3Array([secondary.head_angles, secondary.gaze_angles, secondary._neck_gaze])
@@ -277,6 +278,7 @@ static func bake_handoff(pony: Node) -> void:
 
 ## Back onto the solver: the pose the clip was showing, the clip's phase and speed, collision on.
 static func leave(pony: Node) -> void:
+	pony._hoof_plants.reset_cursor()
 	pony._set_rest_frozen(false)
 	pony._clip_static = false
 	var skeleton: Skeleton3D = pony.skeleton
@@ -322,7 +324,7 @@ static func leave(pony: Node) -> void:
 	if collision != null:
 		collision.disabled = false
 	var actual_speed: float = pony.actual_speed
-	clip_moving = clip_moving and actual_speed > 0.05
+	clip_moving = clip_moving and actual_speed > 0.02
 	# A walking pony keeps the clip root's velocity: from zero, the first step read as a 15 m/s²
 	# start in _update_give and kicked her body (the give) sideways and back.
 	var carried: Vector3 = pony.velocity if clip_moving else Vector3.ZERO
@@ -499,18 +501,15 @@ static func end_overlap(pony: Node) -> void:
 ## Clip gait for a wanted and actual speed, from the current one: the solver's walk/trot and
 ## trot/gallop entry and exit, and the trot split three ways by speed: trot_slow (the solver's slow
 ## trot, short strides) below SLOW_SPLIT, the everyday trot, then trot_fast above the trot travel
-## band's floor. Each split sits where both neighbouring clips stay inside RATE, so no travelling
-## clip plays in slow motion (dev 2026-10-31: slow ponies used "the walk animation but
-## slowmotionified").
+## band's floor. The chosen clip supplies the stride length. Only executed
+## travel advances its clock, including while accelerating through a split.
 ## The baked four-beat walk (Anon 2026-11-30: "the WALK ... needs to be added functionally into the
 ## game for when a pony is walking under a certain speed"): every pony asked for less than
 ## WALK_EXIT walks, and only one asked for more than WALK_ENTRY trots. The choice follows the asked
 ## speed only: a follower's actual speed swings round the line as she catches up, and reading it
-## flicked the gait walk / slow trot every half second (the jitter in company). The walk clip may
-## play up to WALK_RATE_CEIL x its baked 0.3 m/s so the legs keep up with the body.
+## flicked the gait walk / slow trot every half second (the jitter in company).
 const WALK_EXIT := 0.55
 const WALK_ENTRY := 0.65
-const WALK_RATE_CEIL := 2.2
 static func choose_gait(profile: Resource, gait: String, wanted: float, speed: float) -> String:
 	var gallop_ready: bool = wanted >= profile.gallop_entry and speed >= profile.gallop_entry - 0.8
 	var walk_exit: float = WALK_EXIT * profile.body_scale; var walk_entry: float = WALK_ENTRY * profile.body_scale
@@ -528,10 +527,6 @@ static func choose_gait(profile: Resource, gait: String, wanted: float, speed: f
 	return gait
 
 
-## Playback rate of a travelling clip (actual over baked speed). The walk may slow further: it is
-## the gait ponies start and stop in, and the slowest one there is.
-const RATE := Vector2(0.72, 1.35)
-const WALK_RATE_FLOOR := 0.5
 ## trot_slow / trot split in m/s at body scale 1: trot_slow is baked at 0.85 m/s (1.35x = 1.15),
 ## the trot at 1.6 m/s (0.72x = 1.15). The trot / trot_fast split sits 0.1 below the trot travel
 ## band's floor: trot 1.31x, trot_fast (2.8 m/s) 0.75x.
@@ -539,14 +534,6 @@ const SLOW_SPLIT := 1.15
 const SPLIT_MARGIN := 0.05
 const FAST_SPLIT_DROP := 0.1
 const FAST_MARGIN := 0.07
-
-
-static func rate_floor(clip_gait: String) -> float:
-	return WALK_RATE_FLOOR if clip_gait == "walk" else RATE.x
-
-
-static func rate_ceiling(clip_gait: String) -> float:
-	return WALK_RATE_CEIL if clip_gait == "walk" else RATE.y
 
 
 ## Which trot clip for `speed`, keeping the current one (`gait`) inside a small margin either side

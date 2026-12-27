@@ -248,7 +248,9 @@ func interrupted(id: String, pony: Node3D, changing_places:=false, checking_slee
 	if nav==null or not "reserved_by" in nav or str(nav.reserved_by).is_empty(): return false
 	if str(nav.reserved_by)=="vehicle:express" and pony.has_meta("express_passenger") and paired(id):
 		var line: Node = game.get("express")
-		if is_instance_valid(line) and line.party.members.has(id) and line.party.members[id].actor==pony: return false
+		if is_instance_valid(line):
+			var passenger:RefCounted=line.party.members.get(id,line.party.standing.get(id))
+			if passenger!=null and passenger.actor==pony and passenger.managed: return false
 	return true
 
 func awake() -> bool:
@@ -297,6 +299,15 @@ func invalidate(id: String, reason: String, close := false, continuing := "") ->
 			members[id].erase("agreement")
 		else: members[id].grants = [continuing]
 	changed.emit(id,reason)
+
+## She goes home, as asked. Being out together ends with that, the steps she is on do not.
+func part(id: String) -> void:
+	if not members.has(id): return
+	for scope: String in members[id].grants.duplicate():
+		for a: RefCounted in adapters.values(): a.end_activity(id,scope)
+	members.erase(id)
+	changed.emit(id,"withdrawn")
+
 
 func end_scope(id: String, scope: String) -> void:
 	if scope=="loan":leases.erase("loan:"+id)
@@ -676,6 +687,7 @@ func submit(t: Dictionary, data: Variant) -> String:
 			else:trace(id,"follow","supplied_place" if t.has("inherited") else "existing_invitation")
 	# The existing bed partner may agree to leave her place in this
 	# same rest. Carry, sleep, story reservations and other holds win.
+	if passengers.aloft(id,actor(id)):return passengers.on_the_way(self,id,data)
 	if interrupted(id,actor(id),close and CLOSE_REQUEST.changing_places(game,actor(id),t)): return "busy"
 	if t.has("walk_to"):
 		run.walk_to=t.walk_to
@@ -846,7 +858,11 @@ func finished(run: RefCounted, result: String) -> void:
 	trace(run.id,run.goal,outcome)
 	# The retry message says it already, with its own buttons.
 	var told:bool=brain!=null and brain.ended(run.nonce,outcome,run)
-	if not told and (run.directed or not run.order.is_empty()):
+	# An order that failed before anything was paid or handed over is hers to explain, not the game's.
+	var goods:bool=run.order.get("delivered",false) or run.order.has("paid") or run.order.get("collect",false)
+	if not told and not run.directed and not run.order.is_empty() and outcome!="done" and not goods:
+		quietly(run.id,run.goal,str(run.vm.last_reason) if str(run.vm.last_reason) not in ["","ok"] else outcome)
+	elif not told and (run.directed or not run.order.is_empty()):
 		var info := "Finished" if outcome == "done" else outcome.replace("_"," ").capitalize()
 		if run.order.get("delivered",false):info="Delivered" if outcome=="done" else "Delivered · "+info
 		elif run.order.has("paid") or run.order.get("collect",false):info+=" · Paid, held for you"
@@ -868,6 +884,13 @@ func claim(keys: Array, id: String, op: String, seconds: float) -> bool:
 func give_up(op: String) -> void:
 	for key in leases.keys():
 		if leases[key].op == op: leases.erase(key)
+
+## What went wrong with a pony's plan is for the log and the inspector. While the player talks to her it is
+## never put on the screen (Anon, 27 December 2026).
+func quietly(id: String, what: String, reason: String) -> void:
+	print("[hoofscript] %s: %s (%s)" % [id,what,reason])
+	trace(id,what,reason)
+
 
 func trace(id: String, tool: String, reason: String, key := "") -> void:
 	recent.append({"id":id,"at":snappedf(now,.1),"tool":tool,"reason":reason,"op":key})
@@ -917,6 +940,7 @@ func tick(delta: float) -> void:
 		if not fresh(_tickets[id]): _tickets.erase(id)
 	for key in adapters:
 		if allowed(key): adapters[key].tick(now)
+	passengers.tick(self,delta)
 	for id in runs.keys():
 		if runs.has(id): runs[id].advance()
 	if not glances.is_empty():

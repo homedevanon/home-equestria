@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_disabled;
+render_mode depth_prepass_alpha, cull_disabled, diffuse_burley, specular_disabled;
 
 // bake_house_views.gd captures each design around a common centre in
 // house-root space. INSTANCE_CUSTOM.x selects A..H, independent of plot scale.
@@ -62,16 +62,22 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 texel = texture(profiles, vec3(UV, layer));
-	// Preserve small roof lines without a screen-space dither. Each layer
-	// has independent premultiplied sRGB mips, decoded only after filtering.
-	float cutoff = mix(0.43, 0.24, smoothstep(0.04, 0.25, length(fwidth(UV))));
-	if (texel.a < cutoff) { discard; }
+	// Keep fractional roof coverage through the final 1–10 screen pixels.
+	// Decode both premultiplied mip chains with the same footprint before
+	// any fragment leaves the quad. The opaque centre still occludes.
+	vec2 dx = dFdx(UV);
+	vec2 dy = dFdy(UV);
+	float footprint = max(length(dx),length(dy));
+	vec4 texel = textureGrad(profiles, vec3(UV, layer), dx, dy);
+	vec2 encoded = textureGrad(normals, vec3(UV, layer), dx, dy).rg;
+	if (texel.a < 0.005) { discard; }
+	float fade = smoothstep(.05, .35, footprint);
+	ALPHA = smoothstep(.015, mix(.94, .59, fade), texel.a);
 	vec3 paint = min(vec3(1.0), texel.rgb / texel.a);
 	if (has_normals) {
 		// Undo coverage weighting and stereographic projection. Clamping to
 		// the hemisphere handles a partial texel at maximum magnification.
-		vec2 xy = texture(normals, vec3(UV, layer)).rg * (2.0 / texel.a) - 1.0;
+		vec2 xy = encoded * (2.0 / texel.a) - 1.0;
 		float z = max(0.0, 1.0 - dot(xy, xy));
 		NORMAL = normalize(camera_x * (2.0 * xy.x) + camera_y * (2.0 * xy.y) + camera_z * z);
 	}

@@ -15,6 +15,10 @@ const QUEST := preload("res://world/performance/quest_profile.gd")
 const QUEST_ACTIVATE_DISTANCE := 150.0
 const QUEST_RELEASE_DISTANCE := 210.0
 const BACKGROUND_SCRIPT := "res://world/characters/background/background_pony.gd"
+const BAKED_GAITS := preload("res://world/characters/locomotion/baked_gaits.gd")
+# Read hints for the two fitted skeletons first encountered in Canterlot.
+# A replacement body still chooses its clips by its actual bone layout.
+const FITTED_LAYOUTS := {"luna": "191_9e6857f13110", "celeste": "191_c242e6a142e7"}
 ## Spawned first, in this order, before everypony else in range (dev 2026-09-24: Blue Fast
 ## lives in the sky, has no house in town and used to come out last or never).
 const FIRST := ["blue_fast", "purple_smart", "flustershy", "ponka_po", "applesack", "charity"]
@@ -922,12 +926,23 @@ func _look_ahead() -> void:
 		if live.has(id) or visiting.has(id) or _clock < float(retry_at.get(id, 0.0)): continue
 		_ahead[id] = candidate_position(id)
 
+## A long jump can retire an entire town at once. Godot drains all
+## queued frees together after a tick. Continue the visibility and pin
+## checks from scratch next frame: conversation and transport can change.
+const RELEASES_PER_FRAME := 3
+var _retired_on := -1
+var _retired := 0
+
 func reconcile(looked_ahead := false) -> void:
 	var places: Dictionary = _ahead if looked_ahead else {}
 	_ahead = {}; _ahead_ids = []; _ahead_at = 0
 	_keep_choices()
 	if is_instance_valid(overnight_visitors) and overnight_visitors.preparing: return
 	if not _resumes_settled: _settle_resumes()
+	var stream := looked_ahead and not _startup and DisplayServer.get_name() != "headless"
+	if stream and _retired_on != Engine.get_process_frames():
+		_retired_on = Engine.get_process_frames()
+		_retired = 0
 	for id: String in live.keys():
 		var entry: Dictionary = live[id]
 		var actor: Node3D = entry.actor
@@ -939,6 +954,11 @@ func reconcile(looked_ahead := false) -> void:
 			visible=not actor.get_meta("crowd_hidden",false)
 		# Edits wait until she is out of sight, including while held or speaking.
 		if ((distant and not visible) or (changed and not visible and reach(actor.global_position, anchor.global_position) > 30.0)) and not pinned(actor,distant):
+			if stream:
+				if _retired >= RELEASES_PER_FRAME:
+					_timer = 0.0
+					break
+				_retired += 1
 			saved[id] = {"region": entry.region, "position": actor.global_position, "rotation": actor.rotation}
 			host._despawn_resident(id, actor); live.erase(id)
 	if _spawning != "": return
@@ -1064,14 +1084,21 @@ func _spawn(candidate: Dictionary) -> void:
 	# The rig's _ready load()s these on the main thread. Loaded here on worker threads and held
 	# until she is added, they are already in the resource cache when it asks.
 	var held: Array[Resource] = []
-	for dependency in _rig_dependencies(loaded):
+	var inputs := _rig_dependencies(loaded)
+	var gait_key: String = FITTED_LAYOUTS.get(id, "")
+	var gait_path := "" if direct else BAKED_GAITS.warm_path(gait_key)
+	if not gait_path.is_empty(): inputs.append(gait_path)
+	for dependency: String in inputs:
 		if direct:
 			var dependency_resource:=ResourceLoader.load(dependency)
 			if dependency_resource!=null:held.append(dependency_resource)
 			continue
 		# Body, filly variants and hair may share imported sub-resources.
 		# Finish each background load before requesting the next one.
-		if ResourceLoader.load_threaded_request(dependency) != OK: continue
+		# As in baked_gaits.attach(), a fresh world needs its own library.
+		var clips: bool = dependency == gait_path
+		var mode := ResourceLoader.CACHE_MODE_IGNORE_DEEP if clips else ResourceLoader.CACHE_MODE_REUSE
+		if ResourceLoader.load_threaded_request(dependency, "AnimationLibrary" if clips else "", false, mode) != OK: continue
 		_spawn_loading[dependency] = true
 		var wait_until := Time.get_ticks_msec() + 90000
 		while ResourceLoader.load_threaded_get_status(dependency) == ResourceLoader.THREAD_LOAD_IN_PROGRESS and Time.get_ticks_msec() < wait_until:
@@ -1080,7 +1107,8 @@ func _spawn(candidate: Dictionary) -> void:
 		if ResourceLoader.load_threaded_get_status(dependency) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			var resource := ResourceLoader.load_threaded_get(dependency)
 			_spawn_loading.erase(dependency)
-			if resource != null: held.append(resource)
+			if clips: BAKED_GAITS.remember(gait_key, resource as AnimationLibrary)
+			elif resource != null: held.append(resource)
 	var from_save := resuming(id)
 	candidate.position = candidate_position(id)
 	if generation != _generation or reach(candidate.position, anchor.global_position) >= activate_distance(id):

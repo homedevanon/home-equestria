@@ -3,7 +3,7 @@ extends Control
 ## logical page pixels so the same pages stay sharp on the flat screen and in a headset.
 const BODY:=preload("res://world/books/fonts/AtkinsonHyperlegible-Regular.ttf")
 const STRONG:=preload("res://world/books/fonts/AtkinsonHyperlegible-Bold.ttf")
-const HEAD:=preload("res://world/books/fonts/Literata.ttf")
+const HEAD:=preload("res://world/ui/fonts/CelestiaMediumRedux.ttf")
 const ITALIC:=preload("res://world/books/fonts/Literata-Italic.ttf")
 const SCRIPT:=preload("res://world/ui/fonts/CelestiaMediumRedux.ttf")
 const INK:=Color("503947")

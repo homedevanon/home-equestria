@@ -7,7 +7,8 @@ signal navigation_failed(message: String)
 signal rebuild_started
 ## 8 (2026-11-19): town house roofs and attics became navigation ceilings (house_nav_ceiling.gd);
 ## the town's houses are not in a zone's collider hashes, so cached chunks would keep them as floor.
-const CACHE_VERSION := 8
+## 9 (Horseville overhaul compat): columns also carry the overhaul's ground merge (_merge_terrain).
+const CACHE_VERSION := 9
 const WATER_MASK := 1 << 15
 ## Resident chunks, ~250 KB each (arrays + published view): 384 is ~95 MB and holds a
 ## ~300 m town; 128 thrashed Horseville's working set. One route still asks for at most
@@ -24,7 +25,9 @@ const ROUTE_CHUNKS := 128
 ## A failed route also grows its chunk set by expand_step per retry up to route_chunks (was 12 and
 ## ROUTE_CHUNKS), so a way round a river needs fewer searches. A quality tier that lowered the
 ## search limit keeps the corridor. false = routing as before.
-const OPEN_ROUTES := false
+## Horseville overhaul compat: on. The overhaul's town of rivers and bridges needs the detours (its own copy
+## of this route choice was always on).
+const OPEN_ROUTES := true
 const OPEN_ROUTES_DESKTOP := {"corridor_off_m": 200.0, "open_limit": 400000, "expand_step": 32, "route_chunks": ROUTE_CHUNKS * 2}
 const OPEN_ROUTES_QUEST := {"corridor_off_m": 80.0, "open_limit": 150000, "expand_step": 24, "route_chunks": ROUTE_CHUNKS}
 const BUDGET_REASON := "Search budget reached"
@@ -81,6 +84,8 @@ var _column_sampler: RefCounted = ClassDB.instantiate("PonyColumnSampler") if NA
 ## Perf trial grid_parallel (2026-11-24): the sampler on all cores (pony_column_parallel.cpp), --try=grid_parallel.
 const TRY := preload("res://world/perf/try_switch.gd")
 var _volume := PhysicsShapeQueryParameters3D.new()
+## True while the native sampler includes the heightmap ground in the same column pass.
+var _native_merge := false
 var _room_cache := {}
 var _cancelled := {}
 var generation := 0
@@ -136,6 +141,7 @@ const PROTECT_ROUTES := true
 const BAKE := preload("res://world/navigation/walk_grid_bake.gd")
 var _baked: Dictionary = {}
 var _baked_path := ""
+var _room_samples := {}
 ## Counters for the log line ("[walk-grid] <zone> sampling ..." / "quiet ...").
 var _counts := {"sampled": 0, "loaded": 0, "derived_loaded": 0, "baked": 0, "keyed": 0}
 var _was_sampling := false
@@ -195,6 +201,25 @@ func _ready() -> void:
 	shape.radius = WalkGrid.CELL*.72
 	shape.height = .20
 	_volume.shape = shape
+	# On full-resolution land the moving collision window and the headless
+	# height shape triangulate the same soil differently. Use the imported
+	# height field everywhere. Building, tree, stair and water queries remain
+	# physical. This affects navigation probes only, never actors' contacts.
+	_stable_land = zone_id in ["horseville", "cantertown"] and is_instance_valid(WorldTerrain.instance) and not WorldTerrain.instance.half_res
+	_sync_land_probe(true)
+	if _column_sampler != null and _column_sampler.has_method(&"set_merge_terrain") and not TRY.off("grid_parallel"):
+		_column_sampler.set_merge_terrain(true)
+		_native_merge = true
+		# An explicit bake still enables the full pool below. Leave mobile and
+		# small pools on the single-threaded native merge.
+		if not TRY.on("grid_parallel") and not OS.has_feature("mobile") and not OS.has_feature("web"):
+			var workers := int(ProjectSettings.get_setting("threading/worker_pool/max_threads", -1))
+			if workers <= 0: workers = OS.get_processor_count()
+			if workers >= 3 and OS.get_processor_count() >= 4 and _column_sampler.has_method(&"set_parallel_blocks"):
+				_column_sampler.set_parallel_blocks(4)
+				_wide_route_wave = workers >= 8 and OS.get_processor_count() >= 12
+				_column_sampler.set_parallel(true)
+				_bounded_sampling = true
 	if _column_sampler != null and TRY.on("grid_parallel") and _column_sampler.has_method(&"set_parallel"): _column_sampler.set_parallel(true)
 	_setup_geometry()
 	_draw_window_setup()
@@ -271,6 +296,8 @@ func _setup_geometry() -> void:
 	# persisted samples to the terrain import, while leaving collision-only fixtures alone.
 	if is_instance_valid(WorldTerrain.instance) and WorldTerrain.instance.navigation_revision != "":
 		hashes.append(["world_terrain", WorldTerrain.instance.navigation_revision])
+	# Horseville overhaul: columns sampled before the ground merge (_merge_terrain) are measured again
+	hashes.append(["overhaul_ground_merge", 2 if _stable_land else 1])
 	_cache_dir = "user://navigation/walkgrid/%s_%s" % [zone_id,var_to_bytes([CACHE_VERSION,hashes]).hex_encode().sha256_text()]
 	# Per-chunk keys: one folder per zone. The old whole-zone hash folders are no longer written,
 	# so the stale-folder prune below removes them once untouched for STALE_CACHE_DAYS, as it did
@@ -280,6 +307,8 @@ func _setup_geometry() -> void:
 	if chunk_keys and BAKED_GRID and not ("--no-baked-walk-grid" in OS.get_cmdline_user_args()):
 		_baked_path = BAKE.path_for(zone_id, is_instance_valid(WorldTerrain.instance) and WorldTerrain.instance.half_res)
 		_baked = BAKE.read_index(_baked_path, KEYS.KEY_VERSION)
+		if zone_id == "cantertown":
+			_room_samples = BAKE.read_index(BAKE.ROOMS, KEYS.KEY_VERSION, "", _baked)
 	# A town shipped baked stays resident on desktop: the cap covers its whole footprint, so a chunk
 	# loaded once is never evicted and reloaded while routes cross the town (the crowd spot of the
 	# 2026-11-21 whole-game rounds evicted and reloaded about one chunk a step at the 768 cap, and
@@ -307,6 +336,51 @@ const CPU_PROFILE := preload("res://world/performance/cpu_profile.gd")
 ## The Overhaul enables this only for its native surface merge. Offline bakes keep
 ## the original large batches and the serial fallback keeps its per-column deadline.
 var _bounded_sampling := false
+var _wide_route_wave := false
+
+## The terrain collider can be replaced as the streaming window moves.
+var _stable_land := false
+var _land_rid := RID()
+
+## A moving vehicle can cross many tiles between physics frames. Keep its
+## shapes out of persistent queries until the owner marks them parked again.
+func vehicle_parking_changed(frame: PhysicsBody3D, pad: PhysicsBody3D) -> void:
+	if not is_node_ready() or not is_inside_tree(): return
+	if chunk_keys and _keys != null:
+		for body: PhysicsBody3D in [frame, pad]:
+			if _keys.relevant(body): _keys.queue_body(body)
+			else: _keys.remove_body(body)
+	_sync_land_probe(true)
+
+func _sync_land_probe(force := false, leaving: Node = null) -> void:
+	if not _stable_land and not force: return
+	var land: Node = WorldTerrain.instance
+	var fresh := RID()
+	if _stable_land and is_instance_valid(land) and is_instance_valid(land.terrain):
+		var collision: Object = land.terrain.get_collision()
+		if is_instance_valid(collision): fresh = collision.get_rid()
+	if not force and fresh == _land_rid: return
+	var skips: Array[RID] = []
+	if fresh.is_valid(): skips.append(fresh)
+	for body: Node in get_tree().get_nodes_in_group(&"walk_grid_in_motion"):
+		if body != leaving and body is PhysicsBody3D and body.is_inside_tree():
+			skips.append(body.get_rid())
+	_ray.exclude = skips
+	_volume.exclude = skips
+	_land_rid = fresh
+
+func _prepare_columns(_coord: Vector2i) -> bool:
+	_sync_land_probe()
+	return true
+
+## A custom grid may override ensure_near() for its own geometry.
+func _preview_wander_ground() -> bool:
+	return (get_script() as Script).get_base_script() == null
+
+func _column_allowance(requested: bool, boosted: bool) -> int:
+	if boosted or not _bounded_sampling: return 128 * 6
+	return 128 if requested else 64
+
 
 func _physics_process(delta: float) -> void:
 	var profile_start := Time.get_ticks_usec() if CPU_PROFILE.enabled else 0
@@ -333,6 +407,7 @@ func _physics_process(delta: float) -> void:
 		urgent.assign(urgent.filter(func(c): return not grid.chunks.has(c) or grid.chunks[c].state != WalkChunk.State.READY))
 	# Any waiting route or spawn whose own chunks still need sampling or painting this tick.
 	var route_work := false
+	var waiting_for_samples := false
 	if not _jobs.is_empty() or not urgent.is_empty():
 		var wanted: Array[Vector2i] = []
 		var deriving: Array[Vector2i] = []
@@ -351,7 +426,8 @@ func _physics_process(delta: float) -> void:
 		if _paint_queue.is_empty(): deriving.clear()
 		# Player follows/commands/approaches, spawns: request_path queues them first.
 		var urgent_job := _jobs.is_empty() or bool(_jobs[0].get("priority", false))
-		route_work = not wanted.is_empty() or not deriving.is_empty() or not keying.is_empty()
+		waiting_for_samples = not wanted.is_empty()
+		route_work = waiting_for_samples or not deriving.is_empty() or not keying.is_empty()
 		if not keying.is_empty():
 			if urgent_job: budget = base_budget * 6
 			for c in keying: _key_queue.erase(c)
@@ -373,7 +449,9 @@ func _physics_process(delta: float) -> void:
 			# route certification do not: one was always waiting and every tick burnt 6 ms.
 			if urgent_job:
 				budget = base_budget * 6
-			if _queue[0] not in wanted:
+			# A partly sampled head must stay first. When the wanted chunks
+			# already follow it in order, removal and reinsertion do no work.
+			if _queue[0] not in wanted and not (_column > 0 and _queue.size() > wanted.size() and _queue.slice(1, wanted.size()+1) == wanted):
 				var partial: Array[Vector2i] = []
 				if _column > 0: partial.append(_queue[0])
 				for c in wanted: _queue.erase(c)
@@ -441,26 +519,54 @@ func _physics_process(delta: float) -> void:
 	var on_main := not _draw_window_active()
 	# The native pool checks its deadline between waves. Do not start another
 	# 4 x 16 columns for a background job with only a few microseconds left.
-	var column_cap := 128 * 6
-	if _bounded_sampling and budget <= base_budget:
-		column_cap = 128 if route_work else 64
+	# A boost for keying or painting does not entitle unrelated ground to
+	# a full urgent sampling slice. A partial head still finishes promptly.
+	if not waiting_for_samples:
+		budget = mini(budget, int(base_budget * IDLE_BUDGET_SHARE))
+	var column_cap := _column_allowance(waiting_for_samples, budget > base_budget)
+	# A backlog of requested ground can use a second native wave within
+	# the same deadline. Keep previews, the last tiles and small CPUs cheap.
+	var backlog := _wide_route_wave and _bounded_sampling and _queue.size() >= 4 and not _survey_only.has(_queue[0])
+	if backlog: column_cap = maxi(column_cap, 256)
+	if on_main and not _queue.is_empty() and urgent.is_empty() and _survey_only.has(_queue[0]):
+		column_cap = _survey_cap(column_cap, waiting_for_samples)
 	while on_main and not _queue.is_empty() and Time.get_ticks_usec()-start < budget and count < column_cap:
 		var coord := _queue[0]
 		if not grid.chunks.has(coord): _queue.pop_front(); _column = 0; continue
+		# Do not spend the tail of an urgent slice on a preview or on
+		# another trip. A partially sampled head is still completed first.
+		if budget > base_budget and _column == 0:
+			var pinned: Array = urgent if _jobs.is_empty() else _jobs[0].chunks
+			if coord not in pinned: break
+		if not _prepare_columns(coord): break
 		var chunk: WalkChunk = grid.chunks[coord]
 		if coord != door_checked:
 			door_checked = coord
 			if _door_open_over(coord): _door_tainted[coord] = true
+		if chunk.trunk_rows.y > 0 and _column == 0:
+			_column = chunk.trunk_rows.x
 		var sampled := 0
 		if _column_sampler != null:
 			# dev 2026-10-20 multithreading: one native call samples this chunk's columns until the
 			# budget or the per-tick column cap runs out (same rays, parameters and order).
+			# A route slice normally covers two 64-column waves. On large
+			# desktop pools dispatch one 128-column wave instead. Keep the
+			# original four blocks for shorter and speculative batches.
+			if _wide_route_wave and _bounded_sampling:
+				var remaining := mini(WalkGrid.CHUNK_CELLS*WalkGrid.CHUNK_CELLS-_column, column_cap-count)
+				_column_sampler.set_parallel_blocks(8 if remaining >= 128 and (route_work or backlog) else 4)
+			var until := chunk.trunk_rows.y if chunk.trunk_rows.y > 0 else WalkGrid.CHUNK_CELLS*WalkGrid.CHUNK_CELLS
 			sampled = _column_sampler.sample(get_world_3d().direct_space_state, _ray, _volume, chunk, _column,
-				mini(WalkGrid.CHUNK_CELLS*WalkGrid.CHUNK_CELLS-_column, column_cap-count), start+budget, bounds, _blockers.values(),
+				mini(until-_column, column_cap-count), start+budget, bounds, _blockers.values(),
 				WorldTerrain.instance if is_instance_valid(WorldTerrain.instance) else null)
 		if sampled <= 0:
 			_sample_column(chunk,_column)
 			sampled = 1
+		else:
+			# Horseville overhaul: the heightmap's ground joins the natively sampled columns (_merge_terrain);
+			# _sample_column() does it itself.
+			if not _native_merge:
+				for merged in range(_column, _column + sampled): _merge_terrain(chunk, merged)
 		count += sampled
 		_advance_sampling(coord, chunk, sampled, start)
 	baking = not _queue.is_empty() or not _key_queue.is_empty() or not _paint_queue.is_empty() or not _io_queue.is_empty() or _io_worker >= 0
@@ -502,6 +608,17 @@ func _physics_process(delta: float) -> void:
 ## `sampled` more columns of the queue head are done; a finished chunk goes on to painting.
 func _advance_sampling(coord: Vector2i, chunk: WalkChunk, sampled: int, start: int, end_key: Variant = null) -> void:
 	_column += sampled
+	if chunk.trunk_rows.y > 0 and _column >= chunk.trunk_rows.y:
+		# A re-key, door swing or collision edit during the read or the
+		# survey invalidates the clean rows too. Restart the full chunk.
+		var still_same: bool = chunk.trunk_key == _chunk_key(coord) and not _keys.busy() and _blockers.is_empty() and not _door_tainted.has(coord)
+		chunk.trunk_rows = Vector2i.ZERO
+		chunk.trunk_key = ""
+		if not still_same:
+			_column = 0
+			return
+		_counts["trunk_repairs"] = int(_counts.get("trunk_repairs", 0)) + 1
+		_column = WalkGrid.CHUNK_CELLS*WalkGrid.CHUNK_CELLS
 	if _column != WalkGrid.CHUNK_CELLS*WalkGrid.CHUNK_CELLS: return
 	if chunk_keys and not _finish_keyed_sample(coord, chunk, end_key): return
 	chunk.state = WalkChunk.State.DERIVING
@@ -1044,6 +1161,8 @@ func _sample_column(chunk: WalkChunk, column: int) -> void:
 			if box.grow(.18).has_point(hit.position+Vector3.UP*.3): chunk.headroom[slot] = 0.0
 		found += 1
 		if found >= WalkGrid.SPANS: break
+	if found > 0:
+		_merge_terrain(chunk, column, water_y)
 	if found == 0 and is_instance_valid(WorldTerrain.instance):
 		# No physics floor here (unloaded zone, or outside Terrain3D's dynamic collision
 		# radius): the world heightmap is the ground.
@@ -1067,6 +1186,61 @@ func _sample_column(chunk: WalkChunk, column: int) -> void:
 			for box in _blockers.values():
 				if box.grow(.18).has_point(Vector3(x,ground+.3,z)): chunk.headroom[slot] = 0.0
 
+## Horseville overhaul (2026-11-23 play test; from PR #20 "Fix followers getting stuck at house entrances and on buried
+## approach ramps", ponywizard, its merge done after the native sampler too, which this game's library cannot change).
+## Terrain3D only has collision near the player: sampled farther off, a column's rays pass through the ground and
+## land on whatever lies under it, the Carousel Boutique's buried entry ramp (0.55 m under the street, a false drop
+## no pony could step down, cached for good), a lowered building's foundation, the bank under a bridge. Seen from
+## near, the same column has the ground on top. The heightmap's ground joins the column's floors in height order
+## unless a floor already lies on it, so a column reads the same however far the player stood when it was sampled.
+func _merge_terrain(chunk: WalkChunk, column: int, water_y := NAN) -> void:
+	var terrain: Node = WorldTerrain.instance if is_instance_valid(WorldTerrain.instance) else null
+	if terrain == null: return
+	var cell := chunk.coord*WalkGrid.CHUNK_CELLS + Vector2i(column%WalkGrid.CHUNK_CELLS,column/WalkGrid.CHUNK_CELLS)
+	var x := (cell.x+.5)*WalkGrid.CELL
+	var z := (cell.y+.5)*WalkGrid.CELL
+	var first := column*WalkGrid.SPANS
+	var found := 0
+	while found < WalkGrid.SPANS and is_finite(chunk.floor_y[first+found]) and chunk.flags[first+found] & WalkGrid.SOLID: found += 1
+	if found == 0: return                        # (the sampler's own heightmap fallback has it)
+	var ground: float = terrain.height_at(Vector3(x,0,z))
+	if not is_finite(ground): return              # a terrain hole (under a building) or no region
+	var index := 0
+	while index < found and chunk.floor_y[first+index] > ground+.025: index += 1
+	if index == WalkGrid.SPANS: return
+	var slot := first+index
+	if index < found:
+		if chunk.floor_y[slot] >= ground-.025: return     # the ground itself, or a floor on it
+		if index+1 < WalkGrid.SPANS:
+			chunk.floor_y[slot+1] = chunk.floor_y[slot]
+			chunk.slope_deg[slot+1] = chunk.slope_deg[slot]
+			chunk.water_depth[slot+1] = chunk.water_depth[slot]
+			chunk.flags[slot+1] = chunk.flags[slot]
+			chunk.headroom[slot+1] = minf(chunk.headroom[slot], ground-chunk.floor_y[slot])
+	var space := get_world_3d().direct_space_state
+	if is_nan(water_y):
+		_ray.from = Vector3(x,bounds.end.y+5.0,z); _ray.to = Vector3(x,bounds.position.y-5.0,z)
+		_ray.collision_mask = WATER_MASK; _ray.hit_from_inside = false
+		var water := space.intersect_ray(_ray)
+		water_y = water.position.y if not water.is_empty() else -INF
+		_ray.collision_mask = 1
+	var normal: Vector3 = terrain.normal_at(Vector3(x,ground,z))
+	chunk.floor_y[slot] = ground
+	chunk.slope_deg[slot] = ceili(rad_to_deg(acos(clampf(normal.y,-1,1)))-.001)
+	chunk.water_depth[slot] = maxf(0.0,water_y-ground)
+	chunk.flags[slot] = WalkGrid.SOLID | (WalkGrid.WATER if chunk.water_depth[slot] > .001 else 0)
+	# its clearance against the same scenery and blockers as any other floor
+	_ray.from = Vector3(x, ground + .03, z)
+	_ray.to = Vector3(x, maxf(ground + 3.0, bounds.end.y + 5.0), z)
+	_ray.hit_from_inside = true
+	var ceiling := space.intersect_ray(_ray)
+	chunk.headroom[slot] = ceiling.position.y-ground if not ceiling.is_empty() else INF
+	_volume.transform = Transform3D(Basis.IDENTITY, Vector3(x, ground + .237, z))
+	if not space.intersect_shape(_volume, 1).is_empty(): chunk.headroom[slot] = 0.0
+	for box in _blockers.values():
+		if box.grow(.18).has_point(Vector3(x,ground+.3,z)): chunk.headroom[slot] = 0.0
+
+
 ## Trail weights of the chunk being painted (terrain_paths.chunk_weights).
 var _trail_chunk: WalkChunk
 var _trail_weights := PackedFloat64Array()
@@ -1076,6 +1250,12 @@ var _trail_weights := PackedFloat64Array()
 ## write (the property read shares it, the write copies it): two copies per column, 64 MB per chunk.
 ## Same columns, same values, same per-column time check as the old loop. Rollback: PAINT_RUNS = false.
 const PAINT_RUNS := true
+
+## Without the native reader the fallback makes 16,384 terrain calls
+## in one go. Leave those to the deadline-aware per-column path instead.
+func _paint_weights(coord: Vector2i) -> PackedFloat64Array:
+	if not ClassDB.class_exists(&"PonyTrailWeights"): return PackedFloat64Array()
+	return _terrain_paths.chunk_weights(coord, WalkGrid.CELL, WalkGrid.CHUNK_CELLS)
 
 ## Columns from `first` until the chunk ends, its quick finish (nothing to paint) or `deadline`
 ## (usec); at least one. Returns how many it painted.
@@ -1087,13 +1267,19 @@ func _apply_paint_run(chunk: WalkChunk, first: int, deadline: int) -> int:
 		if chunk.trail_weight.size() != chunk.flags.size(): chunk.trail_weight.resize(chunk.flags.size())
 	if first == 0 or _trail_chunk != chunk:
 		_trail_chunk = chunk
-		_trail_weights = _terrain_paths.chunk_weights(chunk.coord, WalkGrid.CELL, WalkGrid.CHUNK_CELLS)
+		_trail_weights = _paint_weights(chunk.coord)
 	var weights := _trail_weights
 	var trail := chunk.trail_weight
 	var floor_y := chunk.floor_y
 	var flags := chunk.flags
 	var paint_cost := chunk.paint_cost
 	var painting := not (layers.rasters.is_empty() and not chunk.painted)
+	# Most rural tiles have no road. All slots then receive zero regardless
+	# of height. Fill the packed array once, including any old trail marks.
+	if first == 0 and not painting and weights.size() == total and weights.count(0.0) == total:
+		trail.fill(0)
+		chunk.trail_weight = trail
+		return total
 	var terrain: Node = WorldTerrain.instance if is_instance_valid(WorldTerrain.instance) else null
 	var base := chunk.coord*WalkGrid.CHUNK_CELLS
 	var column := first
@@ -1135,7 +1321,7 @@ func _apply_paint(chunk: WalkChunk, column: int) -> void:
 	# The whole chunk's trail weights at its first column (or when another chunk interleaves).
 	if column == 0 or _trail_chunk != chunk:
 		_trail_chunk = chunk
-		_trail_weights = _terrain_paths.chunk_weights(chunk.coord, WalkGrid.CELL, WalkGrid.CHUNK_CELLS)
+		_trail_weights = _paint_weights(chunk.coord)
 	var surface_weight: float = _trail_weights[column] if column < _trail_weights.size() else _terrain_paths.weight_at(terrain_point)
 	var ground := WorldTerrain.instance.height_at(terrain_point) if is_instance_valid(WorldTerrain.instance) and surface_weight > 0.0 else NAN
 	for span in WalkGrid.SPANS:
@@ -1160,6 +1346,9 @@ func _apply_paint(chunk: WalkChunk, column: int) -> void:
 			if paint.lake and not paint.ford and not (paint.bridge and span == 0 and chunk.water_depth[slot] <= .001): chunk.flags[slot] |= WalkGrid.PAINT_BLOCK
 
 func ensure_chunk(c: Vector2i) -> void:
+	# An explicit owner has asked for this ground, including placement and
+	# command_support calls that do not create a path request.
+	_survey_only.erase(c)
 	if grid.chunks.has(c): grid.chunks[c].last_used_frame = Engine.get_physics_frames(); return
 	if grid.chunks.size() >= max_chunks and not _evict(): return
 	var chunk := WalkChunk.new(); chunk.coord = c
@@ -1173,6 +1362,12 @@ func ensure_chunk(c: Vector2i) -> void:
 ## Admit the oldest route before processing terrain queues. Later routes can still start if their
 ## chunks are already ready. Make one attempt even if the admission slice is already spent.
 func _admit_waiting_route(deadline: int) -> void:
+	# The player may have left after a background pair request was queued.
+	# Preserve any ready search; release its waiter only if it still needs ground.
+	if not _jobs.is_empty() and _jobs[0].kind == "path" and _jobs[0].get("relaxed",false) and _remote_pair(_jobs[0].callback) and not _route_chunks_ready(_jobs[0]):
+		var survey := _jobs[0]
+		_take_waiting_job(0)
+		survey.callback.call_deferred({"stale":true,"path":PackedVector3Array()}, survey.id, revision)
 	if _jobs.is_empty(): return
 	var admitted := 0
 	for c: Vector2i in _jobs[0].chunks:
@@ -1181,6 +1376,9 @@ func _admit_waiting_route(deadline: int) -> void:
 		ensure_chunk(c)
 		# A full cache of protected chunks cannot admit any other coordinate either.
 		if not grid.chunks.has(c): break
+		if _jobs.size() == 1 and _jobs[0].kind == "path" and _jobs[0].get("relaxed", false) and not _jobs[0].get("priority", false):
+			if _pair_owner(_jobs[0].callback) != null:
+				_survey_only[c] = grid.chunks[c].get_instance_id()
 		admitted += 1
 	if admitted > 0:
 		_counts["route_admitted"] = int(_counts.get("route_admitted", 0)) + admitted
@@ -1229,11 +1427,16 @@ func _admit_keyed(c: Vector2i, chunk: WalkChunk, stage: int) -> void:
 	var key := str(_chunk_keys.get(c, ""))
 	if key != "" and _blockers.is_empty() and not _dynamic_blocks(c):
 		var baked: Array = _baked.get(c, [])
-		var baked_match := not baked.is_empty() and str(baked[0]) == _shipped_key(key)
-		if stage <= STAGE_DERIVED and _derive_cache and baked_match and str(baked[3]) != "" and str(baked[3]) == _derive_key(c, _shipped_key(key)):
+		var baked_path := _baked_path
+		var baked_match := not baked.is_empty() and str(baked[0]) == key
+		if not baked_match and _room_samples.has(c) and _room_samples[c].has(key):
+			baked = _room_samples[c][key]
+			baked_path = BAKE.ROOMS
+			baked_match = true
+		if stage <= STAGE_DERIVED and _derive_cache and baked_match and str(baked[3]) != "" and str(baked[3]) == _derive_key(c, key):
 			# The baked chunk painted exactly as this world would paint it: ready without painting.
 			chunk.state = WalkChunk.State.QUEUED
-			_io_queue.append({"kind":"load","coord":c,"revision":revision,"derived":true,"path":_baked_path,"key":_derive_key(c, key),"baked":baked})
+			_io_queue.append({"kind":"load","coord":c,"revision":revision,"derived":true,"path":baked_path,"key":str(baked[3]),"baked":baked})
 			return
 		var derive_key := _derive_key(c, key) if stage <= STAGE_DERIVED and _derive_cache else ""
 		if derive_key != "" and FileAccess.file_exists(_keyed_path(c, true, derive_key)):
@@ -1243,24 +1446,42 @@ func _admit_keyed(c: Vector2i, chunk: WalkChunk, stage: int) -> void:
 		if stage <= STAGE_SAMPLED:
 			if baked_match:
 				chunk.state = WalkChunk.State.QUEUED
-				_io_queue.append({"kind":"load","coord":c,"revision":revision,"derived":false,"path":_baked_path,"key":key,"baked":baked})
+				_io_queue.append({"kind":"load","coord":c,"revision":revision,"derived":false,"path":baked_path,"key":key,"baked":baked})
 				return
 			if FileAccess.file_exists(_keyed_path(c, false, key)):
 				chunk.state = WalkChunk.State.QUEUED
 				_io_queue.append({"kind":"load","coord":c,"revision":revision,"derived":false,"path":_keyed_path(c, false, key),"key":key})
 				return
+			# Only after a miss on both local caches. A changed building,
+			# terrain tile or mod still requires the ordinary full survey.
+			var rows := _repair_rows(c, baked)
+			if rows.y > 0:
+				chunk.state = WalkChunk.State.QUEUED
+				_io_queue.append({"kind":"load","coord":c,"revision":revision,"derived":false,
+					"path":_baked_path,"key":str(baked[0]),"baked":baked,"trunk_rows":rows,"trunk_key":key})
+				return
 	chunk.allocate()
 	chunk.state = WalkChunk.State.SAMPLING
 	_queue.append(c)
 
-## The capital is the same town with and without the Ponyville overhaul, so one survey serves
-## both. The overhaul's sampler made it and signs its chunks with its own mark (_chunk_key there).
-func _shipped_key(key: String) -> String:
-	return ("overhaul_ground_merge_1|" + key).sha256_text() if zone_id == "cantertown" else key
+## Only a difference confined to a known trunk interval can reuse part of a bake.
+func _repair_rows(c: Vector2i, baked: Array) -> Vector2i:
+	if baked.is_empty() or zone_id != "horseville" or not _bounded_sampling or _draw_usable or _door_tainted.has(c):
+		return Vector2i.ZERO
+	var terrain := WorldTerrain.instance if is_instance_valid(WorldTerrain.instance) else null
+	var repair: Array = _keys.trunk_rows(c, bounds, terrain)
+	if repair.is_empty() or _merged_key(repair[0]) != str(baked[0]): return Vector2i.ZERO
+	return repair[1]
 
-## Key of chunk `c`, "" while the registry still has bodies to read.
+## Key of chunk c, empty while the registry still has bodies to read.
 func _chunk_key(c: Vector2i) -> String:
-	return _keys.chunk_key(c, bounds, WorldTerrain.instance if is_instance_valid(WorldTerrain.instance) else null)
+	var key: String = _keys.chunk_key(c, bounds, WorldTerrain.instance if is_instance_valid(WorldTerrain.instance) else null)
+	return _merged_key(key)
+
+func _merged_key(key: String) -> String:
+	if key.is_empty(): return ""
+	var version := "overhaul_ground_merge_2|" if _stable_land else "overhaul_ground_merge_1|"
+	return (version + key).sha256_text()
 
 ## Sampling of `coord` just finished. Takes its key again: unchanged (or never taken) -> saved
 ## under it; changed while sampling -> sampled once more from the first column (false).
@@ -1298,7 +1519,13 @@ func _check_key(coord: Vector2i) -> void:
 		WalkChunk.State.QUEUED:
 			_chunk_keys[coord] = fresh
 		WalkChunk.State.SAMPLING:
-			_reload_for_key(coord, fresh)
+			# Only the first queue entry can have sampled columns. If no
+			# columns exist for this chunk yet, start with this new key.
+			# Otherwise the normal end check would discard a full clean pass.
+			# Preserve the check for partial, in-flight and retried samples.
+			if not _reload_for_key(coord, fresh) and not _draw_usable and _draw_task < 0 and not _key_retried.has(coord):
+				if not _queue.is_empty() and (_queue[0] != coord or _column == 0):
+					_chunk_keys[coord] = fresh
 		WalkChunk.State.READY, WalkChunk.State.DERIVING:
 			var published := chunk.state == WalkChunk.State.READY
 			if not _reload_for_key(coord, fresh):
@@ -1316,10 +1543,14 @@ func _check_key(coord: Vector2i) -> void:
 ## chunks around the player are keyed (652 furniture bodies after the first key, 22 chunks), so every
 ## launch sampled those chunks twice although the file of their final key was already on disk.
 func _reload_for_key(coord: Vector2i, fresh: String) -> bool:
+	_survey_only.erase(coord)
 	if fresh == "" or not _blockers.is_empty() or _dynamic_blocks(coord): return false
 	var baked: Array = _baked.get(coord, [])
-	if not (baked.size() > 0 and str(baked[0]) == _shipped_key(fresh)) and not FileAccess.file_exists(_keyed_path(coord, false, fresh)) \
-			and not (_derive_cache and FileAccess.file_exists(_keyed_path(coord, true, _derive_key(coord, fresh)))):
+	var matches := not baked.is_empty() and str(baked[0]) == fresh
+	if not matches and _room_samples.has(coord): matches = _room_samples[coord].has(fresh)
+	if not matches and not FileAccess.file_exists(_keyed_path(coord, false, fresh)) \
+			and not (_derive_cache and FileAccess.file_exists(_keyed_path(coord, true, _derive_key(coord, fresh)))) \
+			and _repair_rows(coord, baked).y == 0:
 		return false
 	_door_tainted.erase(coord)
 	if not _queue.is_empty() and _queue[0] == coord: _column = 0
@@ -1336,6 +1567,13 @@ func _reload_for_key(coord: Vector2i, fresh: String) -> bool:
 	_admit_keyed(coord, chunk, STAGE_DERIVED)
 	return true
 
+## Opening a Canterlot room replaces an existing guard shape. Index it
+## with the same deadlines and stale-result checks as an added collider.
+func street_shell_changed(body: StaticBody3D) -> void:
+	if zone_id == "cantertown" and chunk_keys and ready_for_paths:
+		_keys.touch_body(body)
+
+
 ## SceneTree node_added: a static body, or a shape added under one, is (re)registered with the
 ## key registry. Every other node costs two type checks.
 func _collider_added(node: Node) -> void:
@@ -1349,6 +1587,7 @@ func _collider_added(node: Node) -> void:
 func _collider_removed(node: Node) -> void:
 	if node is CollisionObject3D:
 		_keys.remove_body(node)
+		if node.has_meta(&"walk_grid_parked") and is_inside_tree(): _sync_land_probe(true, node)
 	elif node is CollisionShape3D or node is CollisionPolygon3D:
 		var body := node.get_parent() as CollisionObject3D
 		if body != null: _keys.touch_body(body)
@@ -1362,6 +1601,7 @@ func _dynamic_blocks(c: Vector2i) -> bool:
 	return _dynamic_chunks.has(c) and not (chunk_keys and KEYED_DYNAMIC)
 
 func _note_ready(c: Vector2i, source: String) -> void:
+	_survey_only.erase(c)
 	var at: Variant = _admitted_at.get(c)
 	if at == null: return
 	_admitted_at.erase(c)
@@ -1407,12 +1647,26 @@ func _report_sampling() -> void:
 			int(_counts.get("evicted", 0)), int(_counts.get("key_reloaded", 0)), max_chunks])
 
 func ensure_near(pos: Vector3, radius := 18.0) -> Array[Vector2i]:
+	return _near_chunks(pos, radius, false)
+
+func _near_chunks(pos: Vector3, radius: float, preview: bool) -> Array[Vector2i]:
 	var a := WalkGrid.chunk_of(WalkGrid.column(pos-Vector3(radius,0,radius)))
 	var b := WalkGrid.chunk_of(WalkGrid.column(pos+Vector3(radius,0,radius)))
 	var result: Array[Vector2i] = []
+	var center := Vector2(pos.x, pos.z)
 	for z in range(a.y,b.y+1):
 		for x in range(a.x,b.x+1):
-			var c := Vector2i(x,z); ensure_chunk(c); result.append(c)
+			var c := Vector2i(x,z)
+			var spare := preview and not _waiting_chunks.has(c) and (not grid.chunks.has(c) or _survey_only.has(c))
+			if spare:
+				# Do not open the diagonal corners of a square when even the
+				# nearest point is outside the optional wander radius. Never
+				# trim placement calls, start tiles, pins or the search area.
+				var rect := _chunk_rect(c)
+				if center.distance_squared_to(center.clamp(rect.position, rect.end)) > radius * radius: continue
+			ensure_chunk(c)
+			if spare and grid.chunks.has(c): _survey_only[c] = grid.chunks[c].get_instance_id()
+			result.append(c)
 	return result
 
 func request_path(from: Vector3, to: Vector3, profile: Resource, callback: Callable, any_floor := false, relaxed := false, extra: Dictionary = {}) -> int:
@@ -1438,6 +1692,10 @@ func request_path(from: Vector3, to: Vector3, profile: Resource, callback: Calla
 				if coords.size() > ROUTE_CHUNKS:
 					callback.call_deferred({"path":PackedVector3Array(),"reason":"Route exceeds resident chunk budget"},_next_request,revision)
 					return _next_request
+	if relaxed and _remote_pair(callback) and not _all_resident(coords):
+		# A stale answer clears only the current probe. No failed route is stored.
+		callback.call_deferred({"stale":true,"path":PackedVector3Array()}, _next_request, revision)
+		return _next_request
 	# Sim core: the oldest waiting route admits its chunks in budgeted slices (_admit_waiting_route);
 	# admitting a whole route here was one main-thread burst per request. Off: as before.
 	if not SIM_CORE.enabled:
@@ -1493,7 +1751,12 @@ func request_wander(from: Vector3, radius: float, profile: Resource, callback: C
 	# for 64 complete chunks before taking a single step, repeatedly timing out in
 	# town. Only require the local neighbourhood; the worker may use farther cells
 	# already resident, and later outings extend the journey as she moves.
-	ensure_near(from, minf(radius, 8.0) + profile.radius)
+	# Only the newly requested neighbours are previews. The walker's
+	# own start chunk is pinned below and always gets its ordinary budget.
+	if _preview_wander_ground():
+		_near_chunks(from, minf(radius, 8.0) + profile.radius, true)
+	else:
+		ensure_near(from, minf(radius, 8.0) + profile.radius)
 	# A stroll needs some reachable ground, not every surrounding tile. Requiring
 	# all four/nine tiles parked newly loaded residents behind cold sampling even
 	# with a clear local route. The worker only traverses published safe cells;
@@ -1937,6 +2200,7 @@ func _invalidate(box: AABB) -> void:
 			if grid.chunks.has(c): _reset_chunk(c)
 
 func _reset_chunk(c: Vector2i) -> void:
+	_survey_only.erase(c)
 	_door_tainted.erase(c)
 	if not _queue.is_empty() and _queue[0] == c: _column = 0
 	_queue.erase(c)
@@ -1995,6 +2259,7 @@ func _evict() -> bool:
 	_admitted_at.erase(oldest)
 	_key_queue.erase(oldest); _chunk_keys.erase(oldest); _key_retried.erase(oldest)
 	grid.chunks.erase(oldest)
+	_survey_only.erase(oldest)
 	if was_ready: grid.touch(oldest)
 	_counts["evicted"] = int(_counts.get("evicted", 0)) + 1
 	return true
@@ -2072,6 +2337,7 @@ func debug_mesh(center: Vector3, radius := 12.0, water := false) -> ImmediateMes
 ## Zone unload: stop taking work and report when the workers are done, so ZoneManager can
 ## free the zone without _exit_tree blocking the main thread on a route search or cache IO.
 func release() -> bool:
+	_survey_only.clear()
 	ready_for_paths = false
 	_join_draw_task()
 	_release_native()
@@ -2160,9 +2426,11 @@ func _poll_io() -> void:
 	if _io_worker < 0 and not _io_queue.is_empty():
 		if chunk_keys and IO_BATCH > 1:
 			for job: Dictionary in _io_queue:
-				if job.kind == "load" and _io_batch.size() < IO_BATCH: _io_batch.append(job)
+				if _io_batch.size() >= IO_BATCH: break
+				if job.kind == "load": _io_batch.append(job)
 			for job: Dictionary in _io_queue:
-				if job.kind != "load" and _io_batch.size() < IO_BATCH: _io_batch.append(job)
+				if _io_batch.size() >= IO_BATCH: break
+				if job.kind != "load": _io_batch.append(job)
 			for job: Dictionary in _io_batch: _io_queue.erase(job)
 		else:
 			_io_batch.append(_io_queue.pop_front())
@@ -2183,6 +2451,20 @@ func _finish_keyed_load(c: Vector2i) -> void:
 	var wanted := str(_chunk_keys.get(c, ""))
 	var usable := _io_loaded != null and _io_loaded.is_allocated() and wanted != "" and _blockers.is_empty() \
 		and not _dynamic_blocks(c)
+	if _io_job.has("trunk_rows"):
+		if not usable or wanted != _io_job.trunk_key or str(_io_loaded.get_meta("cache_key", "")) != _io_job.key:
+			_admit_keyed(c, grid.chunks[c], STAGE_SAMPLE)
+			return
+		# The worker stripped all baked paint. Do not expose these floors
+		# to either pathfinder before resampling and normal derivation.
+		_io_loaded.remove_meta("cache_key")
+		_io_loaded.trunk_rows = _io_job.trunk_rows
+		_io_loaded.trunk_key = wanted
+		_io_loaded.state = WalkChunk.State.SAMPLING
+		_io_loaded.last_used_frame = Engine.get_physics_frames()
+		grid.chunks[c] = _io_loaded
+		_queue.append(c)
+		return
 	if _io_job.derived:
 		if usable and _derive_cache and _io_loaded.trail_weight.size() == _io_loaded.flags.size() \
 				and str(_io_loaded.get_meta("cache_key", "")) == _derive_key(c, wanted):
@@ -2256,6 +2538,7 @@ func _enqueue_path(job: Dictionary) -> void:
 
 func _pin_waiting_chunks(job: Dictionary) -> void:
 	for c: Vector2i in job.chunks:
+		_survey_only.erase(c)
 		_waiting_chunks[c] = int(_waiting_chunks.get(c, 0)) + 1
 
 func _take_waiting_job(index: int) -> void:
@@ -2286,6 +2569,10 @@ func _expand_route(job: Dictionary, result: Dictionary) -> bool:
 		job.chunks.append(c); added += 1
 		if added >= (int(_open_rules().expand_step) if OPEN_ROUTES else 12): break
 	if added == 0: return false
+	if job.get("relaxed",false) and _remote_pair(job.callback) and not _all_resident(job.chunks):
+		# All original candidates must be present to run this exact expansion.
+		# No unmeasured ground can certify a journey.
+		return false
 	search_counts.grown_chunks += added
 	_enqueue_path(job)
 	return true
@@ -2337,3 +2624,70 @@ func _derive_stamp(c: Vector2i) -> String:
 				_derive_regions[loc] = "-" if region == null else "%d.%d" % [hash(region.get_control_map().get_data()), hash(region.get_height_map().get_data())]
 			stamp += ":" + _derive_regions[loc]
 	return stamp
+
+## Pair certification looks between two places for a possible future
+## offscreen trip. It has no assigned traveller. Preserve all resident
+## lookups but do not open new Horseville ground on its behalf while
+## the player is in the capital or the sky city.
+func _remote_pair(callback: Callable) -> bool:
+	var life := _pair_owner(callback)
+	if life == null: return false
+	var game := life.get_parent()
+	var player := game.get("player") as Node3D
+	if not is_instance_valid(player) or not player.is_inside_tree(): return false
+	var pos := player.global_position
+	if not pos.is_finite(): return false
+	var here := Vector2(pos.x, pos.z)
+	for region: String in ["cantertown", "cloudsdale"]:
+		var place := WorldLayout.region(region)
+		if not place.is_empty() and WorldLayout.footprint(place).has_point(here): return true
+	return false
+
+func _all_resident(coords: Array[Vector2i]) -> bool:
+	for c in coords:
+		var chunk: WalkChunk = grid.chunks.get(c)
+		if chunk == null or chunk.state != WalkChunk.State.READY: return false
+	return true
+
+## Only chunks first admitted for a prospective trip or a wander halo.
+## A caller claiming the chunk removes it, as do replacement and publication.
+var _survey_only := {}
+var _preview_turn := false
+
+func _pair_owner(callback: Callable) -> Node:
+	if zone_id != "horseville" or not callback.is_valid() or callback.get_method() != &"_route_ready": return null
+	var life := callback.get_object() as Node
+	if not is_instance_valid(life) or not life.is_inside_tree(): return null
+	var script := life.get_script() as Script
+	if script == null or script.resource_path != "res://world/life/living_world_runtime.gd": return null
+	var game := life.get_parent()
+	return life if is_instance_valid(game) and game.get("life") == life else null
+
+func _survey_cap(normal: int, requested: bool) -> int:
+	# Do not carry a shortened cap across a chunk boundary.
+	if WalkGrid.CHUNK_CELLS * WalkGrid.CHUNK_CELLS - _column <= normal: return normal
+	var c := _queue[0]
+	var chunk: WalkChunk = grid.chunks.get(c)
+	if chunk == null or _survey_only[c] != chunk.get_instance_id(): return normal
+	if not _waiting_chunks.has(c):
+		# Leave a partially sampled preview at full speed when a route needs
+		# the head to clear. Otherwise use alternating idle opportunities.
+		# Count opportunities locally so a second grid or an uneven frame
+		# cadence cannot take every turn.
+		if requested or not _active.is_empty() or not _running.is_empty(): return normal
+		# A placement without a route may be behind several previews.
+		if _queue.size() > _survey_only.size(): return normal
+		for queued in _queue:
+			if not _survey_only.has(queued): return normal
+		_preview_turn = not _preview_turn
+		return mini(normal, 32) if _preview_turn else 0
+	if _jobs.size() != 1 or not requested or _waiting_chunks.get(c, 0) != 1: return normal
+	var job := _jobs[0]
+	if job.kind != "path" or job.get("priority", false) or not job.get("relaxed", false): return normal
+	var life := _pair_owner(job.callback)
+	if life == null or life._route_job.get("request", -1) != job.id or life._route_job.get("service") != self: return normal
+	# Reserve the normal throughput for the entire route plus room for
+	# painting, dispatch and the next retry before the 30 s lease expires.
+	var left := float(life._route_job.until) - float(life.core.state.elapsed)
+	var reserve := 3.0 + float(job.chunks.size() * 32) * Engine.time_scale / Engine.physics_ticks_per_second
+	return mini(normal, 64) if left > reserve else normal

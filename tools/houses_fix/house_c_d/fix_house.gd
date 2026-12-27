@@ -698,7 +698,7 @@ func restore_plinth(id: String, house: Node3D, exterior: MeshInstance3D) -> int:
 	var bottom := (house.get_node("FrontDoor") as Node3D).position.y   # opening.bottom (before the leaf is raised)
 	var trim := [[Vector3.RIGHT, cx - width], [Vector3.LEFT, -cx - width], [Vector3.DOWN, -bottom - .008], [Vector3.BACK, landing_z]]
 	var lo_x := cx - width * .5; var hi_x := cx + width * .5
-	var specs: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tools/buildings/browser_houses.json"))
+	var specs: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/buildings/browser_houses.json"))
 	var import_scale := float((specs[id] as Dictionary).get("import_scale", 1.0))
 	var doc := GLTFDocument.new(); var state := GLTFState.new()
 	check(doc.append_from_file(str(house.get_meta("browser_source")), state) == OK, "source model loads")

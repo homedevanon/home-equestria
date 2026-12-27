@@ -51,7 +51,7 @@ func _build() -> void:
 	var layout: Variant = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
 	if not (layout is Dictionary): push_warning("[farm] bad " + LAYOUT); return
 	# Wait until the ground under the farm has collision (streamed terrain, staged bodies).
-	var probe: Vector3 = _ground(Vector3(60, 0, -430))
+	var probe: Vector3 = _ground(Vector3(-27, 0, 52))
 	if not probe.is_finite() and _tries < 20:
 		_tries += 1; get_tree().create_timer(2.0).timeout.connect(_build); return
 	_built = true
@@ -210,13 +210,17 @@ func _orchard(layout: Dictionary) -> void:
 	var planted := {}   # "<entry id>_<chunk x>_<chunk z>" -> [entry, [Transform3D]]
 	var trunks := StaticBody3D.new(); trunks.name = "FarmOrchardTrunks"; trunks.collision_mask = 0; add_child(trunks)
 	var xr: Array = spec.x; var zr: Array = spec.z; var step: Array = spec.spacing
+	var inside := PackedVector2Array()
+	for p: Array in spec.get("inside", []): inside.append(Vector2(float(p[0]), float(p[1])))
 	var z := float(zr[0]); var row := 0
 	while z <= float(zr[1]):
 		var x := float(xr[0]) + (float(step[0]) * 0.5 if row % 2 == 1 else 0.0)
 		var column: int = 0
 		while x <= float(xr[1]):
 			var at := Vector3(x + rng.randf_range(-1, 1) * float(spec.jitter), 0, z + rng.randf_range(-1, 1) * float(spec.jitter))
-			var g := _ground(at)
+			# Optional outline (Horseville overhaul, tools/town_planner): trees only inside it.
+			var in_outline := inside.is_empty() or Geometry2D.is_point_in_polygon(Vector2(at.x, at.z), inside)
+			var g := _ground(at) if in_outline else Vector3.INF
 			if g.is_finite() and not _blocked(g, Vector3(1.6, 1.4, 1.6), 0.0):
 				var entry: Dictionary = trees[rng.randi() % trees.size()]
 				if _species(entry).has("mesh"):
@@ -465,60 +469,13 @@ func tree_from_hit(hit: Dictionary) -> String:
 	var owner: Object = body.shape_owner_get_owner(body.shape_find_owner(int(hit.shape)))
 	return str(owner.get_meta("apple_tree_id", "")) if is_instance_valid(owner) else ""
 
-## One kind of orchard tree: its full-detail mesh with continuous LODs, the mesh's transform in
-## the tree scene, and the tree's bounds (for hanging apples).
-static var _kinds := {}
+## Keep the farm's cache handle for teardown and orchard tools.
+const ORCHARD_MESH := preload("res://world/foliage/orchard_mesh.gd")
+static var _kinds: Dictionary:
+	get: return ORCHARD_MESH.kinds
+
 static func _species(entry: Dictionary) -> Dictionary:
-	var id := str(entry.id)
-	if _kinds.has(id): return _kinds[id]
-	var result := {}
-	var packed: PackedScene = CATALOGUE.scene(entry)
-	if packed != null:
-		var tree: Node3D = packed.instantiate()
-		var level: Node = tree.get_node_or_null("LOD0")
-		if level == null:
-			for child in tree.get_children():
-				if str(child.name).begins_with("LOD0"): level = child; break
-		if level == null: level = tree
-		var source: MeshInstance3D = level if level is MeshInstance3D else null
-		if source == null:
-			for mi: MeshInstance3D in level.find_children("*", "MeshInstance3D", true, false): source = mi; break
-		var box := AABB(); var first := true
-		for mi: MeshInstance3D in tree.find_children("*", "MeshInstance3D", true, false):
-			if mi.mesh == null: continue
-			var b := _relative(tree, mi) * mi.get_aabb()
-			box = b if first else box.merge(b); first = false
-		if source != null:
-			result = {"mesh": _with_lods(source.mesh, source), "local": _relative(tree, source), "box": box}
-		tree.free()
-	_kinds[id] = result
-	return result
-
-static func _relative(root: Node, node: Node) -> Transform3D:
-	var t := Transform3D.IDENTITY
-	var at := node
-	while at != null and at != root:
-		if at is Node3D: t = (at as Node3D).transform * t
-		at = at.get_parent()
-	return t
-
-## The mesh with its materials baked in and continuous index LODs generated.
-static func _with_lods(mesh: Mesh, node: MeshInstance3D) -> Mesh:
-	var importer := ImporterMesh.new()
-	for s in mesh.get_surface_count():
-		importer.add_surface(mesh.surface_get_primitive_type(s), mesh.surface_get_arrays(s), [], {}, node.get_active_material(s),
-			"", _keep_flags(mesh, s))
-	importer.generate_lods(60.0, 25.0, [])
-	return importer.get_mesh()
-
-## The custom-channel formats and 8-weight flag of a surface: the Grassy Fields trees carry wind
-## data in CUSTOM0, whose arrays are rejected unless the format says what they hold.
-static func _keep_flags(mesh: Mesh, surface: int) -> int:
-	var custom := 0
-	for shift in [Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT, Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT, Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT, Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT]:
-		custom |= Mesh.ARRAY_FORMAT_CUSTOM_MASK << shift
-	var format := (mesh as ArrayMesh).surface_get_format(surface) if mesh is ArrayMesh else 0
-	return format & (custom | Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+	return ORCHARD_MESH.species(entry)
 
 ## The hand-held apple is 2,520 triangles; hanging in a crown, 1,728 of them were 4.35 M
 ## triangles in one view (dev's snapshot 2026-09-25). The orchard uses a simplified copy

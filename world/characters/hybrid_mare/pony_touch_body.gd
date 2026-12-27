@@ -28,6 +28,7 @@ extends Node3D
 
 const CROWD_PROFILE := preload("res://world/performance/cpu_profile.gd")
 const GESTURE := preload("res://world/characters/hybrid_mare/pet_stroke_gesture.gd")
+const SOURCES := preload("res://world/characters/crowd/mesh_source_cache.gd")
 const LAYER := 4          # hybrid_boop.FACE_LAYER: the physics hands' contact layer
 const PONY_LAYER := 2     # her capsule; the hands no longer scan it
 ## Soft parts (dev 2026-09-28: hitboxes to the skin, like real life). Mane, tail and ear hulls
@@ -64,10 +65,29 @@ const NOT_TOUCHING := {}   # read-only; the per-tick call used to allocate a fre
 static var _fits: Dictionary = {}   # identity key -> Array of fit entries
 static var _jobs: Dictionary = {}   # identity key -> {"task": int, "result": Array}
 
+## The physics server cooks a convex hull the first time a body enters a
+## space. Identical points can reuse the immutable shape. Bodies, poses,
+## contact regions and collision layers are always private to each pony.
+## Bound the pool for worlds with many different custom coats.
+const SHARED_HULLS := 1536
+static var _hulls: Dictionary = {}
+
+static func _hull(points: PackedVector3Array, share: bool) -> ConvexPolygonShape3D:
+	if share:
+		var held: ConvexPolygonShape3D = _hulls.get(points)
+		if held != null: return held
+	var shape := ConvexPolygonShape3D.new()
+	shape.margin = HULL_MARGIN
+	shape.points = points
+	if share and _hulls.size() < SHARED_HULLS: _hulls[points] = shape
+	return shape
+
+
 static func discard_pending() -> void:
 	for job: Dictionary in _jobs.values():
 		WorkerThreadPool.wait_for_task_completion(job.task)
 	_jobs.clear()
+	_hulls.clear()
 
 var mare: Node3D
 var active := false
@@ -79,6 +99,9 @@ var petting := false
 var pet_region := ""
 var hand_region := {}  # side -> region under the hand while in contact
 var _entries: Array = []  # one per hull: see _build_shapes
+## Index the very same entries in their original order. A skeleton update
+## needs only its own hulls, with the same FAR_EVERY phase as before.
+var _by_rig: Array[Array] = [[], [], []]
 var _by_rid := {}         # hull body RID -> entry
 var _rigs: Array = []     # body, hair, head skeletons
 var _key := ""
@@ -101,10 +124,12 @@ var _desktop_energy := 0.
 var _desktop_distance := 0.
 var _desktop_flick := 0.
 var _desktop_side := 0.
-## FAR (PonyCrowd tier 2, 30 m and out) and idle: the physics tick is off. The tier change
-## (hybrid_mare.set_sim_tier) and the desktop offer/pet wake it; nothing else can reach her there.
+## FAR idles between tier changes. A batched NEAR coat with no tracked hands
+## can also sleep until desktop contact, XR arming or a tier/distance change.
+## Custom hand sources without the wake signal keep polling.
+var _arm_wakes := false
 var _parked := false
-var _parked_msec := 0
+var _parked_msec := -1
 
 
 ## Far hands (0.1.0 perf pass): with no hand or tracked controller near her and nothing live on
@@ -123,27 +148,123 @@ func wake_tick() -> void:
 	_skip_ticks = 0
 	if _parked:
 		_parked = false
-		_pet_quiet += (Time.get_ticks_msec() - _parked_msec) / 1000.0   # the quiet time it skipped
+		if _parked_msec >= 0:
+			_pet_quiet += (Time.get_ticks_msec() - _parked_msec) / 1000.0
 		set_physics_process(true)
 
 
-func _park() -> void:
+func _park(count_quiet := true) -> void:
 	_parked = true
-	_parked_msec = Time.get_ticks_msec()
+	# The desktop-only NEAR early return never advanced its pet session clock.
+	_parked_msec = Time.get_ticks_msec() if count_quiet else -1
 	set_physics_process(false)
 
 
-func desktop_offer(origin: Vector3, end: Vector3) -> Dictionary:
+## Desktop hints ask about everyone within reach several times per second.
+## Prove that an idle coat cannot meet this ray before enabling all its
+## kinematic bodies. An actual press, a tracked hand, and a changed pose
+## layout always take the normal contact path.
+class JointBounds:
+	var anchors:AABB
+	var reach:=0.0
+
+var _joints: Array[Dictionary] = [{},{},{}]
+
+func _remember_bounds(e:Dictionary)->void:
+	var fit:Dictionary=e.fit
+	var span:Dictionary=_joints[e.rig]
+	var radius:=0.0
+	for point:Vector3 in fit.points: radius=maxf(radius,point.length_squared())
+	radius=sqrt(radius)
+	for i in e.bones.size():
+		var bone:int=e.bones[i]
+		var bind:Transform3D=fit.binds[i]
+		var anchor:Vector3=bind*fit.anchors[i]
+		var group:JointBounds=span.get(bone)
+		if group==null:
+			group=JointBounds.new()
+			group.anchors=AABB(anchor,Vector3.ZERO)
+			span[bone]=group
+		else:group.anchors=group.anchors.expand(anchor)
+		var axes:=bind.basis
+		group.reach=maxf(group.reach,radius*sqrt(maxf(axes.x.length_squared(),maxf(axes.y.length_squared(),axes.z.length_squared()))))
+
+
+func _rig_box(rig:int)->AABB:
+	var skeleton:Skeleton3D=_rigs[rig]
+	var base:=skeleton.global_transform
+	var bounds:=AABB()
+	var radius2:=0.0
+	var first:=true
+	var joints:Dictionary=_joints[rig]
+	for bone:int in joints:
+		var group:JointBounds=joints[bone]
+		var pose:=base*skeleton.get_bone_global_pose(bone)
+		var box:=pose*group.anchors
+		bounds=box if first else bounds.merge(box)
+		first=false
+		# Every centre is a convex combination of skinned anchors.
+		# Bound the radius under the same two-bone scale blend as
+		# _unprofiled_sync, including the 1% rescale tolerance.
+		var axes:=pose.basis
+		# Maximum absolute row sum of A^T A bounds squared stretch,
+		# even under shear. For a rigid rotation the tighter bound is 1.
+		var xy:=absf(axes.x.dot(axes.y))
+		var xz:=absf(axes.x.dot(axes.z))
+		var yz:=absf(axes.y.dot(axes.z))
+		var xx:=axes.x.length_squared()
+		var yy:=axes.y.length_squared()
+		var zz:=axes.z.length_squared()
+		var norm2:=minf(xx+yy+zz,maxf(xx+xy+xz,maxf(yy+xy+yz,zz+xz+yz)))
+		radius2=maxf(radius2,group.reach*group.reach*norm2)
+	return bounds.grow(sqrt(radius2)*1.025+HULL_MARGIN+.02)
+
+
+func desktop_preview(origin:Vector3,end:Vector3)->Dictionary:
+	if _entries.is_empty():return desktop_offer(origin,end,_hands().is_empty())
+	if not enabled or not _hands().is_empty() or mare.is_held() or petting or Time.get_ticks_msec() < _desktop_pet_until \
+			or not origin.is_finite() or not end.is_finite() or _installed_key!=_fit_key():
+		return desktop_offer(origin,end)
+	if active:
+		# A hint probes every nearby pony every 80 ms. Give an active coat
+		# the same precise ray test, but only a hit renews its 250 ms wake.
+		# A miss leaves any earlier press or real contact to expire normally.
+		var hit := _synced_desktop_hit(origin, end)
+		if not hit.is_empty(): _wake_desktop(origin)
+		return hit
+	for rig in _rigs.size():
+		if _joints[rig].is_empty():continue
+		if not is_instance_valid(_rigs[rig]):return desktop_offer(origin,end)
+		var bounds:=_rig_box(rig)
+		if not bounds.is_finite() or bounds.intersects_segment(origin,end)!=null:
+			return desktop_offer(origin,end)
+	# The nose has its own collider, independent of the fitted hulls.
+	return _desktop_hit(origin,end)
+
+
+func desktop_offer(origin: Vector3, end: Vector3, preview := false) -> Dictionary:
 	if not enabled or not origin.is_finite() or not end.is_finite() or mare.is_held(): return {}
+	_wake_desktop(origin)
+	_key = _fit_key()
+	if _installed_key != _key: _poll_fit(preview)
+	if _entries.is_empty(): return {}
+	if not active: _set_active(true)
+	return _synced_desktop_hit(origin, end)
+
+
+func _wake_desktop(origin: Vector3) -> void:
 	wake_tick()
 	_desktop_eye = origin
 	_desktop_until = Time.get_ticks_msec() + 250
-	_key = _fit_key()
-	if _installed_key != _key: _poll_fit()
-	if _entries.is_empty(): return {}
-	if not active: _set_active(true)
+
+
+func _synced_desktop_hit(origin: Vector3, end: Vector3) -> Dictionary:
 	for rig in _rigs.size():
 		if _synced[rig] != Engine.get_physics_frames(): _unprofiled_sync(rig, true)
+	return _desktop_hit(origin,end)
+
+
+func _desktop_hit(origin: Vector3, end: Vector3) -> Dictionary:
 	# Physical goods (17) and orchard fruit (8) occlude a social target too.
 	var query := PhysicsRayQueryParameters3D.create(origin, end, 1 | 8 | (1 << 17) | LAYER | SENSE_LAYER)
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
@@ -216,6 +337,10 @@ func setup(target: Node3D) -> void:
 	mare = target
 	name = "TouchBody"
 	_key = _fit_key()
+	var boop := mare.get(&"boop_node") as Node
+	_arm_wakes = is_instance_valid(boop) and boop.has_signal(&"hands_armed")
+	if _arm_wakes and not boop.is_connected(&"hands_armed", wake_tick):
+		boop.connect(&"hands_armed", wake_tick)
 
 
 ## Tests and tools: the fit for her identity, blocking.
@@ -257,7 +382,10 @@ func _wings_open()->bool:
 
 func _hands() -> Dictionary:
 	var boop: Node = mare.get(&"boop_node")
-	return boop._hands if boop != null else {}
+	if boop == null: return {}
+	# The desktop rig also calls arm(), with two null hand entries.
+	var hands: Dictionary = boop._hands
+	return hands if is_instance_valid(hands.get("left")) or is_instance_valid(hands.get("right")) else {}
 
 
 func _physics_process(delta: float) -> void:
@@ -274,9 +402,14 @@ func _unprofiled_physics_process(delta: float) -> void:
 	delta += _skipped_seconds
 	_skipped_seconds = 0.0
 	var hands := _hands()
-	var desktop_near: bool = Time.get_ticks_msec() < _desktop_until and _desktop_eye.is_finite()
+	var now := Time.get_ticks_msec()
+	var desktop_near := now < _desktop_until and _desktop_eye.is_finite()
 	if hands.is_empty() and not desktop_near and not active and not petting:
-		if mare.get(&"sim_tier") == 2: _park()
+		var tier: Variant = mare.get(&"sim_tier")
+		if tier == 2:
+			_park()
+		elif tier == 1 and _arm_wakes and now >= _desktop_pet_until and _excepted.is_empty() and mare.get(&"_crowd_batched") == true:
+			_park(false)
 		return
 	var nearest := INF
 	if desktop_near: nearest = _desktop_eye.distance_squared_to(mare.global_position)
@@ -294,7 +427,7 @@ func _unprofiled_physics_process(delta: float) -> void:
 	var wake: float = WAKE * (1.0 if scale_factor == null else float(scale_factor)) + WAKE_PAD + (SLEEP_MARGIN if active else 0.0)
 	if nearest < FIT_REACH * FIT_REACH:
 		_key=_fit_key()
-		if _installed_key!=_key:_poll_fit()
+		if _installed_key!=_key:_poll_fit(hands.is_empty())
 	# Held, her hulls rest: the carried body moves with the hands every step, so its hulls would
 	# only shove the physics hands. She passes through Anon's hands and arms (dev 2026-09-28).
 	var want: bool = enabled and not mare.is_held() and nearest < wake * wake and not _entries.is_empty() and mare.get(&"sim_tier") != 2
@@ -331,6 +464,7 @@ func _arm(hand: Node3D) -> void:
 
 
 func _set_active(on: bool) -> void:
+	if on and _parked: wake_tick()
 	active = on
 	for e: Dictionary in _entries: PhysicsServer3D.body_set_collision_layer(e.rid, (SENSE_LAYER if _soft(e) else LAYER) if on else 0)
 	if _callbacks.is_empty(): _callbacks = [_sync.bind(0), _sync.bind(1), _sync.bind(2)]
@@ -369,14 +503,15 @@ func _unprofiled_sync(rig: int, every: bool) -> void:
 	var rescale: bool = _rescale_count[rig] <= 0
 	if rescale: _rescale_count[rig] = 60
 	var near := PackedVector3Array()
-	for side in _hands():
-		var hand: Node3D = _hands()[side]
-		if is_instance_valid(hand): near.append(hand.global_position)
+	if not every:
+		var hands := _hands()
+		for side in hands:
+			var hand: Node3D = hands[side]
+			if is_instance_valid(hand): near.append(hand.global_position)
 	var g := skeleton.global_transform
 	var poses := {}
 	var index := 0
-	for e: Dictionary in _entries:
-		if e.rig != rig: continue
+	for e: Dictionary in _by_rig[rig]:
 		index += 1
 		if not every and (tick + index) % FAR_EVERY != 0:
 			var close := false
@@ -413,15 +548,31 @@ func _unprofiled_sync(rig: int, every: bool) -> void:
 func _rescale(e: Dictionary, s: Vector3) -> void:
 	e.scale = s
 	e.erase("extent")
-	var points := PackedVector3Array()
-	for p: Vector3 in e.fit.points: points.append(p * s)
-	(e.shape as ConvexPolygonShape3D).points = points
+	var points: PackedVector3Array = e.fit.points
+	if s != Vector3.ONE:
+		points = PackedVector3Array()
+		for p: Vector3 in e.fit.points: points.append(p * s)
+	var shape := _hull(points, s == Vector3.ONE)
+	# Keep the previous shape alive until the server has swapped it out.
+	if e.shape != null and e.shape != shape:
+		PhysicsServer3D.body_set_shape(e.rid, 0, shape.get_rid())
+	e.shape = shape
 	e.a = e.fit.a * s
 	e.b = e.fit.b * s
 	e.r = e.fit.r * (s.x + s.y + s.z) / 3.0
 
 
-func _poll_fit() -> void:
+## Desktop hints can meet an entire crowd at once. Admit one first gather
+## or shape install per rendered frame. The existing proximity tick keeps
+## polling while the mouse is nearby. Presses, refits and hands bypass this.
+static var _preview_frame := -1
+
+func _poll_fit(preview := false) -> void:
+	if preview and _entries.is_empty():
+		var frame := Engine.get_process_frames()
+		if _preview_frame == frame: return
+		if _jobs.has(_key) and not WorkerThreadPool.is_task_completed(_jobs[_key].task): return
+		_preview_frame = frame
 	if _fits.has(_key):
 		_build_shapes(_fits[_key])
 		return
@@ -455,8 +606,6 @@ func _build_shapes(fits: Array) -> void:
 		var bones := PackedInt32Array()
 		for bone_name: String in fit.influences: bones.append(skeleton.find_bone(bone_name))
 		if bones.has(-1): continue
-		var shape := ConvexPolygonShape3D.new()
-		shape.margin = HULL_MARGIN
 		var rid := PhysicsServer3D.body_create()
 		PhysicsServer3D.body_set_mode(rid, PhysicsServer3D.BODY_MODE_KINEMATIC)
 		PhysicsServer3D.body_set_collision_layer(rid, 0)   # asleep until a hand comes near
@@ -464,12 +613,14 @@ func _build_shapes(fits: Array) -> void:
 		PhysicsServer3D.body_set_param(rid, PhysicsServer3D.BODY_PARAM_FRICTION, FRICTION)
 		PhysicsServer3D.body_attach_object_instance_id(rid, get_instance_id())
 		var e := {"rig": fit.rig, "bones": bones, "bone_name": fit.bone, "region": fit.region, "fit": fit,
-			"shape": shape, "rid": rid, "scale": Vector3.ZERO, "world": Transform3D.IDENTITY,
+			"shape": null, "rid": rid, "scale": Vector3.ZERO, "world": Transform3D.IDENTITY,
 			"a": fit.a, "b": fit.b, "r": fit.r}
 		_rescale(e, Vector3.ONE)
-		PhysicsServer3D.body_add_shape(rid, shape.get_rid())
+		PhysicsServer3D.body_add_shape(rid, e.shape.get_rid())
 		PhysicsServer3D.body_set_space(rid, space)
+		_remember_bounds(e)
 		_entries.append(e)
+		_by_rig[fit.rig].append(e)
 		_by_rid[rid] = e
 
 
@@ -478,6 +629,8 @@ func _free_shapes() -> void:
 	if _connected: _set_active(false)
 	for e: Dictionary in _entries: PhysicsServer3D.free_rid(e.rid)
 	_entries.clear()
+	for entries_for_rig: Array in _by_rig: entries_for_rig.clear()
+	for joints:Dictionary in _joints:joints.clear()
 	_by_rid.clear()
 	active = false
 
@@ -705,6 +858,9 @@ func apply_body_impulse(world_impulse: Vector3) -> void:
 ## mane filter. The worker does the rest.
 func _gather() -> Dictionary:
 	var identity: Resource = mare.get("identity")
+	# The render LODs already read these immutable imports. The cache
+	# passes through fitted or otherwise generated meshes unchanged.
+	SOURCES.begin(String(identity.id) if identity != null else "default")
 	var input := {"meshes": []}
 	var model: Node = mare.get("_model")
 	var body: MeshInstance3D = model.find_child("MareBody", true, false) if model != null else null
@@ -753,7 +909,7 @@ static func _mesh_input(mi: MeshInstance3D, rig: int, role: String) -> Dictionar
 		binds.append([bone_name, skin.get_bind_pose(i)])
 	var surfaces := []
 	for si in mi.mesh.get_surface_count():
-		var arrays := mi.mesh.surface_get_arrays(si)
+		var arrays := SOURCES.arrays(mi.mesh, si)
 		if arrays[Mesh.ARRAY_BONES] == null: continue
 		surfaces.append({"v": arrays[Mesh.ARRAY_VERTEX], "b": arrays[Mesh.ARRAY_BONES], "w": arrays[Mesh.ARRAY_WEIGHTS]})
 	return {"rig": rig, "role": role, "binds": binds, "surfaces": surfaces}

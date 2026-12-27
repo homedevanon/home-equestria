@@ -18,7 +18,7 @@ const PERIOD := 5.0
 const BUDGET_USEC := 13889          # one 72 Hz frame
 const PERF_LINES := 1500            # about two hours
 const MEM_LINES := 7200
-const BUILTIN_IDS := ["ponyville_overhaul", "ponyville_overhaul_compat", "vr_interaction_fixes", "board_games", "board_games_compat"]
+const BUILTIN_IDS := ["vr_interaction_fixes", "board_games"]
 
 var folder := ""
 var _perf: FileAccess

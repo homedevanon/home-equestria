@@ -80,6 +80,7 @@ class Place:
 	## An open house keeps its own shadow: the sun has to come in through the windows.
 	func shade()->void:
 		if not visual:return
+		preload("res://world/look/glazing/leadwork.gd").bind(visual)
 		var by_outline:bool=light_shadows and current==1 and interior==null and outline!=null
 		if by_outline and caster==null:
 			caster=MeshInstance3D.new()
@@ -231,6 +232,10 @@ func _place(o:Dictionary)->void:
 	place.bound=ext
 	place.middle=176.*place.scale
 	place.close=39.*place.scale
+	# Distance is already measured from the nearest edge of the whole
+	# property. The gardens cover up to 307 m, so scaling again was
+	# keeping their building detail and full shadows across the district.
+	if o.id in ["maze_lawn","garden"]:place.close=33.
 	if visual:
 		place.visual=MeshInstance3D.new()
 		place.visual.name="Exterior"
@@ -351,7 +356,9 @@ func focus(eye: Vector3, quality: int, inventory: Node = null) -> void:
 		place.seating(distance<7618.)
 		if not visual:continue
 		var d:=sqrt(distance)/range_scale
-		var level:=2 if d<place.close else 1 if d<place.middle else 0
+		var door:=place.close
+		if place.current==2:door+=3.
+		var level:=2 if d<door else 1 if d<place.middle else 0
 		if distance>6600.*6600.:level=-1
 		_detail(place,level,distance)
 	_advance()

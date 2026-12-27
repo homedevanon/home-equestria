@@ -6,9 +6,11 @@ extends VBoxContainer
 ## rebound key moves its wire to the new key on the photo. Drawn in _draw() so the VR settings
 ## panel (a SubViewport) shows it the same as the desktop pages.
 
-const KEYBOARD := preload("res://world/ui/controls_map/keyboard.jpg")
-const MOUSE := preload("res://world/ui/controls_map/mouse.jpg")
-const TOUCH := preload("res://world/ui/controls_map/touch_controllers.jpg")
+const PHOTOS := [
+	"res://world/ui/controls_map/keyboard.jpg",
+	"res://world/ui/controls_map/mouse.jpg",
+	"res://world/ui/controls_map/touch_controllers.jpg",
+]
 const VIEWS := ["Keyboard", "Mouse", "VR controllers"]
 const WIRE := Color(1.0, 0.83, 0.42)
 const BOX := Color(0.06, 0.07, 0.09, 0.92)
@@ -109,6 +111,7 @@ const TOUCH_NOTE := "Turn your left hand palm up for its buttons, your right for
 var font_size := 18
 var redraw := Callable()
 var _view := 0
+var _photos: Array[Texture2D] = [null, null, null]
 var _tabs: Array[Button] = []
 var _canvas: Control
 var controls: Array = []
@@ -173,7 +176,10 @@ func callouts() -> Array:
 	return out
 
 func _image() -> Texture2D:
-	return [KEYBOARD, MOUSE, TOUCH][_view]
+	# Settings builds every tab up front. Decode only viewed photos and
+	# retain them on this page so key rebinding never reloads the image.
+	if _photos[_view] == null: _photos[_view] = load(PHOTOS[_view]) as Texture2D
+	return _photos[_view]
 
 func _image_size() -> Vector2:
 	return [KEY_IMAGE, MOUSE_IMAGE, TOUCH_IMAGE][_view]

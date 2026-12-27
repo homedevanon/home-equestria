@@ -175,6 +175,7 @@ func _ready() -> void:
 		_build_furniture_collision()
 		_build_benches()
 		_build_lights()
+	_dress()
 	report["build_ms"] = (Time.get_ticks_usec() - started) / 1000.0
 	report["markers"] = _markers.size()
 	_update_environment()
@@ -245,6 +246,49 @@ func _build_ramp() -> void:
 	report["ramp_degrees"] = rad_to_deg(atan2(RAMP_TOP.y - RAMP_FOOT.y, RAMP_FOOT.x - RAMP_TOP.x))
 
 
+const ART := preload("res://world/buildings/show_rooms/room_art.gd")
+const PANES_CLEAR := 26.0 # metres: nearer than this one looks through the windows, beyond it they are lilac
+var _steam: MeshInstance3D
+var _steam_time := 0.0
+
+## The spa of the show (v0.5.1), outside and inside, in the frame of the older models. Those keep their collision,
+## markers, door and benches; only their pictures are out of sight.
+func _dress() -> void:
+	for old: Node in shell.find_children("*", "MeshInstance3D", true, false):
+		(old as MeshInstance3D).visible = false; (old as MeshInstance3D).layers = 0
+	var outside := ART.piece(self, "spa_out", Vector3.ZERO, 0.0, 0.0, "Exterior")
+	outside.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var far := ART.piece(self, "spa_panes", Vector3.ZERO, 0.0, 0.0, "WindowsFar"); far.visibility_range_begin = PANES_CLEAR
+	var near := ART.piece(self, "spa_panes", Vector3.ZERO, 0.0, PANES_CLEAR, "WindowsNear"); near.material_override = _clear(Color("ecd0fb"), 0.24)
+	# The wall between the two round rooms at the back, and the hedges at the front.
+	ART.block(self, Vector3(-0.06, 1.0, -4.65), Vector3(1.2, 6.0, 1.3), 0.0, "BackWall")
+	for tower: Array in [[Vector3(-3.79, 0, -1.21), -1.0], [Vector3(3.67, 0, -1.26), 1.0]]:
+		for turn: float in [0.0, 14.0, 28.0, 42.0, 56.0]:
+			var yaw := deg_to_rad(turn * float(tower[1]))
+			ART.block(self, tower[0] + Vector3(sin(yaw) * 4.8, -0.2, cos(yaw) * 4.8), Vector3(1.3, 1.6, 0.8), yaw, "Hedge")
+	if interior == null: return
+	for old: Node in _interior_scene.find_children("*", "MeshInstance3D", true, false): (old as MeshInstance3D).visible = false
+	for old: Node in interior.get_children():
+		if str(old.name).begins_with("Bench_"): (old as Node3D).visible = false
+	ART.piece(interior, "spa_in", Vector3.ZERO, 0.0, 0.0, "ShowRoom")
+	_steam = ART.piece(interior, "spa_steam", Vector3.ZERO, 0.0, 30.0, "Steam"); _steam.material_override = _clear(Color.WHITE, 0.55)
+	for solid: Array in [[Vector3(-3.95, 0.59, -4.4), Vector3(3.0, 0.46, 1.5)], [Vector3(4.0, 0.66, -4.72), Vector3(1.3, 0.6, 0.46)],
+			[Vector3(4.0, 0.58, -4.1), Vector3(0.4, 0.44, 0.4)], [Vector3(-1.78, 0.56, -3.3), Vector3(0.5, 0.4, 0.5)],
+			[Vector3(-1.75, 0.57, 1.95), Vector3(0.36, 0.42, 0.36)], [Vector3(1.75, 0.57, 1.95), Vector3(0.36, 0.42, 0.36)],
+			[Vector3(-6.35, 0.57, -3.45), Vector3(0.36, 0.42, 0.36)], [Vector3(6.55, 0.57, -3.35), Vector3(0.36, 0.42, 0.36)],
+			[Vector3(1.05, 0.57, -3.6), Vector3(0.36, 0.42, 0.36)], [Vector3(5.75, 0.57, 1.75), Vector3(0.36, 0.42, 0.36)]]:
+		ART.block(self, solid[0], solid[1], 0.0, "RoomSolid")
+
+
+static func _clear(colour: Color, strength: float) -> StandardMaterial3D:
+	var glass := StandardMaterial3D.new()
+	glass.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glass.albedo_color = Color(colour, strength)
+	return glass
+
+
 ## The original door leaf on a hinge at the right jamb (seen from the street), swinging out over
 ## the landing like Zecora's. Latched outside opening hours; egress always allowed.
 func _build_door() -> void:
@@ -264,12 +308,24 @@ func _build_door() -> void:
 		leaf.name = "OriginalDoorArtwork"
 		leaf.transform = Transform3D(Basis.IDENTITY, -HINGE) * placed
 		door.add_child(leaf)
+		leaf.mesh = load(ART.DIR + "spa_door.res"); leaf.transform = Transform3D.IDENTITY
+		for s: int in leaf.get_surface_override_material_count(): leaf.set_surface_override_material(s, null)
 	_leaf_scene.free(); _leaf_scene = null
 	var holder := CollisionShape3D.new(); holder.name = "LeafCollision"
 	var box := BoxShape3D.new(); box.size = LEAF_SIZE
 	holder.shape = box; holder.position = Vector3(-LEAF_SIZE.x * 0.5, LEAF_SIZE.y * 0.5, 0)
 	door.add_child(holder)
+	door.child_entered_tree.connect(_gild)
 	add_child(door)
+
+
+## The game's pull handles in the show's gold.
+static func _gild(part: Node) -> void:
+	if part.name != &"PullHandles" or not part is MeshInstance3D: return
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color("ffc94a")
+	gold.roughness = 1.0
+	(part as MeshInstance3D).material_override = gold
 
 
 static func _relative(node: Node3D, top: Node) -> Transform3D:
@@ -530,6 +586,10 @@ func offer_passage(actor: Node3D) -> void:
 
 
 func _process(delta: float) -> void:
+	if _steam != null and interior.visible:
+		_steam_time += delta
+		_steam.position.y = 0.05 * sin(_steam_time * 0.9)
+		(_steam.material_override as StandardMaterial3D).albedo_color.a = 0.45 + 0.15 * sin(_steam_time * 1.3)
 	_environment_timer -= delta
 	if _environment_timer > 0.0: return
 	_environment_timer = 0.25

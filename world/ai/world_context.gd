@@ -13,7 +13,7 @@ static var MIGRATIONS:Dictionary={}
 const MAX_EVENTS:=4096
 const MAX_LORE:=512
 const LOREBOOKS:=preload("res://world/ai/lorebooks/library.gd")
-const MAX_BYTES:=8*1024*1024
+const MAX_BYTES:=SAVE_FILE.MAX_CHECKPOINT_BYTES
 var impressions:Node
 ## The story journal and prompt memory (world/ai/memory/story_memory.gd); open while a world is.
 var story: RefCounted
@@ -101,11 +101,18 @@ func _load_failed(message:String)->bool:
 
 func restore_checkpoint(value:Dictionary)->bool:
 	if _read_only or not _valid_state(value,world_id):return false
-	if _task>=0:WorkerThreadPool.wait_for_task_completion(_task);_task=-1
-	state=value.duplicate(true);_seen.clear();_observers.clear()
-	for event:Dictionary in state.events:_index(event)
-	_revision=int(state.get("revision",0))+1;state.revision=_revision;_dirty=true
-	if flush()!=OK:return false
+	if _task>=0:
+		WorkerThreadPool.wait_for_task_completion(_task);_task=-1
+		if _write_result!=OK:_dirty=true
+	# Keep the current world, observers and pending edits intact on a failed write.
+	# Only the top level changes here. open_world rebuilds all indexes from disk.
+	var candidate:=value.duplicate()
+	candidate.revision=int(candidate.get("revision",0))+1
+	var result:=_write(path,candidate)
+	if result!=OK:
+		error="Could not restore world memory. "+error_string(result)
+		return false
+	_write_result=OK;_saving_revision=int(candidate.revision);_dirty=false
 	# Reuse normal seed/correction/Impressions restoration after the atomic write.
 	return open_world(world_id,path.get_base_dir().get_base_dir())
 
@@ -361,7 +368,7 @@ func snapshot_state()->Dictionary:
 	return result
 
 static func _write(destination:String,snapshot:Dictionary)->Error:
-	return SAVE_FILE.write(destination,snapshot,MAX_BYTES)
+	return SAVE_FILE.write(destination,snapshot,MAX_BYTES,true)
 
 ## The next save poll (within a second) writes in the background instead of waiting out the ten
 ## second interval: for changes another file already saved its side of (letters leaving the briefcase).

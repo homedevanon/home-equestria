@@ -3,7 +3,7 @@ extends RefCounted
 ## (docs/ANONPONY_DESIGN_2026_10_01.md section 12.7). Human Anon keeps the fixed offsets from the
 ## eye that eating and the desktop hand always used; AnonPony uses her own muzzle
 ## (player/pony_form.gd), so food, drink and carried things meet the pony's mouth.
-const PONY_FORM := preload("res://player/pony_form.gd")
+const PLAYER_FORM := preload("res://world/life/player_form.gd")
 
 ## The point eating and drinking aim at.
 static func point(camera: Node3D) -> Vector3:
@@ -35,6 +35,6 @@ static func human_scale(camera: Node3D) -> float:
 ## The player's PonyForm while its avatar exists, else null (human, room-scale VR, scene change).
 static func _form(camera: Node3D) -> Node:
 	if not is_instance_valid(camera) or not camera.is_inside_tree(): return null
-	var form: Node = PONY_FORM.find(camera.get_tree())
+	var form := camera.get_tree().get_first_node_in_group(PLAYER_FORM.PONY_FORM_GROUP)
 	if form == null or not is_instance_valid(form.get("avatar")): return null
 	return form

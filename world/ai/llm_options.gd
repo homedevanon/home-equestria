@@ -9,7 +9,7 @@ const SPECS := {
 	"frequency_penalty": ["Frequency penalty", -2.0, 2.0, 0.05, 0.0],
 	"presence_penalty": ["Presence penalty", -2.0, 2.0, 0.05, 0.0],
 	"seed": ["Seed", 0, 2147483647, 1, 0],
-	"max_tokens": ["Output tokens", 1, 131072, 1, 220],
+	"max_tokens": ["Output tokens", 0, 131072, 1, 0],  # 0 = Unlimited
 	"timeout": ["Timeout (seconds)", 5, 3600, 1, 90],
 }
 

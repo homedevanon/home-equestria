@@ -33,6 +33,8 @@ uniform vec4 shine_centers = vec4(0.647949, 0.271470, 0.495749, 0.442270);
 // of the physically moving lids. CUSTOM0 stores this vertex's authored basis.
 uniform mat4 eye_rest_from_pose = mat4(1.0);
 uniform float iris_projection = 0.0;
+// The far eye is already baked in the neutral pose and carries only the authored UVs.
+uniform bool baked_eye_uv = false;
 // x is the apparent width. y is a tiny correction to convergence. A
 // portrait changes the lid opening without shearing the iris artwork.
 uniform vec2 portrait_frame = vec2(0.0);
@@ -42,7 +44,7 @@ void vertex() {
 	vec3 rest = (eye_rest_from_pose * vec4(VERTEX, 1.0)).xyz;
 	vec3 change = rest - CUSTOM0.xyz;
 	vec2 shift = vec2(-change.x * 0.7071067812 / 0.110, -change.y / 0.148);
-	iris_uv = UV + shift * (portrait_frame.x > 0.0 ? 1.0 : iris_projection);
+	iris_uv = baked_eye_uv ? UV : UV + shift * (portrait_frame.x > 0.0 ? 1.0 : iris_projection);
 }
 
 // Show lids drawn on the eye (dev 2026-11-02, world/characters/openpony/show_lid.gd).

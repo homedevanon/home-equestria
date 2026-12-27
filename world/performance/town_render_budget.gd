@@ -21,6 +21,15 @@ extends Node
 const HOUSE := preload("res://world/buildings/house_interior.gd")
 const INTERIOR_OCCLUDER := preload("res://world/buildings/interior_occluder.gd")
 const TRUE_LEVELS := preload("res://world/performance/true_levels.gd")
+const STREAM := preload("res://world/performance/house_stream.gd")
+const LOD_LIBRARY := preload("res://world/performance/town_lod_library.gd")
+var _library := LOD_LIBRARY.new()
+const DRAW_SOURCE := preload("res://world/performance/draw_source.gd")
+const SWITCH := preload("res://world/perf/try_switch.gd")
+static var _bulk_shadows := DRAW_SOURCE.supported and not SWITCH.off("shadow_append")
+## HULLS: Horseville overhaul hook 1/4 (2026-11-22): houses cast from simplified hulls (world/performance/house_shadow_hulls.gd).
+const HULLS := preload("res://world/performance/house_shadow_hulls.gd")
+var _hulls: RefCounted = HULLS.new()
 const SMALL_CASTER := 1.6
 ## Anything lower than this casts a sliver at most.
 const FLAT_CASTER := 0.4
@@ -42,10 +51,74 @@ const TREE_SHADOW_CELL := 64.0
 ## Parts that only exist inside a building, by node name (and everything under them).
 const INDOOR := ["HouseInterior", "RestaurantInterior", "PonyBed", "FloorSlab", "FittedFloor", "Baseboard",
 	"Skirting", "FloorUnderlay", "InnerThresholdRamp"]
-## Town meshes with no LODs (houses and kit props: ~420k triangles, dev 2026-10-23 triangle pass)
-## get generated ones on worker threads, so distance lowers their detail like the scenery's.
-## LOD0 is the unchanged mesh. Meshes under this many triangles are not worth a task.
+## Shipped town surfaces use the offline levels, including merged kits and
+## MultiMesh batches. Changed designs and added mod content retain the
+## worker path. LOD0 stays at full detail in both cases.
 const VISIBLE_LOD_MIN_TRIANGLES := 600
+
+# Both a mesh's authored LOD check and its vertex read bring every
+# stream back from the renderer. Decode that first copy on the CPU.
+# Keep immutable inputs already read for shadows until the town's
+# first visible-mesh survey ends. Never cache generated player art.
+class SourceRead:
+	var arrays:Array
+	var has_lods:bool
+	var valid:=true
+	func invalidate()->void:valid=false
+
+const ORDINARY_CHANNELS := STREAM.ORDINARY | Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES
+const READ_BUDGET := 24*1024*1024
+var _surface_reader:RefCounted
+var _surface_records:={}
+var _surface_cost:=0
+var _first_survey:=true
+
+static func _authored(raw:Dictionary)->bool:
+	var levels:Array=raw.get("lods",[])
+	if levels.is_empty():return false
+	# The local 4.5 RenderingServer wrapper can append the list to
+	# itself. Release the transient list after the presence check.
+	levels.clear()
+	return true
+
+func _shadow_input(sources:Dictionary,mesh:Mesh,s:int)->Array:
+	var shape:=mesh as ArrayMesh
+	if _surface_reader==null or not _first_survey or shape==null or not shape.resource_path.begins_with("res://world/"):
+		return _surface_arrays(sources,mesh,s)
+	if shape.get_script()!=null or shape.get_blend_shape_count()!=0 or (shape.surface_get_format(s)&~ORDINARY_CHANNELS)!=(1<<35):
+		return _surface_arrays(sources,mesh,s)
+	var slots:Dictionary=sources.get_or_add(mesh,{})
+	if slots.has(s):return slots[s]
+	var indices:=shape.surface_get_array_index_len(s)
+	var vertices:=shape.surface_get_array_len(s)
+	if shape.get_surface_count()==1 and (indices if indices>0 else vertices)<3*VISIBLE_LOD_MIN_TRIANGLES:
+		return _surface_arrays(sources,mesh,s)
+	if _surface_cost+vertices*12+indices*4>READ_BUDGET:return _surface_arrays(sources,mesh,s)
+	var raw:=RenderingServer.mesh_get_surface(mesh.get_rid(),s)
+	var record:=SourceRead.new()
+	record.has_lods=_authored(raw)
+	record.arrays=_surface_reader.call("decode",raw)
+	if record.arrays.size()!=Mesh.ARRAY_MAX:return _surface_arrays(sources,mesh,s)
+	var size:=DRAW_SOURCE.array_bytes(record.arrays)
+	if size>0 and _surface_cost+size<=READ_BUDGET:
+		mesh.changed.connect(record.invalidate,CONNECT_ONE_SHOT)
+		_surface_records[[mesh,s]]=record
+		_surface_cost+=size
+	slots[s]=record.arrays
+	return record.arrays
+
+func _visible_input(mesh:ArrayMesh,s:int)->Array:
+	var record:SourceRead=_surface_records.get([mesh,s])
+	if record!=null and record.valid:
+		# The LOD worker can add an index stream. It owns the outer
+		# Array. The packed buffers are copy-on-write.
+		return [] if record.has_lods else record.arrays.duplicate()
+	statistics.lod_reads += 1
+	var raw:=RenderingServer.mesh_get_surface(mesh.get_rid(),s)
+	if _authored(raw):return []
+	var data:Array=_surface_reader.call("decode",raw)
+	if data.size()==Mesh.ARRAY_MAX: return data
+	return mesh.surface_get_arrays(s)
 ## At 1080p and 75 degrees, 25 mm projects to about two pixels at 9 m.
 ## Scale the smallest generated levels to the viewport's pixel threshold
 ## when building them. Leave authored levels and shadow workers alone.
@@ -71,6 +144,7 @@ const LOD_SLICE_US := 850
 const LOD_IN_FLIGHT := 6
 var _lod_meshes := {} # instance ID -> replacement or null. Scoped to this town.
 var _lod_requested := false
+var _late_request := false
 var _scan_nodes: Array[Node] = []
 var _scan_meshes: Array[ArrayMesh] = []
 var _scan_users := {}
@@ -95,15 +169,26 @@ var _tick := 0.0
 ## Main-thread ownership of worker results, materials and weak shadow targets.
 ## Every WorkerThreadPool task must be joined, even when already completed.
 var _lod_tasks: Dictionary = {}
-var _mesh_tasks: Dictionary = {}  # task -> {"source", "surfaces", "users", "result"}
+var _mesh_tasks: Dictionary = {}  # task -> source/users plus a disk packet or fallback worker data
 var statistics := {"shadows_trimmed": 0, "occluders": 0, "occluder_triangles": 0,
 	"shadow_cells": 0, "merged_casters": 0, "merged_triangles": 0, "late_trimmed": 0,
 	"flowerbed_boxes": 0, "batched_props": 0, "prop_batches": 0,
 	"lod_peak_us": 0, "lod_slices": 0, "lod_queued": 0, "lod_applied": 0,
+	"lod_loaded": 0, "lod_assemblies": 0, "lod_unchanged": 0, "lod_misses": 0, "lod_invalid": 0, "lod_reads": 0, "lod_surveys": 0,
 	"shadow_peak_us": 0, "shadow_slices": 0}
 
+const SCENERY := preload("res://world/performance/scenery_ranges.gd")
+
 func setup(town_root: Node3D) -> void:
+	STREAM.begin()
+	if not SWITCH.off("town_arrays"):
+		_surface_reader=STREAM.native_reader()
 	town = town_root
+	if not SWITCH.off("town_lods"): _library.begin(town)
+	# FarmDressing owns the original batches and harvest. Only watch this
+	# town's existing and subsequently streamed orchard node.
+	town.child_entered_tree.connect(_watch_orchard)
+	for child in town.get_children(): _watch_orchard(child)
 	statistics.shadows_trimmed = trim_shadows(town)
 	_merge_flowerbeds()
 	_add_house_occluders()
@@ -118,7 +203,7 @@ func setup(town_root: Node3D) -> void:
 	get_tree().create_timer(1.0).timeout.connect(_merge_shadows.bind(true))
 	get_tree().create_timer(1.5).timeout.connect(_request_visible_lods)
 	# Late town content (the Overhaul's scenery, meshes other mods swap in) gets its LODs too.
-	get_tree().create_timer(12.0).timeout.connect(_request_visible_lods)
+	get_tree().create_timer(12.0).timeout.connect(_request_visible_lods.bind(true))
 
 ## The caster size floor: SMALL_CASTER (Ultra), or the quality tier's small_caster (Low..High 3 m, Very Low 5 m).
 static func small_caster() -> float:
@@ -173,6 +258,8 @@ func _on_node_added(node: Node) -> void:
 ## Untyped: a mesh freed in the frame it was added (a board's move marks redrawn twice in one
 ## click) arrives here freed, and a typed argument failed before the validity check could run.
 func _check_late(node: Variant) -> void:
+	if SCENERY.detail_ranges and is_instance_valid(node) and node is MeshInstance3D and node.is_inside_tree() and is_instance_valid(town):
+		SCENERY.prop_range(node, town)
 	if is_instance_valid(node) and node.is_inside_tree() and not node.has_meta(BATCHED) and _trim(node as GeometryInstance3D, town, small_caster()):
 		statistics.late_trimmed += 1
 
@@ -235,15 +322,18 @@ func _merge_shadows(incremental := false) -> void:
 		var double := mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 		var centre := (mi.global_transform * mi.get_aabb()).get_center()
 		var own: Array[int] = []
+		# HULLS hook 2/4: a house exterior's plain opaque surfaces cast through its hull instead
+		var hulled: bool = _hulls.take(mi, kinds, town, double, SHADOW_CELL, _occluders.get(mi.mesh))
 		for s in kinds.size():
 			if typeof(kinds[s]) == TYPE_INT: own.append(s); continue
+			if hulled and kinds[s] == null: continue
 			var material: Material = kinds[s]
 			var id := 0 if material == null else material.get_instance_id()
 			if material != null: materials[id] = material
 			var cell_size := SHADOW_CELL if id == 0 else CUT_CELL
 			var key := [floori(centre.x / cell_size), floori(centre.z / cell_size), double, id]
 			if not cells.has(key): cells[key] = {"vertices": PackedVector3Array(), "uvs": PackedVector2Array(), "indices": PackedInt32Array()}
-			_append(cells[key], _surface_arrays(sources, mi.mesh, s), material != null, mi.global_transform)
+			_append(cells[key], _shadow_input(sources, mi.mesh, s), material != null, mi.global_transform)
 		if not own.is_empty(): own_twins.append([mi, own])
 		originals.append(mi)
 		statistics.merged_casters += 1
@@ -257,7 +347,7 @@ func _merge_shadows(incremental := false) -> void:
 		var source: MeshInstance3D = twin_of[0]
 		var mesh := ArrayMesh.new()
 		for s: int in twin_of[1]:
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _surface_arrays(sources, source.mesh, s))
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _shadow_input(sources, source.mesh, s))
 			mesh.surface_set_material(mesh.get_surface_count() - 1, source.get_active_material(s))
 		var twin := MeshInstance3D.new()
 		twin.name = "OwnShadow_" + str(source.name)
@@ -305,6 +395,8 @@ func _merge_shadows(incremental := false) -> void:
 		statistics.shadow_cells += 1
 		statistics.merged_triangles += cell.indices.size() / 3
 		_queue_lods(arrays, shadow, material, false, compact_opaque and key[3] == 0)
+	_hulls.build(holder)   # HULLS hook 3/4: the hull cells
+	print("[render budget] house shadow hulls: %s" % _hulls.statistics)
 	print("[render budget] shadows: %d casters merged into %d shadow meshes (%d triangles) in %d ms; %d late indoor/flat/small casters off" % [
 		statistics.merged_casters, statistics.shadow_cells, statistics.merged_triangles, Time.get_ticks_msec() - started, statistics.late_trimmed])
 	_show_batch(holder, originals)
@@ -517,9 +609,12 @@ func _merge_tree_shadows() -> bool:
 	return true
 
 static func _append_tree(into: Dictionary, arrays: Array, xf: Transform3D, tree_scale: float) -> void:
-	# Packed arrays come out of a Dictionary as copies: work on locals, store them back.
+	# Release the dictionary's copy before appending. Otherwise copy-on-write
+	# clones the whole prefix of each packed buffer for every additional tree.
 	var v: PackedVector3Array = into.v; var n: PackedVector3Array = into.n
 	var uv: PackedVector2Array = into.uv; var uv2: PackedVector2Array = into.uv2; var index: PackedInt32Array = into.i
+	if _bulk_shadows:
+		into.v = null; into.n = null; into.uv = null; into.uv2 = null; into.i = null
 	var source: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: Variant = arrays[Mesh.ARRAY_NORMAL]
 	var uvs: Variant = arrays[Mesh.ARRAY_TEX_UV]
@@ -538,7 +633,9 @@ static func _append_tree(into: Dictionary, arrays: Array, xf: Transform3D, tree_
 	uv2.append_array(sizes)
 	var indices: Variant = arrays[Mesh.ARRAY_INDEX]
 	if indices is PackedInt32Array and (indices as PackedInt32Array).size() > 0:
-		for k: int in (indices as PackedInt32Array): index.append(base + k)
+		if _bulk_shadows and base == 0: index.append_array(indices)
+		else:
+			for k: int in (indices as PackedInt32Array): index.append(base + k)
 	else:
 		for k in source.size(): index.append(base + k)
 	into.v = v; into.n = n; into.uv = uv; into.uv2 = uv2; into.i = index
@@ -640,26 +737,31 @@ func _exit_tree() -> void:
 		WorkerThreadPool.wait_for_task_completion(task)
 	_lod_tasks.clear()
 	for task: int in _mesh_tasks:
-		WorkerThreadPool.wait_for_task_completion(task)
+		preload("res://world/perf/patient_wait.gd").job(task)
+		LOD_LIBRARY.release(_mesh_tasks[task])
 	_mesh_tasks.clear()
+	_library.clear()
 
 	_scan_nodes.clear()
 	_scan_meshes.clear()
 	_scan_users.clear()
 	_lod_meshes.clear()
+	_surface_records.clear()
+	STREAM.clear(true)
 
-func _request_visible_lods() -> void:
+func _request_visible_lods(late := false) -> void:
 	# No views on the dummy driver. Its mesh storage cannot reliably
 	# service background LOD generation while other rigs stream in.
 	if DisplayServer.get_name()=="headless":return
 	_lod_requested = true
+	_late_request = _late_request or late
 
 ## The live town takes one bounded slice per frame. A late scan waits for the
 ## first to finish. Offline render tools can explicitly submit the whole queue.
 func _queue_visible_lods(deadline := 0) -> void:
 	if not is_instance_valid(town): return
 	if _scan_started == 0:
-		if not _mesh_tasks.is_empty(): return
+		if not _mesh_tasks.is_empty() or not _library.ready(deadline == 0): return
 		_lod_requested = false
 		_scan_started = Time.get_ticks_usec()
 		_scan_nodes = town.find_children("*", "GeometryInstance3D", true, false)
@@ -693,11 +795,19 @@ func _queue_visible_lods(deadline := 0) -> void:
 			continue
 		_lod_meshes[id] = null
 		_submit_mesh(mesh, users)
-	print("[render budget] visible LODs: %d meshes (%d triangles) queued, %d candidates over %d ms" % [
-		_scan_queued, _scan_triangles, _scan_seen, (Time.get_ticks_usec() - _scan_started) / 1000])
+	# Some homes finish between scans. Keep their CPU inputs until the
+	# second one so a saved layout is always checked against actual arrays.
+	if (_late_request and not _lod_requested) or statistics.lod_surveys > 0 or _library.empty(): STREAM.clear()
+	statistics.lod_surveys += 1
+	print("[render budget] visible LODs: %d meshes (%d triangles) queued, %d candidates over %d ms, cumulative loaded=%d unchanged=%d misses=%d invalid=%d reads=%d" % [
+		_scan_queued, _scan_triangles, _scan_seen, (Time.get_ticks_usec() - _scan_started) / 1000,
+		statistics.lod_loaded, statistics.lod_unchanged, statistics.lod_misses, statistics.lod_invalid, statistics.lod_reads])
+	if _surface_reader!=null:
+		_first_survey=false
+		_surface_records.clear()
 	_scan_started = 0
 
-func _submit_mesh(mesh: ArrayMesh, users: Array) -> void:
+func _submit_mesh(mesh: ArrayMesh, users: Array, retry := false) -> void:
 	if mesh.get_blend_shape_count() != 0: return
 	# ArrayMesh keeps counts on the CPU. Most town pieces are tiny, so reject
 	# them before reading vertex/index buffers back from the GPU.
@@ -707,16 +817,11 @@ func _submit_mesh(mesh: ArrayMesh, users: Array) -> void:
 		var indices := mesh.surface_get_array_index_len(s)
 		triangles += (indices if indices > 0 else mesh.surface_get_array_len(s)) / 3
 	if triangles < VISIBLE_LOD_MIN_TRIANGLES: return
-	var surfaces := []
-	var flags := PackedInt32Array()
-	for s in mesh.get_surface_count():
-		if not (RenderingServer.mesh_get_surface(mesh.get_rid(), s).get("lods", []) as Array).is_empty(): return
-		var arrays := mesh.surface_get_arrays(s)
-		if arrays.size() < Mesh.ARRAY_MAX: return # No vertex data with the dummy renderer.
-		if not arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array: return
-		surfaces.append(arrays)
-		flags.append(mesh.surface_get_format(s) & SURFACE_FLAGS)
-	var result: Array[Dictionary] = []
+	var inputs := STREAM.take_inputs(mesh)
+	var key := "" if retry else _library.find(town, mesh, users, inputs)
+	if key == LOD_LIBRARY.UNCHANGED:
+		statistics.lod_unchanged += 1
+		return
 	# Bake the extra close-up detail once. Use the largest copy of a shared
 	# mesh so a tiny instance cannot force full detail on every other user.
 	var scale := 0.0
@@ -731,6 +836,27 @@ func _submit_mesh(mesh: ArrayMesh, users: Array) -> void:
 	var pixels := viewport.mesh_lod_threshold if viewport != null else 2.0
 	var factor := clampf(pixels * 0.5, 1.0, 6.0)
 	var edge := STREET_LOD_EDGE_M * factor / scale if scale > 0.0 else 0.0
+	if key != "" and _library.enqueue(key, mesh, edge, users, _mesh_tasks):
+		if not inputs.is_empty(): statistics.lod_assemblies += 1
+		return
+	statistics.lod_misses += 1
+	var committed := STREAM.committed(inputs)
+	var surfaces := []
+	var flags := PackedInt32Array()
+	for s in mesh.get_surface_count():
+		var arrays: Array = committed if s == 0 else []
+		if arrays.is_empty():
+			if _surface_reader != null and mesh.get_script() == null:
+				arrays = _visible_input(mesh, s)
+			else:
+				statistics.lod_reads += 1
+				if _authored(RenderingServer.mesh_get_surface(mesh.get_rid(), s)): return
+				arrays = mesh.surface_get_arrays(s)
+		if arrays.size() < Mesh.ARRAY_MAX: return # No vertex data with the dummy renderer.
+		if not arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array: return
+		surfaces.append(arrays)
+		flags.append(mesh.surface_get_format(s) & SURFACE_FLAGS)
+	var result: Array[Dictionary] = []
 	var task: int = WorkerThreadPool.add_task(_surface_lods.bind(surfaces, result, flags, edge), false, "Town mesh LODs")
 	_mesh_tasks[task] = {"source":mesh, "surfaces":surfaces, "flags":flags, "result":result, "users":users}
 	_scan_queued += 1
@@ -773,9 +899,23 @@ func _poll_mesh_lods(deadline := 0) -> void:
 		WorkerThreadPool.wait_for_task_completion(task)
 		var job: Dictionary = _mesh_tasks[task]
 		_mesh_tasks.erase(task)
-		var result: Array[Dictionary] = job.result
-		if result.is_empty() or not is_instance_valid(town): continue
+		LOD_LIBRARY.release(job)
+		if not is_instance_valid(town): continue
+		if job.has("packet"):
+			for binding: LOD_LIBRARY.Binding in job.bindings:
+				var loaded: ArrayMesh = job.packet.install(binding)
+				if loaded == null:
+					statistics.lod_invalid += 1
+					print("[render budget] LOD fallback ", str(job.packet_id).left(12), " ", job.packet.reason)
+					_submit_mesh(binding.source, binding.users, true)
+				else:
+					statistics.lod_loaded += 1
+					_install_lod_mesh(binding.source, loaded, binding.users)
+			if deadline and Time.get_ticks_usec() >= deadline: return
+			continue
 		var source: ArrayMesh = job.source
+		var result: Array[Dictionary] = job.result
+		if result.is_empty(): continue
 		if source.get_surface_count() != job.surfaces.size(): continue
 		var mesh := ArrayMesh.new()
 		mesh.resource_name = source.resource_name
@@ -789,11 +929,14 @@ func _poll_mesh_lods(deadline := 0) -> void:
 			if deadline and Time.get_ticks_usec() >= deadline: return
 			continue
 		mesh.custom_aabb = source.custom_aabb
-		_lod_meshes[source.get_instance_id()] = mesh
-		_lod_meshes[mesh.get_instance_id()] = null
-		_use_lod_mesh(source, mesh, job.users)
-		statistics.lod_applied += 1
+		_install_lod_mesh(source, mesh, job.users)
 		if deadline and Time.get_ticks_usec() >= deadline: return
+
+func _install_lod_mesh(source: ArrayMesh, mesh: ArrayMesh, users: Array) -> void:
+	_lod_meshes[source.get_instance_id()] = mesh
+	_lod_meshes[mesh.get_instance_id()] = null
+	_use_lod_mesh(source, mesh, users)
+	statistics.lod_applied += 1
 
 static func _use_lod_mesh(source: ArrayMesh, mesh: ArrayMesh, users: Array) -> void:
 	for ref: WeakRef in users:
@@ -947,6 +1090,12 @@ func _merge_kinds(mi: MeshInstance3D) -> Array:
 	if mi.visibility_range_begin > 0.0: return []
 	if str(mi.name) == OWN_SHADOW: return []
 	var at: Node = mi.get_parent()
+	# The casement batch leans in the vertex shader and changes when a leaf
+	# opens. Baking its unshifted frames would leave a closed shadow behind.
+	if mi.name == &"MergedFrames" and mi.has_meta(&"shut") and at != null and at.name == &"Casements": return []
+	if mi.name == &"Frame" and at is AnimatableBody3D:
+		var latch := at.get_parent()
+		if latch != null and latch.is_in_group(&"cottage_casements"): return []
 	while at != null and at != town:
 		if at is CharacterBody3D or str(at.name).contains("Door") or str(at.name) == "TownTrees": return []
 		# Merged shadows stand still: the floating Cloudominium keeps its own (cloud_drift.gd).
@@ -1029,6 +1178,9 @@ static func _append(cell: Dictionary, arrays: Array, with_uv: bool, xform: Trans
 	var vertices: PackedVector3Array = cell.vertices
 	var uvs: PackedVector2Array = cell.uvs
 	var indices: PackedInt32Array = cell.indices
+	# The locals own the growing buffers until this synchronous append finishes.
+	if _bulk_shadows:
+		cell.vertices = null; cell.uvs = null; cell.indices = null
 	var source: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var base := vertices.size()
 	vertices.append_array(xform * source)
@@ -1038,7 +1190,9 @@ static func _append(cell: Dictionary, arrays: Array, with_uv: bool, xform: Trans
 		else:
 			for i in source.size(): uvs.append(Vector2.ZERO)
 	if arrays[Mesh.ARRAY_INDEX] != null and (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
-		for i in (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array): indices.append(base + i)
+		if _bulk_shadows and base == 0: indices.append_array(arrays[Mesh.ARRAY_INDEX])
+		else:
+			for i in (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array): indices.append(base + i)
 	else:
 		for i in source.size(): indices.append(base + i)
 	cell.vertices = vertices
@@ -1138,6 +1292,7 @@ func _batch_props() -> void:
 	var groups := {}
 	for node in meshes:
 		var mi := node as MeshInstance3D
+		if SCENERY.detail_ranges: SCENERY.prop_range(mi, town)
 		if not _batchable(mi): continue
 		var centre := (mi.global_transform * mi.get_aabb()).get_center()
 		var key := [mi.mesh, mi.cast_shadow, mi.layers, mi.gi_mode, mi.lod_bias, mi.visibility_range_end,
@@ -1205,7 +1360,9 @@ func _batch_props() -> void:
 ## moves. Houses with their own material overrides batch only with identical ones.
 ## Rollback: BG_BATCH = false, or `--bg-batch=off`.
 const BG_BATCH := true
-const BG_BATCH_CELL := 96.0
+# A single 96 m group could cross the eye and multiple shadow
+# cascades. Keep LOD selection local even on the crowded side of town.
+const BG_BATCH_CELL := 32.0
 ## A visibility range end at or past this counts as "drawn at every distance" (the draw distance).
 const BG_DRAWN_EVERYWHERE := 5000.0
 func _batch_background_houses() -> void:
@@ -1220,6 +1377,11 @@ func _batch_background_houses() -> void:
 		# A house with its own detail switch (Exterior 0-250 m / DistantExterior 250 m+) keeps it: a
 		# batch measures its range from its centre, and both versions would draw near the switch.
 		if mi.visibility_range_begin > 0.0 or (mi.visibility_range_end > 0.0 and mi.visibility_range_end < BG_DRAWN_EVERYWHERE): continue
+		# The closed A–H houses carry five authored index levels. Resolve at
+		# roughly two pixels on High, even in a shared cell. Leave doorways,
+		# enterable homes and custom scenes on their original schedule.
+		if mi.name == &"Exterior" and mi.mesh.resource_path.begins_with("res://world/interiors/horseville/scenery/house_"):
+			mi.lod_bias = minf(mi.lod_bias, .51)
 		var overrides := []
 		for si in mi.get_surface_override_material_count(): overrides.append(mi.get_surface_override_material(si))
 		var centre := (mi.global_transform * mi.get_aabb()).get_center()
@@ -1235,8 +1397,12 @@ func _batch_background_houses() -> void:
 		var list: Array = groups[key]
 		if list.size() < 2: continue
 		_make_batch(list, holder)
-		# The batch casts for them now. A hidden house that says it casts got a second shadow from Better Clouds.
-		for house: MeshInstance3D in list: house.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# Better Clouds supplies a near twin for old hull-only batches.
+		# Here the batch inherits the actual shell cast, even up close.
+		for house: MeshInstance3D in list:
+			if house.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				house.set_meta(&"background_shadow_batched", true)
+				house.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		houses_batched += list.size()
 	print("[render budget] background houses: %d meshes drawn as %d batches" % [houses_batched, statistics.prop_batches - before])
 
@@ -1553,6 +1719,7 @@ func _process(delta: float) -> void:
 		return
 	_update_crowns(camera.global_position)
 	var home := HOUSE.at(get_tree(), camera.global_position)
+	_hulls.update(camera.global_position, home)   # HULLS hook 4/4: houses near the camera (and the one it is in) cast in full
 	_update_room(home)
 
 func _update_room(home: Node) -> void:
@@ -1568,3 +1735,16 @@ func _update_room(home: Node) -> void:
 	if is_instance_valid(_hidden): _hidden.visible = true
 	_hidden = inside
 	if is_instance_valid(_hidden): _hidden.visible = false
+
+func _watch_orchard(node: Node) -> void:
+	if not node.has_signal(&"orchard_ready") or not node is Node3D: return
+	var script := node.get_script() as Script
+	if script == null or script.resource_path != "res://world/props/horseville/farm_dressing.gd": return
+	if DisplayServer.get_name()=="headless" or get_viewport().use_xr or RenderingServer.get_current_rendering_method()!="forward_plus": return
+	_attach_orchard.call_deferred(node)
+
+func _attach_orchard(node: Node) -> void:
+	if not is_instance_valid(node) or not node.is_inside_tree() or node.get_parent()!=town or node.has_node("OrchardHorizon"): return
+	var horizon := preload("res://world/foliage/orchard_horizon.gd").new()
+	horizon.name = "OrchardHorizon"
+	node.add_child(horizon)

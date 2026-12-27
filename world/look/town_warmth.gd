@@ -250,6 +250,37 @@ func _place_smoke(lit: Array, daylight: float, limit: int) -> void:
 ## The top of the house's roof in its own space: the chimney when the highest geometry is a small
 ## cluster, else a point on the ridge. Measured once per house design.
 static func _roof_top(house: Node3D) -> Vector3:
+	# These cottages share one building scene but choose different outlets.
+	# RoofContact already holds the exact crown on the CPU. Reading all
+	# the visual shell triangles for a single wisp would flush the GPU.
+	for child: Node in house.get_children():
+		if not child.is_in_group(&"house_interiors"): continue
+		var contact := child.get_node_or_null(^"Chimney/RoofContact") as CollisionShape3D
+		if contact == null or not contact.shape is ConcavePolygonShape3D: continue
+		var top := _crown(contact)
+		if top.is_finite(): return house.to_local(contact.to_global(top))
+	return _shell_top(house)
+
+
+static func _crown(contact: CollisionShape3D) -> Vector3:
+	if contact.has_meta(&"smoke_outlet"): return contact.get_meta(&"smoke_outlet")
+	var points := (contact.shape as ConcavePolygonShape3D).get_faces()
+	if points.is_empty(): return Vector3.INF
+	var high := -INF
+	for point: Vector3 in points: high = maxf(high, point.y)
+	var first := true
+	var rim := AABB()
+	for point: Vector3 in points:
+		if point.y < high - .035: continue
+		rim = AABB(point, Vector3.ZERO) if first else rim.expand(point)
+		first = false
+	var top := rim.get_center()
+	top.y = high
+	contact.set_meta(&"smoke_outlet", top)
+	return top
+
+
+static func _shell_top(house: Node3D) -> Vector3:
 	var key := house.scene_file_path
 	if _roof_tops.has(key): return _roof_tops[key]
 	var inverse := house.global_transform.affine_inverse()

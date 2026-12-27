@@ -4,6 +4,7 @@ extends RefCounted
 ## into scenes. Dev 2026-10-28: "export in PNG format to show other our discussions/adventures",
 ## recent or older lines, one pony or a group. Read only; the game keeps writing the journal while
 ## the page reads its own connection.
+const CLOCK := preload("res://autoload/time_of_day.gd")
 const STORE := preload("res://world/ai/memory/story_store.gd")
 const MEMORY := preload("res://world/ai/memory/story_memory.gd")
 const CATALOGUE := preload("res://world/saves/save_catalogue.gd")
@@ -32,8 +33,9 @@ const NOBODY := ["", "none", "all", "everyone"]
 
 
 ## {entries, scenes, ponies: [{id, name, lines}] most lines first, days: [int], player, error}.
-static func read_world(root: String, id: String) -> Dictionary:
-	var result := {"entries": [], "scenes": [], "ponies": [], "days": [], "player": player_name(), "error": ""}
+static func read_world(root: String, id: String, playing := false) -> Dictionary:
+	var origin := live_origin() if playing else CATALOGUE.journal_origin(root.path_join(id).path_join("saves"))
+	var result := {"first_day": origin, "entries": [], "scenes": [], "ponies": [], "days": [], "player": player_name(), "error": ""}
 	var path := root.path_join(id).path_join("story.db")
 	if not FileAccess.file_exists(path):
 		result.error = "No story journal yet." if STORE.available() else "The story journal needs the SQLite addon."
@@ -173,14 +175,19 @@ static func place_name(place: String) -> String:
 
 ## The player's "Day N" for a calendar day: 1 on the day this world began (TimeOfDay.first_day).
 ## Looked up, not named: fixtures load this script without the autoloads.
-static func day_number(calendar_day: int) -> int:
+static func live_origin() -> int:
 	var loop := Engine.get_main_loop() as SceneTree
 	var clock: Node = loop.root.get_node_or_null("TimeOfDay") if loop != null else null
-	return maxi(1, calendar_day - (int(clock.get("first_day")) if clock != null else 0) + 1)
+	return int(clock.get("first_day")) if clock != null else 0
+
+
+static func day_number(calendar_day: int, first_day := -1) -> int:
+	return CLOCK.number_from(calendar_day, live_origin() if first_day < 0 else first_day)
+
 
 ## "Day 3 · 16:25–16:52 · Horseville"
-static func scene_line(scene: Dictionary) -> String:
-	var bits: Array[String] = ["Day %d" % day_number(int(scene.day))]
+static func scene_line(scene: Dictionary, first_day := -1) -> String:
+	var bits: Array[String] = ["Day %d" % day_number(int(scene.day), first_day)]
 	bits.append(clock(int(scene.start)) + ("" if int(scene.end) - int(scene.start) < 2 else "–" + clock(int(scene.end))))
 	if place_name(str(scene.place)) != "": bits.append(place_name(str(scene.place)))
 	return " · ".join(bits)

@@ -80,6 +80,12 @@ var _pull_centers: Array[Vector3] = []
 var _pull_collisions: Array[CollisionShape3D] = []
 ## Only ponies actually intersected by an opening leaf; release exceptions once clear.
 var _opening_ponies: Array[WeakRef] = []
+## The actor who requested this particular swing. Only actual contact grants
+## an exception, and a stopped leaf must keep checking until the actor clears.
+var _toggle_caller: DesktopPlayerNative
+var _desktop_opener: DesktopPlayerNative
+var _passing_player: DesktopPlayerNative
+var _passing_avatar: PhysicsBody3D
 
 func opening_angle() -> float: return rotation.y * swing_direction
 
@@ -420,8 +426,32 @@ func magic_glow(color:Color,seconds:float,from:Vector3) -> void:
 	var side:=signf(to_local(from).z-handle.z)
 	if side==0.0:side=1.0
 	preload("res://world/characters/magic/unicorn_magic.gd").burst(self,handle+Vector3(0,0,side*.06),color,seconds,.22)
+
+## Keep toggle_door virtual and argument-free. In particular, the restaurant
+## and spa must accept the request at their latch before arming any clearance.
+func toggle_from_desktop(body: CharacterBody3D) -> void:
+	var player := body as DesktopPlayerNative
+	# A loft window in the cottage also uses this script, without a passage.
+	if player != null and not player.headset_view and (navigation_box.has_volume() or has_meta(&"door_half")):
+		_toggle_caller = player
+	toggle_door()
+	_toggle_caller = null
+
 func toggle_door() -> void:
-	if not is_instance_valid(holder):target=0.0 if opening_angle()>.7 else open_limit()
+	if is_instance_valid(holder): return
+	target = 0.0 if opening_angle() > .7 else open_limit()
+	_desktop_opener = _toggle_caller if target > opening_angle() else null
+	# A stale close timer from a finished crossing must not undo a fresh
+	# manual open. Locked shops re-arm their own delay after super returns.
+	if is_instance_valid(_desktop_opener) and _visitors.is_empty(): _close_after_passage = false
+
+## A linked gate or stable door copies only the opening intent. Each moving
+## leaf still checks its own contacts and owns its own collision exceptions.
+func follow_desktop_opening(source: AnimatableBody3D) -> void:
+	if not is_instance_valid(holder) and target > opening_angle():
+		_desktop_opener = source.get("_desktop_opener") as DesktopPlayerNative
+		if is_instance_valid(_desktop_opener) and _visitors.is_empty(): _close_after_passage = false
+
 func begin_grip(hand: Node, point: Vector3) -> bool:
 	if not is_instance_valid(hand) or not can_grip(point):return false
 	return begin_offered_grip(hand,point)
@@ -430,6 +460,7 @@ func begin_grip(hand: Node, point: Vector3) -> bool:
 ## re-run a narrower/new contact query after visible-palm motion or leaf pushing.
 func begin_offered_grip(hand:Node,point:Vector3)->bool:
 	if not is_instance_valid(hand) or is_instance_valid(holder) or not point.is_finite():return false
+	_desktop_opener = null
 	holder=hand;angle_offset=opening_angle()-hand_angle(point);target=opening_angle();_close_after_passage=false;set_process(true)
 	return true
 func drag(point: Vector3) -> void:
@@ -465,6 +496,7 @@ func palm_push(side: String, point: Vector3) -> bool:
 	var angle: float = opening_angle()
 	var slope: float = (_leaf_z(point, angle + 0.01) - z) / 0.01
 	if absf(slope) < 0.001: return false
+	_desktop_opener = null
 	target = clampf(angle + (sigma * PUSH_CLEAR - z) / slope, 0.0, open_limit())
 	_close_after_passage = false
 	return true
@@ -536,53 +568,50 @@ func _physics_process(delta: float) -> void:
 	_update_visitors(delta)
 	_sound_cooldown=maxf(0,_sound_cooldown-delta)
 	if opening_angle()>.001 and not _nav_open:_nav_open=true;add_to_group("open_house_doors")
-	var next:=move_toward(opening_angle(),target,2.3*delta)
-	if is_equal_approx(next,opening_angle()):
-		# A still leaf only drops pony exceptions once they walked clear: two shape queries five
-		# times a second instead of every tick (doors held open by passing ponies, 2026-11-08).
-		if not _opening_ponies.is_empty():
-			_overlap_wait -= delta
-			if _overlap_wait <= 0.0:
-				_overlap_wait = OVERLAP_REFRESH
-				_allow_opening_pony_overlap(global_transform)
-		if _nav_open and opening_angle()<=.001:_notify_navigation()
+	var current := opening_angle()
+	var next := move_toward(current, target, 2.3 * delta)
+	if is_equal_approx(next, current):
+		_desktop_opener = null
+		_refresh_stopped_contacts(delta)
+		if _nav_open and current <= .001: _notify_navigation()
 		_sleep_if_settled()
 		return
-	# Opening clips through ponies (dev October 7); players and loose items still stop it.
-	# Closing retains the occupied-doorway stop.
-	if next < opening_angle(): _clear_opening_ponies()
-	var query:=PhysicsShapeQueryParameters3D.new();query.shape=$LeafCollision.shape
-	var leaf_transform: Transform3D = get_parent().global_transform * Transform3D(Basis(Vector3.UP,next*swing_direction).scaled(scale),position)
-	query.transform=leaf_transform*$LeafCollision.transform
-	query.collision_mask=2048|(1<<17)|(2 if next < opening_angle() else 0);query.exclude=[get_rid()];query.margin=.001
-	var contacts := get_world_3d().direct_space_state.intersect_shape(query,1)
-	if not contacts.is_empty():
-		if next > opening_angle():
-			if _makes_room(contacts[0].collider): return
-			_obstructed(contacts[0].collider)
-		if not is_instance_valid(holder):target=opening_angle()
-		return
-	# The added solid pulls must respect the same occupied-doorway stop as the leaf.
-	for collision: CollisionShape3D in _pull_collisions:
+	var opening := next > current
+	if not opening: _clear_opening_ponies()
+	if not opening or is_instance_valid(holder) or not is_instance_valid(_desktop_opener):
+		_desktop_opener = null
+
+	# Exclude only this opener before the first-hit queries. A chest or a
+	# fingertip on the pull can never hide a loose item or another player.
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = 2048 | (1 << 17) | (0 if opening else 2)
+	query.margin = .001
+	if _desktop_opener != null:
+		query.exclude = [get_rid(), _desktop_opener.get_rid()]
+	else:
+		query.exclude = [get_rid()]
+	var turn := Basis(Vector3.UP, next * swing_direction) * Basis.from_scale(scale)
+	var leaf_transform: Transform3D = get_parent().global_transform * Transform3D(turn, position)
+	var shapes: Array[CollisionShape3D] = [$LeafCollision]
+	shapes.append_array(_pull_collisions)
+	var space := get_world_3d().direct_space_state
+	for collision: CollisionShape3D in shapes:
 		query.shape = collision.shape
 		query.transform = leaf_transform * collision.transform
-		contacts = get_world_3d().direct_space_state.intersect_shape(query, 1)
-		if not contacts.is_empty():
-			if next > opening_angle():
-				if _makes_room(contacts[0].collider): return
-				_obstructed(contacts[0].collider)
-			if not is_instance_valid(holder):target=opening_angle()
-			return
-	if next > opening_angle(): _allow_opening_pony_overlap(leaf_transform)
+		var contacts := space.intersect_shape(query, 1)
+		if contacts.is_empty(): continue
+		_desktop_opener = null
+		if opening: _obstructed(contacts[0].collider)
+		if not is_instance_valid(holder): target = current
+		_refresh_stopped_contacts(delta)
+		return
+	if opening: _refresh_opening_contacts(leaf_transform, shapes, _desktop_opener)
+	else: _set_passing_player(null)
 	_overlap_wait = 0.0
 	rotation.y=next*swing_direction
 	if next>.001 and not _nav_open:_nav_open=true;add_to_group("open_house_doors")
 	if _shut and next>=SHUT:_shut=false;_play(OPEN_SOUND)
 	elif not _shut and next<=.001:_shut=true;_play(CLOSE_SOUND)
-
-## True when whoever stands in the way of the opening leaf has just moved a little out of it, and the
-## leaf may try again in the next tick. A door of the valley stops at him (world/cloudsdale/leaf.gd).
-func _makes_room(_other: Node) -> bool: return false
 
 ## A held door, a closing leaf and a brief brush never prompt the player.
 ## Repeated contacts during the same opening attempt produce one local
@@ -615,7 +644,7 @@ var _overlap_wait := 0.0
 ## the close-after-passage timer) wakes it again; see _wake.
 func _sleep_if_settled() -> void:
 	if _visitors.is_empty() and not is_instance_valid(holder) and not _close_after_passage and _close_delay<=0.0 \
-			and _sound_cooldown<=0.0 and _opening_ponies.is_empty() and is_equal_approx(target,opening_angle()):
+			and _sound_cooldown<=0.0 and _opening_ponies.is_empty() and not _has_player_pair() and is_equal_approx(target,opening_angle()):
 		set_physics_process(false)
 		motion_changed.emit(false)
 
@@ -624,25 +653,64 @@ func _wake() -> void:
 		set_physics_process(true)
 		motion_changed.emit(true)
 
-## Ignoring the obstruction query alone still lets AnimatableBody shove a pony's capsule.
-## Pairwise exceptions permit real clipping without changing any world/pony collision layer.
-func _allow_opening_pony_overlap(leaf_transform: Transform3D) -> void:
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.collision_mask = 2; query.exclude = [get_rid()]; query.margin = .001
-	var intersecting: Array[PhysicsBody3D] = []
+## Release a pair as soon as the player leaves, including a reversal or a
+## stall against an item. An NPC-only overlap keeps its old 5 Hz refresh.
+func _refresh_stopped_contacts(delta: float) -> void:
+	if not _has_player_pair():
+		if _opening_ponies.is_empty(): return
+		_overlap_wait -= delta
+		if _overlap_wait > 0.0: return
+		_overlap_wait = OVERLAP_REFRESH
 	var shapes: Array[CollisionShape3D] = [$LeafCollision]
 	shapes.append_array(_pull_collisions)
+	var user: DesktopPlayerNative = _passing_player if is_instance_valid(_passing_player) else null
+	_refresh_opening_contacts(global_transform, shapes, user, not _opening_ponies.is_empty())
+
+## Ignoring the obstruction query alone still lets AnimatableBody shove a capsule.
+## Pairwise exceptions permit overlap without changing any world collision layer.
+func _refresh_opening_contacts(leaf_transform: Transform3D, shapes: Array[CollisionShape3D], opener: DesktopPlayerNative, include_ponies := true) -> void:
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.collision_mask = (2 if include_ponies else 0) | (2048 if is_instance_valid(opener) else 0)
+	query.exclude = [get_rid()]; query.margin = .001
+	var touching: DesktopPlayerNative
+	var intersecting: Array[PhysicsBody3D] = []
 	for collision: CollisionShape3D in shapes:
 		query.shape = collision.shape; query.transform = leaf_transform * collision.transform
 		for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(query, 32):
-			var pony: PhysicsBody3D = hit.get("collider") as PhysicsBody3D
-			if pony != null and not intersecting.has(pony): intersecting.append(pony)
+			var body := hit.get("collider") as PhysicsBody3D
+			if body == opener:
+				touching = opener
+			elif body != null and include_ponies and (body.collision_layer & 2) != 0 and not intersecting.has(body):
+				intersecting.append(body)
+	_set_passing_player(touching)
 	for ref: WeakRef in _opening_ponies:
 		var pony: PhysicsBody3D = ref.get_ref() as PhysicsBody3D
 		if pony != null and not intersecting.has(pony): remove_collision_exception_with(pony)
 	_opening_ponies.clear()
 	for pony: PhysicsBody3D in intersecting:
 		add_collision_exception_with(pony); _opening_ponies.append(weakref(pony))
+
+func _has_player_pair() -> bool:
+	return is_instance_valid(_passing_player) or is_instance_valid(_passing_avatar)
+
+## In pony form the rig supplies the queried capsule and eye guard, but a
+## second body on layer zero actually moves against the scenery.
+func _set_passing_player(player: DesktopPlayerNative) -> void:
+	var avatar: PhysicsBody3D
+	if is_instance_valid(player) and is_instance_valid(player.form_driver):
+		avatar = player.form_driver.get("avatar") as PhysicsBody3D
+	if player == _passing_player and avatar == _passing_avatar: return
+	if is_instance_valid(_passing_player): remove_collision_exception_with(_passing_player)
+	if is_instance_valid(_passing_avatar): remove_collision_exception_with(_passing_avatar)
+	_passing_player = player
+	_passing_avatar = avatar
+	if is_instance_valid(player): add_collision_exception_with(player)
+	if is_instance_valid(avatar): add_collision_exception_with(avatar)
+
+func _exit_tree() -> void:
+	_desktop_opener = null
+	_set_passing_player(null)
+	_clear_opening_ponies()
 
 func _clear_opening_ponies() -> void:
 	for ref: WeakRef in _opening_ponies:

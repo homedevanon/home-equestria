@@ -38,7 +38,7 @@ var town_bounds := {}
 
 func setup(world_id: String, seed_value := 1) -> void:
 	_native_queries = ClassDB.instantiate(&"PonyLifeQueriesNative") if SIM_CORE.enabled \
-		and ClassDB.class_exists(&"PonyLifeQueriesNative") and SIM_CORE.owns_script(get_script()) else null
+		and ClassDB.class_exists(&"PonyLifeQueriesNative") and not _extended(get_script()) else null
 	state = {"version":VERSION,"world_id":world_id,"seed":seed_value,"revision":0,"serial":0,"elapsed":0.0,
 		"residents":{},"places":{},"routes":{},"activities":{},"events":[]}
 	_leases.clear()
@@ -46,6 +46,15 @@ func setup(world_id: String, seed_value := 1) -> void:
 	_accumulator = 0
 	_cursor = 0
 	transport_available = false
+
+## Perf 2026-12-24: SIM_CORE.owns_script() says no to every file that a pack replaced, and this copy IS such a file, so
+## the native searches never ran in the full game although they are merged in here (_choose_activity, _settled_place).
+## Code that runs in this copy knows that this copy is the one in use: only a mod that extends it may have other rules.
+static func _extended(script: Script) -> bool:
+	while script != null:
+		if SIM_CORE.MOD_LOADER.extensions.has(script): return true
+		script = script.get_base_script()
+	return false
 
 static func vector(value: Vector3) -> Array:
 	return [value.x, value.y, value.z]
@@ -411,13 +420,30 @@ func _decide(id: String) -> void:
 	resident.wants.curiosity = minf(1, float(resident.wants.curiosity) + .015)
 	resident.wants.energy = maxf(0, float(resident.wants.energy) - .005)
 	var choice := _choose_activity(resident)
+	# Stranded (Horseville overhaul, 2026-11-24 play test: Starlight Glimmer stood by Carrot Top's farm "Waiting for an
+	# available supported place or route"): no place within STRANDED m, so every place was a long trip with no route
+	# checked yet, which is never chosen while she is in view. Then the nearest ones (and her own spot) may be chosen
+	# anyway (and her own house to rest in, by day too, and whether or not her last outings ended somewhere settled);
+	# her navigator finds the way.
+	if choice.is_empty() and _stranded(resident):
+		# her count of outings that ended nowhere settled made every place over 180 m a trip between towns, which needs
+		# a known spot to set out from: out here she starts afresh
+		resident["wander_stops"] = 0
+		choice = _choose_activity(resident, true)
 	if choice.is_empty():
 		resident.last_reason = "Waiting for an available supported place or route"
 		return
 	var companions := _choose_companions(resident, choice)
 	propose(id, choice.kind, choice.place, companions)
 
-func _choose_activity(resident: Dictionary) -> Dictionary:
+const STRANDED := 40.0
+func _stranded(resident: Dictionary) -> bool:
+	var here := point(resident.position)
+	for place: Dictionary in state.places.values():
+		if place.region == resident.region and here.distance_to(point(place.position)) <= STRANDED: return false
+	return true
+
+func _choose_activity(resident: Dictionary, stranded := false) -> Dictionary:
 	var needs := {
 		"social": float(resident.wants.social) * float(resident.profile.get("sociability", .65)),
 		"rest": 1.0 - float(resident.wants.energy),
@@ -438,10 +464,19 @@ func _choose_activity(resident: Dictionary) -> Dictionary:
 	# Always consider the nearest available places as well as the rotating
 	# discovery window. Alphabetical slices alone skipped nearby hangouts and
 	# filled the town's route queue with simultaneous 100-180m errands.
-	var queried: Variant = _native_queries.local_places(places, state.places, str(resident.id), resident.region, point(resident.position)) \
-		if _native_queries != null else null
-	var nearby: Array = queried if queried is Array else _local_places(places, resident)
+	# Overhaul lets a stranded resident consider six places she can use.
+	var origin := point(resident.position)
+	# The native search is this function without the stranded rule.
+	var queried: Variant = _native_queries.local_places(places, state.places, str(resident.id), resident.region, origin) \
+		if _native_queries != null and not stranded else null
+	var nearby: Array = queried if queried is Array else _local_places(places, resident, stranded)
 	var local_choices := nearby.size() * kinds.size()
+	# How far an outing may go: 180 m, or for a pony living out of town (Horseville overhaul, 2026-11-19 play test: Sweet
+	# Apple Acres is some 230 m from the town's middle, so Big Mac's only places within 180 m were the farm and the
+	# schoolyard, where he kept turning up) far enough to reach the town's middle and a little beyond.
+	var reach := 180.0
+	var home_town: Rect2 = town_bounds.get(resident.home_region, Rect2())
+	if home_town.has_area(): reach = maxf(reach, origin.distance_to(Vector3(home_town.get_center().x, origin.y, home_town.get_center().y)) + 60.0)
 	for i in mini(CHOICES_PER_REVIEW, count):
 		var index := posmod(int(resident.get("choice_cursor", 0)), count)
 		var place: Dictionary
@@ -462,7 +497,7 @@ func _choose_activity(resident: Dictionary) -> Dictionary:
 		# hangs about in somepony else's house, or indoors all day (dev 2026-09-23).
 		if "HOUSE" in place.tags:
 			if kind != "rest" or not ("home:" + str(resident.id) in place.tags): continue
-			if daylight > 0.6 and _roll(resident.id, str(place.id) + str(int(float(state.elapsed) / 600.0))) > 0.2: continue
+			if daylight > 0.6 and not stranded and _roll(resident.id, str(place.id) + str(int(float(state.elapsed) / 600.0))) > 0.2: continue
 		# Only exploring leaves the region on its own; explicit proposals still use their
 		# ordinary availability/route checks. (Population-driven train trips went with the
 		# railway, 2026-11-30.)
@@ -474,7 +509,7 @@ func _choose_activity(resident: Dictionary) -> Dictionary:
 		# While town navigation warms, start a nearby outing rather than reserve
 		# a distant unknown route and stand waiting for its entire corridor.
 		# Verified longer trips remain candidates.
-		if place.region == resident.region and distance > 40 and _leases.has(resident.id) and not state.routes.has(str(resident.place) + ">" + str(place.id)):
+		if not stranded and place.region == resident.region and distance > 40 and _leases.has(resident.id) and not state.routes.has(str(resident.place) + ">" + str(place.id)):
 			continue
 		# Company needs actual company. Count willing, available neighbours before
 		# scoring: an empty private spot must not beat a reachable social outing.
@@ -485,9 +520,9 @@ func _choose_activity(resident: Dictionary) -> Dictionary:
 			settled_by_place[place.id] = _settled_place(place, resident.id)
 		var settled: bool = settled_by_place[place.id]
 		var returning:=int(resident.get("wander_stops",0))>=3 and settled
-		if (place.region==resident.region and distance > 180 and not returning) or distance < float(KINDS[kind].get("min_distance", 0)):
+		if (place.region==resident.region and distance > reach and not returning) or distance < float(KINDS[kind].get("min_distance", 0)):
 			continue
-		if int(resident.get("wander_stops",0))>=3 and not settled:continue
+		if int(resident.get("wander_stops",0))>=3 and not settled and not stranded:continue
 		var distance_cost := minf(distance,180) / (80.0 if place.region == resident.region else 600.0)
 		var score := .4 + _roll(resident.id, str(place.id) + kind) * .25 - distance_cost
 		score += .45 * int(settled)
@@ -520,8 +555,8 @@ func _choose_activity(resident: Dictionary) -> Dictionary:
 ## The caller already sorted ids, so equal distances keep id order. Only
 ## insert into the bounded shortlist. A home displaced by a closer place
 ## must still be offered after the shortlist, in the original id order.
-func _local_places(places: Array, resident: Dictionary) -> Array:
-	var limit := 3
+func _local_places(places: Array, resident: Dictionary, stranded := false) -> Array:
+	var limit := 6 if stranded else 3
 	var home_tag := "home:" + str(resident.id)
 	var homes: Array[String] = []
 	var nearby: Array = []
@@ -531,6 +566,14 @@ func _local_places(places: Array, resident: Dictionary) -> Array:
 		var candidate: Dictionary = state.places[place_id]
 		if candidate.region != resident.region or not candidate.enabled or not candidate.reserved.is_empty(): continue
 		if home_tag in candidate.tags: homes.append(place_id)
+		if stranded:
+			if "HOUSE" in candidate.tags and home_tag not in candidate.tags: continue
+			var supported := false
+			for kind: String in KINDS:
+				if _supports(candidate, kind):
+					supported = true
+					break
+			if not supported: continue
 		var distance := origin.distance_squared_to(point(candidate.position))
 		var slot := nearby.size()
 		if slot == limit and distance >= distances[slot - 1]: continue
@@ -757,7 +800,57 @@ func restore(value: Dictionary) -> bool:
 			var resident:Dictionary=state.residents[id]
 			if resident.region!=state.places[activity.place].region and not resident.journey.has("legs"):
 				cancel(activity.id,"Regional visit needs a transport connection");break
+	_relearn_town_spots()
 	return true
+
+## Horseville overhaul (2026-11-24 play test: Starlight Glimmer spent her afternoons in Carrot Top's carrot field, and
+## Amethyst Star, White Lightning, Cloudchaser, Purple Smart and Charity met out in the fields east of town). Each pony's
+## "anchor" place, where outings meet and which counts as her home spot, used to be made where she happened to stand
+## the first time she was seen, and kept for good; ponies seen out in the fields left anchors there (and meeting
+## spots, "outdoor", made from where they stood), which every pony then used for company and strolls. Anchors are now
+## made at her own door, or where she stands among the houses (living_world_runtime.gd _discover). A world that
+## learnt them before forgets, once (stamp "anchors_town"), the town's anchors and outdoor spots more than NEAR_HOME m
+## from every house that is a real home at any density and NEAR_TOWN m from every landmark but the windmills
+## (density/houses.json "houses", "town_points": the Town Hall square counts, a field does not), its outings to them
+## called off: each
+## is made again in town the next time she is seen. (The first version forgot all of them, and the town was slow to
+## learn them again: twenty ponies stood waiting for somewhere to go.)
+## The stamp has the spelling the save reader gives it (names/id_alias.gd), or this ran at every load.
+const ANCHORS_TOWN := "horseville_overhaul_3"
+const NEAR_HOME := 25.0
+const NEAR_TOWN := 30.0
+func _relearn_town_spots() -> void:
+	if str(state.get("anchors_town", "")) == ANCHORS_TOWN: return
+	state["anchors_town"] = ANCHORS_TOWN
+	var homes: Array[Vector2] = []
+	var doc: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://world/towns/horseville/density/houses.json")) if FileAccess.file_exists("res://world/towns/horseville/density/houses.json") else null
+	if doc is Dictionary:
+		for house: Variant in ((doc as Dictionary).get("houses", {}) as Dictionary).values():
+			var t: Variant = (house as Dictionary).get("transform") if house is Dictionary else null
+			if t is Array and (t as Array).size() >= 12: homes.append(Vector2(float(t[9]), float(t[11])))
+	var sights: Array[Vector2] = []
+	for p: Variant in ((doc as Dictionary).get("town_points", []) if doc is Dictionary else []):
+		if p is Array and (p as Array).size() >= 2: sights.append(Vector2(float(p[0]), float(p[1])))
+	if homes.is_empty(): return
+	var gone: Array = []
+	for place_id: String in state.places.keys():
+		if str(state.places[place_id].get("region", "")) != "horseville" or not (":anchor:" in place_id or ":outdoor:" in place_id): continue
+		var at := point(state.places[place_id].position)
+		var flat := Vector2(at.x, at.z)
+		if homes.any(func(h: Vector2) -> bool: return h.distance_to(flat) <= NEAR_HOME): continue
+		if sights.any(func(h: Vector2) -> bool: return h.distance_to(flat) <= NEAR_TOWN): continue
+		gone.append(place_id)
+	if gone.is_empty(): return
+	for ticket: String in state.activities.keys().duplicate():
+		if state.activities.has(ticket) and str(state.activities[ticket].place) in gone: cancel(ticket, "Town meeting spots relearnt")
+	for place_id: String in gone: state.places.erase(place_id)
+	for key: String in state.routes.keys().duplicate():
+		var route: Dictionary = state.routes[key]
+		if str(route.get("from", "")) in gone or str(route.get("to", "")) in gone: state.routes.erase(key)
+	for resident: Dictionary in state.residents.values():
+		if str(resident.get("place", "")) in gone: resident.place = ""
+	state.revision += 1
+	print("[life] Horseville's %d meeting spots out of town forgotten once, to be made again in town (overhaul)" % gone.size())
 
 ## Explicit long journeys traverse the certified coarse graph; local stroll selection
 ## keeps its leisure radius. Callers refine each returned leg through the live navigator.

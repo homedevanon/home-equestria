@@ -133,8 +133,11 @@ func play(which:int,what:String,source:Node3D=null)->void:
 		if is_instance_valid(source):_hit(source,"crossing",source.global_position+Vector3.UP*2.,.94,.994,7.3)
 		return
 	var id:=vehicle.id
-	if what=="call":
-		_hit(line.rider.body,"bell",ear+Vector3.DOWN*.74,.76,1.353,1.16)
+	if what=="call" or what=="skip":
+		# The same bell, a light request followed by a lower, firmer strike.
+		var strong:=what=="skip"
+		var point:=source.global_position if is_instance_valid(source) else ear+Vector3.DOWN*.74
+		_hit(line.rider.body,"bell",point,.94 if strong else .76,1.04 if strong else 1.353,1.16)
 		return
 	if not vehicle.active:return
 	var car:=vehicle.cars[0]

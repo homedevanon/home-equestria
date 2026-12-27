@@ -19,6 +19,7 @@ const MANUAL := {
 }
 const CELL := 0.1
 const SPACING := 0.95
+const BACK_ROOM := 0.42           # metres forward on the seat per unit of body_scale over 1 (_hop_on)
 const BED_REST := preload("res://world/relationships/shared_bed.gd")
 const BED_MATTRESS := preload("res://world/life/couch/mattress.gd")
 const FIT := preload("res://world/life/couch/seat_fit.gd")
@@ -344,6 +345,13 @@ func _seat_for(wish: String, actor: Node3D, radius: float) -> Node3D:
 func phase(actor: Node3D) -> String:
 	return str(_users.get(actor.get_instance_id(), {}).get("phase", ""))
 
+## The seat she is on (climbing on, sitting down or seated), or null (Horseville overhaul, 2026-11-21: her talk is told
+## what she sits or lies on: pony_awareness.gd rest_words).
+func seat_of(actor: Node3D) -> Node3D:
+	var entry: Dictionary = _users.get(actor.get_instance_id(), {})
+	if str(entry.get("phase", "")) not in ["climbing", "sitting_down", "seated"] or not is_instance_valid(entry.get("seat")): return null
+	return entry.seat
+
 ## Walk to a free seat within `radius` and sit on it. False when there is none. rest.shape asks for
 ## a way of sitting (seat_fit.gd: perch, side, edge, table): a seat that has no room for it is
 ## refused here, before she sets out. Without it she picks one that fits the seat.
@@ -364,17 +372,21 @@ func sit(actor: Node3D, radius: float, seat: Node3D = null, rest: Dictionary = {
 	entry.merge(rest, true)
 	_users[actor.get_instance_id()] = entry
 	actor.set_meta("seating", true)
-	nav.go_to(entry.get("front", _front(seat)), 1)
+	if not entry.has("front"): entry.front = _front(seat, actor)
+	nav.go_to(entry.front, 1)
 	return true
 
-func _front(seat: Node3D) -> Vector3:
+## Where she stands to hop on: in front of the seat, further out for a bigger pony (Horseville overhaul, 2026-11-21: at
+## the JRHNBR size, 1.35, Lyra never got near enough to the spot a canon-sized pony uses and gave up on the bench).
+func _front(seat: Node3D, actor: Node3D = null) -> Vector3:
 	if seat.has_meta("aisle"):
 		var landing := seat.get_meta("aisle") as Node3D
 		if is_instance_valid(landing): return landing.global_position
 	if seat.get_meta("floor_sit", false): return seat.global_position
-	var behind := FIT.behind(seat, 1.0)
+	var scale := maxf(1.0, float(actor.get("body_scale"))) if actor != null and actor.get("body_scale") != null else 1.0
+	var behind := FIT.behind(seat, scale)
 	if behind.is_finite(): return behind
-	var at := seat.global_position - seat.global_basis.z * (float(seat.get_meta("depth", 0.45)) * 0.5 + 0.55)
+	var at := seat.global_position - seat.global_basis.z * (float(seat.get_meta("depth", 0.45)) * 0.5 + 0.55 * scale)
 	var hit := seat.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.3, at + Vector3.DOWN * 3.0, EDGES.ground_mask(seat)))
 	return hit.position if not hit.is_empty() else Vector3(at.x, seat.global_position.y - 0.45, at.z)
 
@@ -403,9 +415,10 @@ func _physics_process(_delta: float) -> void:
 		match entry.phase:
 			"approach":
 				var front: Vector3 = entry.front if entry.has("front") else _front(seat)   # get() would cast its ray each step
+				var reach := 0.6 * maxf(1.0, float(actor.get("body_scale")) if actor.get("body_scale") != null else 1.0)
 				var distance := Vector2(actor.global_position.x - front.x, actor.global_position.z - front.z).length()
 				var precise: bool = entry.get("at_table",false) and seat.get_meta("floor_sit",false)
-				var near := distance < (.31 if precise else .6) and absf(actor.global_position.y - front.y) < .4
+				var near := distance < (.31 if precise else reach) and absf(actor.global_position.y - front.y) < .4
 				if precise and not near and not nav._has_target and nav.state==nav.State.ARRIVED and nav.arrival_alternative and Time.get_ticks_msec()<=int(entry.until):
 					if entry.has("stepping_aside"):
 						var peer:Node=entry.stepping_aside.get_ref()
@@ -598,6 +611,11 @@ func _hop_on(entry: Dictionary, actor: Node3D, seat: Node3D) -> void:
 	var start := actor.global_position
 	var start_rotation := actor.global_basis.get_rotation_quaternion()
 	var rest: Transform3D = entry.get("rest", Transform3D(seat.global_basis.orthonormalized(), seat.global_position + Vector3.UP * 0.02))
+	# A bigger pony sits further forward: her back and rump reach further behind her hips (2026-11-22 play test: Lyra at
+	# JRHNBR, 1.35, sat with her back in the bench's backrest; fine at canon size). Couches give their own rest.
+	if not entry.has("rest") and not seat.get_meta("floor_sit", false):
+		var grown := maxf(0.0, (float(actor.get("body_scale")) if actor.get("body_scale") != null else 1.0) - 1.0)
+		rest.origin += -seat.global_basis.orthonormalized().z * grown * BACK_ROOM
 	for upper in _furniture(seat).find_children("SeatUpper", "StaticBody3D", false, false): actor.add_collision_exception_with(upper)
 	# The actor, contacts and ownership transitions all use physics ticks.
 	# Avoid advancing a whole hop at once after a slow rendered frame.

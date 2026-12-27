@@ -77,6 +77,10 @@ var _plane_ay := PackedFloat64Array()
 var _plane_az := PackedFloat64Array()
 var _plane_count := 0
 ## What the last selection depended on; an unmoved camera keeps its patches.
+# Only enable the native path on the platform compared against the original
+# GDScript visibility decisions, including exact distance thresholds.
+var _native_selection := OS.get_name() == "Linux" and OS.has_feature("x86_64") \
+		and ClassDB.class_exists(&"WorldSelectionNative") and ClassDB.class_has_method(&"WorldSelectionNative", &"ocean")
 var _selected_eye := Vector3.INF
 var _selected_planes: Array = []
 var _selected_behind := Vector3.INF
@@ -262,7 +266,9 @@ func _process(delta: float) -> void:
 		_update_mood(eye)
 	_take_dry()
 	_select(eye)
-	# No sea in view (town, inland): the wave cascades wait instead of computing unseen water.
+	# The shared FFT slopes also drive inland canals, lakes and rivers.
+	# Preserve wave phase and the foam history even from dry viewpoints.
+	# As before, only an empty ocean selection holds the wave clock.
 	# In view they step at most FFT_RATE times a second (2026-10-23 CPU pass: every rendered
 	# frame dispatched them, 300+ times a second).
 	_fft_delta += delta
@@ -340,21 +346,31 @@ func _select_with(eye: Vector3, far: float, planes: Array, behind: Vector3) -> v
 	_selected_eye = eye; _selected_far = far; _selected_behind = behind; _selected_sea = sea_level; _selected_planes = planes
 	_far = far; _planes = planes; _behind = behind
 	_plane_count = planes.size()
-	_plane_ax.resize(_plane_count); _plane_ay.resize(_plane_count); _plane_az.resize(_plane_count)
-	for i in _plane_count:
-		var plane: Plane = planes[i]
-		_plane_ax[i] = absf(plane.normal.x); _plane_ay[i] = absf(plane.normal.y); _plane_az[i] = absf(plane.normal.z)
-	_count = 0
-	var top := LODS - 1
-	var root := LEAF * pow(2.0, top)
-	var cx := floorf(eye.x / root); var cz := floorf(eye.z / root)
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
-			_visit((cx + dx) * root, (cz + dz) * root, root, top, eye)
+	# Traverse and compact in one call, keeping the original script for unsupported
+	# layouts, older native libraries and differential tests.
+	var picked: Array = []
+	if _native_selection and LEAF == 32.0 and LODS == 12 and MAX_NODES == 1024 and STRIDE == 16:
+		picked = ClassDB.class_call_static(&"WorldSelectionNative", &"ocean", eye, far, planes, behind,
+			sea_level, _dry, _dry_size, _dry_origin, PackedFloat64Array(_ranges), _morph, _behind_reach, _buffer)
+	if not picked.is_empty():
+		_count = picked[0]
+		_buffer = picked[1]
+	else:
+		_plane_ax.resize(_plane_count); _plane_ay.resize(_plane_count); _plane_az.resize(_plane_count)
+		for i in _plane_count:
+			var plane: Plane = planes[i]
+			_plane_ax[i] = absf(plane.normal.x); _plane_ay[i] = absf(plane.normal.y); _plane_az[i] = absf(plane.normal.z)
+		_count = 0
+		var top := LODS - 1
+		var root := LEAF * pow(2.0, top)
+		var cx := floorf(eye.x / root); var cz := floorf(eye.z / root)
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				_visit((cx + dx) * root, (cz + dz) * root, root, top, eye)
 	node_count = mini(_count, MAX_NODES)
 	if _buffer != _uploaded:
 		multimesh.buffer = _buffer
-		_uploaded = _buffer.duplicate()
+		_uploaded = _buffer if not picked.is_empty() else _buffer.duplicate()
 	if multimesh.visible_instance_count != node_count:
 		multimesh.visible_instance_count = node_count
 

@@ -26,6 +26,7 @@ var parts := {}
 var _shelves:Array[String]=[]
 var _progressive:=false
 var _steps:Array[Callable]=[]
+var _case_slots:Array[Callable]=[]
 var _next:=0
 var state := {}
 var instruments := {}
@@ -71,6 +72,14 @@ func begin(home: Node3D, site: String, saved: Dictionary, inventory: Node=null, 
 	for id:String in rows:_steps.append(_finish.bind(id))
 
 func build()->bool:
+	# Each slot has its own pickup body, collision, binding and outline.
+	# Yield to the existing room budget after a handful. A real doorway
+	# or save restore drains the very same list immediately.
+	if not _case_slots.is_empty():
+		for i in mini(6,_case_slots.size()):
+			var install:Callable=_case_slots.pop_back()
+			install.call()
+		return false
 	if _next<_steps.size():
 		_steps[_next].call()
 		_next+=1
@@ -86,7 +95,7 @@ func build()->bool:
 
 ## Everything is made, only the last call of build() is left.
 func nearly()->bool:
-	return _next>=_steps.size()
+	return _case_slots.is_empty() and _next>=_steps.size()
 
 ## Show a house that was built out of sight. Each book slot hears that, and every shelf would lay out its batch again.
 func reveal()->void:
@@ -187,8 +196,16 @@ func _bind_books(id:String)->void:
 	var body:Node3D=items[id]
 	var dy:=float(o.height)+.014
 	var prefix:=addr+":"+id
-	if o.has("shelf"):SHELVES.cabinet(body,o.shelf,prefix)
-	SHELVES.stack(body,Transform3D(Basis.IDENTITY,Vector3(-float(o.width)*.27,dy,.0)),prefix,2,Vector3(.167,.042,.239))
+	var pose:=Transform3D(Basis.IDENTITY,Vector3(-float(o.width)*.27,dy,.0))
+	var size:=Vector3(.167,.042,.239)
+	if o.has("shelf"):
+		if not _progressive and not art.visible:
+			SHELVES.plan_cabinet(body,o.shelf,prefix,_case_slots)
+			_case_slots.append(SHELVES.stack.bind(body,pose,prefix,2,size))
+			_case_slots.reverse()
+			return
+		SHELVES.cabinet(body,o.shelf,prefix)
+	SHELVES.stack(body,pose,prefix,2,size)
 
 
 func has_pending_books()->bool:

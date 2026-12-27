@@ -133,6 +133,12 @@ const PROP_RANGE:=100.0
 static func limit_range(root:Node,end:float,fade:bool) -> void:
 	INTERIOR_RANGE.limit_range(root, end, fade)
 
+## A town can be retired in the same frame as its scene is mounted.
+static func _merge_windows(owner: WeakRef) -> void:
+	var house := owner.get_ref() as Node3D
+	if is_instance_valid(house) and house.is_inside_tree() and not house.is_queued_for_deletion():
+		preload("res://world/buildings/window_batcher.gd").merge(house)
+
 func _ready() -> void:
 	preload("res://world/interiors/shell_repairs.gd").apply(get_parent())
 	preload("res://world/interiors/mare_home_lining.gd").install(self)
@@ -162,7 +168,7 @@ func _ready() -> void:
 	var house:=get_parent()
 	# One mesh per material for the static window pieces (~90 draws per house -> ~5). Deferred:
 	# the house is still setting up its children here, and the steps below may hide pieces.
-	if house is Node3D: Callable(preload("res://world/buildings/window_batcher.gd"), "merge").call_deferred(house)
+	if house is Node3D: _merge_windows.call_deferred(weakref(house))
 	# Generated shells collide one-sided: from inside, a wall's back face let the player walk
 	# straight out. Two-sided here too for houses placed outside the town (labs, tests).
 	for holder:CollisionShape3D in house.find_children("*","CollisionShape3D",true,false):
@@ -380,11 +386,7 @@ func contains(at:Vector3,lighting:bool=false) -> bool:
 			return true
 	return false
 static func at(tree:SceneTree,point:Vector3) -> Node3D:
-	for home:Node3D in tree.get_nodes_in_group("house_interiors"):
-		# Most houses are far away: a distance check skips their to_local and floor rects.
-		if (home.global_position-point).length_squared()>home._reach_squared():continue
-		if home.contains(point):return home
-	return null
+	return preload("res://world/buildings/house_lookup.gd").registered_at(tree,point)
 var _reach_sq:=-1.0
 ## Squared world distance from the origin beyond which contains() is always false.
 func _reach_squared() -> float:
@@ -401,7 +403,15 @@ func _reach_squared() -> float:
 func inside() -> Vector3:
 	if has_meta("inside_stop"): return to_global(get_meta("inside_stop"))
 	return to_global(Vector3(doorway.x,floor_y,doorway.z-maxf(.20,door_width+.06)))
-func outside() -> Vector3:return to_global(approach)
+## The spot a pony goes in from. Where a building stands down in the ground (the Town Hall flat on its square, the
+## barn with its foundation buried: play test 2026-11-16) the toe of its ramp is under the grass, and ponies could
+## not go in from a spot under the ground: it is lifted onto the ground there.
+func outside() -> Vector3:
+	var at := to_global(approach)
+	if is_instance_valid(WorldTerrain.instance):
+		var ground: float = WorldTerrain.instance.height_at(at)
+		if is_finite(ground) and ground > at.y and ground - at.y < 1.5: at.y = ground
+	return at
 func center() -> Vector3:
 	if has_meta("room_centres"): return to_global(get_meta("room_centres")[0])
 	var rect:Rect2=floors[0];var mid:=rect.get_center()
@@ -413,7 +423,8 @@ func slots() -> Array[Vector3]:
 		points.append(to_global(mid+offset))
 	return points
 func fits(profile:Resource) -> bool:
-	return door_width*global_basis.x.length()>profile.radius*2+.08 and .20*global_basis.y.length()>profile.clearance+.1
+	# her shoulders, not her navigation circle (2026-11-22: JRHNBR-size ponies were shut in A, B and C houses, most ponies in G ones)
+	return door_width*global_basis.x.length()>profile.radius*1.4+.06 and .20*global_basis.y.length()>profile.clearance+.1
 ## Two-room houses: where the rooms actually connect. Some designs have a wall between the
 ## main room and the wing with one opening in it; walking the straight line (or the old
 ## fixed corner) pinned ponies against that wall. Measured once with rays at pony height

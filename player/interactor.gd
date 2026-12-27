@@ -274,8 +274,8 @@ func _interact() -> bool:
 	if is_instance_valid(desktop_actions) and desktop_actions.busy(): return false
 	if not is_instance_valid(held) and preload("res://world/household/hands.gd").use_at(get_tree(),_body()): return true
 	if _try_seat(): return true
-	if _ray.is_colliding() and _ray.get_collider().has_method("toggle_door"):
-		_ray.get_collider().toggle_door()
+	if _ray.is_colliding() and is_instance_valid(_ray.get_collider()) and _ray.get_collider().has_method("toggle_door"):
+		_use_door(_ray.get_collider())
 		return true
 	return _try_pet()
 
@@ -290,10 +290,18 @@ func _use_context() -> Dictionary:
 		"distance": origin.distance_to(hit_point) if hitting else REACH, "hit": _ray.get_collider() if hitting else null,
 		"hit_point": hit_point, "held": held if is_instance_valid(held) else null, "tree": get_tree()}
 
+## The direct hit and the world-only hit past a carried pony name the same opener.
+## Windows and external doors keep their original no-argument toggle.
+func _use_door(door: Object) -> void:
+	if door.has_method("toggle_from_desktop"):
+		door.toggle_from_desktop(_body())
+	else:
+		door.toggle_door()
+
 func _toggle_door_past_held() -> bool:
 	var door := door_past_held()
 	if door == null: return false
-	door.toggle_door()
+	_use_door(door)
 	return true
 
 

@@ -24,18 +24,27 @@ void vertex() {
 
 void fragment() {
 	vec2 uv = clamp(local_uv, vec2(.0),vec2(1.0));
-	float lamplight = night * clamp(lamps,0.,1.) * outside;
-	vec3 day = mix(vec3(.039,.204,.397),vec3(.143,.481,.681),uv.y);
-	float gleam = smoothstep(.46,.49,uv.x+.71*uv.y) - smoothstep(.56,.57,uv.x+.71*uv.y);
+	// Within the household interaction reach both sides have the clear
+	// inside finish. Return to the street colour before the room unloads.
+	float street = outside * smoothstep(2.625, 4.34, length(VERTEX));
+	float lamplight = night * clamp(lamps,0.,1.) * street;
+	vec3 day = mix(vec3(.110,.500,.640),vec3(.300,.780,.850),uv.y);
+	float line = uv.x+.71*uv.y;
+	float band = .5*fwidth(line);
+	float gleam = smoothstep(.46-band,.49+band,line) - smoothstep(.56-band,.57+band,line);
+	// UV extent is one pane. Keep the reflection on resolved glass,
+	// and widen the highlight before it can wink between the bars.
+	vec2 step_uv = fwidth(local_uv);
+	float sheen = 1. - smoothstep(.015,.10,max(step_uv.x,step_uv.y));
 	float fresnel = pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0);
 	if (dot(NORMAL,VIEW)<0.) NORMAL = -NORMAL;
-	float reflection = smoothstep(1.49,4.34,length(VERTEX))*outside;
-	day = mix(day,vec3(.063,.313,.535),reflection);
-	ALBEDO = day * (1.0 + gleam * .264*(1.-reflection));
-	ROUGHNESS = .278;
-	EMISSION = mix(day * (.39 - .33 * night) * outside, lamplit_glass(uv) * .86, lamplight);
-	float opacity = mix(.071,.449,outside) + fresnel * .128 + .336 * lamplight;
+	day = mix(day,vec3(.168,.640,.770),street);
+	ALBEDO = day * (1.0 + gleam * .264*(1.-street));
+	ROUGHNESS = mix(.52,.278,sheen);
+	SPECULAR = mix(.14,.5,sheen);
+	EMISSION = mix(day * (.39 - .33 * night) * street, lamplit_glass(uv) * mix(.72,.86,sheen), lamplight);
+	float opacity = mix(.071,.449,street) + fresnel * .128 + .336 * lamplight;
 	// The walk mesh carries the same blue behind its painted lead. Let it
 	// appear in the glass well before the furnished instance is released.
-	ALPHA = mix(clamp(opacity,.071,.952),.962,reflection);
+	ALPHA = mix(clamp(opacity,.071,.952),.962,street);
 }

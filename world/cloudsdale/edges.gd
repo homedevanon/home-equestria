@@ -63,10 +63,24 @@ var _tall:PackedFloat32Array=[]
 func open(owner_:Node3D,zone_body:Node3D)->void:
 	city=owner_
 	body=zone_body
-	var rooms:Dictionary=city.places().get("homes",{})
-	for level:Dictionary in city.data.floors.values():
+	var samples:=street_samples(city)
+	_grid=samples[0]
+	_tall=samples[1]
+
+## These local street points depend on the manifest, never on Jolt or
+## who occupies a house. Each actual landing still tests live support.
+const SAMPLES:=&"_street_recovery_points"
+static func street_samples(owner_:Node3D)->Array:
+	if owner_.has_meta(SAMPLES):return owner_.get_meta(SAMPLES)
+	var points:=PackedVector3Array()
+	var heights:=PackedFloat32Array()
+	var rooms:Dictionary=owner_.places().get("homes",{})
+	for level:Dictionary in owner_.data.floors.values():
 		# He comes back to a street, never into somebody's home.
-		if not rooms.has(level.id):_sow(level)
+		if not rooms.has(level.id):_sow(level,points,heights)
+	var pair:=[points,heights]
+	owner_.set_meta(SAMPLES,pair)
+	return pair
 
 func close()->void:
 	_armed=false
@@ -208,7 +222,7 @@ func _roomy(space:PhysicsDirectSpaceState3D,top:Vector3,who:Object,skip:Array[RI
 	query.exclude=skip
 	return space.intersect_shape(query,1).is_empty()
 
-func _sow(level:Dictionary)->void:
+static func _sow(level:Dictionary,points:PackedVector3Array,heights:PackedFloat32Array)->void:
 	var box:=Rect2(level.outline[0],Vector2.ZERO)
 	for p:Vector2 in level.outline:box=box.expand(p)
 	var across:=maxi(1,ceili(box.size.x/GRAIN))
@@ -217,8 +231,8 @@ func _sow(level:Dictionary)->void:
 		for k in along:
 			var p:=box.position+box.size*Vector2((i+.5)/across,(k+.5)/along)
 			if not Geometry2D.is_point_in_polygon(p,level.outline):continue
-			_grid.append(Vector3(p.x,level.low,p.y))
-			_tall.append(level.high-level.low)
+			points.append(Vector3(p.x,level.low,p.y))
+			heights.append(level.high-level.low)
 
 ## The nearest proven place on a street, `apart` or more from here. INF for a body cloud does not hold.
 func nearest(at:Vector3,who:Object=null,apart:=.0)->Vector3:

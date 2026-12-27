@@ -1029,7 +1029,7 @@ func _sorted(list: Array[Dictionary]) -> Array[Dictionary]:
 		"oldest": out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.saved_at) < float(b.saved_at))
 		"name": out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return CATALOGUE.title_text(a).naturalnocasecmp_to(CATALOGUE.title_text(b)) < 0)
 		"played": out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.play_seconds) > float(b.play_seconds))
-		"day": out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.day) * 24.0 + float(a.hours) > float(b.day) * 24.0 + float(b.hours))
+		"day": out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return CATALOGUE.day_number(a) * 24.0 + float(a.hours) > CATALOGUE.day_number(b) * 24.0 + float(b.hours))
 		_: out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.saved_at) > float(b.saved_at))
 	return out
 

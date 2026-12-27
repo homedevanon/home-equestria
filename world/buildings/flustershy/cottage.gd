@@ -23,6 +23,11 @@ const KITCHEN := preload("res://world/props/household/compact-kitchen.scn")
 const FURNISHER := preload("res://world/interiors/interior_furnisher.gd")
 const HOUSE := preload("res://world/buildings/house_interior.gd")
 const LAMP := preload("res://world/props/lamps/kit_lamp.gd")
+const ART := preload("res://world/buildings/show_rooms/room_art.gd")
+## Show look: cream panels between golden timber, green boards underfoot (MLP_FIM_110, 611).
+const SHOW_COLOURS := {"Walls_1": {"panels": 1.0}, "Ceiling_Floor": {"meadow": 1.0}, "CottageEntranceFloor": {"meadow": 1.0}, "Masonry": {"stone": 1.0}, "FC_Furnace": {"stone": 1.0},
+	"Rug_Rectangle": {"rug": 1.0, "soft": 1.0}, "Rug_Round": {"rug": 1.0, "soft": 1.0}, "Sofa_1": {"soft": 1.0}, "Sofa_2": {"soft": 1.0}, "Bed": {"soft": 1.0}, "Chest": {"soft": 1.0},
+	"Pillow_1": {"soft": 1.0}, "Pillow_2": {"soft": 1.0}, "Pet_Bed": {"soft": 1.0}, "Desk_1": {"soft": 1.0}, "Desk_2": {"soft": 1.0}}
 var data: Dictionary
 var home: Node3D
 var frame: Node3D
@@ -104,6 +109,11 @@ func _ready() -> void:
 	for plan: Vector2 in [Vector2(9.45, -1.65), Vector2(7.6, .55), Vector2(6.2, .55), Vector2(5.3, 0.6), Vector2(2.6, -0.9), Vector2(1.3, -2.9), Vector2(4.1, -2.5), Vector2(2.6, -4.7),
 			Vector2(-0.3, -3.5), Vector2(-1.55, -3.5), Vector2(-1.55, -1.0), Vector2(-2.9, -2.6), Vector2(-3.0, -4.0)]:
 		home.waypoints.append(home.to_local(to_global(_set_point(plan))))
+	ART.grade(get_node("ShowInterior"), SHOW_COLOURS)
+	ART.grade(get_node("FittedFloor"), {"": {"meadow": 1.0}})
+	# The kitchen: shelf goods, a plain hearth with log, kettle and pots, pan rail, mouse stairs, rug, painted vine.
+	if ResourceLoader.exists(ART.DIR + "cottage_kitchen.res"): ART.piece(self, "cottage_kitchen", Vector3.ZERO, 0., 22., "KitchenThings")
+	for part: Node3D in [home.bed, kitchen]: ART.grade(part, {"*": {"soft": 1.0}})
 	complete = true
 
 ## A point on the set's floor, from its plan (x right, y up the plan), in this cottage's frame.

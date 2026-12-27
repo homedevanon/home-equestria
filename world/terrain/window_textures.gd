@@ -6,6 +6,9 @@ extends RefCounted
 const BANKS:=3
 const ALL_MAPS:=3
 const MAX_ACTIVE:=160
+## Optional fixed reserve for a group of nearby settlements. Keep the
+## normal rebuild policy for a sparse coast or separated player and camera.
+var preferred_capacity:=0
 var _capacity:=0
 var _rids:Array=[]
 var _locations:Array=[]
@@ -39,6 +42,8 @@ func _reserve(data:Object,count:int)->bool:
 		if bank.is_read_only() or not is_same(bank,copies[i]) or bank.size()!=count or not ids[i].is_valid():return false
 		if not (bank[0] is Image) or bank[0].is_empty():return false
 	var wanted:=count+clampi(ceili(sqrt(float(count))*2.),4,10)
+	if count<=preferred_capacity and count*2>=preferred_capacity-6:
+		wanted=preferred_capacity
 	var materialized:Array[RID]=[]
 	for bank:Array in images:
 		var padded:Array[Image]=[]

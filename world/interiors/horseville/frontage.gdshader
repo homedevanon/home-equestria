@@ -25,7 +25,22 @@ uniform vec4 street_palette[64];
 
 #include "res://world/interiors/horseville/house_lean.gdshaderinc"
 #include "res://world/interiors/horseville/weather_thatch.gdshaderinc"
+#define SHOW_GLOSS 0.24
+#include "res://world/look/show_light.gdshaderinc"
 
+global uniform vec4 interior_light;
+// How much the panes of a closed house glow: none by day, two of three houses at night.
+varying flat float lamp;
+
+// Window colours of the show, one pair per closed house: painted frame, flat pane.
+vec3 show_frame(vec2 lot) {
+	int pick = int(fract(dot(lot, vec2(0.31830989, 0.61803399))) * 5.0);
+	return pick == 0 ? vec3(0.539,0.017,0.220) : pick == 1 ? vec3(0.194,0.032,0.122) : pick == 2 ? vec3(0.651,0.082,0.319) : pick == 3 ? vec3(0.271,0.078,0.371) : vec3(0.451,0.052,0.147);
+}
+vec3 show_pane(vec2 lot) {
+	int pick = int(fract(dot(lot, vec2(0.41421356, 0.73205081))) * 4.0);
+	return pick == 0 ? vec3(0.753,0.418,0.723) : pick == 1 ? vec3(0.434,0.753,0.745) : pick == 2 ? vec3(0.651,0.456,0.753) : vec3(0.753,0.480,0.610);
+}
 varying flat vec3 tint;
 varying flat float print_id;
 varying flat vec3 finish; // roughness, metal, clear varnish
@@ -47,6 +62,7 @@ void vertex() {
 	accent = 0;
 	street_row = 0;
 	finish = vec3(0.91, 0.0, 0.0);
+	lamp = 0.0;
 	if (role >= 41 && role <= 43) {
 		finish = vec3(0.52, 1.0, 0.0);
 	} else if (role == 1 && layer == 6) {
@@ -97,7 +113,11 @@ void vertex() {
 		} else if (role == 16 || role == 17) {
 			tint = street_doors[int(dye * 8.0)].rgb * 1.326 * (role == 16 ? 1.0 : 0.47);
 		} else if (role == 19) {
-			tint = vec3(0.224,0.389,0.498) * 1.326;
+			tint = show_pane(lot) * 1.326;
+			float night = 1.0 - smoothstep(0.12, 0.35, dot(interior_light.rgb, vec3(0.2126, 0.7152, 0.0722)));
+			lamp = night * step(fract(dot(lot, vec2(0.6180339, 0.3247179))), 0.66);
+		} else if (role == 18) {
+			tint = show_frame(lot) * 1.326;
 		}
 		tint *= 1.0 + wash * vec3(0.064,0.088,0.126);
 	}
@@ -109,6 +129,9 @@ void vertex() {
 void fragment() {
 	vec3 ink = texture(prints, vec3(print_uv, print_id)).rgb;
 	vec3 paint = tint;
+	// Projected height in pixels of one metre at this surface. Preserve
+	// the near drawing and suppress flashes from unresolved window bars.
+	float detail = smoothstep(1.0, 6.5, 0.5 * VIEWPORT_SIZE.y * PROJECTION_MATRIX[1][1] / max(.01, -VERTEX.z));
 	bool partition = role == 1 && all(greaterThanEqual(local_pos.xz,shared_wall.xy))
 		&& all(lessThanEqual(local_pos.xz,shared_wall.zw));
 	if (partition || (!FRONT_FACING && !closed_house && role < 18)) {
@@ -132,15 +155,24 @@ void fragment() {
 			paint = paint * (1.0 - min(coverage,1.0)) + dye * 1.326;
 		}
 	} else if (accent == 2) {
-		ink = max(vec3(0.24),mix(vec3(0.754),ink,1.26));
+		ink = mix(vec3(0.754),ink,0.55);
 	} else if (accent == 3 && UV.y > 0.222 && UV.y < 0.339) {
-		paint = (closed_house ? street_palette[street_row+1].rgb : outer_sash) * 1.326;
+		paint = closed_house ? tint : outer_sash * 1.326;
 	}
-	ALBEDO = min(vec3(1.0), mix(ink,vec3(0.754),finish.z) * paint);
+	// Below one pixel the dark beam and sash are sampled against
+	// their much paler plaster. Approximate that footprint with this
+	// actual lot's plaster pigment. Leave resolved timber untouched.
+	if ((role == 4 || role == 6 || role == 18) && detail < 1.0) {
+		vec3 lime = closed_house ? street_palette[street_row].rgb : COTTAGE_INK(1).rgb;
+		paint = mix(paint, lime * 1.326, .32 * (1. - detail));
+	}
+	// Drawn surfaces: the print only whispers. Straw keeps its strokes.
+	ALBEDO = min(vec3(1.0), mix(ink,vec3(0.754),accent == 2 ? finish.z : max(finish.z,0.82)) * paint);
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
+	EMISSION = lamp * vec3(1.35, 0.86, 0.13) * mix(.19, 1., detail);
 	ROUGHNESS = finish.x;
-	SPECULAR = mix(0.13, 0.35, finish.y);
-	METALLIC = 0.21 * finish.y;
+	SPECULAR = 0.14;
+	METALLIC = 0.0;
 	if (FRONT_FACING && (cottage_weather.x > 0.0 || cottage_weather.y > 0.0) && accent == 2) {
 		weather_thatch(ALBEDO, ROUGHNESS, (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz,
 			(INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, ink);

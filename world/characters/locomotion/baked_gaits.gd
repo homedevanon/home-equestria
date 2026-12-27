@@ -38,6 +38,23 @@ static func path_for(key: String) -> String:
 	return DIRECTORY + key + ".res"
 
 
+## A caller can read a fitted body's private clip library while it reads
+## the rest of the rig. Only attach() chooses which layout a player uses.
+static func warm_path(key: String) -> String:
+	if key.is_empty() or _libraries.has(key): return ""
+	var path := path_for(key)
+	return path if ResourceLoader.exists(path) else ""
+
+
+static func remember(key: String, library: AnimationLibrary) -> void:
+	# A direct arrival may have completed the same layout during the read.
+	# A failed or stale hint must leave the normal synchronous fallback live.
+	if library == null or _libraries.has(key) or int(library.get_meta("version", 0)) != VERSION: return
+	library.set_meta(&"layout_key", key)
+	preload("res://world/characters/locomotion/seat_shape.gd").add_to(library, key)
+	_libraries[key] = library
+
+
 ## Track path prefix from the player's root node to the skeleton ("Armature/Skeleton3D").
 static func base_path(player: AnimationPlayer, skeleton: Skeleton3D) -> String:
 	var root := player.get_node_or_null(player.root_node)
@@ -48,6 +65,8 @@ static func base_path(player: AnimationPlayer, skeleton: Skeleton3D) -> String:
 ## This cache boundary alone did not fix animation startup crashes: callers must stop
 ## playback before changing libraries (ARRIVAL_CRASH_AND_MENU_POINTERS_2026_10_11.md).
 static func forget() -> void:
+	# A different pack can mount a different rig under the same path.
+	_keys.clear()
 	_libraries.clear()
 	preload("res://world/characters/locomotion/gait_frame_cache.gd").forget()
 
@@ -73,11 +92,8 @@ static func attach(player: AnimationPlayer, skeleton: Skeleton3D, source_path: S
 		elif library == null:
 			push_warning("[crowd] no baked gaits for skeleton layout %s (%s): its ponies stay on the full solver; bake with tools/bake_pony_gaits.gd" %
 				[key, source_path])
-		if library != null:
-			# In memory only: the footfall table (pony_hoof_plants.gd) is keyed by layout.
-			library.set_meta(&"layout_key", key)
-			preload("res://world/characters/locomotion/seat_shape.gd").add_to(library, key)
-		_libraries[key] = library
+		if library != null: remember(key, library)
+		else: _libraries[key] = null
 	if library == null:
 		return null
 	if base_path(player, skeleton) != String(library.get_meta("base_path", "")):

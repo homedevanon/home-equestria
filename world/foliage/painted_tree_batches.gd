@@ -28,6 +28,12 @@ var _impostor_from := IMPOSTORS.from
 var _far_selection_dirty := true
 var _far_eye := Vector3.INF
 var _far_margin_squared := 0.0
+# A full scan also remembers which tiles and spans could change anywhere
+# within this distance of its camera. Each tile has its own scan origin.
+const SELECTION_RADIUS := 16.0
+const ROUNDING_ALLOWANCE := 0.01
+var _scan_eye := Vector3.INF
+var _near_boundaries: Dictionary = {}
 ## dev 2026-10-20 multithreading: PonyFoliageFill (set by biome_foliage.gd while its native fill is on)
 ## packs the MultiMesh buffers and merges the bounds in C++, the same floats as the GDScript loops
 ## below; null keeps those loops.
@@ -39,6 +45,11 @@ func _ready() -> void:
 	var quality := get_node_or_null("/root/Quality")
 	if quality == null: return
 	quality.preset_changed.connect(_apply_quality)
+	_use_regions = native!=null \
+		and native.has_method("pack_region_cards") and RenderingServer.get_current_rendering_method()=="forward_plus" \
+		and DisplayServer.get_name()!="headless" and not get_viewport().use_xr \
+		and IMPOSTORS.SHADER.code.contains("region_card_range")
+	if _use_regions: quality.preset_changed.connect(_card_quality)
 	_apply_quality(0)
 
 func _apply_quality(_preset: int) -> void:
@@ -172,7 +183,10 @@ func _flush_near(key: Vector2i) -> void:
 			if float(level.end)!=0.0:
 				record.near_groups.append({"group":group,"level":level,"bounds":shared_bounds,"scale":scale,
 					"centre":offset+shared_bounds.get_center()})
-				_detail_reach = maxf(_detail_reach,float(level.end)+shared_bounds.get_center().length())
+				# The lookup is a square in XZ. A tree's altitude can be hundreds
+				# of metres above its cell origin but never expands that square.
+				var centre := shared_bounds.get_center()
+				_detail_reach = maxf(_detail_reach, float(level.end) + maxf(absf(centre.x), absf(centre.z)))
 			else:record.far_groups[group.entry.id]={"entry":group.entry,"level":level,"transforms":group.transforms,
 				"offset":offset,"centre":offset+shared_bounds.get_center(),"threshold":float(level.begin),"scale":scale}
 	var camera := preload("res://world/player_view.gd").camera(self)
@@ -221,6 +235,11 @@ func _add_level(holder:Node3D,group:Dictionary,level:Dictionary,shared_bounds:AA
 			# leaf/trunk bounds differ and would otherwise open holes at the boundary.
 			mm.custom_aabb=shared_bounds
 			var instance:=MultiMeshInstance3D.new();instance.multimesh=mm;instance.lod_bias=scale
+			# Each detail mesh is stationary. Its transform buffer is uploaded
+			# once before this holder enters the tree. Reading it back for
+			# physics interpolation forces a GPU wait at every cell crossing.
+			if not preload("res://world/perf/try_switch.gd").off("still_trees"):
+				instance.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 			# Zero means no range cutoff. Camera/frustum clipping still applies.
 			instance.visibility_range_begin=float(level.begin)
 			instance.visibility_range_end=float(level.end)
@@ -246,6 +265,7 @@ func _flush_far(fkey: Vector2i) -> void:
 	# cells. Keep their spans, packed chunks and bounds in insertion order.
 	# A cell edit or a change of representation rebuilds from far_index.
 	var previous: Dictionary = far.get(fkey, {})
+	if _use_regions and previous.has("card_sets"): _remove_cards(previous)
 	var append_only := previous.has("merged") and bool(previous.use_impostors) == impostors
 	var merged: Dictionary = previous.merged if append_only else {}
 	var keys: Dictionary = previous.incoming if append_only else far_index.get(fkey, {})
@@ -295,6 +315,7 @@ func _flush_far(fkey: Vector2i) -> void:
 	# them immediately. Headless builders keep the original full buffer.
 	if camera!=null:_sync_far(record,camera.global_position,true)
 	add_child(holder);far[fkey]=record
+	if _use_regions: _track_cards(fkey,record)
 
 ## One batch's far group placed in its far tile: per part the instance buffer and the merged
 ## bounds of that part's mesh, the impostor's likewise, and the span's reach. Kept on the group,
@@ -393,18 +414,30 @@ func _profiled_process(_delta: float) -> void:
 	var camera:=preload("res://world/player_view.gd").camera(self)
 	if camera==null:return
 	var eye:=camera.global_position
+	if _use_regions:
+		if eye.is_finite() and eye.distance_squared_to(_card_eye)>=CARD_STEP*CARD_STEP:
+			_card_eye=eye
+			for tile: Vector2i in far: _update_card_range(tile,far[tile])
+		if not _card_queue.is_empty(): _build_cards()
 	_refresh_details(eye)
 	var force := IMPOSTORS.from != _impostor_from
 	if not force and not _far_selection_dirty and (eye == _far_eye or eye.distance_squared_to(_far_eye) < _far_margin_squared):
 		return
 	_impostor_from = IMPOSTORS.from
-	var margin := INF
-	for fkey: Vector2i in far:
+	var remaining := SELECTION_RADIUS - eye.distance_to(_scan_eye) - ROUNDING_ALLOWANCE
+	var scan_all := force or _far_selection_dirty or remaining <= 0.0
+	var margin := INF if scan_all else remaining
+	if scan_all:
+		_scan_eye = eye
+		_near_boundaries.clear()
+	for fkey: Vector2i in (far if scan_all else _near_boundaries):
 		var record: Dictionary = far[fkey]
 		_sync_far(record, eye, force)
 		# Each tile can retain a different cached eye. Subtract that displacement
 		# to get a conservative radius around this eye; keep a rounding allowance.
-		margin = minf(margin, maxf(0.0, float(record.margin) - eye.distance_to(record.eye) - 0.01))
+		var safe := maxf(0.0, float(record.margin) - eye.distance_to(record.eye) - ROUNDING_ALLOWANCE)
+		if scan_all and safe <= SELECTION_RADIUS: _near_boundaries[fkey] = true
+		margin = minf(margin, safe)
 	_far_eye = eye
 	_far_margin_squared = margin * margin
 	_far_selection_dirty = false
@@ -418,22 +451,58 @@ func _sync_far(record: Dictionary,eye: Vector3,force: bool)->void:
 	# A tile assembled between cameras has full buffers. Even if old span
 	# states happen to agree, repack it on the first camera selection.
 	var first_selection := force or not record.has("eye")
-	if not first_selection and eye.distance_to(record.eye)<record.margin:return
+	if not first_selection and eye.distance_to(record.eye) + ROUNDING_ALLOWANCE < float(record.margin):return
+	# A camera cut can outrun every local margin. Outside the box of
+	# all transitions this tile is already in its final distance state
+	# (impostor, or the far mesh if there is none). Keep its exact span
+	# order and buffers. A quality change or a new tile always repacks.
+	if not first_selection and record.has("transition_bounds"):
+		var box:AABB=record.transition_bounds
+		var before:Vector3=record.eye
+		var clear:=eye.distance_to(eye.clamp(box.position,box.end))
+		if clear>SELECTION_RADIUS+ROUNDING_ALLOWANCE and before.distance_to(before.clamp(box.position,box.end))>ROUNDING_ALLOWANCE:
+			record.eye=eye
+			record.margin=clear
+			record.scan_eye=eye
+			record.near_boundaries.clear()
+			return
 	record.eye=eye
-	var margin:=INF
-	for species: Dictionary in record.species:
+	# Only a full selection may move scan_eye. On a partial pass the omitted
+	# spans remain safe inside the original sphere, even on a curved path.
+	var remaining := 0.0 if first_selection else SELECTION_RADIUS - eye.distance_to(record.scan_eye) - ROUNDING_ALLOWANCE
+	var scan_all := remaining <= 0.0
+	var margin := INF if scan_all else remaining
+	if scan_all:
+		record.scan_eye = eye
+		record.near_boundaries = []
+	var lo:=Vector3.INF
+	var hi:=-Vector3.INF
+	for species: Dictionary in (record.species if scan_all else record.near_boundaries):
+		if scan_all: species.candidates = []
 		var band:=IMPOSTORS.band_for(str(species.get("id","")))
 		var has_impostor: bool=not species.impostor.is_empty()
 		var mesh_changed := first_selection
 		var card_changed := first_selection
-		for span: Dictionary in species.spans:
-			var d:=eye.distance_to(span.centre)
-			var state:=1
-			if span.threshold>0.0:margin=minf(margin,absf(d-span.threshold))
-			if span.threshold>0.0 and d<span.threshold:state=0
+		for span: Dictionary in (species.spans if scan_all else species.candidates):
+			var d := eye.distance_to(span.centre)
+			var state := 1
+			var threshold: float = span.threshold
+			if first_selection:
+				# Include the entire crossfade, even for tall, wide or
+				# off-centre groups that reach past their grid square.
+				var radius:=maxf(threshold,band.y+float(span.reach)) if has_impostor else maxf(threshold,0.)
+				var pad:=Vector3.ONE*(radius+ROUNDING_ALLOWANCE)
+				var centre:Vector3=span.centre
+				lo=lo.min(centre-pad)
+				hi=hi.max(centre+pad)
+			var safe := absf(d - threshold) if threshold > 0.0 else INF
+			if threshold > 0.0 and d < threshold: state = 0
 			elif has_impostor:
-				margin=minf(margin,minf(absf(d+span.reach-band.x),absf(d-span.reach-band.y)))
-				state=1 if d+span.reach<band.x else (3 if d-span.reach>band.y else 2)
+				var reach: float = span.reach
+				safe = minf(safe, minf(absf(d + reach - band.x), absf(d - reach - band.y)))
+				state = 1 if d + reach < band.x else (3 if d - reach > band.y else 2)
+			margin = minf(margin, safe)
+			if scan_all and safe <= SELECTION_RADIUS: species.candidates.append(span)
 			var old: int = span.state
 			if state == old: continue
 			span.state = state
@@ -441,13 +510,17 @@ func _sync_far(record: Dictionary,eye: Vector3,force: bool)->void:
 			# other still has the same spans, transforms and bounds.
 			if (state == 1 or state == 2) != (old == 1 or old == 2): mesh_changed = true
 			if (state >= 2) != (old >= 2): card_changed = true
+		if scan_all and not species.candidates.is_empty(): record.near_boundaries.append(species)
 		if mesh_changed:
 			for pair: Array in species.meshes: _pack(pair, species.spans, [1, 2])
 		if has_impostor and card_changed: _pack(species.impostor, species.spans, [2, 3])
 	record.margin=margin
+	if first_selection and lo.is_finite() and hi.is_finite():
+		record.transition_bounds=AABB(lo,hi-lo)
 
 func _pack(pair: Array,spans: Array,states: Array)->void:
 	var instance: MultiMeshInstance3D=pair[0];var chunks: Array=pair[1];var mm:=instance.multimesh
+	if _use_regions and _card_keys.has(instance): _release_cards(_card_keys[instance])
 	var data:=PackedFloat32Array();var used:=0
 	for i in spans.size():
 		if spans[i].state in states:data.append_array(chunks[i]);used+=int(spans[i].count)
@@ -472,3 +545,203 @@ func _pack(pair: Array,spans: Array,states: Array)->void:
 	data.resize(mm.instance_count*12)
 	mm.buffer=data;mm.visible_instance_count=used
 	instance.visible=used>0
+
+## The original species draws own every LOD, placement and selection. A
+## combined draw replaces only their visible cards. Nearby and dense sets
+## stay in their 512 m tile. Only sparse, distant horizon cards can span
+## tiles, up to the original 4 x 4 footprint.
+const CARD_SPECIES := preload("res://world/foliage/impostors/card_species.gd")
+const CARD_WIDTH := 4
+const MAX_SOURCE := 512
+const MAX_CARDS := 8192 # pack_region_cards limit, including across species
+const CARD_BUILD_US := 180
+const CARD_STEP := 96.0
+const CARD_NEAR := 1000.0
+var _card_eye := Vector3.INF
+var _use_regions := false
+var _card_groups := {} # [regional, tile or region, texture set] -> draws
+var _card_keys := {} # original instance -> group key
+var _card_queue := {} # changed groups, in insertion order
+
+func _card_quality(_preset: int) -> void:
+	# Restore original draws while FarLandscape sets their new range.
+	for key: Array in _card_groups: _release_cards(key)
+
+func _track_cards(fkey: Vector2i, record: Dictionary) -> void:
+	var first := true
+	var area := AABB()
+	var xf: Transform3D = record.node.global_transform
+	var sets := {}
+	for s: Dictionary in record.species:
+		if s.impostor.is_empty(): continue
+		var full: AABB = s.impostor[5]
+		area = xf * full if first else area.merge(xf * full)
+		first = false
+		_track_species(sets, s, s.impostor, false)
+		if s.meshes.size() == 1: _track_species(sets, s, s.meshes[0], true)
+	if first or sets.is_empty() or not area.is_finite(): return
+	record.card_area = area
+	record.card_sets = sets
+	if _card_eye.is_finite(): _update_card_range(fkey, record)
+
+func _track_species(sets: Dictionary, s: Dictionary, pair: Array, copse: bool) -> void:
+	var node: MultiMeshInstance3D = pair[0]
+	var mm := node.multimesh
+	if mm == null or mm.instance_count <= 0 or mm.instance_count > MAX_CARDS: return
+	var bank := CARD_SPECIES.bank(s.id, mm.mesh, copse)
+	if bank == null: return
+	if not sets.has(bank): sets[bank] = {"regional":not copse, "sources":{}}
+	var batch: Dictionary = sets[bank]
+	if mm.instance_count > MAX_SOURCE: batch.regional = false
+	batch.sources[node] = [pair[1], s.spans]
+
+# A full tile bound remains valid through partial selections. The entire
+# near/far decision uses that box, including the 96 m travel allowance.
+func _update_card_range(fkey: Vector2i, record: Dictionary) -> void:
+	if not record.has("card_area"): return
+	var area: AABB = record.card_area
+	var x := _card_eye.x - clampf(_card_eye.x,area.position.x,area.end.x)
+	var z := _card_eye.z - clampf(_card_eye.z,area.position.z,area.end.z)
+	var limit := CARD_NEAR + CARD_STEP * (1.0 if record.get("card_far", false) else 1.5)
+	var distant := x*x + z*z > limit*limit
+	if record.has("card_far"):
+		if distant == bool(record.card_far): return
+		_remove_cards(record)
+	record.card_far = distant
+	for bank: CARD_SPECIES.Bank in record.card_sets:
+		var batch: Dictionary = record.card_sets[bank]
+		var regional: bool = distant and batch.regional
+		var tile := fkey
+		if regional: tile = Vector2i(floori(float(fkey.x)/CARD_WIDTH),floori(float(fkey.y)/CARD_WIDTH))
+		var key := [regional, tile, bank]
+		if not _card_groups.has(key):
+			_card_groups[key] = {"sources":{}, "draws":[], "hidden":[]}
+		var group: Dictionary = _card_groups[key]
+		for node: MultiMeshInstance3D in batch.sources:
+			group.sources[node] = batch.sources[node]
+			_card_keys[node] = key
+		_release_cards(key)
+
+func _remove_cards(record: Dictionary) -> void:
+	for batch: Dictionary in record.card_sets.values():
+		var key: Array = []
+		for node: MultiMeshInstance3D in batch.sources:
+			if not _card_keys.has(node): continue
+			if key.is_empty():
+				key = _card_keys[node]
+				_release_cards(key)
+			_card_keys.erase(node)
+			_card_groups[key].sources.erase(node)
+		if not key.is_empty() and _card_groups[key].sources.is_empty():
+			_card_groups.erase(key)
+			_card_queue.erase(key)
+
+func _release_cards(key: Array) -> void:
+	var group: Dictionary = _card_groups[key]
+	_card_queue.erase(key)
+	_card_queue[key] = Time.get_ticks_msec()
+	for draw: MultiMeshInstance3D in group.draws:
+		draw.hide()
+		draw.queue_free()
+	group.draws.clear()
+	for node: MultiMeshInstance3D in group.hidden:
+		node.visible = node.multimesh.visible_instance_count != 0
+	group.hidden.clear()
+
+func _build_cards() -> void:
+	if _card_queue.is_empty(): return
+	# Streaming can change a tile repeatedly. Keep original draws until
+	# it settles and replace each group atomically on the main thread.
+	var stable_before := Time.get_ticks_msec() - 300
+	var limit := Time.get_ticks_usec()+CARD_BUILD_US
+	while not _card_queue.is_empty():
+		var key: Array
+		for first: Array in _card_queue:
+			key = first
+			break
+		if int(_card_queue[key]) > stable_before: break
+		_card_queue.erase(key)
+		_join_cards(_card_groups[key], key[2])
+		if Time.get_ticks_usec() >= limit: break
+
+func _join_cards(group: Dictionary, bank: CARD_SPECIES.Bank) -> void:
+	var sources: Dictionary = group.sources
+	if sources.size() < 2 or global_transform != Transform3D.IDENTITY: return
+	var reach := 0.
+	var count := 0
+	var rows := []
+	for node: MultiMeshInstance3D in sources:
+		var mm := node.multimesh
+		if mm.visible_instance_count == 0: continue
+		if not node.is_visible_in_tree() or not bank.sources.has(mm.mesh): return
+		if node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF: return
+		if node.global_basis != Basis.IDENTITY or node.layers != 1 or node.material_override or node.material_overlay: return
+		if node.visibility_range_begin != 0. or node.visibility_range_end_margin != 0. or node.visibility_range_end <= 0.: return
+		if node.visibility_range_fade_mode != GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED: return
+		if reach != 0. and reach != node.visibility_range_end: return
+		reach = node.visibility_range_end
+		if count + mm.visible_instance_count > MAX_CARDS:
+			_upload_cards(group, bank, rows, count, reach)
+			rows = []
+			count = 0
+		var chunks: Array = sources[node][0]
+		if mm.visible_instance_count != mm.instance_count:
+			# _pack already assigned these states. Use exactly its order and
+			# selected spans, never a readback of the rendered MultiMesh.
+			var spans: Array = sources[node][1]
+			var selected := []
+			for i in spans.size():
+				var state: int = spans[i].state
+				var visible_here := (state == 1 or state == 2) if bank.copse else (state >= 2)
+				if visible_here: selected.append(chunks[i])
+			chunks = selected
+		count += mm.visible_instance_count
+		rows.append([node, chunks, bank.sources[mm.mesh]])
+	_upload_cards(group, bank, rows, count, reach)
+
+func _upload_cards(group: Dictionary, bank: CARD_SPECIES.Bank, rows: Array, count: int, reach: float) -> void:
+	if rows.size() < 2: return
+	var first: MultiMeshInstance3D = rows[0][0]
+	var slots := []
+	for i in CARD_SPECIES.SLOT_COUNT: slots.append([])
+	var bounds := AABB()
+	var ends := PackedInt32Array()
+	ends.resize(CARD_SPECIES.SLOT_COUNT)
+	for row: Array in rows:
+		var node: MultiMeshInstance3D = row[0]
+		if node.gi_mode != first.gi_mode: return
+		var mm := node.multimesh
+		var box := node.global_transform * mm.custom_aabb
+		bounds = box if node == first else bounds.merge(box)
+		var slot: int = row[2]
+		slots[slot].append([row[1], node.global_position, box.get_center()])
+		ends[slot] += mm.visible_instance_count
+	var input := []
+	for i in slots.size():
+		input.append_array(slots[i])
+		if i > 0: ends[i] += ends[i-1]
+	var data: PackedFloat32Array = native.pack_region_cards(input, count, reach)
+	if data.size() != count * 16: return
+	var packed := MultiMesh.new()
+	packed.transform_format = MultiMesh.TRANSFORM_3D
+	packed.use_custom_data = true
+	packed.mesh = bank.mesh
+	packed.instance_count = count
+	packed.buffer = data
+	packed.custom_aabb = bounds.grow(.02)
+	var joined := MultiMeshInstance3D.new()
+	joined.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	joined.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	joined.gi_mode = first.gi_mode
+	joined.multimesh = packed
+	joined.material_override = bank.material
+	joined.set_instance_shader_parameter(&"forest_ends_a", Vector4(ends[0], ends[1], ends[2], ends[3]))
+	joined.set_instance_shader_parameter(&"forest_ends_b", Vector2(ends[4], ends[5]))
+	joined.add_to_group("landscape")
+	joined.visibility_range_end = reach + bounds.size.length()*.5 + 1.
+	group.draws.append(joined)
+	add_child(joined)
+	for row: Array in rows:
+		var node: MultiMeshInstance3D = row[0]
+		group.hidden.append(node)
+		node.hide()

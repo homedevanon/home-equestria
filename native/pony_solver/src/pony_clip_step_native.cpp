@@ -12,6 +12,7 @@
 
 #include "pony_locomotion_core.h"
 #include "pony_solver_native.h"
+#include "crowd_ground.h"
 
 #include <godot_cpp/classes/animation_library.hpp>
 #include <godot_cpp/classes/animation_player.hpp>
@@ -83,7 +84,8 @@ struct Names {
 	StringName clip_refresh = "_clip_refresh";
 	StringName clip_static = "_clip_static";
 	StringName clip_blend_end = "_clip_blend_end";
-	StringName clip_advance_delta = "_clip_advance_delta";
+	StringName clip_stride_delta = "_clip_stride_delta";
+	StringName play_travel_clip = "_play_travel_clip";
 	StringName needs_full_rate = "needs_full_rate";
 	StringName animation = "animation";
 	StringName skeleton = "skeleton";
@@ -113,6 +115,7 @@ struct Names {
 	StringName position = "position";
 	StringName probe = "_probe";
 	StringName native_probe = "_native_probe";
+	StringName crowd_batched = "_crowd_batched";
 	StringName native = "_native";
 	StringName floor_mask = "floor_mask";
 	StringName clip_probe_logic = "_clip_probe_logic";
@@ -125,12 +128,9 @@ struct Names {
 	StringName handoff_clip = "crowd_handoff";
 	StringName walk_speed = "walk_speed";
 	StringName gait_hold_seconds = "gait_hold_seconds";
-	StringName gait_blend_seconds = "gait_blend_seconds";
 	StringName gallop_entry = "gallop_entry";
 	StringName gallop_exit = "gallop_exit";
 	StringName trot_speed = "trot_speed";
-	StringName baked = "_baked";
-	StringName speeds = "speeds";
 	StringName logic = "logic";
 	StringName secondary = "secondary";
 	StringName update = "update";
@@ -172,6 +172,7 @@ double floor_rise(const PonyFields &f, Node3D *pony, Object *profile) {
 void PonyClipStepNative::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("configure", "constants"), &PonyClipStepNative::configure);
 	ClassDB::bind_method(D_METHOD("is_configured"), &PonyClipStepNative::is_configured);
+	ClassDB::bind_method(D_METHOD("uses_stride_distance"), &PonyClipStepNative::uses_stride_distance);
 	ClassDB::bind_method(D_METHOD("step", "pony", "delta"), &PonyClipStepNative::step);
 	ClassDB::bind_method(D_METHOD("logic", "pony", "dt"), &PonyClipStepNative::logic);
 }
@@ -192,13 +193,8 @@ void PonyClipStepNative::configure(const Dictionary &c) {
 	handoff = String(c.get("handoff", "handoff/crowd_handoff"));
 	clip_floor_keep = int64_t(c.get("clip_floor_keep", 12));
 	clip_drop_check = double(c.get("clip_drop_check", 0.5));
-	walk_rate_floor = double(c.get("walk_rate_floor", 0.5));
-	walk_rate_ceiling = double(c.get("walk_rate_ceiling", 2.2));
 	walk_entry = double(c.get("walk_entry", 0.65));
 	walk_exit = double(c.get("walk_exit", 0.55));
-	const Vector2 rate = c.get("rate", Vector2(0.72, 1.35));
-	rate_min = rate.x;
-	rate_max = rate.y;
 	slow_split = double(c.get("slow_split", 1.15));
 	split_margin = double(c.get("split_margin", 0.05));
 	fast_split_drop = double(c.get("fast_split_drop", 0.1));
@@ -208,7 +204,7 @@ void PonyClipStepNative::configure(const Dictionary &c) {
 	// pony_locomotion.gd NATIVE_CORE_FIELDS: PonyLocomotionCore fields directly; absent (a pony script
 	// from before the port), by name.
 	core_fields = bool(c.get("core_fields", false));
-	configured = !gaits.is_empty() && c.has("rate");
+	configured = !gaits.is_empty() && bool(c.get("stride_distance", false));
 }
 
 bool PonyClipStepNative::step(Object *object, double delta) {
@@ -364,23 +360,24 @@ bool PonyClipStepNative::step(Object *object, double delta) {
 	const bool clip_refresh = CORE_GET(f, clip_refresh);
 	const double clip_blend_end = double(CORE_GET(f, clip_blend_end));
 	if (clip_refresh || !CORE_GET(f, clip_static) || clip_age <= clip_blend_end) {
-		const double advance_delta = double(CORE_GET(f, clip_advance_delta)) + delta;
-		CORE_SET(f, clip_advance_delta, advance_delta);
-		// A settled FAR gait poses her legs at 30 Hz, every other step of her phase group.
+		// The current displacement is known only now. The script and the
+		// native crowd batch share one recorded-stride clock and lookup.
+		const bool standing = CORE_GET(f, clip_static);
+		const double advance_delta = standing ? delta : double(pony->call(n.clip_stride_delta, delta));
+		const double blend_end = double(CORE_GET(f, clip_blend_end));
 		const int64_t tier = int64_t(CORE_GET(f, sim_tier));
-		if (tier == tier_far && !clip_refresh && clip_blend >= 1.0 && clip_age > clip_blend_end &&
-				((int64_t(Engine::get_singleton()->get_physics_frames()) + int64_t(CORE_GET(f, sim_phase))) & 1) != 0 &&
-				!bool(pony->call(n.needs_full_rate))) {
-			return true;
-		}
+		const bool skip_pose = tier == tier_far && !standing && !clip_refresh && clip_blend >= 1.0 &&
+				clip_age > blend_end && ((int64_t(Engine::get_singleton()->get_physics_frames()) +
+				int64_t(CORE_GET(f, sim_phase))) & 1) != 0;
 		CORE_SET(f, clip_refresh, false);
-		// _advance_clip(_clip_advance_delta)
+		// A skipped FAR pose seeks the clock now. The next tick may have
+		// another gait, another heading, or no displacement at all.
 		bool deferred = false;
 		const bool hidden = pony->has_meta(n.crowd_hidden);
-		if (((tier == tier_far && (hidden || CORE_GET(f, coarse_motion))) || (hidden_rig_park && tier == tier_near && hidden)) &&
-				!bool(pony->call(n.needs_full_rate))) {
+		if ((skip_pose || (tier == tier_far && (hidden || CORE_GET(f, coarse_motion))) ||
+				(hidden_rig_park && tier == tier_near && hidden)) && !bool(pony->call(n.needs_full_rate))) {
 			Object *posture = object_of(pony->get(n.posture));
-			if ((posture == nullptr || !bool(posture->call(n.active))) && clip_blend >= 1.0 && clip_age > clip_blend_end) {
+			if ((posture == nullptr || !bool(posture->call(n.active))) && clip_blend >= 1.0 && clip_age > blend_end) {
 				const String gait = CORE_GET(f, clip_gait);
 				if (gaits.has(gait) && animation->get_current_animation() == library_prefix + gait &&
 						animation->get_current_animation_length() > 0.0) {
@@ -399,11 +396,8 @@ bool PonyClipStepNative::step(Object *object, double delta) {
 		// _hoof_plants.step(self, animation, skeleton): its first line returns unless audible.
 		Object *plants = object_of(pony->get(n.hoof_plants));
 		if (plants != nullptr && bool(plants->get(n.audible))) {
-			plants->call(n.step, pony, animation, pony->get(n.skeleton));
+			plants->call(n.step, pony, animation, pony->get(n.skeleton), advance_delta);
 		}
-		CORE_SET(f, clip_advance_delta, 0.0);
-	} else {
-		CORE_SET(f, clip_advance_delta, 0.0);
 	}
 	return true;
 }
@@ -537,6 +531,20 @@ bool PonyClipStepNative::logic(Object *object, double dt) {
 	bool clip_blocked = false;
 	CORE_SET(f, clip_blocked, false);
 	const double hip_height = double(profile->get(n.hip_height));
+	// Reuse the native owner, query, mask and slope test only up to the
+	// next script callback. Every lookahead and floor ray still runs.
+	PonyGroundRays rays;
+	bool may_share = f.core != nullptr;
+	auto ground_probe = [&](const Vector3 &point, double rise) {
+		if (may_share && !rays.ready() && bool(pony->get(n.crowd_batched)) && bool(pony->get(n.native_probe))) {
+			auto *solver = Object::cast_to<PonySolverNative>(object_of(pony->get(n.native)));
+			if (solver != nullptr) {
+				rays.begin(*solver, hip_height, int64_t(pony->get(n.floor_mask)), double(profile->get(n.max_slope_degrees)));
+				return rays.probe(point, rise);
+			}
+		}
+		return rays.ready() ? rays.probe(point, rise) : probe(pony, point, rise);
+	};
 	const double travel = pony::maxf(double(CORE_GET(f, command_speed)), clip_wanted) * dt;
 	if (clip_wanted > 0.01 && travel > 0.0) {
 		const Vector3 here = pony->get_global_position();
@@ -552,13 +560,15 @@ bool PonyClipStepNative::logic(Object *object, double dt) {
 		} else {
 			const double reach = 2.0 * travel + hip_height;
 			const Vector3 point = here + ahead * reach;
-			const Dictionary hit = probe(pony, point, floor_rise(f, pony, profile));
+			const Dictionary hit = ground_probe(point, floor_rise(f, pony, profile));
 			double floor_y = NAN;
 			if (!hit.is_empty()) {
 				floor_y = Vector3(hit[n.position]).y;
 			} else {
 				Object *crowd = object_of(pony->get(n.crowd));
 				if (crowd != nullptr) {
+					may_share = false;
+					rays.reset();
 					floor_y = double(crowd->call(n.floor_y, point, here.y));
 				}
 			}
@@ -600,10 +610,12 @@ bool PonyClipStepNative::logic(Object *object, double dt) {
 		CORE_SET(f, clip_floor_yaw, double(pony->get_rotation().y));
 		const Vector3 half = -pony->get_global_basis().get_column(2).normalized() * 0.45;
 		const double rise = floor_rise(f, pony, profile);
-		Dictionary centre = probe(pony, pony->get_global_position(), rise);
+		Dictionary centre = ground_probe(pony->get_global_position(), rise);
 		Object *crowd = object_of(pony->get(n.crowd));
 		if (!centre.is_empty() && double(Vector3(centre[n.position]).y) < double(pony->get_global_position().y) - clip_drop_check && crowd != nullptr) {
 			// A big drop where the walk grid knows a floor level with her: take the grid's floor.
+			may_share = false;
+			rays.reset();
 			const double known = double(crowd->call(n.floor_y, pony->get_global_position(), double(pony->get_global_position().y)));
 			if (std::isfinite(known) && known > double(Vector3(centre[n.position]).y) + clip_drop_check) {
 				centre = Dictionary();
@@ -612,8 +624,8 @@ bool PonyClipStepNative::logic(Object *object, double dt) {
 		CORE_SET(f, clip_floor_from_ray, !centre.is_empty());
 		if (!centre.is_empty()) {
 			CORE_SET(f, clip_floor, double(Vector3(centre[n.position]).y));
-			const Dictionary front = probe(pony, pony->get_global_position() + half, rise);
-			const Dictionary back = probe(pony, pony->get_global_position() - half, rise);
+			const Dictionary front = ground_probe(pony->get_global_position() + half, rise);
+			const Dictionary back = ground_probe(pony->get_global_position() - half, rise);
 			if (!front.is_empty() && !back.is_empty()) {
 				CORE_SET(f, clip_pitch_target, pony::clamp_double(UtilityFunctions::atan2(double(Vector3(front[n.position]).y) - double(Vector3(back[n.position]).y), 0.9), -0.4, 0.4));
 			}
@@ -640,9 +652,13 @@ bool PonyClipStepNative::logic(Object *object, double dt) {
 		animation->get_animation_library(n.handoff_library)->remove_animation(n.handoff_clip);
 	}
 	const double actual_speed = double(pony->get(n.actual_speed));
-	const bool moving = actual_speed > 0.05 || double(CORE_GET(f, command_speed)) > 0.05 || stepping;
+	const bool starting = double(CORE_GET(f, command_speed)) <= 0.02 && clip_wanted > 0.05 && !clip_blocked;
+	const bool moving = actual_speed > 0.02 || starting || stepping;
+	if (!moving) {
+		CORE_SET(f, clip_gait_hold, 0.0);
+	}
 	String clip_gait = CORE_GET(f, clip_gait);
-	if (moving && gait_hold <= 0.0) {
+	if (moving && (gait_hold <= 0.0 || stepping)) {
 		double gait_wanted = clip_wanted;
 		if (stepping) {
 			gait_wanted = Vector2(profile->get(n.walk_speed)).x;
@@ -658,42 +674,9 @@ bool PonyClipStepNative::logic(Object *object, double dt) {
 	}
 	const String clip = library_prefix + (moving ? clip_gait : stand);
 	if (animation->get_current_animation() != clip) {
-		const String current = animation->get_current_animation();
-		const bool from_handoff = current == handoff;
-		double at = from_handoff ? double(CORE_GET(f, clip_enter_phase)) : 0.0;
-		// _clip_gait_playing()
-		if (current.begins_with(library_prefix) && !current.ends_with("/" + stand) && animation->get_current_animation_length() > 0.0) {
-			at = animation->get_current_animation_position() / animation->get_current_animation_length();
-		}
-		const double blend = from_handoff ? handoff_seconds : double(profile->get(n.gait_blend_seconds));
-		animation->play(clip, blend);
-		CORE_SET(f, clip_blend_end, clip_age + blend / walk_rate_floor);
-		if (moving) {
-			animation->seek(UtilityFunctions::fposmod(at, 1.0) * animation->get_current_animation_length(), false);
-		}
+		pony->call(n.play_travel_clip, clip, moving);
 	}
 	CORE_SET(f, clip_static, !moving);
-	// BAKED_GAITS.speed(_baked, _clip_gait) * profile.body_scale
-	double baked_speed = 1.0;
-	Object *library = object_of(pony->get(n.baked));
-	if (library != nullptr) {
-		baked_speed = double(Dictionary(library->get_meta(n.speeds, Dictionary())).get(clip_gait, 1.0));
-	} else {
-		return false; // unreachable in the game (no clip tier without baked clips); the script would error
-	}
-	const double clip_speed = baked_speed * double(profile->get(n.body_scale));
-	double speed_scale = 1.0;
-	if (moving && clip_speed > 0.0) {
-		const bool walk = clip_gait == "walk";
-		speed_scale = pony::clamp_double(actual_speed / clip_speed, walk ? walk_rate_floor : rate_min, walk ? walk_rate_ceiling : rate_max);
-	}
-	animation->set_speed_scale(speed_scale);
-	if (stepping && actual_speed < 0.05) {
-		animation->set_speed_scale(0.5);
-	}
-	if (backing && moving) {
-		animation->set_speed_scale(-std::abs(animation->get_speed_scale()));
-	}
 	plants->call(n.logic, pony, tier == tier_near);
 	if (tier == tier_near) {
 		// The live head: the secondary's breath, give and gaze at this logic tick.

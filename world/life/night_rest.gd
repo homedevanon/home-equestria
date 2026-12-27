@@ -275,6 +275,9 @@ func _busy(actor: Node3D) -> bool:
 	if actor.get("water_escape") != null and actor.water_escape.active: return true
 	if actor.get("_held") or (actor.get("hoof_hold") != null and actor.hoof_hold.active()): return true
 	if actor.get("flight") != null and actor.flight.active(): return true
+	# In the balloon's basket (a passenger, or flying it: pony_pilot.gd) bed waits until she is out;
+	# a walk or a jump to bed from up there would leave the basket (play test 2026-11-16).
+	if actor.has_meta("balloon_passenger"): return true
 	var nav := _nav(actor)
 	if nav == null: return true
 	var owner: String = nav.command_owner
@@ -343,6 +346,10 @@ func _step(id: String, entry: Dictionary, actor: Node3D) -> void:
 		# Her own house streamed in after she took a guest bed: hers wins, and _wake must not read
 		# the guest house's bed as hers.
 		_drop_guest_house(entry)
+	# A batch of newly streamed sleepers can need several capital
+	# homes in the same tick. Join each doorstep's staged construction.
+	# The next pass can use the real bed once all its fittings are ready.
+	if house != null and house.has_method("stands") and not house.stands(): return
 	entry["shared_bed"] = house != null and house.bed_shared(bed_key)
 	var bed_ok: bool = house != null and house.has_method("ensure_bed") and house.ensure_bed(bed_key) != null
 	if not bed_ok and bed_key.is_empty():

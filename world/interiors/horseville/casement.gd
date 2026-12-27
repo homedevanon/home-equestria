@@ -8,6 +8,13 @@ var holder: Node
 var amount := 0.
 var opening := false
 var motion: Tween
+# These three twin windows meet the projecting thatch even while shut.
+# Keep the trapped leaf still only while the installed roof actually touches it.
+const ROOF_CHECK := {
+	"house_c": {&"Casement02": ^"A"},
+	"house_h": {&"Casement03": ^"A", &"Casement04": ^"B"},
+}
+var _fixed_leaf: AnimatableBody3D
 
 func _ready() -> void:
 	add_to_group(&"cottage_casements")
@@ -65,12 +72,33 @@ func toggle_door() -> void:
 	motion.tween_method(_swing.bind(query),amount,goal,SWING_TIME*absf(amount-goal))
 	if not opening: motion.tween_callback(_separate.bind(false))
 
+# Called on the first opening physics step. HouseNavigationCeiling takes
+# over the high roof faces after mounting. Never ignore its collider or
+# change a leaf's collision, even while its partner swings independently.
+func _roof_contact(space: PhysicsDirectSpaceState3D, query: PhysicsShapeQueryParameters3D) -> AnimatableBody3D:
+	if not has_node(^"B"): return null
+	var house := get_parent().get_parent()
+	var checks: Dictionary = ROOF_CHECK.get(house.get_meta(&"horseville_cottage",""),{})
+	if not checks.has(name): return null
+	var leaf := get_node(checks[name]) as AnimatableBody3D
+	query.shape = leaf.get_node("Solid").shape
+	query.transform = leaf.global_transform
+	for hit: Dictionary in space.intersect_shape(query,8):
+		var body := hit.collider as StaticBody3D
+		if body == null or body.get_parent() != house: continue
+		if body.name == &"HouseNavigationCeiling" and body.get_meta(&"navigation_ceiling",false): return leaf
+		if body.name == &"Structure":
+			var owner_id := body.shape_find_owner(int(hit.shape))
+			if body.shape_owner_get_owner(owner_id) == body.get_node_or_null(^"Physics_Roof"): return leaf
+	return null
+
 func _swing(value: float, query: PhysicsShapeQueryParameters3D) -> void:
 	# Test both halves before moving either. A pony, hand-held prop or wall
 	# in the arc stops the latch. Turning it again reverses from that point.
 	var space := get_world_3d().direct_space_state
+	if opening and amount == 0.: _fixed_leaf = _roof_contact(space,query)
 	for leaf: Node in get_children():
-		if not leaf is AnimatableBody3D: continue
+		if not leaf is AnimatableBody3D or leaf == _fixed_leaf: continue
 		query.shape = leaf.get_node("Solid").shape
 		query.transform = global_transform * Transform3D(Basis(leaf.axis,leaf.angle*value),leaf.position)
 		if not space.intersect_shape(query,1).is_empty():
@@ -81,9 +109,11 @@ func _swing(value: float, query: PhysicsShapeQueryParameters3D) -> void:
 			return
 	amount = value
 	for leaf: Node in get_children():
-		if leaf is AnimatableBody3D: leaf.basis = Basis(leaf.axis,leaf.angle*amount)
+		if leaf is AnimatableBody3D and leaf != _fixed_leaf:
+			leaf.basis = Basis(leaf.axis,leaf.angle*amount)
 
 func _separate(moving: bool) -> void:
+	if not moving: _fixed_leaf = null
 	var bank := get_parent()
 	var frames: MeshInstance3D = bank.get_node("MergedFrames")
 	for leaf: Node in get_children():
@@ -115,11 +145,11 @@ static func combine(bank: Node3D, frames: bool) -> ArrayMesh:
 		if not latch is StaticBody3D: continue
 		if frames:
 			source = latch.get_node("PullHandles").mesh
-			tool.append_from(source,0,Transform3D.IDENTITY)
+			preload("res://world/performance/draw_source.gd").append(tool,source,Transform3D.IDENTITY)
 		for leaf: Node in latch.get_children():
 			if not leaf is AnimatableBody3D or leaf.visible: continue
 			source = leaf.timber if frames else leaf.glass
-			tool.append_from(source,0,Transform3D.IDENTITY)
+			preload("res://world/performance/draw_source.gd").append(tool,source,Transform3D.IDENTITY)
 	if source == null: return null
 	tool.set_material(source.surface_get_material(0))
 	return tool.commit()

@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_disabled;
 #include "res://world/seasons/season.gdshaderinc"
 #include "res://world/foliage/pine_lod.gdshaderinc"
+#include "res://world/look/show_wild.gdshaderinc"
+#include "res://world/look/look_switch.gdshaderinc"
 
 // The atlas contains premultiplied sRGB. Divide after the mip filter so
 // needles keep their colour even when only a fraction of a pixel wide.
@@ -19,6 +21,7 @@ varying flat float tint;
 varying flat float slope;
 varying flat float shade;
 varying flat float falloff;
+varying flat float tamed;   // show look (v0.5.1): 1 outside the dark woods
 
 float grid_base(vec2 pos, float stride) {
 	vec2 grid = (pos-height_origin)/stride;
@@ -53,6 +56,7 @@ float root_drop(vec3 foot, vec3 eye) {
 void vertex() {
 	vec3 foot = MODEL_MATRIX[3].xyz;
 	float height = MODEL_MATRIX[1].y;
+	tamed = (1. - show_wild(foot.xz)) * show_look;
 	vec3 eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
 	vec3 direction = eye - foot;
 	float d = length(direction);
@@ -92,6 +96,9 @@ void fragment() {
 	vec3 needles = min(vec3(1.),sample_.rgb/max(.018,sample_.a));
 	needles = pow(needles,vec3(2.2))*shade;
 	vec3 color = needles * mix(vec3(.74,.84,.99),vec3(1.16,1.04,.81),tint);
+	// The show's firs are clean teal greens, never black: the photo only says where a branch is light or deep.
+	float deep = smoothstep(0., .11, dot(color, vec3(.3, .6, .1)));
+	color = mix(color, mix(vec3(.030,.205,.125), vec3(.085,.395,.225), deep)*mix(.90,1.12,tint), .85*tamed);
 	float tips = smoothstep(.03,.76,1.-UV.y+.23*slope);
 	color = mix(color,vec3(.73,.844,.92),tips*smoothstep(.10,.88,season_snow_cover)*.90);
 	float side = (UV.x-.5)*1.55;

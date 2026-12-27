@@ -260,14 +260,14 @@ func merge() -> void:
 		tool.set_material(material)
 		for body: MeshInstance3D in parts:
 			var anchor := body.get_parent() as Node3D
-			tool.append_from(body.mesh,0,anchor.transform)
+			preload("res://world/performance/draw_source.gd").append(tool,body.mesh,anchor.transform)
 			body.set_meta("merged_into_cottage",true)
 			body.hide()
 			# The blue outline shows the one piece again while he looks at it (world/ui/interact_outline.gd).
 			body.set_meta(&"batched_hidden",true)
 		var batch := MeshInstance3D.new()
 		batch.name = "Cabinetry" if casts else "Furnishings"
-		batch.mesh = tool.commit()
+		batch.mesh = preload("res://world/performance/house_stream.gd").finish(tool,material)
 		batch.add_to_group("house_furniture")
 		_range(batch,casts)
 		home.add_child(batch)

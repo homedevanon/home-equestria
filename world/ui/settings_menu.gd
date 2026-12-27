@@ -61,7 +61,8 @@ func _rebuild() -> void:
 	if ui._desktop: _card_size = _desktop_card()
 	content.size = _card_size
 	_card = CARD.new(); _card.size = _card_size; content.add_child(_card)
-	page = preload("res://world/ui/settings_page.gd").new()
+	# Extensions can finish installing tabs after this menu is compiled.
+	page = load("res://world/ui/settings_page.gd").new()
 	page.position = Vector2(30, 28)
 	if ui._desktop:
 		page.setup(_card_size - Vector2(60, 56), 20, "Close · F7")
@@ -241,7 +242,10 @@ func _input(event: InputEvent) -> void:
 		if get_viewport().gui_get_focus_owner() is LineEdit or get_viewport().gui_get_focus_owner() is TextEdit: return
 		if opened and page != null and not page.capturing.is_empty(): return
 		match event.physical_keycode:
-			KEY_F7: toggle(); get_viewport().set_input_as_handled()
+			KEY_F7:
+				if event.shift_pressed: Settings.set_value("video/visual_style", "realism" if str(Settings.get_value("video/visual_style")) == "show" else "show")
+				else: toggle()
+				get_viewport().set_input_as_handled()
 			KEY_ESCAPE:
 				if opened: close(); get_viewport().set_input_as_handled()
 

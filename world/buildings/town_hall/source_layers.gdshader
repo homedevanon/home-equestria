@@ -1,5 +1,6 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+render_mode cull_disabled, specular_disabled;
+#include "res://world/look/show_light.gdshaderinc"
 
 // Source textures retain their native dimensions, mipmaps and repeating UVs.
 // One array per image size batches matching materials without an atlas seam.

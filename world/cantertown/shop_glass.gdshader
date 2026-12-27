@@ -9,7 +9,9 @@ void fragment() {
 		NORMAL = -NORMAL;
 	}
 	ALBEDO = mix(vec3(0.19, 0.58, 0.72), vec3(0.73, 0.8, 0.98), edge);
-	ROUGHNESS = 0.22;
-	SPECULAR = 0.44;
+	float px = abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y * .5 / max(.01,-VERTEX.z);
+	float detail = smoothstep(9.,45.,px*mix(.4,1.,abs(dot(NORMAL,VIEW))));
+	ROUGHNESS = mix(.49,.22,detail);
+	SPECULAR = mix(.12,.44,detail);
 	ALPHA = 0.095 + 0.31 * edge;
 }

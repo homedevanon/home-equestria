@@ -5,6 +5,7 @@ extends RefCounted
 
 const ANON_DAY := preload("res://world/ai/anon_day.gd")
 const VARIETY := preload("res://world/ai/dialogue_variety.gd")
+const HUMANIZER := preload("res://world/ai/humanizer_check.gd")
 const FACE_TAGS := preload("res://world/ai/pony_dialogue_tags.gd")
 const ACTION_SCHEMA := preload("res://world/ai/pony_action_schema.gd")
 const PLAYER_FORM := preload("res://world/life/player_form.gd")
@@ -648,6 +649,7 @@ func _player_group_prompt(scale := 1.0) -> String:
 		parts.append(MEMORY.FEEL_INSTRUCTION)
 	else:
 		parts.append("Only this completed conversation history was heard by EVERY participant: " + heard_transcript(host.group.shared_heard(host.characters)))
+	if HUMANIZER.enabled(): parts.append(HUMANIZER.PROMPT_LINE)
 	if writing:
 		parts.append("""Group exchange protocol
 Write one line per spoken beat in this form
@@ -728,6 +730,7 @@ func _ambient_prompt(scale := 1.0) -> String:
 		parts.append(MEMORY.FEEL_INSTRUCTION)
 	else:
 		parts.append("Only this completed conversation history was heard by EVERY participant: " + heard_transcript(host.group.shared_heard(host.characters)))
+	if HUMANIZER.enabled(): parts.append(HUMANIZER.PROMPT_LINE)
 	var first: String = members[0]
 	if members.size() < 2:
 		parts.append("""This ambient remark rule overrides all earlier format instructions. %s is by herself and nobody will answer. Write at most ONE passing remark of 200 characters or fewer:

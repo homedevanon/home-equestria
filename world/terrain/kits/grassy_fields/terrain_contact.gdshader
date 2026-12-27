@@ -34,14 +34,18 @@ void fragment() {
 		+ (world_position.y - (ground_from_instance ? instance_ground : ground_height_m)) / max(terrain_blend_m, 0.00001)
 		+ gradient_height, 0.0, 1.0);
 	blend = mix(1.0, blend, foot_fade);
-	vec3 local_color = mix(texture(color_texture, UV).rgb, tint.rgb, tint_strength);
+	// Show look (v0.5.1): the picture only gives broad patches of colour; no bark or stone grain, no relief.
+	vec3 local_color = mix(mix(textureLod(color_texture, UV, 6.0).rgb, texture(color_texture, UV, 2.0).rgb, 0.22), tint.rgb, tint_strength);
 	ALBEDO = mix(LOOK_SEASON_FOOT ? season_ground_turn(ground_color.rgb, world_position) : ground_color.rgb, local_color, blend);
 	vec3 n = texture(normal_texture, UV).xyz * 2.0 - 1.0;
 	n.y = -n.y;
 	vec3 ground_n = vec3(0.0, 0.0, 1.0);
 	NORMAL_MAP = normalize(mix(ground_n, n, blend)) * 0.5 + 0.5;
+	NORMAL_MAP_DEPTH = 0.12;
 	float local_roughness = mix(1.0, texture(orm_texture, UV).g, use_orm);
 	ROUGHNESS = mix(1.0, local_roughness, blend);
 	METALLIC = 0.0;
 	SPECULAR = 0.0;
 }
+
+#include "res://world/look/show_light.gdshaderinc"

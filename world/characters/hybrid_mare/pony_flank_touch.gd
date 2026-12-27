@@ -128,6 +128,10 @@ func setup(pony:Node3D) -> void:
 		var patch:MeshInstance3D=mare._model.find_child(name,true,false)
 		if patch==null:continue
 		var key:=["surface",patch.mesh]
+		var marks: GDScript = preload("res://world/characters/hybrid_mare/hybrid_mark_fit.gd")
+		var sources: Variant = marks.get(&"_fit_sources")
+		if sources is Dictionary and sources.has(patch.mesh.get_instance_id()):
+			key = ["uv_fitted", sources[patch.mesh.get_instance_id()]]
 		var fit:Dictionary=_fit_cache.get(key,{})
 		if fit.is_empty():fit=_surface_fit(patch.mesh);_fit_cache[key]=fit
 		centers.append(fit.center);normals.append(fit.normal)

@@ -77,7 +77,26 @@ func _build_contacts() -> Array:
 		if saved.get_meta("format",-1)==CONTACT_VERSION and saved.get_meta("anchor_version",-1)==mesh_node.mesh.get_meta("anchor_version",0) and saved.get_meta("source","")==pony.identity.hair_scene and int(saved.get_meta("source_mtime",-1))==FileAccess.get_modified_time(pony.identity.hair_scene):
 			_contact_cache[key]=saved.get_meta("contacts")
 			return _contact_cache[key]
-	var candidates:Array=[];var low:=INF;var high:=-INF
+	# An unbaked arched tail can need thousands of weighted contacts
+	# during its first pose. Resolve each skin bind once. Some unused
+	# binds can point outside the six-bone chain, so validate only
+	# those with a nonzero contribution, as on the original path.
+	var skin:=mesh_node.skin
+	var joints:=PackedInt32Array()
+	var valid:=PackedByteArray()
+	var bind_poses:Array[Transform3D]=[]
+	var rest_poses:Array[Transform3D]=[]
+	for bind_id in skin.get_bind_count():
+		var bone:=skeleton.find_bone(skin.get_bind_name(bind_id))
+		if bone<0:bone=skin.get_bind_bone(bind_id)
+		var index:=bones.find(bone)
+		joints.append(index)
+		valid.append(int(index>=0 or bone==_mount))
+		bind_poses.append(skin.get_bind_pose(bind_id))
+		rest_poses.append(skeleton.get_bone_global_rest(bone) if bone>=0 and bone<skeleton.get_bone_count() else Transform3D.IDENTITY)
+	var candidates:Array[Array]=[]
+	var points:=PackedVector3Array()
+	var low:=INF;var high:=-INF
 	for surface in mesh_node.mesh.get_surface_count():
 		var arrays:Array=mesh_node.mesh.surface_get_arrays(surface)
 		var verts:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
@@ -90,53 +109,82 @@ func _build_contacts() -> Array:
 				var weight:=weights[v*count+i]
 				if weight<=0.:continue
 				var bind_id:=joint_ids[v*count+i]
-				var bone:=skeleton.find_bone(mesh_node.skin.get_bind_name(bind_id))
-				if bone<0:bone=mesh_node.skin.get_bind_bone(bind_id)
-				var index:=bones.find(bone)
-				assert(index>=0 or bone==_mount,"Tail contact is outside the anchored hair rig")
-				var local:Vector3=mesh_node.skin.get_bind_pose(bind_id)*verts[v]
+				var index:=joints[bind_id]
+				assert(valid[bind_id]!=0,"Tail contact is outside the anchored hair rig")
+				var local:=bind_poses[bind_id]*verts[v]
 				influences.append([index,local,weight])
-				position+=(skeleton.get_bone_global_rest(bone)*local)*weight
-			candidates.append({"point":position,"influences":influences})
+				position+=(rest_poses[bind_id]*local)*weight
+			candidates.append(influences)
+			points.append(position)
 			low=minf(low,position.y);high=maxf(high,position.y)
-	# Surface silhouettes plus per-joint hulls, cached once per shared mesh.
-	var slots:Dictionary={}
+	var samples:=_select_contacts(candidates,points,low,high)
+	_contact_cache[key]=samples
+	return samples
+
+## Preserve the 8 outline and 26 hull directions, the first winner of
+## every tie and the insertion order of the contact slots. Each hull
+## direction has an exact opposite, so one dot product gives both.
+func _select_contacts(candidates:Array[Array],points:PackedVector3Array,low:float,high:float)->Array:
+	var cosine:=PackedFloat64Array()
+	var sine:=PackedFloat64Array()
+	for direction in 8:
+		var angle:=direction*TAU/8.
+		cosine.append(cos(angle));sine.append(sin(angle))
+	var axes:=PackedVector3Array()
+	for k in 13:
+		axes.append(Vector3(int(k/9)-1,int(k/3)%3-1,k%3-1))
+	var count:=128+(5 if _project_limits else 1)*27*(bones.size()+1)
+	var scores:=PackedFloat64Array()
+	scores.resize(count);scores.fill(-INF)
+	var winners:=PackedInt32Array()
+	winners.resize(count)
+	var order:=PackedInt32Array()
 	for index in candidates.size():
-		var point:Vector3=candidates[index].point
-		var band:=clampi(int((point.y-low)/maxf(high-low,.001)*16),0,15)
-		for direction in 8:
-			var angle:=direction*TAU/8.;var score:=point.x*cos(angle)+point.z*sin(angle)
-			var slot:=band*8+direction
-			if not slots.has(slot) or score>slots[slot][0]:slots[slot]=[score,index]
-		# Different bone weights can expose an interior rest-pose vertex during
-		# bending. Keep each dominant joint's local 3D hull, including distal tips.
-		var strongest:Array=candidates[index].influences[0]
-		for inf in candidates[index].influences:
+		var point:=points[index]
+		var band:=clampi(int((point.y-low)/maxf(high-low,.001)*16),0,15)*8
+		if scores[band]==-INF:
+			for k in 8:order.append(band+k)
+		for k in 8:
+			var score:=point.x*cosine[k]+point.z*sine[k]
+			var slot:=band+k
+			if score>scores[slot]:
+				scores[slot]=score
+				winners[slot]=index
+		var influences:=candidates[index]
+		var strongest:Array=influences[0]
+		for inf:Array in influences:
 			if inf[2]>strongest[2]:strongest=inf
-		var local:Vector3=strongest[1]
-		# At the bend of a curled style, two points on the same joint
-		# can swing in opposite directions. Keep the exposed edge of
-		# each blend with its neighbours, and the rigid part separately.
 		var section:=0
 		if _project_limits:
 			var moment:=0.
-			for inf in candidates[index].influences:
+			for inf:Array in influences:
 				moment+=float(int(inf[0])-int(strongest[0]))*float(inf[2])
 			section=clampi(roundi(4.*moment),-2,2)+2
-		for x in [-1,0,1]:
-			for y in [-1,0,1]:
-				for z in [-1,0,1]:
-					if x==0 and y==0 and z==0:continue
-					var slot:int=128+section*27*(bones.size()+1)+(int(strongest[0])+1)*27+(x+1)*9+(y+1)*3+z+1
-					var score:=local.dot(Vector3(x,y,z))
-					if not slots.has(slot) or score>slots[slot][0]:slots[slot]=[score,index]
-	var used:Dictionary={}
-	var samples: Array = []
-	for slot in slots:
-		var index:int=slots[slot][1]
-		if not used.has(index):samples.append(candidates[index].influences);used[index]=true
-	_contact_cache[key]=samples
+		var group:=128+(section*(bones.size()+1)+int(strongest[0])+1)*27
+		if scores[group]==-INF:
+			for k in 27:
+				if k!=13:order.append(group+k)
+		var local:Vector3=strongest[1]
+		for k in 13:
+			var value:=local.dot(axes[k])
+			var front:=group+k
+			var back:=group+26-k
+			if value>scores[front]:
+				scores[front]=value
+				winners[front]=index
+			if -value>scores[back]:
+				scores[back]=-value
+				winners[back]=index
+	var used:=PackedByteArray()
+	used.resize(candidates.size())
+	var samples:Array=[]
+	for slot in order:
+		var winner:=winners[slot]
+		if not used[winner]:
+			samples.append(candidates[winner])
+			used[winner]=1
 	return samples
+
 
 func reset()->void:
 	super.reset()

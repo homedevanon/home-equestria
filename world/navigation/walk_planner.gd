@@ -363,6 +363,7 @@ func _portal(a: Vector2i, b: Vector2i) -> bool:
 	return false
 
 func _chunk_corridor(start: Vector3i, goal: Vector3i) -> Dictionary:
+	if not use_corridor: return {}
 	var a := WalkGrid.chunk_of(Vector2i(start.x,start.z))
 	var b := WalkGrid.chunk_of(Vector2i(goal.x,goal.z))
 	if a == b or data.size() < 16 or not use_corridor: return {}

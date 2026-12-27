@@ -20,6 +20,7 @@ func open(file_path := DEFAULT_PATH) -> bool:
 			return _bad_file()
 		if not CONFIG.validate_llm(value.profiles[name]).is_empty(): return _bad_file()
 	profiles = value.profiles.duplicate(true)
+	for name: String in profiles: CONFIG.drop_stock_limit(profiles[name])
 	return true
 
 func _bad_file() -> bool:

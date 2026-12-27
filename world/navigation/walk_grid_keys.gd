@@ -31,11 +31,13 @@ const TEXEL_BORDER := 2
 const MAX_RESULTS := 16384
 ## Shape owners read per slice of a large body (an interior lining holds 2000 and more).
 const SLICE_OWNERS := 64
+const EARLY_SHAPES := &"_walk_grid_shape_info"
+const LARGE_SURFACE := 24000 # face vertices
 
 var mask := 1
 ## Area the index covers (the service's bounds); bodies wholly outside are not indexed.
 var limits := AABB()
-## instance id -> [signature, Rect2i of chunk coords]
+## instance id -> [signature, Rect2i of chunk coords, optional grown trunk AABB]
 var _bodies: Dictionary = {}
 ## chunk -> {instance id: true}
 var _chunks: Dictionary = {}
@@ -47,7 +49,12 @@ var _pending: Array[int] = []
 var _pending_at := 0
 var _pending_set: Dictionary = {}
 var _work: Dictionary = {}
-var _shape_infos: Dictionary = {}
+class ShapeBook extends RefCounted:
+	var entries := {}
+	func forget(id: int) -> void:
+		entries.erase(id)
+
+var _shape_infos := ShapeBook.new()
 ## Chunks whose body set changed since take_changed() (the service re-checks resident ones).
 var _changed: Dictionary = {}
 var stats := {"keys": 0, "usec": 0, "registered": 0, "register_usec": 0, "scanned": 0}
@@ -57,6 +64,9 @@ var stats := {"keys": 0, "usec": 0, "registered": 0, "register_usec": 0, "scanne
 func relevant(node: Node) -> bool:
 	var body := node as CollisionObject3D
 	if body == null or not (body.collision_layer & mask): return false
+	# A vehicle may explicitly opt in while parked. Both the undercarriage
+	# and its pad leave this index before the first turn or lift.
+	if body.has_meta(&"walk_grid_parked"): return bool(body.get_meta(&"walk_grid_parked"))
 	if body is Area3D or body is CharacterBody3D or body is AnimatableBody3D: return false
 	# Terrain3D's collision (an editor-mode child body) stands in by its texels.
 	if body.get_parent() != null and body.get_parent().get_class() == "Terrain3D": return false
@@ -174,6 +184,7 @@ func advance(deadline: int) -> void:
 		var digest: HashingContext = work.digest
 		var end := mini(int(work.i) + SLICE_OWNERS, owners.size())
 		var to_world := body.global_transform
+		var prepared: ShapeBook = body.get_meta(EARLY_SHAPES) if body.has_meta(EARLY_SHAPES) else _shape_infos
 		for i in range(int(work.i), end):
 			var owner := owners[i]
 			var local := body.shape_owner_get_transform(owner)
@@ -181,7 +192,7 @@ func advance(deadline: int) -> void:
 			for j in body.shape_owner_get_shape_count(owner):
 				var shape := body.shape_owner_get_shape(owner, j)
 				if shape == null: continue
-				var info := _shape_info(shape)
+				var info := _shape_info(shape, prepared)
 				digest.update(var_to_bytes([local, disabled, info[0]]))
 				if disabled: continue
 				var world_box: AABB = to_world * local * (info[1] as AABB)
@@ -191,7 +202,7 @@ func advance(deadline: int) -> void:
 		if end < owners.size(): continue
 		_unindex(int(work.id))
 		if work.has_box:
-			_index(int(work.id), digest.finish().hex_encode(), work.box)
+			_index(int(work.id), digest.finish().hex_encode(), work.box, body.has_meta(&"walk_streamed_trunk"))
 		_work = {}
 		stats.registered += 1
 	stats.register_usec += Time.get_ticks_usec() - started
@@ -205,7 +216,7 @@ func _far(at: Vector3) -> bool:
 		or at.x > limits.end.x + FAR_MARGIN or at.z > limits.end.z + FAR_MARGIN
 
 
-func _index(id: int, signature: String, box: AABB) -> void:
+func _index(id: int, signature: String, box: AABB, trunk := false) -> void:
 	box = box.grow(MARGIN)
 	if limits.size != Vector3.ZERO:
 		var flat := AABB(Vector3(limits.position.x, box.position.y, limits.position.z), Vector3(limits.size.x, box.size.y, limits.size.z))
@@ -216,6 +227,7 @@ func _index(id: int, signature: String, box: AABB) -> void:
 	var b := Vector2i(floori(box.end.x / size), floori(box.end.z / size))
 	var rect := Rect2i(a, b - a + Vector2i.ONE)
 	_bodies[id] = [signature, rect]
+	if trunk: _bodies[id].append(box)
 	for z in range(a.y, b.y + 1):
 		for x in range(a.x, b.x + 1):
 			var c := Vector2i(x, z)
@@ -248,22 +260,71 @@ func chunk_key(coord: Vector2i, bounds: AABB, terrain: Object) -> String:
 	var parts := PackedStringArray()
 	for id: int in _chunks.get(coord, {}):
 		parts.append(str(_bodies[id][0]))
-	parts.sort()
-	var digest := HashingContext.new()
-	digest.start(HashingContext.HASH_SHA256)
-	digest.update(var_to_bytes([KEY_VERSION, bounds.position.y, bounds.end.y]))
-	for part in parts: digest.update(part.to_ascii_buffer())
-	digest.update(_terrain_bytes(coord, terrain))
-	var key := digest.finish().hex_encode()
+	var key := _digest(coord, bounds, terrain, parts)
 	_keys[coord] = key
 	stats.keys += 1
 	stats.usec += Time.get_ticks_usec() - started
 	return key
 
 
-## [hash, bounds] of a shape resource (class and data), once per resource this session.
-func _shape_info(shape: Shape3D) -> Array:
-	var known: Variant = _shape_infos.get(shape.get_instance_id())
+func _digest(coord: Vector2i, bounds: AABB, terrain: Object, parts: PackedStringArray) -> String:
+	parts.sort()
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	digest.update(var_to_bytes([KEY_VERSION, bounds.position.y, bounds.end.y]))
+	for part in parts: digest.update(part.to_ascii_buffer())
+	digest.update(_terrain_bytes(coord, terrain))
+	return digest.finish().hex_encode()
+
+
+## Full keys always include every trunk. On a miss, check whether removing
+## only streamed trunks recovers the exact baked geometry. A vertical column
+## cannot hit a cylinder outside its Z interval plus the clearance margin.
+## Use whole rows so the usual native sampler can run one contiguous batch.
+func trunk_rows(coord: Vector2i, bounds: AABB, terrain: Object) -> Array:
+	if busy(): return []
+	var first := WalkGrid.CHUNK_CELLS
+	var end := 0
+	var parts := PackedStringArray()
+	var origin := coord.y * WalkGrid.CHUNK_CELLS
+	for id: int in _chunks.get(coord, {}):
+		var row: Array = _bodies[id]
+		if row.size() == 2:
+			parts.append(str(row[0]))
+			continue
+		var grown: AABB = row[2]  # already includes MARGIN, as for the full key
+		first = mini(first, floori(grown.position.z / WalkGrid.CELL) - origin)
+		end = maxi(end, floori(grown.end.z / WalkGrid.CELL) - origin + 1)
+	first = maxi(0, first)
+	end = mini(WalkGrid.CHUNK_CELLS, end)
+	if first >= end or end - first >= WalkGrid.CHUNK_CELLS: return []
+	return [_digest(coord, bounds, terrain, parts), Vector2i(first, end) * WalkGrid.CHUNK_CELLS]
+
+
+## Some persistent streets are already loaded long before the player
+## approaches their walk grid. Prepare the large local surface digests
+## here. The body retains only IDs, digests and boxes, never face buffers.
+## Poses, layers, disabled shapes and membership are still read at survey.
+static func prepare_streets(root: Node) -> void:
+	for body: StaticBody3D in root.find_children("*","StaticBody3D",true,false):
+		var table: ShapeBook = body.get_meta(EARLY_SHAPES) if body.has_meta(EARLY_SHAPES) else null
+		for owner in body.get_shape_owners():
+			for index in body.shape_owner_get_shape_count(owner):
+				var shape := body.shape_owner_get_shape(owner,index) as ConcavePolygonShape3D
+				if shape == null or shape.get_faces().size() < LARGE_SURFACE: continue
+				if table == null: table = ShapeBook.new()
+				_shape_info(shape, table)
+		if table != null: body.set_meta(EARLY_SHAPES, table)
+
+
+## Keep an unchanged shape cheap to share. A collision owner can resize a shape
+## in place, then notify_geometry_changed() to re-key the affected bodies. The
+## resource ID survives that edit, so its cached bounds and digest must not.
+## A weak signal target also avoids retaining a whole survey in a reused
+## shape when its town or walk grid is released.
+static func _shape_info(shape: Shape3D, table: ShapeBook) -> Array:
+	var id := shape.get_instance_id()
+	var known: Variant = table.entries.get(id)
 	if known != null: return known
 	var digest := HashingContext.new()
 	digest.start(HashingContext.HASH_SHA256)
@@ -316,7 +377,8 @@ func _shape_info(shape: Shape3D) -> Array:
 				if not value is Object: digest.update(var_to_bytes([property.name, value]))
 		box = AABB(Vector3.ONE * -1e6, Vector3.ONE * 2e6)
 	var info := [digest.finish().hex_encode().substr(0, 32), box]
-	_shape_infos[shape.get_instance_id()] = info
+	table.entries[id] = info
+	shape.changed.connect(table.forget.bind(id), CONNECT_ONE_SHOT)
 	return info
 
 

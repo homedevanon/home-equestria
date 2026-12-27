@@ -326,7 +326,9 @@ func _scene(pop:Node,path:String)->PackedScene:
 	var packed:Resource=await _load(path)
 	if packed==null or DisplayServer.get_name()=="headless":return packed as PackedScene
 	var kept:Array[Resource]=[]
-	for piece:String in pop._rig_dependencies(packed):kept.append(await _load(piece))
+	for piece:String in pop._rig_dependencies(packed):
+		if not is_inside_tree() or WAIT.active:return null
+		kept.append(await _load(piece))
 	return packed as PackedScene
 
 
@@ -335,8 +337,12 @@ func _load(path:String)->Resource:
 	if DisplayServer.get_name()=="headless":return ResourceLoader.load(path)
 	if ResourceLoader.load_threaded_request(path)!=OK:return null
 	while ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-		if not await WAIT.physics_frame(self):return null
-	return ResourceLoader.load_threaded_get(path) if ResourceLoader.load_threaded_get_status(path)==ResourceLoader.THREAD_LOAD_LOADED else null
+		if not await WAIT.physics_frame(self):
+			# The user left while the resident was loading. This balances
+			# the request without handing a late scene to the old harbour.
+			ResourceLoader.load_threaded_get(path)
+			return null
+	return ResourceLoader.load_threaded_get(path)
 
 
 func _claim(id:String,actor:Node3D)->bool:

@@ -21,10 +21,17 @@ static func spot_of(payload:Dictionary,at:Vector3)->Vector3:
 	var m:=at.clamp(Vector3(a[0],a[1],a[2]),Vector3(b[0],b[1],b[2]))
 	return m*step+(at-m)*float(payload.wide)
 
+## A single builder reads this signal. Keep it set between skin() and meshes().
+static func _stopped(cancel:Semaphore)->bool:
+	if cancel==null or not cancel.try_wait():return false
+	cancel.post()
+	return true
+
 ## The skin of one volume, `depth` metres under its surface, read at every `stride`th sample.
 ## Triangles in the space of the node that carries the payload, wound to face outwards.
-static func skin(payload:Dictionary,stride:int,depth:float)->PackedVector3Array:
+static func skin(payload:Dictionary,stride:int,depth:float,cancel:Semaphore=null)->PackedVector3Array:
 	var out:=PackedVector3Array()
+	if _stopped(cancel):return out
 	var s:Array=payload.shape
 	var sx:=int(s[0])
 	var sy:=int(s[1])
@@ -41,6 +48,7 @@ static func skin(payload:Dictionary,stride:int,depth:float)->PackedVector3Array:
 	solid.resize(w*h*d)
 	var i:=0
 	for z:int in d:
+		if _stopped(cancel):return out
 		for y:int in h:
 			var row:=(z*sy+y)*stride*sx
 			for x:int in w:
@@ -56,6 +64,7 @@ static func skin(payload:Dictionary,stride:int,depth:float)->PackedVector3Array:
 	var spot:={}
 	for z:int in d-1:
 		for y:int in h-1:
+			if y%8==0 and _stopped(cancel):return out
 			i=(z*h+y)*w
 			for x:int in w-1:
 				var n:=solid[i]+solid[i+1]+solid[i+jump[2]]+solid[i+jump[3]]+solid[i+jump[4]]+solid[i+jump[5]]+solid[i+jump[6]]+solid[i+jump[7]]
@@ -72,7 +81,10 @@ static func skin(payload:Dictionary,stride:int,depth:float)->PackedVector3Array:
 				i+=1
 	# Four cells meet at every grid line that enters or leaves the cloud.
 	var along:=PackedInt32Array([1,w,w*h])
+	i=0
 	for cell:int in spot:
+		i+=1
+		if i%512==0 and _stopped(cancel):return PackedVector3Array()
 		for axis:int in 3:
 			var u:=along[(axis+1)%3]
 			var v:=along[(axis+2)%3]
@@ -89,12 +101,13 @@ static func skin(payload:Dictionary,stride:int,depth:float)->PackedVector3Array:
 
 ## Triangles as smooth meshes, one per square of ground, so that what is behind the eye is left out.
 ## Rows are [faces, sheet]: a sheet is walked on and faces up whichever way it was wound.
-static func meshes(rows:Array,square:=TILE)->Array[ArrayMesh]:
+static func meshes(rows:Array,square:=TILE,cancel:Semaphore=null)->Array[ArrayMesh]:
 	var slope:={}
 	var tiles:={}
 	for row:Array in rows:
 		var faces:PackedVector3Array=row[0]
 		for i:int in range(0,faces.size()-2,3):
+			if i%768==0 and _stopped(cancel):return []
 			var a:=faces[i]
 			var b:=faces[i+1]
 			var c:=faces[i+2]
@@ -119,6 +132,7 @@ static func meshes(rows:Array,square:=TILE)->Array[ArrayMesh]:
 				tile.index.append(tile.at[spot])
 	var made:Array[ArrayMesh]=[]
 	for tile:Tile in tiles.values():
+		if _stopped(cancel):return []
 		var normals:=PackedVector3Array()
 		normals.resize(tile.points.size())
 		for i:int in tile.keys.size():

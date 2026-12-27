@@ -14,7 +14,7 @@ const PLACEMENTS: Array[Dictionary] = [
 	{"place":"sugarcube_corner", "id":"horseville:sugarcube:bakery", "offset_meta":"counter_shift", "anchor":"sugarcube_corner/BakeryRoom", "preset":"bakery", "columns":6, "at":Vector3(-1.40, 1.95, -0.85), "table":false, "indoor":true},
 	{"place":"sugarcube_corner", "id":"horseville:sugarcube:pastries", "offset_meta":"counter_shift", "anchor":"sugarcube_corner/BakeryRoom", "preset":"pastries", "columns":5, "at":Vector3(1.49, 1.95, -0.85), "table":false, "indoor":true},
 	{"place":"sugarcube_corner", "id":"horseville:sugarcube:drinks", "offset_meta":"counter_shift", "anchor":"sugarcube_corner/BakeryRoom", "preset":"drinks", "columns":3, "at":Vector3(2.98, 1.95, -0.85), "table":false, "indoor":true},
-	{"place":"sugarcube_corner", "id":"horseville:sugarcube:cake", "anchor":"sugarcube_corner/BakeryRoom", "preset":"celebration", "columns":1, "at":Vector3(-3.95, 1.71, -1.10), "table":false, "indoor":true},
+	{"place":"sugarcube_corner", "id":"horseville:sugarcube:cake", "anchor":"sugarcube_corner/BakeryRoom", "preset":"celebration", "columns":1, "at":Vector3(-4.60, 1.71, 3.45), "table":false, "indoor":true},
 	{"place":"hayburger", "id":"horseville:hayburger:meals", "anchor":"Hayburger/RestaurantInterior", "preset":"restaurant", "columns":7, "at":Vector3(-1.15, 1.0575, -1.4), "margin":Vector2(0.10, 0.095), "table":false},
 	{"place":"market", "id":"horseville:market:produce", "anchor":"RNLScenery/Town/Market/kiosk_01_02", "preset":"produce", "columns":8, "at":Vector3(0, 1.217184, 0), "turn":PI, "tilt":0.23756, "margin":Vector2(0.04, 0.18), "table":false},
 	{"place":"market", "id":"horseville:market:bakery", "anchor":"RNLScenery/Town/Market/kiosk_02_02", "preset":"bakery", "columns":5, "at":Vector3(-0.55, 0.930637, -2.308675), "turn":PI, "tilt":PI / 15.0, "table":false},
@@ -55,6 +55,19 @@ func prepare_loaded() -> void:
 	if not is_instance_valid(_game) or not _game.is_inside_tree(): return
 	refresh()
 	_retry = 1.0
+	# The first fresh menu in each other city used to import and merge
+	# its missing meshes synchronously on a physics step. Keep the finite
+	# list in the normal food cache. No counters, stock or pickups here.
+	if DisplayServer.get_name() == "headless" or OS.has_feature("android"): return
+	var seen := {}
+	for row: Dictionary in COUNTERS + SKY.FOOD:
+		for slug: String in row.menu:
+			if seen.has(slug): continue
+			seen[slug] = true
+			var id := "food:" + slug
+			var entry: Dictionary = DISPLAY.CATALOG.definition(id)
+			if not entry.is_empty():
+				DISPLAY.CATALOG.VISUAL.warm_model(id, str(entry.get("model", "")))
 
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_game):

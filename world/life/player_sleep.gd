@@ -14,7 +14,7 @@ extends Node
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const PICKER := preload("res://world/life/wake_picker.gd")
 const COVER := preload("res://world/ui/sleep_cover.gd")
-const HOUSE := preload("res://world/buildings/house_interior.gd")
+const HOUSE := preload("res://world/buildings/house_lookup.gd")
 const FAINT_WAKE := 7.0
 const SLEEP_HOURS := 9.0
 const TRANSITION_SECONDS := 5.0

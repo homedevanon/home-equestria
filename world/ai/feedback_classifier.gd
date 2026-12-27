@@ -1,7 +1,10 @@
 extends Node
 ## One small classification request per new feedback utterance. No transcript/persona,
 ## automatic retries, legacy sweep, or per-prompt calls. Failure means review, never style.
-const LLM := preload("res://world/ai/llm_client.gd")
+# Settings can be compiled before the first client extension. Resolve
+# the final client when creating one, without capturing the old script.
+static var LLM: GDScript:
+	get: return load("res://world/ai/llm_client.gd") as GDScript
 const VOCABULARY := preload("res://world/ai/speech_vocabulary.gd")
 const ADDRESSEE := preload("res://world/ai/addressee.gd")
 const NAMES := preload("res://world/names/names.gd")

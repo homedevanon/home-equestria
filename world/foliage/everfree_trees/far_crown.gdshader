@@ -25,9 +25,13 @@ varying flat vec2 season_local;
 varying flat vec3 autumn_tree;
 varying flat vec4 spring_tree;
 
+varying flat vec2 show_own;
+#include "res://world/look/show_tree.gdshaderinc"
+
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	local_ground_color = vegetation_ground(world_pos.xz);
+	show_own = show_tree_own(MODEL_MATRIX[3].xyz);
 	season_local = vegetation_season_local(MODEL_MATRIX[3].xz);
 	autumn_tree = vegetation_autumn_tree(MODEL_MATRIX[3].xyz);
 	spring_tree = season_local.x > 0.001 ? vegetation_spring_tree(autumn_tree, 0.0) : vec4(1.0, 0.0, 0.0, 1.0);
@@ -64,9 +68,11 @@ void fragment() {
 		ALBEDO = vegetation_ground_hue(base, local_ground_color, ground_hue_strength * vegetation_green_mask(leaf_color.rgb));
 		ALBEDO = vegetation_season_tint_tree(ALBEDO, vegetation_green_mask(base), season_local.x, evergreen, 0.0, autumn_tree);
 		ALBEDO = vegetation_spring_young(ALBEDO, vegetation_green_mask(base), season_local.x);
+		ALBEDO = show_tree(ALBEDO, show_own, evergreen);
 		ALBEDO = vegetation_blossom_tree(ALBEDO, in_flower, spring_tree.z, 0.0);
 		EMISSION = vegetation_spring_light(ALBEDO, in_flower, vegetation_green_mask(base), season_local.x);
 		ALBEDO = vegetation_crown_snow(ALBEDO, normalize(world_normal).y, season_local.y);
+		ALBEDO *= show_crown(normalize(world_normal).y);
 		ROUGHNESS = 1.0;
 	}
 }

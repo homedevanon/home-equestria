@@ -138,8 +138,10 @@ static func puddles_shown(tree: SceneTree) -> bool:
 	return quality == null or not quality.has_method("get_value") or bool(quality.call("get_value", "puddles", true))
 
 
+## "town_sage" is the ground of Ponyville's streets and squares. Until v0.5.0 no word here knew it, so it fell back to "grass" and every
+## hoof on a street made the soft thud of a lawn (26 December 2026). Streets clop.
 static func classify(label: String, fallback: String = "stone") -> String:
-	for pair: Array in [["snow", "snow"], ["gravel", "gravel"], ["sandstone", "stone"], ["sand", "sand"], ["mud", "mud"],
+	for pair: Array in [["snow", "snow"], ["gravel", "gravel"], ["town_sage", "stone"], ["sandstone", "stone"], ["sand", "sand"], ["mud", "mud"],
 		["leaf", "leaves"], ["leaves", "leaves"], ["grass", "grass"], ["dirt", "dirt"],
 		["wood", "wood"], ["plank", "wood"], ["bridge", "wood"], ["timber", "wood"],
 		["rug", "cloth"], ["carpet", "cloth"], ["cushion", "cloth"], ["mattress", "cloth"],

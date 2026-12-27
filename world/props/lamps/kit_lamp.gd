@@ -28,6 +28,9 @@ const KINDS := {
 ## Indoor lamps only matter close by: they fade out between these distances (metres).
 const INDOOR_FADE := Vector2(14.0, 6.0)
 const LIGHT_COLOR := Color("ffd9a0")
+## The show's lamp colours by material name. Iron was nearly black, the vases aubergine.
+const SHOW_COLOURS := {"lamp_iron": Color("5b7fc4"), "lamp_line": Color("c8752a"), "lamp_aubergine": Color("9a6bd0"), "lamp_brass": Color("f0bf52"),
+	"lamp_wood": Color("c07f45"), "lamp_wood_dark": Color("9a5f38"), "lamp_blue": Color("5b93e0"), "lamp_glass": Color("ffdf6e")}
 
 var kind := ""
 var _installed := false
@@ -63,6 +66,13 @@ func install(kind_name: String, model: Node3D) -> void:
 		if visual == null: visual = mesh
 		for surface: int in mesh.mesh.get_surface_count():
 			var source: Material = mesh.mesh.surface_get_material(surface)
+			if source is BaseMaterial3D and SHOW_COLOURS.has(source.resource_name):
+				# The imported material is shared, so every lamp of this kind changes with the first one.
+				var paint := source as BaseMaterial3D
+				paint.albedo_color = SHOW_COLOURS[source.resource_name]
+				paint.metallic = 0.0
+				paint.roughness = 1.0
+				paint.metallic_specular = 0.0
 			if source != null and GLOWING.has(source.resource_name):
 				_glow.append({"mesh": mesh, "surface": surface, "source": source})
 	if visual == null: return

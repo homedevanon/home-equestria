@@ -15,10 +15,10 @@ extends DesktopPlayerNative
 ## CPU port (2026-12-07, unit desktop_player): the tick runs in the native base DesktopPlayerNative
 ## (native/pony_solver/src/desktop_player_native.cpp). Its hot state lives there as properties under
 ## the names it had here (lines marked "native property" below), so get/set by name, `"x" in player`,
-## subclasses and mods keep working. native_physics_process() is _script_physics_process() statement
-## for statement, with C++ copies of the tick helpers (_apply_look, typing, _walking, _sprint_held,
-## _auto_run, _drive, _fly, _pony_step, _update_crouch, _update_bob, _set_eye_y); stand_up,
-## force_stand_up, toggle_couch_sleep and the helper scripts are still called by name. A subclass
+## subclasses and mods keep working. native_physics_process() mirrors the motor in
+## _script_physics_process(), with C++ copies of the tick helpers (_apply_look, typing, _walking, _sprint_held,
+## _auto_run, _drive, _fly, _pony_step, _desktop_velocity, _update_crouch, _update_bob, _set_eye_y).
+## Jump buffering, headroom, step response, seating and external helpers are called by name. A subclass
 ## (a mod) that overrides one of those helpers gets the script tick, so its override still runs.
 ## The scene roots (desktop_player.tscn, seated_player.tscn) must be type DesktopPlayerNative.
 ## Rollback: NATIVE_TICK = false (or `--native-player=off` for one run).
@@ -27,7 +27,7 @@ const NATIVE_TICK := true
 static var _native_on: bool = NATIVE_TICK and not ("--native-player=off" in OS.get_cmdline_user_args())
 ## The helpers native_physics_process() has its own copies of.
 const NATIVE_TICK_HELPERS := ["_apply_look", "typing", "_walking", "_sprint_held", "_auto_run", "_drive",
-		"_fly", "_pony_step", "_update_crouch", "_update_bob", "_set_eye_y", "_script_physics_process"]
+		"_fly", "_pony_step", "_desktop_velocity", "_update_crouch", "_update_bob", "_set_eye_y", "_script_physics_process"]
 ## -1 not decided yet (first tick), 0 script tick, 1 native tick.
 var _native_tick := -1
 
@@ -147,7 +147,19 @@ var wing_flight := preload("res://player/wing_flight.gd").new()
 # var _stand_capsule_height := 1.8  -- native property (DesktopPlayerNative)
 # var _bob_phase := 0.0  -- native property (DesktopPlayerNative)
 # var _bob_offset := 0.0  -- native property (DesktopPlayerNative)
-var _ground_step: RefCounted = preload("res://player/ground_step.gd").new()
+const GROUND_STEP := preload("res://player/ground_step.gd")
+var _ground_step: RefCounted = GROUND_STEP.new()
+var _headroom := KinematicCollision3D.new()
+var _jump_left := 0.0
+var _was_debug_flying := false
+var _was_gliding := false
+var _stair_tick := -1
+var _clip_stride := false
+var _stride_sample := -10
+var _stride_phase := 0.0
+var _stride_depth := 0.0
+var _stride_strike := false
+var _stride_moving := false
 var swimming := preload("res://player/player_swimming.gd").new()
 var knockdown := preload("res://player/player_knockdown.gd").new()
 
@@ -262,7 +274,7 @@ func apply_height(snap: bool) -> void:
 ## (the head sits on it after recenter_view), held while the wake owns the eye. AnonPony's eye
 ## is placed only by the form driver.
 func _set_eye_y(h: float) -> void:
-	if is_instance_valid(form_driver): return
+	if is_instance_valid(form_driver) or view_hold: return
 	if not headset_view:
 		# Leaning down to a pony in his arms (interactor.gd lean_down).
 		camera.position.y = h - float(get_meta("lean_down", 0.0))
@@ -528,13 +540,37 @@ func _on_passenger_mount()->bool:
 
 
 func _physics_process(delta: float) -> void:
+	var started := Time.get_ticks_usec() if MOTION_PROFILE.enabled else 0
+	# Shared state survives an in-place native/script handoff (meal effects or a mod).
+	# No buffered input crosses an ownership change.
+	if _jump_left > 0.0 and (controls_locked or view_hold or flying or wing_flight.active or wing_flight.resume_pending \
+			or knockdown.active or swimming.climbing or swimming.active or seat != null or form_driver != null or headset_view):
+		_jump_left = 0.0
 	if controls_locked and _on_passenger_mount():
 		_apply_look()
 		_typing=typing()
 		auto_running=false
 		velocity=Vector3.ZERO
+		_was_debug_flying = false
+		_was_gliding = false
 		return
-	var started := Time.get_ticks_usec() if MOTION_PROFILE.enabled else 0
+	if not headset_view and form_driver == null:
+		# Never feed a multiplier-scaled survey velocity to gravity or ground braking.
+		# A glider keeps its vertical momentum, including a fall after losing sandals.
+		var gliding := wing_flight.active or wing_flight.resume_pending
+		if (flying and not _was_debug_flying) or (gliding and not _was_gliding):
+			_ground_step.reset()
+		if not flying and not gliding and (_was_debug_flying or _was_gliding) and not knockdown.active and seat == null:
+			var carry := Vector2(velocity.x, velocity.z).limit_length(maxf(walk_speed, sprint_speed))
+			velocity = Vector3(carry.x, 0.0 if _was_debug_flying else velocity.y, carry.y)
+		if flying and _bob_offset != 0.0:
+			_relax_air_view(delta, 0.0)
+			_set_eye_y(_eye_height + _bob_offset)
+		_was_debug_flying = flying
+		_was_gliding = gliding
+	else:
+		_was_debug_flying = false
+		_was_gliding = false
 	if _native_tick < 0: _native_tick = 1 if _native_tick_allowed() else 0
 	# Keep the input policy in one place. Native locomotion resumes on standing.
 	if _native_tick == 1 and meal_pace == 1.0 and not (is_instance_valid(seat) and seat.has_meta("couch")):
@@ -616,21 +652,32 @@ func _script_physics_process(delta: float) -> void:
 		velocity = wing_flight.step(velocity, camera.global_basis, input,
 			not controls_locked and not _typing and Input.is_action_pressed("move_jump"), sprinting,
 			not controls_locked and not _typing and Input.is_key_pressed(KEY_CTRL), delta)
+		var descent := velocity.y
 		move_and_slide()
-		if (_wing_air_time > 0.6 and is_on_floor() and velocity.y <= 0.0) or swimming.active: wing_flight.finish()
+		if ((_wing_air_time > 0.6 or (not headset_view and wing_flight.landing)) and is_on_floor() and velocity.y <= 0.0) or swimming.active:
+			wing_flight.finish()
+		if not headset_view: crouching = false # Ctrl retracts wings. Headroom still gates standing.
 		_update_crouch(delta)
-		_bob_offset = 0.0; _set_eye_y(_eye_height)
+		if not headset_view:
+			_relax_air_view(delta, descent if not wing_flight.active and not swimming.active else 0.0)
+		else:
+			_bob_offset = 0.0
+		_set_eye_y(_eye_height + _bob_offset)
 		return
 
 	# Ctrl crouches on foot and descends while flying, so one key covers the
 	# "go down" intent in both modes.
-	crouching = not swimming.active and not controls_locked and not _typing and Input.is_key_pressed(KEY_CTRL)
+	var wants_crouch := not swimming.active and not controls_locked and not _typing and Input.is_key_pressed(KEY_CTRL)
+	crouching = wants_crouch or (not headset_view and crouching and _stand_blocked())
 
+	var was_floor := is_on_floor()
 	if swimming.active:
 		velocity.y = swimming.vertical(velocity.y, global_position.y, _eye_height, not controls_locked and not _typing and Input.is_action_pressed("move_jump"), delta)
-	elif not is_on_floor():
+	elif not headset_view and _desktop_jump(delta, Input.is_action_just_pressed("move_jump"), was_floor):
+		velocity.y = jump_velocity
+	elif not was_floor:
 		velocity.y -= _gravity * delta
-	elif not controls_locked and not _typing and Input.is_action_just_pressed("move_jump") and not crouching:
+	elif headset_view and not controls_locked and not _typing and Input.is_action_just_pressed("move_jump") and not crouching:
 		velocity.y = jump_velocity
 
 	var strolling := _walking() and not sprinting
@@ -638,21 +685,29 @@ func _script_physics_process(delta: float) -> void:
 	if companion_pace.enabled and not crouching and not strolling: speed = companion_pace.speed(self, delta)
 	if not crouching and not companion_pace.enabled: speed *= meal_pace
 	if swimming.active: speed = swimming.SPEED
-	if dir != Vector3.ZERO:
+	var desktop := not headset_view and not swimming.active and not controls_locked
+	if desktop:
+		velocity = _desktop_velocity(velocity, dir, speed, delta)
+	elif dir != Vector3.ZERO:
 		velocity.x = dir.x * speed + drunk_drift.x
 		velocity.z = dir.z * speed + drunk_drift.z
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, speed * 4.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, speed * 4.0 * delta)
 	var attempted := velocity
+	var previous_y := global_position.y
 	var stepped := false
 	if swimming.active or controls_locked or dir == Vector3.ZERO: _ground_step.reset()
+	elif desktop and is_on_wall() and was_floor and attempted.y <= 0.01: stepped = _desktop_wall_step(delta)
 	else: stepped = _ground_step.move(self, delta)
 	if not stepped: move_and_slide()
+	if desktop and (stepped or was_floor != is_on_floor()):
+		_desktop_floor_change(was_floor, attempted.y, previous_y, stepped)
 	preload("res://player/pony_body_contact.gd").transfer(self, attempted, delta)
 
 	_update_crouch(delta)
-	_update_bob(delta, speed)
+	if not headset_view and _clip_stride: _update_stride_bob(delta)
+	else: _update_bob(delta, speed)
 	_set_eye_y(_eye_height + _bob_offset)
 
 
@@ -754,16 +809,114 @@ func _drive(delta: float, move: Vector2, sprint: bool, slow: bool) -> void:
 	if is_instance_valid(form_driver): form_driver.drive(delta, move, sprint, slow)
 
 
+## The jump is a single edge, including the last 100 ms before touchdown. A held
+## flap, a wake key and a press while typing never become a second jump.
+func _desktop_jump(delta: float, pressed: bool, grounded: bool) -> bool:
+	if controls_locked or _typing or crouching or view_hold or has_meta("kiss_hold") or has_meta("lay_hold"):
+		_jump_left = 0.0
+		return false
+	_jump_left = 0.10 if pressed else maxf(0.0, _jump_left - delta)
+	if _jump_left <= 0.000001 or not grounded: return false
+	_jump_left = 0.0
+	return not _stand_blocked()
+
+
+## Consume only the difference to the target, in the horizontal plane. Equal
+## braking distance on a diagonal, exact rest, no separate carried velocity on
+## platforms. The small walk/run gap takes about as long as a fresh walk start.
+func _desktop_velocity(current: Vector3, dir: Vector3, speed: float, delta: float) -> Vector3:
+	var flat := Vector2(current.x, current.z)
+	var target := Vector2.ZERO
+	if dir != Vector3.ZERO:
+		target = Vector2(dir.x * speed + drunk_drift.x, dir.z * speed + drunk_drift.z)
+	var full := maxf(0.01, maxf(walk_speed, sprint_speed))
+	# move_and_slide integrates the post-brake speed. Add one bounded tick
+	# so a sprint release covers about 32 cm at high and low physics rates.
+	var rate := full / (0.080 + minf(delta, 1.0 / 30.0))
+	if target != Vector2.ZERO:
+		var pace := flat.length()
+		var wanted := target.length()
+		if wanted < walk_speed - 0.001 and pace > wanted:
+			# A tapped walk ends sprint on release. Give the new pace the
+			# same three-tick response as pressing Shift at 60 Hz.
+			rate = maxf(rate, (full - wanted) / 0.048)
+		elif minf(pace, wanted) >= walk_speed - 0.001 and flat.dot(target) > 0.98 * pace * wanted:
+			rate = maxf(full * 0.20, sprint_speed - walk_speed) / 0.048
+		elif wanted >= pace or flat.dot(target) < 0.0:
+			rate = maxf(full * 0.70, walk_speed) / 0.048
+	var next := flat.move_toward(target, rate * delta)
+	return Vector3(next.x, current.y, next.y)
+
+
+## A translated short capsule sweeps exactly the volume added above its crown.
+## Probe before a release and again at the moved position while growing. A
+## settled standing body performs neither test. Feet stay at the same origin.
+func _stand_blocked() -> bool:
+	var col := $Collision as CollisionShape3D
+	var capsule := col.shape as CapsuleShape3D
+	var rise := _stand_capsule_height - capsule.height
+	return not col.disabled and rise > 0.0005 and test_move(global_transform, Vector3.UP * rise)
+
+
+## A ceiling can leave enough clearance for the actual curb but less than the
+## helper's maximum 20 cm probe. Only retry after wall contact, using the same
+## full-body sweeps, floor angle, margin and blocked-distance budget.
+func _desktop_wall_step(delta: float) -> bool:
+	if _ground_step.get_script() == GROUND_STEP and test_move(global_transform, Vector3.UP * GROUND_STEP.HEIGHT, _headroom):
+		var available := _headroom.get_travel().y - 0.001
+		if available <= 0.01:
+			_ground_step.reset()
+			return false
+		return _ground_step.move(self, delta, minf(available, GROUND_STEP.HEIGHT))
+	return _ground_step.move(self, delta)
+
+
+func _landing_dip(vertical: float) -> float:
+	return clampf((-vertical - 2.0) * 0.004, 0.0, 0.022)
+
+
+## Downstairs, ask the engine to snap only on losing support. A missing or
+## steep landing still falls, a deliberate jump always clears the step.
+func _desktop_floor_change(was_floor: bool, vertical: float, previous_y: float, stepped: bool) -> void:
+	if stepped: _stair_tick = Engine.get_physics_frames()
+	if vertical > 0.01 or velocity.y > 0.01 or has_meta("_eq_platform_rider") or get_platform_velocity() != Vector3.ZERO: return
+	if was_floor and not stepped and not is_on_floor() and floor_snap_length > 0.0 and floor_snap_length < GROUND_STEP.HEIGHT:
+		var saved := floor_snap_length
+		floor_snap_length = GROUND_STEP.HEIGHT
+		apply_floor_snap()
+		floor_snap_length = saved
+	if not bob_enabled or view_hold or not is_on_floor(): return
+	if was_floor:
+		var rise := global_position.y - previous_y
+		var clearance := maxf(0.0, _stand_capsule_height - _stand_eye - camera.near)
+		_bob_offset = clampf(_bob_offset - 0.70 * rise, -0.11, 0.0 if crouching else minf(0.024, clearance))
+	else:
+		_bob_offset -= _landing_dip(vertical)
+
+
+func _relax_air_view(delta: float, descent: float) -> void:
+	_stride_depth = 0.0
+	_stride_moving = false
+	if not bob_enabled or view_hold:
+		_bob_offset = 0.0
+		return
+	_bob_offset = _bob_offset * exp(-12.0 * delta) - _landing_dip(descent)
+	if absf(_bob_offset) < 0.00001: _bob_offset = 0.0
+
+
 ## Eye height eases rather than snapping, and the collision capsule shrinks with
 ## it so crouching actually fits under things.
 func _update_crouch(delta: float) -> void:
-	var target := _stand_eye * (CROUCH_RATIO if crouching else 1.0)
-	_eye_height = lerpf(_eye_height, target, minf(1.0, CROUCH_LERP * delta))
-
 	var col := $Collision as CollisionShape3D
 	var capsule := col.shape as CapsuleShape3D
+	if not headset_view and not crouching and _stand_capsule_height - capsule.height > 0.0005 and _stand_blocked():
+		crouching = true
+	var ease := minf(1.0, CROUCH_LERP * delta) if headset_view else 1.0 - exp(-CROUCH_LERP * delta)
+	var target := _stand_eye * (CROUCH_RATIO if crouching else 1.0)
+	_eye_height = lerpf(_eye_height, target, ease)
 	var target_h := _stand_capsule_height * (CROUCH_RATIO if crouching else 1.0)
-	var height := lerpf(capsule.height, target_h, minf(1.0, CROUCH_LERP * delta))
+	if not headset_view: target_h = maxf(capsule.radius * 2.0, target_h)
+	var height := lerpf(capsule.height, target_h, ease)
 	# Performance overhaul 2026-11-21: a settled capsule is not rewritten. Every height write
 	# rebuilds the physics shape and every position write re-sends the shape's transform, 60 times
 	# a second while standing still. Under 0.01 mm from the eased value nothing is written.
@@ -775,26 +928,57 @@ func _update_crouch(delta: float) -> void:
 const CAPSULE_SETTLED_SKIP := true
 
 
-## Vertical-only head bob, driven by distance travelled rather than by time, so
-## it stays in step with the stride at any speed and stops dead when you do.
-func _update_bob(delta: float, speed: float) -> void:
-	if not bob_enabled:
+## AnonBody publishes the completed IK targets after evaluating the actual
+## blended clip. The next physics tick owns the eye. No render-frame camera
+## writes, listener travel clock or dependence on the sound output device.
+func _accept_anon_stride(phase: float, moving: bool, strike: bool) -> void:
+	_clip_stride = true
+	_stride_sample = Engine.get_physics_frames()
+	_stride_moving = moving
+	_stride_strike = strike
+	_stride_phase = phase
+
+
+func _update_stride_bob(delta: float) -> void:
+	if not bob_enabled or view_hold:
+		_bob_offset = 0.0
+		_stride_depth = 0.0
+		return
+	var speed := Vector2(velocity.x, velocity.z).length()
+	var settle := _bob_offset - _stride_depth
+	if _stride_moving and Engine.get_physics_frames() - _stride_sample <= 2 and is_on_floor() \
+			and not swimming.active and speed > 0.1 and not controls_locked:
+		_bob_phase = TAU * _stride_phase + PI * 0.5
+		var run := clampf((speed - walk_speed) / maxf(0.01, sprint_speed - walk_speed), 0.0, 1.0)
+		var amp := bob_amplitude * 0.28 * lerpf(1.0, bob_sprint_scale, run)
+		amp *= minf(1.0, speed / maxf(0.01, stroll_speed)) * (0.5 if crouching else 1.0)
+		var wave := sin(_bob_phase)
+		_stride_depth = -amp * (1.0 if _stride_strike else minf(0.975, wave * wave))
+		_stride_strike = false
+	else:
+		settle = _bob_offset
+		_stride_depth = 0.0
+	_bob_offset = settle * exp(-12.0 * delta) + _stride_depth
+	if absf(_bob_offset) < 0.00001: _bob_offset = 0.0
+
+
+## Step and landing offsets settle through this same vertical channel. Actual
+## pace drives the amplitude, so tapping Shift against a wall has no camera kick.
+func _update_bob(delta: float, _speed: float) -> void:
+	if not bob_enabled or view_hold:
 		_bob_offset = 0.0
 		return
 
 	var ground_speed := Vector2(velocity.x, velocity.z).length()
+	var target := 0.0
 	if is_on_floor() and not swimming.active and ground_speed > 0.1:
 		_bob_phase += delta * bob_frequency * ground_speed
-		var amp := bob_amplitude
-		if speed >= sprint_speed:
-			amp *= bob_sprint_scale
-		if crouching:
-			amp *= 0.5
-		# abs(sin) gives two dips per cycle -- one per footfall -- instead of the
-		# floaty single rise of a plain sine.
-		_bob_offset = lerpf(_bob_offset, -absf(sin(_bob_phase)) * amp, 12.0 * delta)
-	else:
-		_bob_offset = lerpf(_bob_offset, 0.0, 8.0 * delta)
+		var run := clampf((ground_speed - walk_speed) / maxf(0.01, sprint_speed - walk_speed), 0.0, 1.0)
+		var amp := bob_amplitude * 0.38 * lerpf(1.0, bob_sprint_scale, run)
+		amp *= minf(1.0, ground_speed / maxf(0.01, stroll_speed))
+		target = -absf(sin(_bob_phase)) * amp * (0.5 if crouching else 1.0)
+	_bob_offset = lerpf(_bob_offset, target, 1.0 - exp(-12.0 * delta))
+	if target == 0.0 and absf(_bob_offset) < 0.00001: _bob_offset = 0.0
 
 
 # ------------------------------------------------------------------ form driver (AnonPony)
@@ -804,6 +988,8 @@ func set_form_driver(driver: Node) -> void:
 	_apply_look() # a human turn still waiting for its tick lands before the camera changes hands
 	form_driver = driver
 	_bob_offset = 0.0
+	_stride_depth = 0.0
+	_stride_moving = false
 	crouching = false
 	_apply_settings()
 	if driver == null:

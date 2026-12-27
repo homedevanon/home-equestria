@@ -240,7 +240,7 @@ func _select(slap: bool = false, carry_reach := 0., stroke := false, hint := fal
 		if actor.global_position.distance_squared_to(origin) > max_d*max_d or actor.is_held(): continue
 		var touch: Node = actor.get("touch_body")
 		if not is_instance_valid(touch): continue
-		var hit: Dictionary = touch.desktop_offer(origin, end)
+		var hit: Dictionary = touch.desktop_preview(origin, end) if hint and touch.has_method("desktop_preview") else touch.desktop_offer(origin, end)
 		if hit.is_empty(): continue
 		var distance: float = origin.distance_to(hit.point)
 		if distance >= closest: continue

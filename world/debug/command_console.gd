@@ -6,9 +6,9 @@ const PLACEMENT := preload("res://world/navigation/roster_placement.gd")
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
 const OWNER := preload("res://player/desktop_action_owner.gd")
 const DEV := preload("res://world/dev_tools.gd")
-const CITY := preload("res://world/cloudsdale/city.gd")
+const CITY_PATH := "res://world/cloudsdale/city.gd"
 const DIRECTORY := preload("res://world/navigation/place_directory.gd")
-const HELP := "spawn <pony id or name> — bring that pony nearby (spawn alone lists every id)\nbits [amount] — add that many bits (no amount: set balance to 999999)\nnoclip — fly through walls and ground (again: walk)\nfly — fly with collisions (again: walk)\nunstuck — stand on the ground where you are\nhome — back to the Horseville spawn\ntime <hour> — set the clock (0–24, e.g. time 7.5)\nshow [tomorrow] — Trixie puts on a stage show at the schoolhouse now (or tomorrow at 17:00)\nseason <spring|summer|autumn|winter|next> — change the season now\nweather <kind|next> — change the weather now (weather alone: next kind)\nlightning — a lightning strike\ntextures — texture lab: try pack textures on the grass, mountains and snow live\ncompany — inspect outings and movement owners\nhelp — show commands\nclear — clear output\nclose — close console"
+const HELP := "look [show|realism] — switch the visual style\nspawn <pony id or name> — bring that pony nearby (spawn alone lists every id)\nbits [amount] — add that many bits (no amount: set balance to 999999)\nnoclip — fly through walls and ground (again: walk)\nfly — fly with collisions (again: walk)\nunstuck — stand on the ground where you are\nhome — back to the Horseville spawn\ntime <hour> — set the clock (0–24, e.g. time 7.5)\nshow [tomorrow] — Trixie puts on a stage show at the schoolhouse now (or tomorrow at 17:00)\nseason <spring|summer|autumn|winter|next> — change the season now\nweather <kind|next> — change the weather now (weather alone: next kind)\nlightning — a lightning strike\ntextures — texture lab: try pack textures on the grass, mountains and snow live\ncompany — inspect outings and movement owners\nhelp — show commands\nclear — clear output\nclose — close console"
 var game: Node
 var player_body: Node
 var field: LineEdit
@@ -194,7 +194,7 @@ func execute(text: String) -> String:
 		"textures":
 			if game.xr_active: return "The texture lab is desktop only."
 			close(); _close_settings()
-			preload("res://world/debug/texture_lab.gd").open_for(game)
+			(load("res://world/debug/texture_lab.gd") as GDScript).open_for(game)
 			return "Texture lab open (Esc closes it)."
 		"season":
 			var weather: Node = game.get_node_or_null("Weather")
@@ -206,10 +206,18 @@ func execute(text: String) -> String:
 			var steps := 1 if want in ["", "next"] else posmod(names.find(want) - int(state.call("season_index")), 4)
 			if want not in ["", "next"] and want not in names: return "Usage: season spring|summer|autumn|winter|next"
 			return "Season: " + str(weather.call("step_season", steps))
+		"look":
+			var want := argument.to_lower()
+			var now := str(Settings.get_value("video/visual_style"))
+			if want in ["", "next"]: want = "realism" if now == "show" else "show"
+			want = {"a": "show", "b": "realism"}.get(want, want)
+			if want not in ["show", "realism"]: return "Usage: look show|realism (look alone switches)"
+			Settings.set_value("video/visual_style", want)
+			return "Visual style: " + ("Show Style" if want == "show" else "Realism Style")
 		"weather":
 			var weather: Node = game.get_node_or_null("Weather")
 			if weather == null: return "Weather is not running."
-			var kinds: Array = preload("res://world/weather/weather.gd").KINDS.keys()
+			var kinds: Array = (weather.get_script() as GDScript).KINDS.keys()
 			var want := argument.to_lower()
 			if want in ["", "next"]: want = kinds[posmod(kinds.find(str(weather.get("kind"))) + 1, kinds.size())]
 			if want not in kinds: return "Usage: weather <kind>. Kinds: " + ", ".join(kinds)
@@ -280,7 +288,7 @@ func _place(at: Vector3, reply: String) -> String:
 ## it: the ground there is looked up on the lowland's map. A named place, or a pony, up here keeps
 ## its own height, and a balloon on the harbour pad is stepped round.
 func _in_the_clouds(at: Vector3, reply: String) -> Vector3:
-	var city := CITY.of(self)
+	var city: Node3D = (load(CITY_PATH) as GDScript).of(self)
 	if city == null: return at
 	var low: float = city.data.root.y
 	var found := at if at.y > low else Vector3.INF
@@ -321,7 +329,7 @@ func _hold_aloft(at: Vector3) -> void:
 	for i in 2:
 		if not await SHUTDOWN.physics_frame(self) or not is_instance_valid(body): return
 	# The harbour knows its free places once every collider has been tried.
-	var city := CITY.of(self)
+	var city: Node3D = (load(CITY_PATH) as GDScript).of(self)
 	while city != null and Time.get_ticks_msec() < until and not city.settled():
 		if not await SHUTDOWN.physics_frame(self) or not is_instance_valid(body) or not player_body.flying: return
 	player_body.flying = false
@@ -348,7 +356,7 @@ func _spawn(id: String) -> String:
 	if is_instance_valid(existing):
 		var nav: Node = existing.get_node_or_null("Navigator")
 		if nav != null and not str(nav.reserved_by).is_empty(): return "That pony is currently needed by an active encounter."
-		var home: Node3D = preload("res://world/buildings/house_interior.gd").at(get_tree(), wanted)
+		var home: Node3D = preload("res://world/buildings/house_lookup.gd").at(get_tree(), wanted)
 		var point := PLACEMENT.support(existing.get_world_3d().direct_space_state, wanted, existing.profile, home, [existing.get_rid()])
 		if not point.is_finite(): return "No safe clear floor in front of you. Try facing an open spot."
 		if nav != null: nav.stay(); nav._native_clear(); nav._service = navigation

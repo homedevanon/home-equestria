@@ -4,6 +4,7 @@ extends RefCounted
 ## wings, tail and contact gestures. Only read the gait's hips and four limbs.
 const CLIPS := preload("res://world/characters/locomotion/pony_clip_tier.gd")
 const LIB := preload("res://world/characters/locomotion/baked_gaits.gd")
+const PLANTS := preload("res://world/characters/locomotion/pony_hoof_plants.gd")
 var enabled := true
 var gait := ""
 var phase := 0.0
@@ -12,8 +13,7 @@ var _hold := 0.0
 var _fade := 0.0
 var _previous := ""
 var _previous_time := 0.0
-var _previous_gain := 0.0
-var _rate := 0.0
+var phase_delta := 0.0
 var _cycles := {}
 var _library: AnimationLibrary
 var _resume := ""
@@ -22,6 +22,7 @@ var _resume := ""
 class Cycle:
 	var clip: Animation
 	var speed: float
+	var curve: PackedFloat64Array
 	var bones := PackedInt32Array()
 	var tracks := PackedInt32Array()
 	var anchors := PackedInt32Array()
@@ -30,6 +31,7 @@ class Cycle:
 	func _init(lib: AnimationLibrary, key: String, rig: Skeleton3D, profile: Resource) -> void:
 		speed = LIB.speed(lib,key)
 		clip = lib.get_animation(key)
+		curve = PLANTS.stride_map(lib, key)
 		var selected := {rig.find_bone("pony_hips"):true}
 		# The gallop flexes the spine. Its shoulder and hip sockets move
 		# with it. Keep those keyed translations and the four leg rotations.
@@ -52,6 +54,9 @@ class Cycle:
 	func valid() -> bool:
 		return speed>0. and clip.length>0. and not positions.is_empty() and bones.size()>=17
 
+	func step(cursor: float, metres: float) -> float:
+		return PLANTS.stride_delta(cursor, metres / (speed * clip.length), curve)
+
 	func sample(pose: Array[Transform3D], cursor: float, weight: float) -> void:
 		var seconds := cursor * clip.length
 		for i in positions.size():
@@ -66,6 +71,8 @@ class Cycle:
 
 
 func reset() -> void:
+	phase_delta = 0.0
+	rate = 0.0
 	gait = ""
 	_previous = ""
 	_resume = ""
@@ -89,6 +96,7 @@ func _get_cycle(actor: Node, name: String) -> Cycle:
 func advance(actor: Node, dt: float, speed: float, wanted: float, backward: bool) -> bool:
 	var profile: Resource = actor.profile
 	if _library != actor._baked:
+		if _library != null: reset()
 		_library = actor._baked
 		_cycles.clear()
 	if gait.is_empty():
@@ -103,19 +111,22 @@ func advance(actor: Node, dt: float, speed: float, wanted: float, backward: bool
 		if _get_cycle(actor,next)==null: return false
 		if next != gait:
 			_previous = gait
-			_previous_gain = _rate
 			_previous_time = phase
 			_fade = profile.gait_blend_seconds if not gait.is_empty() else 0.
 			gait = next
 			_hold = profile.gait_hold_seconds
 	var cycle: Cycle = _cycles[gait]
-	rate = clampf(speed / (cycle.speed * float(profile.body_scale)), CLIPS.rate_floor(gait), CLIPS.rate_ceiling(gait))
-	_rate = rate / cycle.clip.length * (-1. if backward else 1.)
-	phase = fposmod(phase + dt*_rate,1.)
-	actor.step_timing.follow_clip(gait,phase,rate,dt,backward)
-	if _fade > 0.:
-		_previous_time = fposmod(_previous_time + dt*_previous_gain,1.)
-		_fade = maxf(0.,_fade-dt)
+	# One metre of ground travel is the same at every cadence, including
+	# acceleration, braking, and both clips while a gait change fades.
+	var metres := speed * dt / float(profile.body_scale) * (-1.0 if backward else 1.0)
+	phase_delta = cycle.step(phase, metres)
+	rate = speed / (cycle.speed * float(profile.body_scale))
+	phase = fposmod(phase + phase_delta, 1.0)
+	actor.step_timing.follow_clip(gait, phase, rate, dt, backward)
+	if _fade > 0.0:
+		var old: Cycle = _cycles[_previous]
+		_previous_time = fposmod(_previous_time + old.step(_previous_time, metres), 1.0)
+		_fade = maxf(0.0, _fade - dt)
 	return true
 
 

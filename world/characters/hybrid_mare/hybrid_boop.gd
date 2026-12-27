@@ -16,6 +16,9 @@ extends Node
 ## mare's own body has mask 1 so she never collides with it; the player's body capsule and
 ## physics hands already collide with layer 2.
 
+## Late XR setup or a replacement hand must wake a parked coat immediately.
+signal hands_armed
+
 const CROWD_PROFILE := preload("res://world/performance/cpu_profile.gd")  # timed only under the crowd lab's --profile-cpu
 const SQUEES := [preload("res://world/audio/pony/squee_1.ogg"), preload("res://world/audio/pony/squee_2.ogg")]
 ## Kiss sounds (KISS_SOURCE.md): kiss.wav plus kiss_2.wav, kiss_3.wav, ... when present.
@@ -267,6 +270,7 @@ func arm(left_hand: Node3D, right_hand: Node3D, left_controller: Node, right_con
 				_tip_bones[side] = b
 		if sk.get_bone_count() > 0 and _tip_bones[side] < 0:
 			push_warning("Hybrid boop: no IndexTip bone on the %s hand" % side)
+	if left_hand != null or right_hand != null: hands_armed.emit()
 
 
 ## Tests: force the trigger/grip reading for a side (null clears).

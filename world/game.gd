@@ -2,6 +2,10 @@ extends Node3D
 ## Bootstrap. Chooses the player rig, starts zone streaming, and hosts the
 ## unattended capture mode used to verify visuals without a headset.
 const SHUTDOWN := preload("res://world/shutdown_waits.gd")
+const WorldCaches := preload("res://world/performance/world_caches.gd")
+const PLAYTEST_BRIDGE := "res://world/debug/playtest_bridge.gd"
+const TERRAIN_REVIEW := "res://world/debug/gaea_world_review.gd"
+const RUNTIME_PROFILE_PATH := "res://world/performance/runtime_profile.gd"
 const SOUNDS := preload("res://world/audio/interaction_sounds.gd")
 ## Scenario mods (world/modding/scenario.gd, M-MOD-10): world stamp, initial state, start node.
 const SCENARIO := preload("res://world/modding/scenario.gd")
@@ -113,8 +117,8 @@ func _ready() -> void:
 	var town:=get_node_or_null("Zones/HorsevilleTown")
 	if town!=null: TOWN_ADAPTERS.attach(self, town)
 	# AI playtester (tools/playtest/): drives the real inputs over a local socket.
-	if "--playtest-bridge" in preload("res://world/dev_tools.gd").user_args():
-		var bridge: Node = load("res://tools/playtest/bridge.gd").new()
+	if "--playtest-bridge" in preload("res://world/dev_tools.gd").user_args() and ResourceLoader.exists(PLAYTEST_BRIDGE):
+		var bridge: Node = load(PLAYTEST_BRIDGE).new()
 		bridge.name = "PlaytestBridge"; bridge.game = self; add_child(bridge)
 	# Development labs that need the real, fully booted world: `-- --lab res://tools/x.gd`.
 	# The script is a Node with a `game` property; it waits for loading itself.
@@ -153,13 +157,7 @@ func _ready() -> void:
 	if not saves_script.requested_world.is_empty():requested_world=saves_script.requested_world;saves_script.requested_world=""
 	if not requested_world.is_empty():context_world_id=requested_world
 	if saves_script.start_fresh:
-		TimeOfDay.day = saves_script.fresh_start_day
-		# A new world reads "Day 1" on its first day whichever way it was started (the title sets
-		# it too; --new-game and any later path come through here). Thread 43714566: "day 35".
-		TimeOfDay.first_day = saves_script.fresh_start_day
-		TimeOfDay.hours = 8.5
-		TimeOfDay.active_seconds = 0.0
-		TimeOfDay.paused = false
+		TimeOfDay.start_world(saves_script.fresh_start_day)
 	var context_root:=OS.get_environment("EQ_CONTEXT_ROOT")
 	if context_root.is_empty():
 		context_root=context_save_root
@@ -172,6 +170,11 @@ func _ready() -> void:
 	preload("res://world/props/horseville_kit/kit_state.gd").install(self)
 	preload("res://world/books/book_library.gd").open_world(world_context.path.get_base_dir())
 	preload("res://world/painting/painting_registry.gd").open_world(world_context.path.get_base_dir())
+	# The optional board module owns adjourned games. Keep this file common to both setups.
+	const ADJOURNED := "res://world/minigames/board_games/board_adjourned.gd"
+	if ResourceLoader.exists(ADJOURNED):
+		var board_state := load(ADJOURNED) as GDScript
+		if board_state != null: board_state.open_world(world_context.path.get_base_dir())
 	if OS.has_feature("android") or "--perf-ticker" in preload("res://world/dev_tools.gd").user_args():
 		var ticker := preload("res://world/debug/perf_ticker.gd").new(); ticker.name = "PerfTicker"; get_tree().root.add_child.call_deferred(ticker)
 	WorldTerrain.ensure(zones, preload("res://world/cantertown/district.gd"))
@@ -269,8 +272,8 @@ func _ready() -> void:
 		save_button.position=Vector2(world_map.panel.size.x-save_button.get_combined_minimum_size().x,world_map.panel.size.y+8)
 		save_button.pressed.connect(save_menu.toggle)
 	var runtime_profile: Node
-	if "--profile-runtime" in preload("res://world/dev_tools.gd").user_args():
-		runtime_profile = load("res://tools/runtime_profile.gd").new()
+	if "--profile-runtime" in preload("res://world/dev_tools.gd").user_args() and ResourceLoader.exists(RUNTIME_PROFILE_PATH):
+		runtime_profile = load(RUNTIME_PROFILE_PATH).new()
 		add_child(runtime_profile)
 	var player_camera := _find_camera(player)
 	# The XR player root never moves (its Body does), so the streaming anchor is the head:
@@ -376,8 +379,8 @@ func _ready() -> void:
 	var hitch := preload("res://world/debug/hitch_monitor.gd").new()
 	hitch.name = "HitchMonitor"
 	add_child(hitch)
-	if "--terrain-review" in args or "--gaea-cost" in args:
-		add_child(load("res://tools/gaea_world_review.gd").new())
+	if ("--terrain-review" in args or "--gaea-cost" in args) and ResourceLoader.exists(TERRAIN_REVIEW):
+		add_child(load(TERRAIN_REVIEW).new())
 	if runtime_profile != null:
 		runtime_profile.begin(self)
 
@@ -518,7 +521,7 @@ func _exit_tree() -> void:
 	SHUTDOWN.begin()
 	preload("res://world/characters/locomotion/baked_gaits.gd").forget()
 	# Pony instances no longer poll their shared jobs after this scene leaves.
-	# Join before renderer shutdown; retain completed caches for ordinary reloads.
+	# Join the workers before releasing completed meshes and atlas textures.
 	preload("res://world/characters/hybrid_mare/hybrid_near_mesh.gd").discard_pending()
 	preload("res://world/characters/hybrid_mare/hybrid_far_mesh.gd").discard_pending()
 	preload("res://world/characters/hybrid_mare/pony_touch_body.gd").discard_pending()
@@ -527,6 +530,7 @@ func _exit_tree() -> void:
 	preload("res://world/characters/locomotion/native_air.gd").join()
 	if ZoneManager.container != null and is_instance_valid(ZoneManager.container) and is_ancestor_of(ZoneManager.container):
 		ZoneManager.reset()
+	WorldCaches.release()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -561,10 +565,6 @@ func _find_camera(node: Node) -> Node3D:
 
 
 # --- Capture harness ------------------------------------------------------
-
-## Development profiler (tools/); the capture harness reaches it through this name.
-const RUNTIME_PROFILE_PATH := "res://tools/runtime_profile.gd"
-
 
 func _run_capture() -> void:
 	await _capture_harness._run_capture()

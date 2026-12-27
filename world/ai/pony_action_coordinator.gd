@@ -34,6 +34,7 @@ var executors: Dictionary = {}
 var awareness := AWARENESS.new()
 var _call_serial := 0
 var _calls: Dictionary = {}
+const FOUNTAIN_VISIT := preload("res://world/life/day/actions/fountain_visit.gd")
 var _ai_moves: Dictionary = {} # "pony/action id" -> the place id ("" when none) of movement the model asked for
 var _lead_calls: Dictionary = {} # "pony/action id" -> [msec of her last "this way" call while waiting, calls made]
 var _told_at: Dictionary = {} # pony -> msec of her last failure notice; a retried failing trip is no request loop
@@ -334,6 +335,11 @@ func _on_actor_outcome(event: Dictionary, recipient: String) -> void:
 		var place := str(_ai_moves[key])
 		_ai_moves.erase(key); _lead_calls.erase(key)
 		print("[ai] %s %s %s: %s" % [recipient, event.get("type", ""), event.status, event.get("reason", "")])
+		# a walk to the fountain ends with a drink there (fountain_visit.gd; 2026-11-18 play test)
+		if str(event.status) == "completed" and str(event.get("type", "")) in ["lead", "go_to"]:
+			var executor: Node = executors.get(recipient)
+			# deferred: the executor lets go of her navigator only after reporting
+			(func() -> void: FOUNTAIN_VISIT.after_trip(executor, recipient, place)).call_deferred()
 		var lost := str(event.status) == "cancelled" and "walking range" in str(event.get("reason", ""))
 		if str(event.status) == "failed" or lost: _tell_player(recipient, event, lost)
 		elif LEAD_TALK and str(event.status) == "completed" and str(event.get("type", "")) == "lead": _tell_arrival(recipient, event, place)

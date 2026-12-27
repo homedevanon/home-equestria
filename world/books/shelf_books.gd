@@ -195,6 +195,15 @@ static func _upright() -> Basis:
 ## per case avoids repeats. Empty positions and borrowed copies never
 ## advance the shuffle on their own. They keep a stable, addressable slot.
 static func cabinet(piece: Node3D, spec: Dictionary, prefix: String) -> Node3D:
+	var slots: Array[Callable] = []
+	var anchor := plan_cabinet(piece, spec, prefix, slots)
+	for install in slots: install.call()
+	return anchor
+
+## Shuffle just once, in the same order for a hidden approach and a direct
+## arrival. Attach the case to its owner so abandoning a room also frees
+## its unfinished stock. Batch the spines only once after the last slot.
+static func plan_cabinet(piece: Node3D, spec: Dictionary, prefix: String, slots: Array[Callable]) -> Node3D:
 	var anchor := Node3D.new()
 	anchor.name = "LendingShelves"
 	piece.add_child(anchor)
@@ -216,6 +225,7 @@ static func cabinet(piece: Node3D, spec: Dictionary, prefix: String) -> Node3D:
 	anchor.add_to_group("book_shelves")
 	anchor.set_meta("book_width",span)
 	anchor.set_meta("shelf_radius",Vector3(width*.5,top[0]+top[1],front+.05).length())
+	if STOCK_BATCH: anchor.set_meta(&"stock_pending",true)
 	var a := 0
 	var b := 0
 	for row in spec.levels.size():
@@ -240,8 +250,13 @@ static func cabinet(piece: Node3D, spec: Dictionary, prefix: String) -> Node3D:
 			var size := Vector3(depth,pitch*random.randf_range(.744,.953),high)
 			var at := Vector3(span.x+pitch*(j+.5),base+high*.5,front-depth*.5)
 			var pose := Transform3D(_upright(),at)
-			_install(anchor,edition,"%s:row:%d:%d" % [prefix,row,j],size,pose,base,clear,false)
+			slots.append(_install.bind(anchor,edition,"%s:row:%d:%d" % [prefix,row,j],size,pose,base,clear,false))
+	if STOCK_BATCH: slots.append(_finish_cabinet.bind(anchor))
 	return anchor
+
+static func _finish_cabinet(anchor: Node3D) -> void:
+	anchor.remove_meta(&"stock_pending")
+	_queue_stock(anchor)
 
 ## Horizontal loans use the same world state and transfer path as the cases.
 ## A stack is always accessed from the top so it can never be left floating.

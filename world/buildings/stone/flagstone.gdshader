@@ -1,7 +1,8 @@
 shader_type spatial;
 // Cartoon flagstone mapped in world space on three axes (stone_dressing.gd): ramps, stoops and
 // foundations have no usable UVs, and stones run on continuously across ramp, landing and base.
-render_mode cull_disabled;
+render_mode cull_disabled, specular_disabled;
+#include "res://world/look/show_light.gdshaderinc"
 
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);

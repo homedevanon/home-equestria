@@ -14,6 +14,7 @@ var approach_timer:=.0
 var line:Node
 var book:Dictionary={}
 var riders:Dictionary={}
+var _home_arrivals:Dictionary={}
 var last_call:=-1
 var poll:=.0
 
@@ -147,6 +148,12 @@ func alight(id:String,upper:bool,at:Vector3,passenger:GUEST=null,stop:="")->void
 		book[id]={"train":-1,"home":r.home_region,"to":region,"leg":line.sheet.circuit}
 	var actor:=pop.live.get(id,{}).get("actor") as Node3D
 	if is_instance_valid(actor):
+		# Standing riders step onto the platform before the visitor poll.
+		# At home they have neither a return ticket nor a station walk, so
+		# that same poll would prefer them for the train they just left.
+		if passenger and passenger.seat==null and passenger.actor==actor and passenger.circuit!=line.sheet.circuit \
+				and region==r.home_region and line.sheet.open() and last_call!=line.sheet.circuit:
+			_home_arrivals[id]=line.sheet.circuit
 		var old_region:String=actor.get_meta("navigation_region",r.home_region)
 		var nav:=actor.get_node_or_null("Navigator")
 		if is_instance_valid(nav) and line.game.has_method("_resident_service"):
@@ -287,6 +294,7 @@ func _call(train:Node3D,core:RefCounted,pop:Node)->void:
 	var best:=INF
 	for id:String in pop.config.assignments:
 		if id in ROSTER.PRINCESSES or id in ROSTER.SIX or id in ROSTER.FILLIES or id=="spike":continue
+		if _home_arrivals.get(id)==line.sheet.circuit:continue
 		if book.has(id) or not core.state.residents.has(id):continue
 		var r:Dictionary=core.state.residents[id]
 		if r.home_region!=r.region or not _free(id,pop,r,train):continue
@@ -325,6 +333,7 @@ func tick(dt:float,jump:=false)->void:
 	if not line.sheet.open() or last_call==line.sheet.circuit or core.state.residents.is_empty():return
 	last_call=line.sheet.circuit
 	for train:Node3D in line.trains:_call(train,core,pop)
+	_home_arrivals.clear()
 
 func reset()->void:
 	for id:String in walkers:
@@ -334,6 +343,7 @@ func reset()->void:
 	for passenger:GUEST in riders.values():passenger.release()
 	riders.clear()
 	book.clear()
+	_home_arrivals.clear()
 	last_call=-1
 	poll=.0
 

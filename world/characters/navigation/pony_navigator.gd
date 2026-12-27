@@ -224,6 +224,8 @@ var _rest_posture := "sit"
 var _company_cooldown := 0.0
 var _pace_band := Vector2(.3, .5)
 var _service: WalkGridService
+## Ephemeral, cleared on landing or on joining a freshly loaded sky grid.
+var _unloaded_air := AABB()
 var _request := -1
 var _wander_request := -1
 var _spot := ""
@@ -253,6 +255,20 @@ var _simcore_prepare_day_route := false
 ## Resolved command locations: id -> [point, msec]; open ground beside a landmark is found
 ## once the walk grid has sampled it, then reused rather than searched every tick.
 var _location_cache: Dictionary = {}
+
+
+## Horseville overhaul (from modChad's Pathfinding Fix 1.1.0): the avoidance agent's size follows the pony's. It was
+## set once, above, from her profile as it stood then, and the pony size setting and a filly's scale come after it:
+## at 1.35 ponies kept a 0.45 m circle round a 0.61 m body and brushed through each other in a crowd; fillies kept
+## one wider than themselves and swerved round others too widely. Called by set_body_scale (pony_locomotion.gd,
+## spike.gd) and princess_hybrid.gd once it sets her clearance.
+func sync_agent_size() -> void:
+	if agent == null or pony == null or pony.get("profile") == null: return
+	var radius: float = float(pony.profile.radius)
+	var height: float = float(pony.profile.clearance)
+	if not is_equal_approx(agent.radius, radius): agent.radius = radius
+	if not is_equal_approx(agent.height, height): agent.height = height
+	if _native_handle.size() == 2 and _native_service == _service: _configure_native_limits()
 
 
 func _ready() -> void:
@@ -507,6 +523,8 @@ func _physics_process(delta: float) -> void:
 func _crowd_join() -> void:
 	_crowd_tried = true
 	if not LOCO.crowd_batch_on or pony == null or not LOCO.crowd_batch_script(pony): return
+	# A replacement navigator can have its own off-beat work even on a stock body.
+	if not SIM_CORE.allows_batch(self): return
 	var batch: Node = LOCO.crowd_batch(get_tree(), 1)
 	if batch == null or not batch.add(self): return
 	_crowd_batched = true
@@ -625,6 +643,48 @@ static func _cpu_lap(label: String, since: int) -> int:
 	CPU_PROFILE.record(label, since)
 	return Time.get_ticks_usec()
 
+## A retiring city can leave residents in the tree for several ticks. Local
+## avoidance and doorway legs run before the main route check. None of their
+## corridors or queued commands can cross to a different native world.
+func _leave_street_map() -> void:
+	_cancel_queries()
+	_small_step = null
+	_detour = null
+	indoor_yield.clear()
+	peer_passage.clear()
+	_reset_lookahead()
+	path.clear()
+	_native_authored = false
+	_native_row_frame = -1
+	if _native_active: _native_clear()
+	else: _forget_steering_row()
+	_native_handle = PackedInt64Array()
+	_native_service = null
+	_map_revision = -1
+	_needs_path = _has_target
+
+
+func _wait_for_ground() -> void:
+	state = State.WAITING
+	reason = "Waiting for navigation"
+	_needs_path = _has_target
+	_halt()
+
+
+func _bind_ground() -> void:
+	# The previous zone releases its street map before the last residents
+	# leave the scene. They must not start sampling the valley or the next
+	# town just because its grid is still loaded. A real descent or a carry
+	# out of the old airspace resumes the ordinary ground lookup.
+	if not _unloaded_air.has_volume() or not _unloaded_air.has_point(pony.global_position):
+		_unloaded_air = AABB()
+		for node in get_tree().get_nodes_in_group("pony_navigation"):
+			if node is WalkGridService and node.serves(pony.global_position) and (not is_instance_valid(_service) or node.bounds.get_center().distance_to(pony.global_position) < _service.bounds.get_center().distance_to(pony.global_position)):
+				_service = node
+		if is_instance_valid(_service):
+			_service.ensure_near(pony.global_position, 2.0)
+
+
 func _navigator_tick(delta: float) -> void:
 	var prof := CPU_PROFILE.enabled
 	var lap := Time.get_ticks_usec() if prof else 0
@@ -698,16 +758,9 @@ func _navigator_tick(delta: float) -> void:
 	var map := RID()
 	if SKY_WAYS.here != null: SKY_WAYS.adopt(self)
 	if not is_instance_valid(_service):
-		for node in get_tree().get_nodes_in_group("pony_navigation"):
-			if node is WalkGridService and node.serves(pony.global_position) and (not is_instance_valid(_service) or node.bounds.get_center().distance_to(pony.global_position) < _service.bounds.get_center().distance_to(pony.global_position)):
-				_service = node
-		if is_instance_valid(_service):
-			_service.ensure_near(pony.global_position, 2.0)
+		_bind_ground()
 	if not is_instance_valid(_service) or not _service.ready_for_paths:
-		state = State.WAITING
-		reason = "Waiting for navigation"
-		_needs_path = _has_target
-		_halt()
+		_wait_for_ground()
 		return
 	if _moving_goal and _has_target:
 		_service.ensure_near(pony.global_position, 4.0)
@@ -860,7 +913,11 @@ func _navigator_tick(delta: float) -> void:
 	if native_follow:
 		# Long trips still plan their next leg here; arrival, steering and stall recovery are the
 		# native follower's (events come back through _on_native_event).
-		if _journey_goal.is_finite() and _request < 0 and not _needs_path and _flat_distance(pony.global_position, target) < 25.0:
+		# (Horseville overhaul, 2026-11-23: not after the trip failed. _fail left the journey goal set, and this set the
+		# attempts back to 0 and planned the next leg again at once: a destination no route reached was searched for
+		# several times a second, without end, the walk grid sampling ever wider (Applesack standing a minute past the
+		# bridge while the frame rate fell). The action that sent her (pony_action_executor.gd) retries, nearer.)
+		if _journey_goal.is_finite() and _request < 0 and not _needs_path and _flat_distance(pony.global_position, target) < 25.0 and state not in [State.UNREACHABLE, State.BLOCKED]:
 			if not _journey_via.is_empty() or _flat_distance(pony.global_position, _journey_goal) > JOURNEY_LEG * 1.2 or _flat_distance(target, _journey_goal) > 1.0:
 				_journey_attempt = 0
 				_next_leg()
@@ -1202,8 +1259,13 @@ const DAWDLE_SECONDS := Vector2(8.0, 22.0)
 ## Chance per pace pick (every 3-7 s) of starting a dawdle, from a lazy hour to a busy one.
 const DAWDLE_CHANCE := Vector2(0.09, 0.03)
 var _dawdle_seconds := 0.0
+## A full sprint on a trot route (play test 2026-11-17: the Crusaders "should full sprint to their clubhouse
+## and to wherever they're crusading to"): the pace is drawn from the gallop band, so the locomotion picks the
+## gallop from the speed as it does when a pony catches up. The step that sets it clears it again.
+var sprint := false
 func _pick_pace(restart: bool = true) -> void:
 	_pace_band = pony.profile.walk_speed if _route_gait == Gait.WALK else pony.profile.trot_speed
+	if sprint and _route_gait == Gait.TROT and pony.profile.get("gallop_speed") is Vector2: _pace_band = pony.profile.gallop_speed
 	if _route_gait == Gait.WALK and (_wandering or autonomous_command()):
 		# Everyday strolling outdoors is the trot clip, not the 0.3 m/s four-beat walk (dev
 		# 2026-10-14). The walk stays for indoors and for slowing to a stop; speed alone picks
@@ -1374,6 +1436,14 @@ func _native_tick(delta: float) -> void:
 
 ## The native actor for this pony in its service's native world (shared with its route searches).
 func _native_ready() -> bool:
+	# Local contact and avoidance corridors may start before the first
+	# ordinary route. Wait for a grid without disabling native follow.
+	if not is_instance_valid(_service):
+		if SKY_WAYS.here != null: SKY_WAYS.adopt(self)
+		if not is_instance_valid(_service): _bind_ground()
+	if not is_instance_valid(_service) or not _service.ready_for_paths:
+		_wait_for_ground()
+		return false
 	if _native_handle.size() == 2 and _native_service == _service: return true
 	return NATIVE_ADAPTER.register(self)
 

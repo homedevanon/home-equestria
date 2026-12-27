@@ -8,6 +8,9 @@ const STONE := preload("res://world/cantertown/stone.gd")
 const CANAL := preload("res://world/cantertown/canal.gd")
 const GARDENS := preload("res://world/cantertown/gardens.gd")
 const PINES := preload("res://world/foliage/pine_impostors.gd")
+## Awnings, parasols, bunting, planters and stands of the show's Canterlot. Same batches as the gardens; places and solids are baked.
+const DRESS := "street_dress.res"
+const DRESS_SOLIDS := "res://world/cantertown/street_dress.json"
 const LANTERNS := preload("res://world/cantertown/lamps.gd")
 const BLOCKS := preload("res://world/cantertown/neighborhood.gd")
 const PLACES := preload("res://world/cantertown/landmarks.gd")
@@ -16,6 +19,7 @@ const TRY := preload("res://world/perf/try_switch.gd")
 ## Two views of the whole city as one mesh each, for eyes this many metres outside its edge (tools/cantertown/bake_far.gd).
 ## Until then every house and public building is its own model: 577,000 triangles for something 170 pixels wide.
 const FAR := "far.scn"
+const STREET_PAINT := preload("res://world/cantertown/street_paint.gd")
 const FAR_FROM := [600.0, 1800.0]
 ## Come this much nearer before the finer view returns, or an eye on the line would flicker.
 const FAR_BACK := 60.0
@@ -27,6 +31,7 @@ var shelf: Node3D
 var promenade: Node3D
 var supports: Node3D
 var garden: RefCounted
+var dress: RefCounted
 var benches: RefCounted
 var pines: RefCounted
 var homes: Node3D
@@ -60,6 +65,7 @@ func _ready() -> void:
 			if body.name in [&"Borders",&"Roadbeds",&"Lawns"]: body.add_to_group(&"street_edges")
 		if supports.has_meta("bench_poses"):
 			benches = BENCHES.new(site,supports)
+		_dress_solids()
 	homes = BLOCKS.new()
 	homes.install(site,ground.collision_enabled,DisplayServer.get_name()!="headless")
 	places = PLACES.new()
@@ -69,9 +75,34 @@ func _ready() -> void:
 	if DisplayServer.get_name()=="headless":
 		set_process(false)
 		return
+	# Prime existing collision only. The navigation service itself opens
+	# on demand, often on the same frame as the first residents.
+	if ground.collision_enabled:
+		preload("res://world/navigation/walk_grid_keys.gd").prepare_streets(site)
 	pines = PINES.new(self,true)
 	var camera := VIEW.camera(self)
 	if camera: focus(camera.global_position)
+
+## The stands, carts, tables and planters are as solid as the houses, for him and for the ponies' walk grid.
+func _dress_solids() -> void:
+	if not FileAccess.file_exists(DRESS_SOLIDS): return
+	var rows: Variant = JSON.parse_string(FileAccess.get_file_as_string(DRESS_SOLIDS))
+	if not rows is Array: return
+	var body := StaticBody3D.new()
+	body.name = "StreetDress"
+	body.collision_mask = 0
+	var shapes := {}
+	for row: Array in rows:
+		var half := Vector3(row[4],row[5],row[6])
+		if not shapes.has(half):
+			var box := BoxShape3D.new()
+			box.size = half*2.0
+			shapes[half] = box
+		var part := CollisionShape3D.new()
+		part.shape = shapes[half]
+		part.transform = Transform3D(Basis(Vector3.UP,row[3]),Vector3(row[0],row[1],row[2]))
+		body.add_child(part)
+	site.add_child(body)
 
 func _scene(data: PackedScene) -> Node3D:
 	var node := data.instantiate() as Node3D
@@ -121,6 +152,7 @@ func _collect() -> bool:
 				if not canal: canal = CANAL.new()
 				canal.bind(WorldWater.instance)
 				canal.apply(surface)
+				STREET_PAINT.apply(surface)
 				if file == "shelf.scn": shelf = surface
 				elif file == FAR:
 					far = surface
@@ -133,6 +165,9 @@ func _collect() -> bool:
 				evening.setup(garden.parent,data)
 				evening.bulbs.append_array(places.lamp_points)
 				pines.set_near(GARDENS.PINE_END)
+			DRESS:
+				dress = GARDENS.new(site,data)
+				dress.parent.name = "StreetPieces"
 			"spring.scn":
 				var material := ShaderMaterial.new()
 				material.shader = preload("res://world/cantertown/spring.gdshader")
@@ -157,17 +192,21 @@ func focus(eye: Vector3) -> void:
 	if not pines: return
 	if canal and canal.water != WorldWater.instance: canal.bind(WorldWater.instance)
 	var loaded := _collect() if not requests.is_empty() else false
-	var next_tier := int(quality.preset) if quality else 3
+	# Let the street furniture sample the eye between the larger terrain
+	# steps. Gardens keeps its own cheap movement gates for each pass.
+	if garden: garden.focus(eye,grade)
+	if dress: dress.focus(eye,grade)
 	var limit := 8. if garden else 55.
-	if not loaded and tier==next_tier and last.distance_squared_to(eye)<limit*limit: return
+	if not loaded and tier==grade and last.distance_squared_to(eye)<limit*limit: return
 	last = eye
-	tier = next_tier
+	tier = grade
 	var d := eye.distance_to(GROUND.ORIGIN)
 	pines.plan(Vector2(eye.x,eye.z),tier,1.)
 	if d<7600. and not far: _request(FAR)
 	if d<(7600. if not far or not far_allowed else NEARING+450.) and not shelf: _request("shelf.scn")
 	if d<4500. and not spring and ground.terrain.has_meta("gaea_paint"): _request("spring.scn")
 	if d<2900. and not garden: _request(GARDENS.LIBRARY)
+	if d<1400. and garden and not dress: _request(DRESS)
 	if d<1550. and not promenade: _request("promenade.scn")
 	var close := promenade!=null and d<STREETS and far_level==0
 	if promenade:
@@ -177,12 +216,13 @@ func focus(eye: Vector3) -> void:
 			promenade = null
 	if shelf: shelf.visible = not close and d<7400. and far_level==0
 	if far: far.visible = far_level>0 and d<7400.
-	if garden:
-		if d>3400.:
-			garden.parent.queue_free()
-			garden = null
-			pines.set_near(0.)
-		else: garden.focus(eye,tier)
+	if garden and d>3400.:
+		garden.parent.queue_free()
+		garden = null
+		pines.set_near(0.)
+		if dress:
+			dress.parent.queue_free()
+			dress = null
 
 func _exit_tree() -> void:
 	if canal: canal.bind(null)

@@ -73,6 +73,14 @@ static func _towards(room: Rect2, face: Vector2) -> Vector2:
 func elevate(room: int, height: float) -> float:
 	return level[room]+height
 
+# The first STEP metres of a side room rise from the arch to its boards.
+# Points and heights use the plot's metre frame. Loft routes and the
+# separate entrance sill never use this ground-floor passage measurement.
+func wing_lift_at(point: Vector2) -> float:
+	if rooms.size()<2 or not rooms[1].has_point(point): return 0.
+	var depth := (point-rooms[1].position).dot(normal)
+	return level[1]*clampf(depth/(STEP*ratio),0.,1.)
+
 func setup(plan: Dictionary, plot_scale: float, place: String, inside: Vector2) -> void:
 	key = place
 	design = plan.design

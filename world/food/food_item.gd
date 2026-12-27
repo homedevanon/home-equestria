@@ -17,14 +17,25 @@ var _containers: Array[MeshInstance3D] = []
 var _bite_sources: Dictionary = {}
 var _bite_anchor := Vector3.ZERO
 
+static func model_path(id: String, model: String) -> String:
+	if id in ["apple", "carrot"]:
+		return "res://world/inventory/assets/%s.tscn" % id
+	return "res://world/props/food/" + (model if not model.is_empty() else IDENTITY.food_slug(id)) + ".scn"
+
+## Populate the same merged-mesh cache used by actual stock. World state
+## and the ordered list of available portions belong to the display.
+static func warm_model(id: String, model: String) -> void:
+	if not merge_parts: return
+	id = IDENTITY.canonical(id)
+	var path := model_path(id, model)
+	if ResourceLoader.exists(path):
+		MERGE.merged(path, id in ["apple", "carrot"])
+
 func prepare() -> bool:
 	if _model != null:
 		return true
 	food_id = IDENTITY.canonical(food_id)
-	var slug: String = model_slug if not model_slug.is_empty() else IDENTITY.food_slug(food_id)
-	var path: String = "res://world/props/food/" + slug + ".scn"
-	if food_id in ["apple", "carrot"]:
-		path = "res://world/inventory/assets/%s.tscn" % food_id
+	var path := model_path(food_id, model_slug)
 	if not ResourceLoader.exists(path):
 		return false
 	var measured: Array[AABB] = []

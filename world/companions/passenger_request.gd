@@ -27,6 +27,14 @@ const CLOUDS:={"no_flight":"You have no wings. You cannot carry anypony up to Cl
 	"already_there":"You are in Cloudsdale already.",
 	"not_friends":"You only carry friends on your back, and you two are not that close yet.",
 	"something_overhead":"There is something overhead. Walk out into the open with Anon first."}
+## "Your place" is her own home, on the ground or in the clouds.
+const PLACES:=preload("res://world/companions/adapters/places.gd")
+const HER_HOME:=r"^your (?:own )?(?:place|home|house|cloud(?: ?house| ?home|ominium)?)$"
+## A carrier who has not moved for STILL seconds is stuck. She lands where she is. When that brings nobody
+## down within SET_DOWN seconds both are put back where they took off. Beside the sky city she waits for it to load.
+const STILL:=20.
+const STILL_CITY:=50.
+const SET_DOWN:=12.
 var active:Dictionary={}
 # Only the transport owner called on this stack may consume this grant.
 # A token copied out of history cannot start another ride.
@@ -45,6 +53,7 @@ static func _place(name:String)->String:
 	if name in ["canterlot","cantertown"]:return "canterlot"
 	if name in ["cloudsdale","clouds dale"]:return "cloudsdale"
 	if name in ["town","ponyville","horseville","valley"]:return "town"
+	if WORDS._has(name,HER_HOME):return PLACES.OWN_HOME
 	for key:String in WORDS.LABELS:
 		if WORDS._has(name,"^(?:"+WORDS.LABELS[key]+")$"):return key
 	return WORDS.DIRECTORY.CITY.exact(name)
@@ -207,6 +216,7 @@ static func summary(route:Dictionary)->String:
 	if route.via=="balloon" and route.to=="cloudsdale":return "Walk to the balloon, wait for Anon, fly him to the harbour of Cloudsdale, stay in the basket there and fly him home when he is back."
 	if route.via=="balloon":return "Walk to the balloon, wait for Anon, take a round trip over "+route.to.trim_suffix("_airspace")+" and land back at the pad."
 	if route.to.ends_with("_airspace"):return "Carry Anon on your back over "+route.to.trim_suffix("_airspace")+" and return. No city landing."
+	if route.to==PLACES.OWN_HOME:return "Carry Anon on your back to your own home and land at the door. The trip has not happened yet."
 	return "Carry Anon on your back to "+route.to.replace("_"," ")+". The trip has not happened yet."
 
 
@@ -245,7 +255,7 @@ func _board(service:Node,owner:Node,actor:Node3D,id:String,rider:CharacterBody3D
 	var feet:=actor.global_position
 	var ok:bool=owner.carry_friend(actor,rider,to,token,true) if hired else owner.carry_friend(actor,rider,to,token)
 	_boarding.clear()
-	if ok:active[id]={"owner":weakref(owner),"actor":weakref(actor),"rider":weakref(rider),"via":"back","token":token,"feet":feet,"origin":origin}
+	if ok:active[id]={"owner":weakref(owner),"actor":weakref(actor),"rider":weakref(rider),"via":"back","to":to,"token":token,"feet":feet,"origin":origin}
 	return ok
 
 
@@ -280,6 +290,50 @@ func ongoing(id:String)->bool:
 		elif is_instance_valid(actor) and owner.carrying_friend(actor,trip.token):return true
 	active.erase(id)
 	return false
+
+
+## The player is on her back, by a spoken ride or by climbing on.
+func aloft(id:String,actor:Node3D)->bool:
+	return is_instance_valid(actor) and actor.has_meta("player_rider") or active.get(id,{}).get("via")=="back" and ongoing(id)
+
+
+## He climbed on her back himself (Pegasus Ride). That ride is flown by the ordinary action tags, so for its
+## length she answers in plain talk with those tags. A HoofScript plan would take their place and then be refused.
+func steered(id:String,actor:Node3D)->bool:
+	return is_instance_valid(actor) and actor.has_meta("player_rider") and not ongoing(id)
+
+
+## While she carries him the flight is what she does. "land" ends the ride at the next safe floor. Any other
+## plan is let go without a word: it is no failure and nothing to try again.
+func on_the_way(service:Node,id:String,data:Dictionary)->String:
+	var landing:bool=data.get("steps",[]).any(func(item:Variant)->bool:return item is Dictionary and item.get("tool")=="land")
+	if landing and cancel(id):
+		service.trace(id,"land","ending_ride")
+		return "ok"
+	service.quietly(id,str(data.get("goal","plan")),"carrying")
+	return "carrying"
+
+
+## No ride may leave the two of them hanging in the air.
+func tick(service:Node,delta:float)->void:
+	for id:String in active.keys():
+		var trip:Dictionary=active[id]
+		if trip.via!="back" or not ongoing(id):continue
+		var at:Vector3=trip.actor.get_ref().global_position
+		if not trip.has("at") or at.distance_to(trip.at)>1.5:
+			trip.at=at
+			trip.still=0.
+			continue
+		trip.still+=delta
+		if trip.get("ending",false):
+			if trip.still<SET_DOWN:continue
+			service.quietly(id,"ride","set_down")
+			cancel(id,true)
+		elif trip.still>=(STILL_CITY if trip.to=="cloudsdale" else STILL):
+			service.quietly(id,"ride","stuck_landing")
+			trip.ending=true
+			trip.still=0.
+			cancel(id)
 
 
 func cancel(id:String,reset:=false)->bool:

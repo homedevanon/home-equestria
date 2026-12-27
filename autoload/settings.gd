@@ -66,6 +66,8 @@ const DEFAULTS := {
 	"video/tree_crowns": "standard",
 	"video/vr_desktop_effects": false,
 	"video/color_grade": true,
+	# "show" = Show Style, "realism" = the light, sky, leaves, ground and water of v0.5.0 (sky_controller.gd set_style()).
+	"video/visual_style": "show",
 	"video/ocean": "preset",
 	# 0 = Auto: the preset's own scale, capped to about 1080p's pixel count on bigger windows.
 	"video/render_scale": 0,
@@ -137,6 +139,8 @@ const DEFAULTS := {
 	"ai/second_look": "off",
 	# Plain speech (world/ai/slop_check.gd, after stop-slop; dev 2026-12-06). Off by default.
 	"ai/stop_slop": false,
+	# Humanizer (world/ai/humanizer_check.gd, after blader/humanizer; 27 December 2026). Off by default.
+	"ai/humanizer": false,
 	# When a pony's HoofScript (or a figment's) cannot run: "off" does nothing, "ask" shows a small
 	# message with Try again (world/ui/retry_notice.gd), "auto" asks the AI again by itself, five
 	# tries at most (world/companions/program_retry.gd, dev 2026-12-24).
@@ -186,6 +190,7 @@ const SPECS := {
 	# dev 2026-09-25: try the desktop glow in the headset. Restart the game after changing it.
 	"video/vr_desktop_effects": {"type": "bool", "labels": ["Off (restart)", "On (restart)"]},
 	"video/color_grade": {"type": "bool", "labels": ["Off", "On"]},
+	"video/visual_style": {"type": "choice", "options": [["show", "Show Style"], ["realism", "Realism Style"]], "note": "Shift+F7"},
 	"video/ocean": {"type": "choice", "options": [["preset", "Follow preset"], ["fft", "Stylized waves"], ["classic", "Classic flat"]]},
 	"video/render_scale": {"type": "choice", "options": [[0, "Auto"], [50, "50%"], [55, "55%"], [60, "60%"], [65, "65%"], [70, "70%"], [75, "75%"], [80, "80%"], [85, "85%"], [90, "90%"], [95, "95%"], [100, "100%"], [105, "105%"], [110, "110%"], [115, "115%"], [120, "120%"], [125, "125%"], [130, "130%"], [135, "135%"], [140, "140%"], [145, "145%"], [150, "150%"]]},
 	"video/antialiasing": {"type": "choice", "options": [["preset", "Follow preset"], ["off", "Off"], ["fxaa", "FXAA"], ["smaa", "SMAA"], ["taa", "TAA"], ["msaa2", "MSAA 2x"], ["msaa4", "MSAA 4x"]], "note": "desktop"},
@@ -243,6 +248,7 @@ const SPECS := {
 	"access/reduced_motion": {"type": "bool", "labels": ["Off", "On"]},
 	# Time stops while Anon talks (world/ai/talk_freeze.gd, dev 2026-10-29).
 	"ai/stop_slop": {"type": "bool", "labels": ["Off", "On"], "note": "a hit costs one rewrite"},
+	"ai/humanizer": {"type": "bool", "labels": ["Off", "On"], "note": "adds voice guide; a hit costs one rewrite"},
 	"ai/hoofscript_retry": {"type": "choice", "options": [["off", "Do nothing"], ["ask", "Ask me"], ["auto", "Retry automatically"]], "note": "every retry is one more AI request"},
 	"appearance/anon_body": {"type":"choice", "options":[["expressions","New Anon"],["classic","Old Anon"]]},
 	"appearance/anon_expression": {"type":"choice", "options":[["neutral","Question mark"],["skeptical","Skeptical"],["angry","Angry"],["sad","Sad"],["surprised","Surprised"],["none","No picture"],["hands","Hand gestures"]], "note":"Anon Expressions in mirrors"},
@@ -281,7 +287,7 @@ const TABS := [
 	["Saved notes", []],
 	# Every pony's, place's and term's shown name (world/ui/names_settings.gd, world/names/names.gd).
 	["Names", []],
-	["Graphics", [["Quality preset", "video/quality"], ["Shadows", "video/shadows"], ["Ambient occlusion", "video/ambient_occlusion"], ["Glow", "video/glow"], ["Draw distance", "video/draw_distance"], ["Land view distance", "video/land_distance"],
+	["Graphics", [["Quality preset", "video/quality"], ["Visual style", "video/visual_style"], ["Shadows", "video/shadows"], ["Ambient occlusion", "video/ambient_occlusion"], ["Glow", "video/glow"], ["Draw distance", "video/draw_distance"], ["Land view distance", "video/land_distance"],
 		["Grass density", "video/grass_density"], ["Trees & plants", "video/foliage_density"], ["Max nearby ponies", "ponies/max_nearby"], ["Pony pictures from", "video/pony_impostors"],
 ["Clouds", "video/clouds"], ["Rain & snow particles", "video/weather_particles"], ["Seasonal effects", "video/seasonal_effects"], ["Tree crowns", "video/tree_crowns"], ["Ocean", "video/ocean"], ["Glow in VR", "video/vr_desktop_effects"], ["Colour grade", "video/color_grade"],
 		["Render scale", "video/render_scale"], ["Upscaler", "video/upscaler"], ["Anti-aliasing", "video/antialiasing"], ["V-Sync", "video/vsync"], ["FPS cap", "video/fps_cap"], ["Background FPS", "video/background_fps"], ["CPU workers", "video/cpu_workers"], ["Triple buffering", "video/frames_ahead"], ["Window", "video/window"], ["Window size", "video/window_size"]]],
@@ -295,7 +301,7 @@ const TABS := [
 		["Measure my height now", "action:measure_height"], ["Forget measured height", "action:forget_height"]]],
 	["Audio", [["Master volume", "audio/master"], ["Voice volume", "audio/voice"], ["Effects volume", "audio/sfx"], ["Ambience volume", "audio/ambience"], ["Flight wind volume", "audio/wind"], ["Music volume", "audio/music"], ["Pony voices", "voice/tts"], ["Ponese syllables", "voice/ponese_syllables"]]],
 	["World", [["Day length (time speed)", "world/day_length_minutes"], ["Season length", "world/season_days"], ["Title screen view", "title/view"], ["Rain & snow frequency", "world/weather_frequency"], ["Opening", "world/opening"], ["Anon's height (your real height)", "player/height_cm"], ["Pony size", "ponies/size"],
-		["Relationship pace", "relationship/pace"], ["Second look", "ai/second_look"], ["Plain speech (stop-slop)", "ai/stop_slop"], ["When a HoofScript fails", "ai/hoofscript_retry"], ["Boop Makes Mares Horny", "ponies/boop_makes_mares_horny"],
+		["Relationship pace", "relationship/pace"], ["Second look", "ai/second_look"], ["Plain speech (stop-slop)", "ai/stop_slop"], ["Humanizer (blader/humanizer)", "ai/humanizer"], ["When a HoofScript fails", "ai/hoofscript_retry"], ["Boop Makes Mares Horny", "ponies/boop_makes_mares_horny"],
 		["Ponies freeze while I talk or type", "ai/freeze_while_talking"], ["A pony freezes while she thinks", "ai/freeze_while_thinking"], ["Time-stop look (vignette, slow sound)", "ai/freeze_effect"], ["Summon the Great Evil", "action:spawn_barbiepone"]]],
 	# The population manager (world/ui/population/population_window.gd); its tab button opens the window.
 	["Who lives where", [["Choose who lives where", "action:population_manager"]]],
@@ -362,7 +368,7 @@ var debug_console: Node
 ## patch pack's copy of it would never run: Quality, created next, hands the node the mounted
 ## copy when it carries REVISION (autoload/quality.gd _adopt_patched_settings). That copy's
 ## _init must not mount the packs or boot the mods again (PACKS_MOUNTED).
-const REVISION := 7
+const REVISION := 8
 const PACKS_MOUNTED := &"home_equestria_packs_mounted"
 
 
@@ -501,6 +507,11 @@ func _ready() -> void:
 		_window_focused = window.has_focus()
 		window.focus_entered.connect(_window_focus.bind(true))
 		window.focus_exited.connect(_window_focus.bind(false))
+		if OS.has_feature("windows"):
+			_last_work_area = DisplayServer.screen_get_usable_rect(window.current_screen)
+			window.size_changed.connect(_display_changed)
+			window.dpi_changed.connect(_display_changed)
+			window.focus_entered.connect(_display_changed)
 	_apply_display(true)
 	_apply_text_scale()
 	apply_tree_crowns()
@@ -550,7 +561,11 @@ static func validate(key: String, value: Variant) -> Variant:
 func set_value(key: String, value: Variant) -> void:
 	if not DEFAULTS.has(key): return
 	var clean: Variant = validate(key, value)
-	if clean == null or same_value(_values.get(key), clean): return
+	if clean == null: return
+	if same_value(_values.get(key), clean):
+		if key == "video/window": _apply_display(true)
+		elif key == "video/window_size": _apply_window_size()
+		return
 	_values[key] = clean
 	if key == "vr/start_mode":
 		if write_launch and ResourceLoader.exists(LAUNCH): (load(LAUNCH) as Script).call("write", str(clean))
@@ -647,7 +662,8 @@ func display(key: String) -> String:
 			if str(spec.get("unit", "")) == "height": return height_text(float(value))
 			return str(spec.get("fmt", "%.2f")) % float(value)
 		"choice":
-			for option in spec.options:
+			var options: Array = window_sizes() if key == "video/window_size" else spec.options
+			for option in options:
 				if same_value(option[0], value): return str(option[1])
 	return str(value)
 
@@ -903,66 +919,165 @@ func _write_frames_ahead() -> void:
 	var err: Error = preload("res://world/launch_config.gd").write_overrides({"rendering/rendering_device/vsync/frame_queue_size": queue})
 	if err != OK: push_warning("[settings] could not write the frame queue to launch.cfg: %s" % error_string(err))
 
+# The platform updates the frame margins asynchronously after a style change.
+# A newer user choice always supersedes pending corrections.
+var _layout_serial := 0
+var _settling_display := false
+var _last_work_area := Rect2i()
+
 func _apply_display(sizing := false) -> void:
 	if DisplayServer.get_name() == "headless": return
 	_apply_fps()
 	if _xr_running(): return
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(get_value("video/vsync")) else DisplayServer.VSYNC_DISABLED)
-	var mode: int = {"windowed": DisplayServer.WINDOW_MODE_WINDOWED, "fullscreen": DisplayServer.WINDOW_MODE_FULLSCREEN,
-		"exclusive": DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN}.get(str(get_value("video/window")), DisplayServer.WINDOW_MODE_WINDOWED)
-	var current := DisplayServer.window_get_mode()
-	# A `--fullscreen`/`-f` launch keeps its window at startup; the stored row applies once the
-	# player changes it (it used to undo the flag on the first apply).
-	if not _display_applied and mode == DisplayServer.WINDOW_MODE_WINDOWED and ("--fullscreen" in OS.get_cmdline_args() or "-f" in OS.get_cmdline_args()):
-		_display_applied = true
-		return
-	# Likewise a launch with its own `--resolution`, or `--maximized`/`-m`, keeps its window.
+	if not sizing or not is_inside_tree() or OS.has_feature("mobile"): return
 	if not _display_applied:
-		for flag: String in ["--resolution", "--maximized", "-m"]:
-			if flag in OS.get_cmdline_args(): sizing = false
-	_display_applied = true
-	# A maximized/minimized window counts as windowed: leave it alone.
-	var windowed := current in [DisplayServer.WINDOW_MODE_WINDOWED, DisplayServer.WINDOW_MODE_MAXIMIZED, DisplayServer.WINDOW_MODE_MINIMIZED]
-	if not (mode == DisplayServer.WINDOW_MODE_WINDOWED and windowed) and current != mode:
-		DisplayServer.window_set_mode(mode)
-	if sizing and mode == DisplayServer.WINDOW_MODE_WINDOWED: _apply_window_size()
+		_display_applied = true
+		for flag in ["--fullscreen", "-f", "--resolution", "--maximized", "-m"]:
+			if flag in OS.get_cmdline_args(): return
+	_request_layout()
 
 
-## The window sizes that fit this screen's usable area (Window size lists only these), and
-## "maximized".
+func _apply_window_size() -> void:
+	if str(get_value("video/window")) == "windowed": _request_layout()
+
+
+func _request_layout() -> void:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless" or OS.has_feature("mobile") or _xr_running(): return
+	_layout_serial += 1
+	_settling_display = true
+	_layout_after_frame(_layout_serial)
+
+
+func _layout_frame(serial: int) -> bool:
+	var arrived: bool = await preload("res://world/shutdown_waits.gd").frame(self)
+	if serial != _layout_serial: return false
+	if not arrived: _settling_display = false
+	return arrived
+
+
+func _layout_after_frame(serial: int) -> void:
+	# Let the root enter the tree and the OS choose the monitor first.
+	if not await _layout_frame(serial): return
+	var win := get_tree().root
+	if not _xr_running() and not win.use_xr and win.mode != Window.MODE_MINIMIZED:
+		var choice := str(get_value("video/window"))
+		var screen := win.current_screen
+		if choice == "windowed":
+			var selected := str(get_value("video/window_size"))
+			var maximize := selected == "maximized"
+			if win.mode != Window.MODE_WINDOWED and not (maximize and win.mode == Window.MODE_MAXIMIZED):
+				win.mode = Window.MODE_WINDOWED
+			win.borderless = false
+			win.unresizable = false
+			if not await _layout_frame(serial): return
+			if not win.use_xr and not _xr_running() and win.mode != Window.MODE_MINIMIZED:
+				if maximize:
+					win.mode = Window.MODE_MAXIMIZED
+				elif win.mode == Window.MODE_WINDOWED:
+					_place_client(win, _window_size(selected))
+		else:
+			var mode := Window.MODE_EXCLUSIVE_FULLSCREEN if choice == "exclusive" else Window.MODE_FULLSCREEN
+			if win.mode != mode: win.mode = mode
+			if not await _layout_frame(serial): return
+			# Win32 ignores SetSize/SetPosition while fullscreen, and simply
+			# reassigning the same mode does not update an old monitor rect.
+			if OS.has_feature("windows") and _needs_fullscreen_repair(win, mode, screen):
+				win.mode = Window.MODE_WINDOWED
+				if not await _layout_frame(serial): return
+				if not win.use_xr and not _xr_running() and win.mode == Window.MODE_WINDOWED:
+					if screen >= 0 and screen < DisplayServer.get_screen_count() and win.current_screen != screen:
+						win.current_screen = screen
+					win.mode = mode
+					if not await _layout_frame(serial): return
+	if serial == _layout_serial and is_inside_tree():
+		_settling_display = false
+		_last_work_area = DisplayServer.screen_get_usable_rect(win.current_screen)
+
+
+func _needs_fullscreen_repair(win: Window, mode: Window.Mode, screen: int) -> bool:
+	if win.use_xr or _xr_running() or win.mode == Window.MODE_MINIMIZED: return false
+	if screen < 0 or screen >= DisplayServer.get_screen_count(): screen = win.current_screen
+	var extent := DisplayServer.screen_get_size(screen)
+	if extent.x <= 0 or extent.y <= 0: return false
+	var offset := (win.position - DisplayServer.screen_get_position(screen)).abs()
+	var delta := (win.size - extent).abs()
+	# Allow the transparent edge Windows uses for non-exclusive fullscreen.
+	return win.mode != mode or maxi(maxi(offset.x, offset.y), maxi(delta.x, delta.y)) > 2
+
+
+func _display_changed() -> void:
+	if _settling_display or _xr_running(): return
+	var win := get_tree().root
+	if win.use_xr or win.mode == Window.MODE_MINIMIZED: return
+	var choice := str(get_value("video/window"))
+	if choice != "windowed":
+		var mode := Window.MODE_EXCLUSIVE_FULLSCREEN if choice == "exclusive" else Window.MODE_FULLSCREEN
+		if win.mode == mode and _needs_fullscreen_repair(win, mode, win.current_screen): _request_layout()
+	elif win.mode == Window.MODE_WINDOWED:
+		# A normal drag, resize or Aero Snap must never snap back to the preset.
+		var work := DisplayServer.screen_get_usable_rect(win.current_screen)
+		if work != _last_work_area and work.has_area():
+			_last_work_area = work
+			if not work.encloses(Rect2i(win.get_position_with_decorations(), win.get_size_with_decorations())):
+				_place_client(win, win.size)
+
+
+## Position is the offset from the outer frame to the client. Size is the total
+## decoration on both sides. A maximized/fullscreen frame has different insets.
+static func _window_frame(win: Window) -> Rect2i:
+	if win != null and win.mode == Window.MODE_WINDOWED:
+		var decor := win.get_size_with_decorations() - win.size
+		var inset := win.position - win.get_position_with_decorations()
+		if decor.x >= 0 and decor.y > 0 and inset.y > 0 and inset.x >= 0 and inset.x <= decor.x and inset.y <= decor.y:
+			return Rect2i(inset, decor)
+	var factor := 1.0
+	if win != null and OS.has_feature("windows"): factor = maxf(1., DisplayServer.screen_get_dpi(win.current_screen) / 96.)
+	return Rect2i(Vector2i((Vector2(8, 32) * factor).ceil()), Vector2i((Vector2(16, 40) * factor).ceil()))
+
+
+## Pure client rectangle calculation. All quantities are native screen pixels.
+static func fit_window(work: Rect2i, requested: Vector2i, frame: Rect2i) -> Rect2i:
+	if not work.has_area() or requested.x <= 0 or requested.y <= 0: return Rect2i()
+	var trim := frame.size.clamp(Vector2i.ZERO, work.size - Vector2i.ONE)
+	var inset := frame.position.clamp(Vector2i.ZERO, trim)
+	var available := work.size - trim
+	var client := requested
+	if requested.x > available.x or requested.y > available.y:
+		if available.x * requested.y <= available.y * requested.x:
+			client = Vector2i(available.x, maxi(1, floori(float(available.x * requested.y) / requested.x)))
+		else:
+			client = Vector2i(maxi(1, floori(float(available.y * requested.x) / requested.y)), available.y)
+	var outer := client + trim
+	var origin := work.position + Vector2i((Vector2(work.size - outer) * .5).floor())
+	return Rect2i(origin + inset, client)
+
+
+static func _place_client(win: Window, requested: Vector2i) -> void:
+	var fit := fit_window(DisplayServer.screen_get_usable_rect(win.current_screen), requested, _window_frame(win))
+	if not fit.has_area(): return
+	win.size = fit.size
+	win.position = fit.position
+
+
 func window_sizes() -> Array:
-	var usable := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen()).size
+	if DisplayServer.get_name() == "headless" or not is_inside_tree(): return SPECS["video/window_size"].options
+	var win := get_tree().root
+	var work := DisplayServer.screen_get_usable_rect(win.current_screen)
+	var frame := _window_frame(win)
 	var out: Array = []
 	for option: Array in SPECS["video/window_size"].options:
 		var size := _window_size(str(option[0]))
-		if size == Vector2i.ZERO or (size.x <= usable.x and size.y <= usable.y) or option[0] == get_value("video/window_size"): out.append(option)
+		var actual := fit_window(work, size, frame).size
+		if size == Vector2i.ZERO or size == actual:
+			out.append(option)
+		elif option[0] == get_value("video/window_size") and actual != Vector2i.ZERO:
+			out.append([option[0], "%d × %d (fit)" % [actual.x, actual.y]])
 	return out
 
 
 static func _window_size(choice: String) -> Vector2i:
-	return Vector2i.ZERO if not "x" in choice else Vector2i(int(choice.get_slice("x", 0)), int(choice.get_slice("x", 1)))
-
-
-## Windowed mode at the chosen size, in the middle of its screen (a size bigger than the screen
-## shrinks to fit it), or maximized. Through the root Window, not DisplayServer.window_set_size:
-## on X11 that records the new size before the window changes, so the resize event then looks
-## like no change and the game kept drawing 1600 x 900 in a corner of a bigger window (dev
-## 2026-10-27, "IS this normal").
-func _apply_window_size() -> void:
-	if DisplayServer.get_name() == "headless" or _xr_running() or str(get_value("video/window")) != "windowed": return
-	var window: Window = get_tree().root if is_inside_tree() else null
-	if window == null: return
-	var choice := str(get_value("video/window_size"))
-	if choice == "maximized":
-		window.mode = Window.MODE_MAXIMIZED; return
-	if window.mode != Window.MODE_WINDOWED: window.mode = Window.MODE_WINDOWED
-	var usable := DisplayServer.screen_get_usable_rect(window.current_screen)
-	var size := _window_size(choice)
-	if size.x > usable.size.x or size.y > usable.size.y:
-		var fit := minf(float(usable.size.x) / size.x, float(usable.size.y - 40) / size.y)
-		size = Vector2i((Vector2(size) * fit).floor())
-	window.size = size
-	window.position = usable.position + (usable.size - size) / 2
+	return Vector2i.ZERO if choice == "maximized" or not "x" in choice else Vector2i(int(choice.get_slice("x", 0)), int(choice.get_slice("x", 1)))
 
 
 ## Recompute from the current preference on focus changes. No per-frame work,

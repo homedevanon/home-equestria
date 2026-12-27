@@ -41,8 +41,19 @@ var _watch_by_script := {}
 var _hooks: HOOKS = HOOKS.new()
 
 
+## One lettering for signs and titles (dev 2026-12-26: "unify fonts"). Packs that still ask for the old sign font
+## (fishing, weather chart, pin the tail) get the game's own through its path; their files stay as their authors made them.
+const LETTERING := preload("res://world/ui/fonts/CelestiaMediumRedux.ttf")
+const OLD_LETTERING := "res://world/ui/fonts/PonyvilleMedium.ttf"
+static var _old_lettering: FontVariation
+
+
 func _init() -> void:
 	_hooks.host = self
+	if _old_lettering == null:
+		_old_lettering = FontVariation.new()
+		_old_lettering.base_font = LETTERING
+		_old_lettering.take_over_path(OLD_LETTERING)
 
 
 func _ready() -> void:
@@ -110,7 +121,11 @@ func pack_rows() -> Array[Dictionary]: return LOADER.pack_rows()
 func scenario() -> Dictionary: return preload("res://world/modding/scenario.gd").active_scenario()
 
 func is_active(id: String) -> bool:
-	return LOADER.active().any(func(mod: Dictionary) -> bool: return mod.id == id)
+	# Older packs use this query to choose coordinates on the new town.
+	# Keep feature probes working without creating duplicate mod rows.
+	if LOADER.bundled_dir == LOADER.BUNDLED.INTERNAL and LOADER.CORE_TOWN.has(id): return true
+	return LOADER.active().any(func(mod: Dictionary) -> bool:
+		return mod.id == id or (mod.has("integrated") and mod.integrated.has(id)))
 
 ## Calls `callback(node)` for every node that matches, now and whenever one enters the tree,
 ## once it is ready. `matcher` is a script path (the node's script or any script it extends),

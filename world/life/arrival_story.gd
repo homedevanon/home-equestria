@@ -36,7 +36,7 @@ const TELEPORT_TALK_RANGE := 12.0
 ## Purple Smart's teleport lands in Horseville itself, on open level ground 50 m north of Town Hall
 ## (dev 2026-10-02: from the Everfree's edge at (60, 312) it was "like a 5 minute walk", and her lead
 ## got stuck at a river bridge). Probed clear of buildings and water: tools/life/probe_landing_spots.gd.
-const FOREST_EDGE := Vector3(95.8, 0.0, -161.2)
+const FOREST_EDGE := Vector3(124.0, 0.0, -154.0)
 const POCKET := preload("res://world/life/arrival_pocket.gd")
 const WAKE_SCENE := preload("res://world/life/arrival_wake.gd")
 const TUTORIAL := preload("res://world/life/arrival_tutorial.gd")
@@ -49,7 +49,7 @@ const TUTORIAL_PATIENCE := 90.0
 const LIBRARY := "house:golden_oak_library"
 const RESCUE := "arrival_rescue"
 const SHELTER := "arrival_shelter"
-const GOLDEN_OAK := Vector3(-24.5, -11.3, -259.2)
+const GOLDEN_OAK := Vector3(-8.08, -10.757, -257.208)
 const STARTING_BITS := 50
 const BASKET := ["food:red-apple", "food:red-apple", "food:red-apple", "food:red-apple", "food:carrot",
 	"food:carrot", "food:carrot", "food:carrot", "food:bread-loaf", "food:hayburger", "food:hayburger"]
@@ -85,6 +85,7 @@ var _context_epoch := -1
 ## Scenario mods (world/modding/scenario.gd): while set, a new world's forest opening waits (the
 ## scenario's start node runs first; hold_opening()).
 var _opening_held := false
+var _town_prepared := false
 
 ## Retire the former handoff while retaining delivered speech and one-time grant receipts.
 ## Only this story's saved plan changes; unrelated encounters and recorded history remain.
@@ -140,10 +141,18 @@ func prepare(host: Node, resumed: Dictionary) -> void:
 	# A saved AnonPony is the player in every stage, finished worlds included. Here, after the
 	# save's context is restored and before anything places him, under the loading cover.
 	_apply_form()
+	# A world from before the Horseville overhaul: its home, furniture and places move into the new town, once.
+	preload("res://world/towns/horseville/overhaul_migration.gd").run(self, resumed)
 	if resume_teleport: _place_player(FOREST_EDGE, Vector3.FORWARD)
 	if stage() == "done": return
 	if stage() in FOREST_STAGES:
 		var spot: Vector3 = Vector3(data.pocket[0], data.pocket[1], data.pocket[2]) if data.get("pocket") is Array else WAKE
+		# A skipped opening wakes the player in Golden Oak. Stream the town
+		# under the cover so resident meshes and their shaders warm there.
+		# Scenario start nodes still choose the location for their own openings.
+		if stage() == "wake" and _skip_opening_wanted() and preload("res://world/modding/scenario.gd").active_scenario().is_empty():
+			spot = FOREST_EDGE
+			_town_prepared = true
 		_place_player(spot, Vector3.FORWARD)
 		# Black from the first frame: he wakes with his eyes shut (world/life/arrival_wake.gd).
 		if stage() == "wake":
@@ -671,7 +680,9 @@ func _skip_opening_wanted() -> bool:
 	return settings != null and str(settings.get_value("world/opening")) == "skip"
 
 func _skip_opening() -> void:
-	if not await place_at_golden_oak(): return
+	# If the setting changed or a scenario put us elsewhere, the placement
+	# helper still streams the town when the library is not available.
+	if not await place_at_golden_oak(not _town_prepared): return
 	data.opening_skipped = true; data.teleported = true; data.shelter_explained = true
 	game.world_context.record("arrival", "Purple Smart found the newcomer in the Everfree, teleported them to Golden Oak Library and offered her guest bed for as long as they need.", [TWILIGHT], [TWILIGHT])
 	_finish()
@@ -1143,10 +1154,26 @@ func _home_house() -> Node3D:
 	return null
 
 ## Keep the granted house reserved for the player after every load (house nodes stream in).
+func remember_extra_home(house: Node3D) -> void:
+	if game.world_context != null and str(game.world_context.get("path")) != "":
+		preload("res://world/towns/horseville/town_density.gd").remember_extra(str(game.world_context.path).get_base_dir(),house)
+
+var _remembered_deeds := {}
 func _home_reserved() -> void:
+	var deeds: Variant = data.get("extra_homes")
+	if deeds is Dictionary and _remembered_deeds.size() != deeds.size():
+		for room: Node3D in get_tree().get_nodes_in_group("house_interiors"):
+			if not room.get_meta("additional_home",false) or not room.has_method("place_id"): continue
+			var address: String = room.place_id()
+			if deeds.has(address) and not _remembered_deeds.has(address):
+				remember_extra_home(room)
+				_remembered_deeds[address] = true
 	if str(data.get("home", "")) == "": return
 	var house := _home_house()
 	if house == null: return
+	# Kept at every town density (town_density.gd): where this world's home stands.
+	if game.world_context != null and str(game.world_context.get("path")) != "":
+		preload("res://world/towns/horseville/town_density.gd").remember_home(str(game.world_context.path).get_base_dir(), house)
 	# New grants reserve a real table before optional decoration. Persist that layout
 	# choice for streamed/reloaded homes, without rearranging older completed homes.
 	# The elected first walk reserves only the first vacant plot,

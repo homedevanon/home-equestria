@@ -17,6 +17,11 @@ extends SkeletonModifier3D
 @export var head_bone: StringName = &"ValveBiped.Bip01_Head1"
 @export var shadow_head := true
 
+# Desktop opts in at setup. The mirror samples BodyIK before HeadHide
+# and disables this modifier on its own preview skeleton.
+var hide_neck := false
+var desktop_eye: Camera3D
+var _neck := -1
 var _idx := -1
 var _proxy: MeshInstance3D
 var _proxy_built := false
@@ -32,6 +37,9 @@ func _process_modification() -> void:
 		_idx = skel.find_bone(head_bone)
 		if _idx == -1:
 			return
+		var parent := skel.get_bone_parent(_idx)
+		if parent >= 0 and skel.get_bone_name(parent) in [&"Neck", &"ValveBiped.Bip01_Neck1"]:
+			_neck = parent
 	if shadow_head:
 		if not _proxy_built:
 			_proxy_built = true
@@ -41,13 +49,30 @@ func _process_modification() -> void:
 			if head_pose.is_finite() and _proxy.is_inside_tree():
 				_proxy.global_transform = head_pose
 				_proxy.visible = true
-	var pose := skel.get_bone_pose(_idx)
-	skel.set_bone_pose(_idx, Transform3D(pose.basis.scaled(Vector3.ONE * 0.001), pose.origin))
+	# Collapse one common parent instead of scaling the head twice. The
+	# upper chest and both shoulder branches stay at their solved poses.
+	var joint := _neck if hide_neck and _neck >= 0 else _idx
+	var pose := skel.get_bone_pose(joint)
+	var pivot := pose.origin
+	if joint == _neck and is_instance_valid(desktop_eye):
+		# The walk clips lower the collar below the eye. Project the hidden
+		# joint behind the lower frustum plane, leaving a margin for vertices
+		# weighted to both the collar and chest. Only the local view changes.
+		var eye := desktop_eye.global_transform.orthonormalized()
+		if eye.basis.z.y > 0.25:
+			var chest := skel.global_transform * skel.get_bone_global_pose(skel.get_bone_parent(joint))
+			var half_fov := deg_to_rad(desktop_eye.fov * 0.5)
+			var low := eye.basis.y * cos(half_fov) - eye.basis.z * sin(half_fov)
+			var length := (chest.basis * pivot).length()
+			var excess := low.dot(chest * pivot - eye.origin) + 0.50 * length
+			if excess > 0.0:
+				pivot -= chest.basis.inverse() * low * minf(excess, 1.75 * length)
+	skel.set_bone_pose(joint, Transform3D(pose.basis.scaled(Vector3.ONE * 0.001), pivot))
 
 
 func _process(_delta: float) -> void:
 	# Modification stops when inactive (mirrors, third person): the real head is back.
-	if _proxy != null and not active:
+	if _proxy != null and (not active or influence <= 0.0):
 		_proxy.visible = false
 
 

@@ -82,7 +82,8 @@ func close()->void:
 		if nav.has_meta(FLOWN):nav.remove_meta(FLOWN)
 		if nav.has_meta(TRIED):nav.remove_meta(TRIED)
 		if not is_instance_valid(grid) or nav.get("_service")!=grid:continue
-		nav._cancel_queries()
+		nav._leave_street_map()
+		nav._unloaded_air=grid.bounds
 		nav._service=null
 
 func _exit_tree()->void:
@@ -121,7 +122,9 @@ static func adopt(nav:Node)->void:
 	if not is_instance_valid(here) or not is_instance_valid(here.grid):return
 	var up:bool=here.map.holds(nav.pony.global_position)
 	if up!=is_same(nav._service,here.grid):
-		nav._cancel_queries()
+		if is_instance_valid(nav._service):nav._leave_street_map()
+		else:nav._cancel_queries()
+		nav._unloaded_air=AABB()
 		nav._service=here.grid if up else null
 		nav._map_revision=-1
 		if up:here.grid.ensure_near(nav.pony.global_position,2.)
@@ -194,10 +197,17 @@ static func _flown(nav:Node)->bool:
 
 static func _walk(nav:Node,to:Vector3)->void:
 	var from:Vector3=nav.pony.global_position
-	var line:PackedVector3Array=here.map.route(from,to)
 	nav._journey_via=[]
 	nav._journey_goal=Vector3.INF
 	nav._journey_attempt=0
+	# A short walk inside one room needs no street itinerary. Keep
+	# the ordinary grid request, including its floor and obstacle tests.
+	# Joining two points through the front door used to launch up to
+	# four whole-street detours for a two metre walk beside the bed.
+	if absf(from.y-to.y)<.25 and from.distance_squared_to(to)<16.:
+		var room:String=here.map.room_of(from)
+		if not room.is_empty() and room==here.map.room_of(to):return
+	var line:PackedVector3Array=here.map.route(from,to)
 	if line.is_empty():return
 	var foot:=MAP.length(line)
 	if foot<=ONE_SEARCH and foot<=_flat(from,to)*1.35+4.:return

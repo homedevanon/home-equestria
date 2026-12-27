@@ -1,15 +1,8 @@
 extends SceneTree
-## Real-path check for LEAD_NOTES item 6 (overhaul 2026-11-08): with the REAL staged bundled folder
-## (`-- --bundled-dir <private root>/bundled_mods`, the launcher's path) and board_games switched on,
-## every game script MLPChag's board_games pack replaces must run the CURRENT game code (devanon's
-## board_games_compat merge), not his 0.3.0 copy. For each replaced .gd: the text res:// now serves,
-## whether it compiles and loads, and every function of the game's own file on disk (read past the
-## packs with the absolute path) present in the mounted script. `--dump DIR` writes each mounted text
-## to DIR/<res path> for a byte compare with build_compat_patch.py --tree. Isolated XDG_DATA_HOME
-## (the player's mods.cfg must not switch board_games off). Prints BOARD_GAMES_CURRENT_DONE PASS|FAIL.
-##   XDG_DATA_HOME=<scratch>/bg-current python3 tools/run_owned_godot.py --project home-equestria-public \
-##       --wait-for-slot 1800 --expect BOARD_GAMES_CURRENT_DONE --log LOG --arg=--bundled-dir \
-##       --arg=<root>/bundled_mods --arg=--dump --arg=<dir> res://tools/modding/probe_board_games_current.gd
+## Check the integrated Board Games sources or a --bundled-dir fixture.
+## Each script still overriding core must keep the complete public API.
+## --dump DIR saves the mounted script texts for comparison.
+## Isolate the player profile and expect BOARD_GAMES_CURRENT_DONE PASS.
 var failures := 0
 var checks := 0
 
@@ -45,12 +38,20 @@ func run() -> void:
 		if row.file == "bundled/board_games.pck": parent = row
 		if row.file == "bundled/board_games_compat.pck": compat = row
 	check(not parent.is_empty() and parent.enabled and parent.mounted and not parent.held, "board_games is on and mounted (%s)" % str(parent.get("reason", "missing")))
-	check(not compat.is_empty() and compat.enabled and compat.mounted and compat.patch_of == "bundled/board_games.pck", "board_games_compat mounts after it as its patch (%s)" % str(compat.get("reason", "missing")))
-	check(bool(parent.get("covered", false)), "board_games is covered by the compat pack (not held as old)")
+	var integrated: bool = loader.bundled_dir == loader.BUNDLED.INTERNAL
+	if integrated:
+		check(compat.is_empty(), "no separate Board Games compatibility layer")
+		check(parent.get("hooked", []).is_empty(), "no legacy hooks needed")
+		check(root.get_node("Mods").call("is_active", "board_games_compat") == true, "compatibility ID resolves to parent")
+		check(ResourceLoader.exists("res://mods/board_games/hooks.gd"), "use provider ships with Board Games")
+	else:
+		check(not compat.is_empty() and compat.enabled and compat.mounted and compat.patch_of == "bundled/board_games.pck", "compatibility fixture mounted")
+		check(bool(parent.get("covered", false)), "legacy board_games is covered by its patch")
 	var replaced: PackedStringArray = parent.get("overrides", PackedStringArray())
 	var scripts := Array(replaced).filter(func(path: String) -> bool: return path.get_extension() == "gd" and FileAccess.file_exists(ProjectSettings.globalize_path(path)))
-	var mine: PackedStringArray = compat.get("overrides", PackedStringArray())
-	check(scripts.size() == 25, "board_games replaces %d game scripts (expected 25)" % scripts.size())
+	var mine: PackedStringArray = replaced if integrated else compat.get("overrides", PackedStringArray())
+	var expected := 17 if integrated else 25
+	check(scripts.size() == expected, "board_games replaces %d game scripts (expected %d)" % [scripts.size(),expected])
 	var dump := arg("--dump")
 	for path: String in scripts:
 		var mounted := FileAccess.get_file_as_string(path)
@@ -62,7 +63,7 @@ func run() -> void:
 		var script := load(path) as GDScript
 		var missing := Array(functions(tree)).filter(func(name: String) -> bool: return name not in functions(mounted))
 		check(path in mine and script != null and script.can_instantiate() and missing.is_empty() and not mounted.is_empty(),
-			"%s: the compat copy serves (%d lines; game file %d lines), compiles, keeps every game function%s" % [path, mounted.count("\n"), tree.count("\n"), "" if missing.is_empty() else " MISSING " + str(missing)])
+			"%s: the adapter serves (%d lines; game file %d lines), compiles, keeps every game function%s" % [path, mounted.count("\n"), tree.count("\n"), "" if missing.is_empty() else " MISSING " + str(missing)])
 	print("BOARD_GAMES_CURRENT_DONE ", "PASS" if failures == 0 else "FAIL", " checks=", checks, " failures=", failures)
 	await process_frame
 	quit(0 if failures == 0 else 1)

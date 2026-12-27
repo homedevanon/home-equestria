@@ -269,7 +269,7 @@
 				"toe_z": 0.284857162833857,
 				"width": 0.187465053288017
 			},
-			"windows": "res://tools/buildings/house_d_windows.json"
+			"windows": "res://world/buildings/house_d_windows.json"
 		},
 		"e": {
 			"door": [
@@ -538,7 +538,6 @@
 			"world_scale": 12.0
 		},
 		"sugarcube": {
-			"builder": "res://tools/sugarcube/build_rnl_bakery.gd",
 			"door": [
 				0.00857142857142857,
 				0.304285714285714

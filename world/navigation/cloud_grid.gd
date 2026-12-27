@@ -37,7 +37,8 @@ func setup(map:RefCounted,body:Node3D)->void:
 func _setup_geometry()->void:
 	super()
 	var columns:=Columns.new()
-	columns.plates.assign(ways.plates.filter(func(plate:Dictionary)->bool:return not str(plate.floor).begins_with(SPIRAL)))
+	# A private, read-only snapshot. The worker never follows a reference to the city or its physics space.
+	columns.plates.assign(ways.plates.filter(func(plate:Dictionary)->bool:return not str(plate.floor).begins_with(SPIRAL)).duplicate(true))
 	_column_sampler=columns
 	# The columns carry no land. The overhaul's copy would add the valley floor to each of them.
 	set(&"_native_merge",true)
@@ -46,6 +47,77 @@ func _setup_geometry()->void:
 	_terrain_paths.data=null
 
 # ---- the ground ----
+
+## A cloud sampler reads collider metadata and live Jolt state. Even the optional
+## draw-window experiment must keep those reads in the physics callback.
+func _draw_window_setup()->void:
+	pass
+
+func _prepare_columns(coord:Vector2i)->bool:
+	return _column_sampler.prepare(coord,_queue[1] if _queue.size()>1 else null)
+
+func _preview_wander_ground()->bool:
+	return true
+
+func _column_allowance(requested:bool,boosted:bool)->int:
+	# Count street columns, not the empty sky between them.
+	if boosted:return 384
+	return 128 if requested else 24
+
+func release()->bool:
+	var ready_to_free:bool=super()
+	return ready_to_free and (not _column_sampler is Columns or _column_sampler.drain(false))
+
+func _exit_tree()->void:
+	if _column_sampler is Columns:_column_sampler.drain(true)
+	super()
+
+## One private raster per task. Only numeric data, no node, space, chunk or shape.
+class Coverage extends RefCounted:
+	const SIDE:=64
+	const ALL:=4096
+	const CELL:=.25
+	var _coord:Vector2i
+	var _here:Array[Dictionary]=[]
+	var _over:=PackedInt64Array()
+	var _order:=PackedInt32Array()
+	var _twins:=PackedInt64Array()
+
+	## Which columns of this chunk have a floor in the list.
+	func build(plates:Array[Dictionary])->void:
+		_over.resize(ALL)
+		_over.fill(0)
+		var corner:=Vector2(_coord)*SIDE*CELL
+		var area:=Rect2(corner,Vector2.ONE*SIDE*CELL)
+		for plate:Dictionary in plates:
+			if not area.intersects(plate.rect) or _here.size()>=62:continue
+			var bit:=1<<_here.size()
+			# A square and its rounded rim share the same vertical ray.
+			var twins:=0
+			for i:int in _here.size():
+				var other:=_here[i]
+				if plate.has("low") and other.has("low") and plate.low==other.low and plate.high==other.high and plate.steep==other.steep:
+					_twins[i]|=bit
+					twins|=1<<i
+			_twins.append(twins)
+			_here.append(plate)
+			var line:PackedVector2Array=plate.poly
+			var rect:Rect2=plate.rect
+			for row:int in range(maxi(0,floori((rect.position.y-corner.y)/CELL)),mini(SIDE,ceili((rect.end.y-corner.y)/CELL)+1)):
+				var z:=corner.y+(row+.5)*CELL
+				var cuts:=PackedFloat32Array()
+				var b:=line[line.size()-1]
+				for a:Vector2 in line:
+					if (a.y>z)!=(b.y>z):cuts.append(a.x+(z-a.y)*(b.x-a.x)/(b.y-a.y))
+					b=a
+				cuts.sort()
+				for k:int in range(0,cuts.size()-1,2):
+					var first:=maxi(0,ceili((cuts[k]-corner.x)/CELL-.5))
+					var last:=mini(SIDE-1,floori((cuts[k+1]-corner.x)/CELL-.5))
+					for x:int in range(first,last+1):_over[row*SIDE+x]|=bit
+		if _here.is_empty():return
+		for column:int in ALL:
+			if _over[column]!=0:_order.append(column)
 
 class Columns extends RefCounted:
 	const SIDE:=64
@@ -66,6 +138,11 @@ class Columns extends RefCounted:
 	var _down:=PhysicsRayQueryParameters3D.new()
 	var _up:=PhysicsRayQueryParameters3D.new()
 
+	var _twins:=PackedInt64Array()
+	var _pending:Coverage
+	var _task:=-1
+	var _none:Array[RID]=[]
+
 	func _init()->void:
 		_down.collision_mask=BOTH
 		_down.hit_back_faces=true
@@ -73,36 +150,45 @@ class Columns extends RefCounted:
 		_up.hit_back_faces=true
 		_up.hit_from_inside=true
 
-	## Which columns of this chunk have a floor in the list.
+	## Keep one plan ahead of the current chunk. Queue changes can discard a
+	## prediction. A mask depends only on the fixed outlines, never on a live door.
+	func _post(coord:Vector2i)->void:
+		_pending=Coverage.new()
+		_pending._coord=coord
+		_task=WorkerThreadPool.add_task(_pending.build.bind(plates),false,"Cloud street coverage")
+		if _task<0:_pending.build(plates)
+
+	func drain(block:bool)->bool:
+		if _task<0:return true
+		if not block and not WorkerThreadPool.is_task_completed(_task):return false
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task=-1
+		return true
+
+	func _install(plan:Coverage)->void:
+		_coord=plan._coord
+		_here=plan._here
+		_over=plan._over
+		_order=plan._order
+		_twins=plan._twins
+
+	func prepare(coord:Vector2i,following:Variant)->bool:
+		if coord!=_coord:
+			if not drain(false):return false
+			if _pending==null or _pending._coord!=coord:
+				_post(coord)
+				return false
+			_install(_pending)
+			_pending=null
+		if following!=null and _pending==null:_post(following)
+		return true
+
+	## Offline tools also call sample() directly without the live queue.
 	func _plan(coord:Vector2i)->void:
-		_coord=coord
-		_here.clear()
-		_order.clear()
-		_over.resize(ALL)
-		_over.fill(0)
-		var corner:=Vector2(coord)*SIDE*CELL
-		var area:=Rect2(corner,Vector2.ONE*SIDE*CELL)
-		for plate:Dictionary in plates:
-			if not area.intersects(plate.rect) or _here.size()>=62:continue
-			var bit:=1<<_here.size()
-			_here.append(plate)
-			var line:PackedVector2Array=plate.poly
-			var rect:Rect2=plate.rect
-			for row:int in range(maxi(0,floori((rect.position.y-corner.y)/CELL)),mini(SIDE,ceili((rect.end.y-corner.y)/CELL)+1)):
-				var z:=corner.y+(row+.5)*CELL
-				var cuts:=PackedFloat32Array()
-				var b:=line[line.size()-1]
-				for a:Vector2 in line:
-					if (a.y>z)!=(b.y>z):cuts.append(a.x+(z-a.y)*(b.x-a.x)/(b.y-a.y))
-					b=a
-				cuts.sort()
-				for k:int in range(0,cuts.size()-1,2):
-					var first:=maxi(0,ceili((cuts[k]-corner.x)/CELL-.5))
-					var last:=mini(SIDE-1,floori((cuts[k+1]-corner.x)/CELL-.5))
-					for x:int in range(first,last+1):_over[row*SIDE+x]|=bit
-		if _here.is_empty():return
-		for column:int in ALL:
-			if _over[column]!=0:_order.append(column)
+		var plan:=Coverage.new()
+		plan._coord=coord
+		plan.build(plates)
+		_install(plan)
 
 	func _brink(column:int)->bool:
 		var x:=column%SIDE
@@ -112,8 +198,8 @@ class Columns extends RefCounted:
 
 	## The same call as the native sampler: columns done from `first`, until the deadline.
 	func sample(space:PhysicsDirectSpaceState3D,_ray:PhysicsRayQueryParameters3D,volume:PhysicsShapeQueryParameters3D,chunk:WalkChunk,
-			first:int,_most:int,deadline:int,_bounds:AABB,blockers:Array,_terrain:Object)->int:
-		if chunk.coord!=_coord or first==0:_plan(chunk.coord)
+			first:int,most:int,deadline:int,_bounds:AABB,blockers:Array,_terrain:Object)->int:
+		if chunk.coord!=_coord:_plan(chunk.coord)
 		if _order.is_empty():return ALL-first
 		# A packed array of another object is copied by each write. These go back once, at the end.
 		var floors:=chunk.floor_y
@@ -123,22 +209,31 @@ class Columns extends RefCounted:
 		var costs:=chunk.paint_cost
 		volume.collision_mask=BOTH
 		var i:=_order.bsearch(first)
+		# The cursor includes empty sky. Charge only occupied columns against
+		# the query cap, returning the next occupied index for exact resumption.
+		var begin:=i
+		var limit:=mini(_order.size(),i+most)
 		var done:=ALL
+		var hits:Array[Vector2]=[]
 		while i<_order.size():
 			var column:=_order[i]
-			if i%8==0 and Time.get_ticks_usec()>=deadline and column>first:
+			if i>=limit or (i>begin and Time.get_ticks_usec()>=deadline):
 				done=column
 				break
 			i+=1
 			var x:=(chunk.coord.x*SIDE+column%SIDE+.5)*CELL
 			var z:=(chunk.coord.y*SIDE+column/SIDE+.5)*CELL
-			var hits:Array[Vector2]=[]
+			hits.clear()
 			var bits:=_over[column]
 			while bits!=0:
-				_storey(space,x,z,_here[_lowest(bits)],hits)
+				var index:=_lowest(bits)
+				_storey(space,x,z,_here[index],hits)
 				bits&=bits-1
+				# A four-hit return can leave more surfaces on the ray. In
+				# that case preserve the original repeated query and its order.
+				if hits.size()<4:bits&=~_twins[index]
 			if hits.is_empty():continue
-			hits.sort_custom(func(a:Vector2,b:Vector2)->bool:return a.x>b.x)
+			if hits.size()>1:hits.sort_custom(func(a:Vector2,b:Vector2)->bool:return a.x>b.x)
 			# A column has two places. The cloud right below the floor of a house took the second one, and the street
 			# far below that house had none left.
 			var k:=1
@@ -180,8 +275,7 @@ class Columns extends RefCounted:
 	func _storey(space:PhysicsDirectSpaceState3D,x:float,z:float,plate:Dictionary,hits:Array[Vector2])->void:
 		_down.from=Vector3(x,plate.high+(FLAT if plate.steep else 1.),z)
 		_down.to=Vector3(x,plate.low-(.5 if plate.steep else .9),z)
-		var none:Array[RID]=[]
-		_down.exclude=none
+		_down.exclude=_none
 		for attempt:int in 5:
 			var hit:=space.intersect_ray(_down)
 			if hit.is_empty():return

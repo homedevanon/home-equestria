@@ -9,6 +9,8 @@ var fixture:Node3D
 var title:Label3D
 var subline:Label3D
 var target:StaticBody3D
+var skip_ready:=false
+var _gleam:ShaderMaterial
 
 
 func install(owner_line:Node3D,where:Node3D,station:int,point:Vector3)->void:
@@ -25,8 +27,13 @@ func install(owner_line:Node3D,where:Node3D,station:int,point:Vector3)->void:
 	add_to_group("fixed_controls")
 
 
-func set_line(text:String)->void:
+func set_line(text:String,ready:=false)->void:
 	KIT.set_copy(subline,text)
+	if ready==skip_ready:return
+	skip_ready=ready
+	if ready and _gleam==null:_gleam=KIT.brass(true)
+	KIT.light_bell(fixture,_gleam,ready)
+	subline.modulate=Color("ffdc82") if ready else Color("fff4e8")
 
 
 func _active()->bool:

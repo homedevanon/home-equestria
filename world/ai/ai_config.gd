@@ -21,7 +21,7 @@ const DEFAULTS := {
 		"model": "",
 		"temperature": 0.8,
 		"generation_overrides": {},
-		"max_tokens": 220,
+		"max_tokens": 0,                # 0 = Unlimited; a per-call cap in the game's own background requests still holds
 		"timeout": 90.0,
 		"cache_hints": "auto",          # "auto" (Claude through OpenRouter), "on", "off": prompt-cache breakpoints on OpenAI-compatible endpoints
 		"openrouter_provider": "",      # OpenRouter only: endpoint tag tried first (e.g. "deepinfra/turbo"); "" = OpenRouter routes
@@ -124,7 +124,18 @@ static func load_config(paths: Array = PATHS, platform: String = OS.get_name(), 
 			var warning := "AiConfig: configuration is not a JSON object, ignored. Saving keeps a .broken backup."
 			push_warning(warning)
 			config.warnings.append(warning)
+	drop_stock_limit(config.data.llm)
 	return config
+
+## Until 2026-12-27 the settings page wrote the stock 220 into every saved connection and preset
+## without the player choosing it. A limit the player did choose is in generation_overrides.
+static func drop_stock_limit(llm: Variant) -> void:
+	if not llm is Dictionary: return
+	var saved: Variant = llm.get("max_tokens", 0)
+	if saved is String and saved.is_valid_float(): saved = saved.to_float()
+	if not (saved is int or saved is float): return
+	var limit := float(saved)
+	if limit == 220.0 or limit < 0.0: llm.max_tokens = 0
 
 ## Writes the provider page's sections into the user file, keeping every other key.
 ## `connection` is the llm section; `sections` may carry "stt" and "tts" dictionaries
@@ -238,7 +249,7 @@ static func validate_llm(connection: Dictionary) -> String:
 		if not (value is int or value is float): return "Invalid dialogue generation settings."
 		if not is_finite(float(value)): return "Invalid dialogue generation settings."
 		if key == "temperature" and (float(value) < 0.0 or float(value) > 2.0): return "Temperature must be between 0 and 2."
-		if key == "max_tokens" and (float(value) < 1.0 or float(value) != floor(float(value))): return "Output token limit must be a positive whole number."
+		if key == "max_tokens" and (float(value) < 0.0 or float(value) != floor(float(value))): return "Output token limit must be a whole number, or 0 for Unlimited."
 		if key == "timeout" and float(value) <= 0.0: return "Timeout must be greater than zero."
 	return ""
 

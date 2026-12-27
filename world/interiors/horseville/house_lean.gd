@@ -80,6 +80,17 @@ func _fit_pane(row: Dictionary, latch: StaticBody3D) -> AABB:
 	var span := u.abs()+v.abs()+n.abs()*.025
 	return AABB(c-span,2.*span)
 
+func _card(painted: Dictionary) -> Dictionary:
+	var row := painted.duplicate()
+	var c := _vec(row.c)
+	if c.y>cuts.x:
+		var v := _vec(row.v)
+		v.x += slope(c.y)*v.y
+		row.c = _array(_move(c))
+		row.v = _array(v)
+		row.n = _array(_vec(row.u).cross(v).normalized())
+	return row
+
 func install(house: Node3D, lining: Node3D, template: Dictionary, inside: ShaderMaterial, outer: ShaderMaterial) -> Dictionary:
 	var plan := template.duplicate()
 	plan.panes = template.panes.duplicate(true)
@@ -103,5 +114,8 @@ func install(house: Node3D, lining: Node3D, template: Dictionary, inside: Shader
 		boxes.append(_fit_pane(row,bank.get_node(row.key)))
 	bank.set_meta(&"closed_boxes",boxes)
 	# The lamp cards reuse these same axes at plot scale.
-	house.set_meta(&"cottage_panes",plan.panes)
+	# The painted windows of the upper floor have a card and no leaf. They follow the panes in the same order as window_panes.json.
+	var cards: Array = plan.panes.duplicate()
+	for row: Dictionary in template.get("blind",[]): cards.append(_card(row))
+	house.set_meta(&"cottage_panes",cards)
 	return plan

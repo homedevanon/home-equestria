@@ -10,7 +10,7 @@ var _notice: Label3D
 var _materials: Dictionary = {}
 ## Door-window sign (dev 2026-10-14): "skibidi" in the daytime and "toilet" at night, like the
 ## restaurant in the town it comes from. Hangs on the right leaf's glass and swings with the door.
-const SIGN_FONT := preload("res://world/ui/fonts/PonyvilleMedium.ttf")
+const SIGN_FONT := preload("res://world/ui/fonts/CelestiaMediumRedux.ttf")
 const DAY_WORD := "SKIBIDI"
 const NIGHT_WORD := "TOILET"
 const PAINTED_SIGN := Vector3(0.993, 2.76, -4.056)

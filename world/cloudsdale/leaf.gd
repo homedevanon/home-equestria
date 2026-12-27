@@ -29,31 +29,14 @@ func _build_pulls()->void:
 	drawn.name="PullHandles"
 	add_child(drawn)
 
-## The doors up here open into small rooms. Whoever opens one from the inside steps back from the leaf,
-## as one does, instead of stopping it half way: straight back from the doorway, so that the way out
-## lies in front of him, and along with the leaf only where something stands behind him. On his feet
-## only, never into a wall or off a step. In VR nobody moves the player: there the leaf stops at him.
-const BACK:=.045
-func _makes_room(other:Node)->bool:
-	var who:=other as DesktopPlayerNative
-	if who==null or who.headset_view or is_instance_valid(who.seat) or who.get("lying")==true or not who.is_on_floor():return false
-	var shut:Transform3D=(get_parent() as Node3D).global_transform*Transform3D(Basis().scaled(scale),position)
-	var leaf_:=(shut.basis*(get_node("LeafCollision") as Node3D).position).slide(Vector3.UP)
-	return _step(who,Vector3.UP.cross(leaf_)) or _step(who,Vector3.UP.cross((who.global_position-global_position).slide(Vector3.UP)))
-
-func _step(who:CharacterBody3D,way:Vector3)->bool:
-	if way.length()<.05:return false
-	var step:=way.normalized()*swing_direction*BACK
-	var under:=who.global_position+step.normalized()*.3+Vector3.UP*.3
-	var floor_:=PhysicsRayQueryParameters3D.create(under,under+Vector3.DOWN*.75,1|1<<18,[who.get_rid(),get_rid()])
-	if get_world_3d().direct_space_state.intersect_ray(floor_).is_empty():return false
-	var from:=who.global_position
-	who.move_and_collide(step)
-	return who.global_position.distance_to(from)>BACK*.3
-
+## Each gate leaf clears the same desktop opener at its own point of
+## contact. Both leaves retain their authored hinge, even in small rooms.
 func toggle_door()->void:
+	if is_instance_valid(holder):return
 	super()
-	if is_instance_valid(partner) and not is_instance_valid(partner.holder):partner.target=partner.open_limit() if target>.1 else 0.
+	if is_instance_valid(partner) and not is_instance_valid(partner.holder):
+		partner.target=partner.open_limit() if target>.1 else 0.
+		partner.follow_desktop_opening(self)
 
 func request_passage(pony:Node3D)->bool:
 	var free:=super(pony)

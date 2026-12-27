@@ -220,8 +220,9 @@ func _tend_interior_range() -> void: _apply_bakery_range(false)
 func on_passage(at:Vector3)->bool:
 	var local:Vector3=to_local(at)-doorway
 	var z:=local.z*global_basis.z.length()
-	if z<-.22 or z>2.96 or absf(local.x)>door_width*.50:return false
-	var expected:float=-maxf(0.,z-.46)*.39285714
+	# Round steps of the v0.5.1 building: landing to 1.90 m before the door, then one part down in two.
+	if z<-.22 or z>4.10 or absf(local.x)>door_width*.50:return false
+	var expected:float=-maxf(0.,z-1.90)*.5
 	return absf(local.y*global_basis.y.length()-expected)<.108
 
 

@@ -506,6 +506,35 @@ func _sample_feet(frames: Array, indices: PackedInt32Array, moving: PackedByteAr
 		var parent := parents[bone]
 		out[bone]=(Transform3D.IDENTITY if parent<0 else out[parent])*local
 
+## First-bind results for the two fitted rigs. These tables hold only
+## the 256 measured weights per leg and their derived timings. Check
+## both the shipped bytes and every input of the normal contact cache.
+## Rebuild if the sampler or support-weight calculation changes.
+const FITTED_CONTACTS := {
+	"res://world/characters/princesses/luna_body.glb": [
+		"res://world/characters/locomotion/luna_contacts.res",
+		"9dccad4c51291b6c412379d40fc4c2ec14fad38e8bf9359beb24a3c01648d9e2"],
+	"res://world/characters/princesses/celeste_body.glb": [
+		"res://world/characters/locomotion/celeste_contacts.res",
+		"c2ce418e5f3bc0d2e3d830498f74d3d71be841bfcfbeb255c40fbbe60a6fd840"],
+}
+
+
+func _fitted_contacts(key: Array, gait: String) -> Array:
+	if native_trot == null or not FITTED_CONTACTS.has(sample_scene): return []
+	var data: Array = FITTED_CONTACTS[sample_scene]
+	var path: String = data[0]
+	if not FileAccess.file_exists(path) or FileAccess.get_sha256(path) != data[1]: return []
+	var baked: Resource = load(path)
+	if baked == null or not baked.has_meta(gait): return []
+	var row: Dictionary = baked.get_meta(gait)
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	digest.update(var_to_bytes(key))
+	if digest.finish().hex_encode() != row.key: return []
+	return row.tables
+
+
 func _measure_contacts(gait: Dictionary = {}) -> void:
 	# Bind-time sampling avoids additional full-skeleton FK per leg per tick.
 	const COUNT := 256
@@ -515,6 +544,11 @@ func _measure_contacts(gait: Dictionary = {}) -> void:
 	for leg in legs: ends.append_array([leg.end, leg.end_height])
 	var key := [parents, gait.samples if not gait.is_empty() else samples, gait_cycle(name), ends]
 	var cached: Array = _contact_cache.get(key, [])
+	if cached.is_empty():
+		cached = _fitted_contacts(key, name)
+		if not cached.is_empty():
+			var fitted_frames: Array = key[1]
+			_contact_cache[[parents.duplicate(), fitted_frames.duplicate(true), key[2], ends]] = cached
 	if not cached.is_empty():
 		for j in tables.size():
 			var weights: PackedFloat32Array = cached[j][0]

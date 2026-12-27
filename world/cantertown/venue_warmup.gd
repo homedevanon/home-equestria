@@ -4,6 +4,12 @@ extends RefCounted
 ## inventory slots, live physics bodies or player controls are created.
 const BOOK:=preload("res://world/books/book_item.gd")
 const PANE:=preload("res://world/cantertown/shop_glass.gdshader")
+# First visits otherwise compile these four shader programs during the
+# first few frames of a town crossing. Hold just the shader resources.
+const LEADLIGHT:=preload("res://world/cantertown/leadlight.gdshader")
+const DRESS:=preload("res://world/cantertown/venue_dress.gdshader")
+const GLASS:=preload("res://world/cantertown/venue_glass.gdshader")
+const LAUREL:=preload("res://world/cantertown/laurel.gdshader")
 const INDOOR:=preload("res://world/cantertown/room_light.gd")
 
 
@@ -13,13 +19,17 @@ static func samples()->Array[GeometryInstance3D]:
 	# All the near civic meshes share the same packed colour stream.
 	var stone:=load("res://world/cantertown/civic/pavilion_silhouette.res") as Mesh
 	if stone:
-		var glass:=ShaderMaterial.new()
-		glass.shader=PANE
-		for material:ShaderMaterial in [INDOOR.paint(),glass]:
+		var swatches:Array[ShaderMaterial]=[INDOOR.paint()]
+		for shader:Shader in [PANE,LEADLIGHT,DRESS,GLASS,LAUREL]:
+			var sample:=ShaderMaterial.new()
+			sample.shader=shader
+			swatches.append(sample)
+		for material in swatches:
 			var object:=MeshInstance3D.new()
 			object.mesh=stone
 			object.material_override=material
-			if material==glass:object.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if material.shader in [PANE,LEADLIGHT,GLASS]:
+				object.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			out.append(object)
 	var roll:=BOOK.PAPYRUS._material()
 	roll.set_shader_parameter("furled",true)

@@ -76,7 +76,10 @@ static func _room_centre(context: Node3D, room:int) -> Vector3:
 	if context.has_meta("room_centres"):
 		return context.to_global(context.get_meta("room_centres")[room])
 	var r:Rect2=(context.floors as Array[Rect2])[room]
-	return context.to_global(Vector3(r.get_center().x,(context.floor_y as float),r.get_center().y))
+	var top:float=context.floor_y
+	if context.has_meta("cottage_plan") and room<(context._room_tops as Array[float]).size():
+		top=context._room_tops[room]
+	return context.to_global(Vector3(r.get_center().x,top,r.get_center().y))
 
 static func _blocked_line(context: Node3D, a:Vector3,b:Vector3) -> bool:
 	var level:float=context.to_global(Vector3(0,(context.floor_y as float),0)).y+LINE_CHEST
@@ -113,6 +116,13 @@ static func local_waypoint(context: Node3D, from:Vector3,to:Vector3) -> Vector3:
 		var step:=.06
 		var near_side:=(context._passage as Vector3)-Vector3(normal.x,0,normal.y)*step
 		var far_side:=(context._passage as Vector3)+Vector3(normal.x,0,normal.y)*step
+		# Keep the fallback stops on the same support as the furnished route.
+		# HouseInterior uses prefab units, while the layout measures metres.
+		if context.has_meta("cottage_layout"):
+			var layout:RefCounted=context.get_meta("cottage_layout")
+			var units:=context.global_basis.x.length()
+			near_side.y=float(context.floor_y)+float(layout.wing_lift_at(Vector2(near_side.x,near_side.z)*units))/units
+			far_side.y=float(context.floor_y)+float(layout.wing_lift_at(Vector2(far_side.x,far_side.z)*units))/units
 		# Once lined up at the opening, keep going through rather than re-aiming at it.
 		if context.to_local(from).distance_to((context._passage as Vector3))<step+.03:return context.to_global(far_side)
 		return context.to_global(near_side)

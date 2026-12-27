@@ -416,6 +416,9 @@ func set_body_scale(scale_factor: float) -> void:
 	var relative := scale_factor / body_scale
 	body_scale = scale_factor
 	profile.rescale(relative)
+	# Horseville overhaul: her avoidance circle too (pony_navigator.gd sync_agent_size)
+	var navigator := get_node_or_null("Navigator")
+	if navigator != null and navigator.has_method("sync_agent_size"): navigator.sync_agent_size()
 	var capsule := (_collision.shape as CapsuleShape3D).duplicate() as CapsuleShape3D
 	capsule.radius = 0.16 * body_scale
 	capsule.height = 0.66 * body_scale
@@ -586,7 +589,9 @@ func end_interaction() -> void:
 	_hold_yaw = INF
 	var head: Vector3 = carry.look_target
 	carry.end()
-	if was_held: preload("res://world/characters/locomotion/placement_recovery.gd").clear_release(self, head)
+	if was_held:
+		# Spawned ponies already hold this common release helper.
+		(load("res://world/characters/locomotion/placement_recovery.gd") as GDScript).clear_release(self, head)
 
 func throw_pony(momentum: Vector3) -> bool:
 	end_interaction()
@@ -1075,7 +1080,7 @@ func cast_magic(_seconds := 2.5) -> bool: return false
 func request_flight(_destination: Vector3, _hover_seconds := 0.0, _long_range := false) -> bool: return false
 func request_fun_flight() -> bool: return false
 func request_trick(_kind: String, _centre := Vector3.INF) -> bool: return false
-func request_show(_moves: Array, _centre := Vector3.INF, _landing := Vector3.INF) -> bool: return false
+func request_show(_moves: Array, _centre := Vector3.INF) -> bool: return false
 func request_arrival(_landing: Vector3) -> bool: return false
 
 func action_interruption_reason() -> String:

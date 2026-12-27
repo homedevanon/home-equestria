@@ -83,6 +83,10 @@ static func declined(words:String)->bool:
 	var line:=words.to_lower().strip_edges().replace("’","'")
 	if line.is_empty() or "?" in line or "？" in line:return true
 	line=_pattern(r"^no (?:problem|worries|trouble|objections?)\b").sub(line,"okay")
+	# "I can't fly, but I can carry you": the answer is what follows the last "but".
+	if " but " in line:line=line.get_slice(" but ",line.get_slice_count(" but ")-1)
+	line=_pattern(r"\bno (?:time(?: flat| at all)?|problem|worries|trouble)\b").sub(line,"")
+	line=_pattern(r"\bi'm no (?:pegasus|unicorn|alicorn|racer|expert)\b").sub(line,"")
 	return _pattern(r"\b(?:no(?:pe)?|no thanks|not now|not (?:today|ready|comfortable|this time)|never|don't|can't|cannot|won't|wouldn't|shouldn't|rather (?:not|keep|wait|stay|just|go)|another time|maybe(?: later)?|let's not|please stop|i decline|i pass|pass on that|i'm (?:uncomfortable|busy|unsure)|i need (?:some )?space|leave me alone|not (?:yet|here|sure|really|interested|in the mood|up for)|some other time|do not|wait a (?:minute|moment|second)|only if|please wait)\b").search(line)!=null
 
 

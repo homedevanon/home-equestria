@@ -21,11 +21,11 @@ const ITEM_CATALOG := preload("res://world/inventory/item_catalog.gd")
 const SFX := preload("res://world/audio/interaction_sounds.gd")
 const STATION_ID := "saa_plot"
 const GROUP := "mechanics_station_nodes"
-const SLOT_X := [113.0, 120.5, 128.0, 135.5]
-const SLOT_Z := [-484.0, -472.0]
+const SLOT_X := [45.0, 52.5, 60.0, 67.5]
+const SLOT_Z := [63.0, 75.0]
 const SLOTS := 8
 const GROW_DAYS := 3
-const WATER_DAYS := 3
+const WATER_DAYS := STATIONS.RULES.WATER_DAYS
 ## Sapling heights by stage (fractions of a 5 m tree: apple_sapling.gd REFERENCE_HEIGHT).
 const STAGE_SCALES := [0.12, 0.2, 0.3]
 ## A grown tree's scale, inside the orchard's own range (farm_layout.json orchard.scale 0.5-0.62).
@@ -40,7 +40,7 @@ const HOLD_TICK := 0.1
 const STAKE := "res://world/props/horseville_kit/rail_fence_post.scn"
 const SOIL := "res://world/props/horseville_kit/crop_row.scn"
 const SIGNPOST := "res://world/props/horseville_kit/signpost.scn"
-const SIGN_AT := Vector3(108.6, 0.0, -478.0)
+const SIGN_AT := Vector3(40.6, 0.0, 69.0)
 const SIGN_HOW := "Water daily: spray bottle"
 const SPRAY_ID := "spray-bottle"
 
@@ -108,7 +108,7 @@ static func slot_point(index: int) -> Vector3:
 	return Vector3(float(SLOT_X[index % SLOT_X.size()]), 0.0, float(SLOT_Z[index / SLOT_X.size()]))
 
 static func tree_id(index: int) -> String:
-	return "saa:p%02d" % index
+	return STATIONS.RULES.tree_id(index)
 
 static func _whole(value: Variant) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value) == floor(float(value)) and float(value) >= 0.0
@@ -126,32 +126,18 @@ static func valid_slot(slot: Variant) -> bool:
 	return true
 
 static func watered_days(slot: Dictionary) -> int:
-	var days := {}
-	for day: Variant in slot.get("watered", []): days[int(day)] = true
-	return days.size()
+	return STATIONS.RULES.watered_days(slot)
 
-## What it shows: 0-2 by watered days while a sapling, 3 once grown.
 static func stage_of(slot: Dictionary) -> int:
-	if slot.is_empty(): return -1
-	if int(slot.get("stage", 0)) >= 3: return 3
-	return mini(2, watered_days(slot))
+	return STATIONS.RULES.stage_of(slot)
 
 ## Puts a plantable item into an empty slot row.
 static func plant_into(slot: Dictionary, index: int, item_id: String, day: int, by := "player") -> void:
 	slot.clear()
 	slot.merge({"item": item_id, "by": by, "planted_day": day, "watered": [], "stage": 0, "tree_id": tree_id(index), "grown_day": -1})
 
-## At most one watering a day counts. True when this one counted.
 static func water_slot(slot: Dictionary, day: int) -> bool:
-	if slot.is_empty() or int(slot.get("stage", 0)) >= 3: return false
-	var watered: Array = slot.get("watered", [])
-	for seen: Variant in watered:
-		if int(seen) == day: return false
-	watered.append(day)
-	while watered.size() > WATER_DAYS + 4: watered.pop_front()
-	slot.watered = watered
-	slot.stage = stage_of(slot)
-	return true
+	return STATIONS.RULES.water_slot(slot, day)
 
 ## Three distinct watered days, not winter, and planted at least GROW_DAYS days ago.
 static func growable(slot: Dictionary, day: int, season: String) -> bool:

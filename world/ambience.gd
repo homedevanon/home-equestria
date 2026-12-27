@@ -5,9 +5,8 @@ extends Node3D
 ##
 ## Beds follow TimeOfDay. Birds choose real loaded trees before each call and
 ## stay at that canopy until finished; treeless ground stays quiet.
-## Footsteps come from whoever reports a
-## step (`connect_stepper`), else from listener travel distance, which is
-## what the desktop rig needs.
+## Desktop Anon reports final animated locks. XR keeps its inferred steps.
+## Only a rig without a stepper falls back to listener travel.
 ##
 ## Seasons (W2-SEAS-J, 2026-11-08), decided twice a second by season_layers(): a steady wind bed
 ## and fewer, quieter birds in winter (only where the climate map allows winter, D-06), dry leaves
@@ -207,7 +206,9 @@ func _bed(stream: AudioStream, _db: float) -> AudioStreamPlayer:
 ## Anyone with a `stepped(world_position: Vector3)` signal: Anon's body.
 func connect_stepper(node: Node) -> void:
 	if node != null and node.has_signal("stepped"):
-		if not node.is_connected("stepped", play_footstep): node.connect("stepped", play_footstep)
+		var clip := node.has_method("uses_animated_steps") and bool(node.call("uses_animated_steps"))
+		var receive: Callable = _desktop_plant if clip else play_footstep
+		if not node.is_connected("stepped", receive): node.connect("stepped", receive)
 		_has_stepper = true
 
 
@@ -547,13 +548,25 @@ func play_footstep(world_position: Vector3) -> void:
 	if now - _last_footstep < min_footstep_gap:
 		return
 	_last_footstep = now
+	_human_step(world_position, "env_footstep")
+
+
+## The animation already gates each lock edge once. A wall-clock gap here
+## would discard legitimate sprint contacts and depend on the output driver.
+func _desktop_plant(world_position: Vector3) -> void:
+	if _seated() or (_player_pony != null and is_instance_valid(_player_pony.get_ref())): return
+	if not is_instance_valid(_movement) or not is_instance_valid(_movement.body) or not _movement.body.is_on_floor(): return
+	_human_step(world_position, "env_anon_plant")
+
+
+func _human_step(world_position: Vector3, event: String) -> void:
 	# Crouched or seated players step softly: the lower the ears are above
 	# the foot, the quieter (dev, 2026-09-07).
 	var db := footstep_db
 	if listener != null:
 		var ear_height := listener.global_position.y - world_position.y
 		db -= 8.0 * clampf((1.5 - ear_height) / 0.6, 0.0, 1.0)
-	_play_contact(self, "env_footstep", world_position, 1.0, db - footstep_db)
+	_play_contact(self, event, world_position, 1.0, db - footstep_db)
 
 
 func play_hoofstep(world_position: Vector3) -> void:
@@ -599,7 +612,9 @@ func _play_contact(source: Node3D, event: String, at: Vector3, intensity := 1.0,
 	if not is_instance_valid(source) or not _near(at, 18.0): return
 	var kind := CONTACT.material(source, at, _weather)
 	if kind.is_empty(): return # No support: air, load-in and teleport contacts stay silent.
-	if kind == "water": event = "env_hoof_wade" if event == "env_hoofstep" else "env_wade"
+	if kind == "water":
+		if event == "env_anon_plant": event = "env_anon_wade"
+		else: event = "env_hoof_wade" if event == "env_hoofstep" else "env_wade"
 	elif kind == "puddle": db += CATALOGUE.PUDDLE_HOOF_DB if event.begins_with("env_hoof") else CATALOGUE.PUDDLE_FOOT_DB
 	var occlusion := 0.0
 	if is_instance_valid(room) and HOUSE.at(get_tree(), at + Vector3.UP * .02) != room: occlusion = 1.0 - outdoor_gain

@@ -13,7 +13,8 @@ const FOOD := preload("res://world/food/food_interaction.gd")
 const CATALOG := preload("res://world/food/food_catalog.gd")
 const PLAYER_FORM := preload("res://world/life/player_form.gd")
 const ITEM_CATALOG := preload("res://world/inventory/item_catalog.gd")
-const MECHANICS := preload("res://world/mechanics/mechanics.gd")
+# Same group lookup as Mechanics.of, without importing the full job and
+# wagon implementation merely to locate an existing service at run time.
 const MEMORY := preload("res://world/mechanics/gifts/gift_memory.gd")
 const POT := preload("res://world/pottery/vase_code.gd")
 ## Helping a pony, or being helped, into and out of clothes.
@@ -425,7 +426,7 @@ func _received_item(pony: Node3D, pony_id: String, id: String, sale: int, receip
 	elif mech!=null and is_instance_valid(mech.get("gifts")): mech.gifts.received(pony,pony_id,id,"gift",true)
 
 func _mechanics() -> Node:
-	return MECHANICS.of(get_tree()) if is_inside_tree() else null
+	return get_tree().get_first_node_in_group(&"mechanics") if is_inside_tree() else null
 
 ## Her live [buy] offer for this item (market.gd buy_ready, P7): 1 a sale (she pays in
 ## gifts.received; no gift bond or gift memory), -1 she can no longer pay (she does not take it),

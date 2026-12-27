@@ -5,6 +5,15 @@ const KIT := preload("res://world/express/workshop.gd")
 const GRADE := preload("res://world/express/easement.gd")
 const STOP := "RNLScenery/West/Station"
 const FLOOR := 1.12
+const PAINT := preload("res://world/look/show_paint.gdshader")
+# The dark wooden edge and the lighter boards share a plane in both
+# halves of the platform. Give the trim up to 1 mm of relief. The roof,
+# glass, station signs and rolling stock keep their original surfaces.
+const BOARD_EDGE := """
+	if (VERTEX.y <= %f && COLOR.r > COLOR.g && COLOR.g > COLOR.b) {
+		VERTEX += NORMAL * clamp((.5 - COLOR.g) * .004, -.001, .001);
+	}
+"""
 var names: Array[Label3D]=[]
 var entry:Node3D
 
@@ -21,6 +30,27 @@ static func attach(town: Node) -> Node3D:
 	refit.build(cluster,station)
 	return refit
 
+## Only the two station materials need this vertex pass. Avoid reading
+## either mesh back from the GPU or changing the shared town paint.
+static func _board_edge(part: MeshInstance3D, source: Shader) -> void:
+	if part == null or part.mesh == null or part.mesh.get_surface_count() == 0: return
+	var original := part.get_active_material(0) as ShaderMaterial
+	if original == null or original.shader != source: return
+	var code := source.code
+	var step := BOARD_EDGE % (FLOOR + .001)
+	var entry := "void vertex() {"
+	if source == PAINT and not code.contains("void vertex"):
+		code += "\n" + entry + step + "}\n"
+	elif source == KIT.ENAMEL and code.contains(entry):
+		code = code.replace(entry, entry + step)
+	else: return
+	var shader := Shader.new()
+	shader.code = code
+	var own := original.duplicate() as ShaderMaterial
+	own.shader = shader
+	if part.material_override != null: part.material_override = own
+	else: part.set_surface_override_material(0, own)
+
 func build(cluster: Node3D, station: Node3D) -> void:
 	var art:=KIT.new("platform")
 	var closed := station.get_node_or_null("Solid") as StaticBody3D
@@ -28,8 +58,10 @@ func build(cluster: Node3D, station: Node3D) -> void:
 		for shape: CollisionShape3D in closed.find_children("*","CollisionShape3D",true,false):
 			if shape.shape is BoxShape3D and shape.shape.size.y>6.7:
 				shape.disabled=true
+	_board_edge(station.get_node_or_null("Mesh1") as MeshInstance3D, PAINT)
 	for key: String in art.parts:
-		art.mount(self,key,370. if key in ["Deck","Frame"] else 188.,key not in ["Frame","Stops"])
+		var piece := art.mount(self,key,370. if key in ["Deck","Frame"] else 188.,key not in ["Frame","Stops"])
+		if key == "Deck": _board_edge(piece, KIT.ENAMEL)
 	var structure:=KIT.FURNITURE.shell(self,art.spec)
 	structure.set_meta("audio_material","wood")
 	preload("res://world/buildings/house_nav_ceiling.gd").above(self, to_global(Vector3.UP*FLOOR).y)

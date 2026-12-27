@@ -24,9 +24,10 @@ const CHANGE:=r"\b(?:actually|on second thought|instead|change of plan|after all
 const REPORT:=r"^(?:(?:tell me )?how (?:long|often|far|much|would|does|do|did|can i)|(?:what|where|when|why) (?:was|is|did|do|does|if|would)|(?:have|had) you ever|(?:do you |can you )?remember (?:when|how|that)|(?:the |this |that )?(?:story|diary|book|sign|note|letter|line|scene|joke|quotation|passage|verse|poem|song|dialogue|script|memory) (?:from|in|about|where|ends|begins|says|reads|said|entry)|(?:i|she|he|they|we) (?:wonder|said|told|heard|asked|thought|went|walked)|(?:just )?(?:imagine|suppose|hypothetically))\b"
 const NEGATIVE:=r"\b(?:alone|by myself|on my own|without (?:you|me|us)|don't (?:come|join|follow|go)|do not (?:come|join|follow|go)|stay away|yesterday|last (?:night|time|week)|earlier|remember (?:when|asking|how|that)|what if|imagine|suppose|hypothetically|said|mentioned|told|quoted?|asked|wonder(?:ing)? (?:how|whether)|(?:i|we|she|they) (?:went|walked|used to)|how (?:would|does|long)|tomorrow)\b"
 const STOP:=r"^(?:(?:actually|okay|please|just|hey|now|well)[, ]+)*(?:(?:please )?stop (?:following|tagging along|coming)(?: (?:me|us|along))?|(?:don't|do not) follow (?:me|us)(?: anymore)?|(?:go|head)(?: on)? home|(?:call off|cancel|end) (?:our|the|this) (?:walk|trip|outing)|(?:let's|we should) (?:split up|part ways)|stop|go back to (?:what(?:ever)? you were doing|your routine)|leave me alone)(?:[, ]+please)?[.!?]*(?: (?:i'll|i will) catch up(?: later)?[.!]?)?$"
+const STILL:=r"^(?:(?:please|ok(?:ay)?|now|hey|just|and)[, ]+)*(?:don't|do not) (?:move|budge|wander off)\b"
 const UNCERTAIN:=r"^(?:are you |you |still |you still )?coming(?: (?:along|with (?:me|us)))?[?!., ]*$"
-const PLURAL:=r"\b(?:both of you|all of you|you (?:two|both|all|guys)|every(?:one|pony|body)|friends)\b"
-const REFUSAL:=r"\b(?:nope|i (?:(?:can't|cannot)(?! wait (?:to|for))|won't|decline|can't make it|need to stay|have to stay|have to work)|i(?:'d| would) (?:rather|prefer to|better stay)|(?:i'm|i am) (?:not|busy|staying)|tomorrow|maybe (?:later|next time)|go (?:on )?without me|you go ahead|another time|some other time|count me out|sit this one out|not (?:right now|just now|at (?:the|this) moment|now|today|tonight|this time|yet|a chance)|don't want to|have to pass|i'll pass|i will pass)\b"
+const PLURAL:=r"\b(?:both of you|all of you|you (?:two|both|all|guys)|every(?:one|pony|body)|friends|girls|ladies|fillies|mares|gals|guys|y'all|(?:the )?(?:two|three|four) of you)\b"
+const REFUSAL:=r"\b(?:nope|i (?:(?:can't|cannot)(?! wait (?:to|for))|won't(?! (?:say no|pay more|let you down|move|budge|go anywhere|leave|be long|take long))|decline|can't make it|need to stay|have to stay|have to work)|i(?:'d| would) (?:rather|prefer to|better stay)|(?:i'm|i am) (?:not(?! (?:in your way|going anywhere|moving|budging|leaving))|busy|staying(?! (?:right |put|here|with)))|(?<!see you )(?<!see ya )(?<!til )(?<!till )(?<!until )tomorrow|maybe (?:later|next time)|go (?:on )?without me|you go ahead|another time|some other time|count me out|sit this one out|not (?:right now|just now|at (?:the|this) moment|now|today|tonight|this time|yet|a chance)|don't want to|have to pass|i'll pass|i will pass)\b"
 const NOW_THEN:=r"\b(?:i'm|i am) not (?:busy|far(?: away| off)?|(?:walking |already )?(?:with|beside|following) you)(?: yet| already| right now| at the moment)?(?=,? (?:so|but) i(?:'ll| will) (?!not\b|never\b|stay\b|remain\b|wait\b|pass\b))"
 static var _patterns:Dictionary={}
 
@@ -36,6 +37,15 @@ static func _rx(rule:String)->RegEx:
 	return _patterns[rule]
 
 
+## The same words in ordinary spelling. "lets go", "wanna come?", "can u", "folow me".
+const TYPED:={"lets":"let's","wanna":"want to","gonna":"going to","gotta":"got to","cmon":"come on","c'mon":"come on","cmere":"come here","c'mere":"come here","u":"you","ur":"your","pls":"please","plz":"please","folow":"follow","follw":"follow","folllow":"follow","wiht":"with","teh":"the","tho":"though","cuz":"because","dont":"don't","didnt":"didn't","cant":"can't","wont":"won't","im":"i'm"}
+static func plainly(words:String)->String:
+	var out:=words
+	for typed:String in TYPED:
+		if typed in out:out=_rx("(?<![\\w'])"+typed+"(?![\\w'])").sub(out,TYPED[typed],true)
+	return out
+
+
 static func _has(text:String,rule:String)->bool:
 	return _rx(rule).search(text)!=null
 
@@ -43,15 +53,23 @@ static func _has(text:String,rule:String)->bool:
 ## "Go wait by the door" asks her to remain there. "Wait, look at this" and
 ## "don't wait for me" do not. Used only to finish a walk she agreed to.
 static func asked_to_stay(words:String)->bool:
-	var line:=words.to_lower().replace("’","'")
+	var line:=plainly(words.to_lower().replace("’","'"))
+	if _has(line,STILL):return true
 	if _has(line,r"\b(?:don't|do not|no need to|never|without) (?:wait|stay|stand)"):return false
 	return _has(line,r"\b(?:wait|stay|stand|remain|hang (?:on|around))(?: right| over)? (?:put|still|there|here|by|beside|at|on|near|next to|outside|inside|in|for(?! (?:about |around |another )?(?:an?|\d+|[a-z]+(?:[- ][a-z]+)?) (?:second|minute|moment|hour|bit|while)s?\b)|until|till)\b")
+
+
+static func ordinary_halt(words:String,service:Node,id:String)->bool:
+	var line:=plainly(words.to_lower().replace("’","'"))
+	var pony:Node3D=service.actor(id)
+	if is_instance_valid(pony) and pony.has_meta("seated"):return _has(line,r"^(?:(?:please|ok(?:ay)?|hey|now|come on)[, ]+)*(?:get|stand) up\b")
+	return service.paired(id) and _has(line,r"^(?:(?:please|ok(?:ay)?|hey|now)[, ]+)*(?:let's )?stop (?:right )?here\b")
 
 
 ## Plain words to remain on the spot. A step needs these, since moving over
 ## a little is not going somewhere to wait.
 static func told_to_hold(words:String)->bool:
-	return asked_to_stay(words) and _has(words.to_lower(),r"\b(?:wait|stay|stand|remain)(?: right| over)? (?:put|still|there|here)\b")
+	return _has(plainly(words.to_lower().replace("’","'")),STILL) or asked_to_stay(words) and _has(words.to_lower(),r"\b(?:wait|stay|stand|remain)(?: right| over)? (?:put|still|there|here)\b")
 
 
 ## The director has already chosen the speaker. Remove only this
@@ -67,6 +85,42 @@ static func _label(line:String,id:String,profile:Dictionary={})->String:
 		for tail:String in [", "+name+"?",", "+name+"!",", "+name+".",", "+name]:
 			if line.ends_with(tail):return line.trim_suffix(tail).strip_edges()
 	return ""
+
+
+## "Rainbow, come here" is said to another pony. "Stand up, then come" and "ok dinner is over, come" are not:
+## what stands before the comma has to be a name.
+static var _called:={}
+
+## "Shoeshine follow me, Applesack stay here", "Applesack and Shoeshine, come along": each of them is spoken to,
+## also the one who was not chosen as the listener.
+static func _called_too(line:String,id:String,profile:Dictionary)->bool:
+	for name:String in preload("res://world/ai/addressee.gd").names_for(id,profile):
+		if _has(line,"(?:^|[,.!?;] |\\band |\\bthen )"+name.to_lower()+"\\b"):return true
+	return false
+
+
+static func learn_names(ids:Array)->void:
+	for id:Variant in ids:
+		if not _called.has("#"+str(id)):
+			_called["#"+str(id)]=true
+			for name:String in preload("res://world/ai/addressee.gd").names_for(str(id),{}):_called[name]=true
+
+
+## An unknown "Visitor, ..." or "Another Speaker, ..." is a name as well: written with capitals, or one
+## word that does not usually open a sentence.
+const OPENERS:=["honestly","anyway","alright","right","sure","yes","yeah","yep","yup","no","nah","nope","oh","ah","aw","hmm","wow","great","good","perfect","cool","nice","awesome","fine","thanks","sorry","wait","stop","then","first","next","afterwards","finally","later","today","tonight","tomorrow","maybe","again","also","listen","look","see","sweetie","sweetheart","darling","dear","honey","love","friend","buddy","pal","girl","girls","ladies","fillies","mares","guys","gals","pony","ponies","all","everybody","folks","done","ready","quick","quickly","careful","seriously","actually","basically","well","dude","bro","lol","haha","ugh","uh","um","mhm","after","before","instead","alternatively","hello","hi","morning","evening"]
+
+
+static func _names_someone(line:String,said:="")->bool:
+	var spoken:=said.strip_edges().get_slice(",",0).split(" ",false)
+	if spoken.size()==1 and spoken[0].is_valid_identifier() and spoken[0].to_lower() not in OPENERS:return true
+	if spoken.size() in [2,3] and Array(spoken).all(func(w:String)->bool:return w.is_valid_identifier() and w[0]!=w[0].to_lower() and w.to_lower() not in OPENERS):return true
+	if not _called.has("#"):
+		_called["#"]=true
+		learn_names(NAMES.keys().filter(func(k:String)->bool:return NAMES.kind(k) not in ["place","term"]))
+	var lead:=line.get_slice(",",0).strip_edges()
+	for greeting:String in ["hey ","hi ","hello ","okay ","ok ","and ","miss ","princess "]:lead=lead.trim_prefix(greeting)
+	return _called.has(lead)
 
 
 static func _place(line:String)->String:
@@ -149,7 +203,7 @@ static func orientation(line:String)->Dictionary:
 
 static func read(words:String,id:String,listener:String,group:bool,paired:bool,invited:bool,running:=false,profile:Dictionary={},audience:=0)->Dictionary:
 	if words.is_empty() or words.length()>500:return {}
-	var line:=_rx(r"\s+").sub(words.to_lower().replace("’","'").strip_edges()," ",true)
+	var line:=plainly(_rx(r"\s+").sub(words.to_lower().replace("’","'").strip_edges()," ",true))
 	var named:=_label(line,id,profile)
 	if not named.is_empty():line=named
 	# A direct question about the present may warrant a read, never a
@@ -166,7 +220,7 @@ static func read(words:String,id:String,listener:String,group:bool,paired:bool,i
 		if inquiry(line):return {"kind":"inquiry"}
 	# An explicit end to company is local and immediate. A social
 	# farewell alone still preserves existing duties.
-	if paired and not group and listener==id and _has(line,r"^(?:(?:ok(?:ay)?|thanks|thank you|well)[, ]+)*(?:you (?:can|may) (?:go|head off|go back to (?:work|what you were doing))|(?:we can|let's) (?:part ways|split up))(?: now)?(?:[, ]+(?:thanks|thank you))?[.!]*$"):return {"kind":"cancel"}
+	if paired and not group and listener==id and _has(line,r"^(?:(?:ok(?:ay)?|thanks|thank you|well)[, ]+)*(?:you (?:can|may) (?:go|head off|go back to (?:work|what you were doing))|(?:we can|let's) (?:part ways|split up))(?: here| now)*(?:[, ]+(?:thanks|thank you))?[.!]*$"):return {"kind":"cancel"}
 	if paired and not group and listener==id and _has(line,r"^i(?:'m| am) (?:going|walking|heading|leaving|setting)(?: off| out| home)? (?:alone|on my own|by myself|without you)(?: now)?(?:[.!]+|$)"):
 		var rest:=_rx(r"^[^.!]+[.!]*").sub(line,"").strip_edges()
 		if rest.is_empty() or parting(rest):return {"kind":"cancel"}
@@ -188,8 +242,8 @@ static func read(words:String,id:String,listener:String,group:bool,paired:bool,i
 	var moving:=gaze or called or showing or stop or bare or place!="" or _has(line,FIRST)
 	if not moving:return {}
 	if count<0 or (count>0 and (not group or (audience>0 and count!=audience))):return {"kind":"unclear"}
-	if named=="" and id!=listener and not group_call:return {"kind":"other"}
-	if named=="" and _has(line,r"^(?!(?:please|hey|well|okay|ok|actually|now|so|everypony|everyone|both of you|you two|you all|you both|friends|on second thought|all right|come on|(?:come|walk|go) (?:with me|along)|(?:would|could|will|can) you|if you (?:want|like|care)),)[a-z]+(?: [a-z]+){0,2}, ") and not _has(line,r"^(?:i |we |i'|we'|the |you |let's |there |what |here |(?:please |just )?(?:face|watch|look at|look toward|turn to|turn toward|hold|check|inspect|follow|approach|walk to|wait for|find) )"):return {"kind":"other"}
+	if named=="" and id!=listener and not group_call and not (group and _called_too(line,id,profile)):return {"kind":"other"}
+	if named=="" and _has(line,r"^(?!(?:please|hey|well|okay|ok|actually|now|so|everypony|everyone|both of you|you two|you all|you both|friends|on second thought|all right|come on|(?:come|walk|go) (?:with me|along)|(?:would|could|will|can) you|if you (?:want|like|care)),)[a-z]+(?: [a-z]+){0,2}, ") and not _has(line,r"^(?:i |we |i'|we'|the |you |let's |there |what |here |(?:please |just )?(?:face|watch|look at|look toward|turn to|turn toward|hold|check|inspect|follow|approach|walk to|wait for|find) )") and _names_someone(line,words):return {"kind":"other"}
 	if _has(line,r"[“”\x22‘\x60]|(?:^| )'|'(?:$|[.,?!])") or _has(line,r"\b(?:she|he|they) (?:said|asked|told|wanted|wants)\b"):return {"kind":"report"}
 	if stop and (paired or running):return {"kind":"cancel"}
 	if _has(line,NEGATIVE) or _has(line,r"\bif (?:i|we|you) (?:were|went|had|could|ever)|\bwould(?:n\x27t)? (?:you|it) .+ if (?:i|we) "):return {"kind":"report"}
@@ -199,10 +253,42 @@ static func read(words:String,id:String,listener:String,group:bool,paired:bool,i
 	if place=="ambiguous":return {"kind":"unclear"} if called or showing or change else {"kind":"mention"}
 	if showing and not place.is_empty():return {"kind":"guide","to":place}
 	if showing and _has(line,r"\bcaf[eé](?:$|[.,?! ])"):return {"kind":"guide","to":"cafe"}
+	if group_call and not place.is_empty() and _has(line,r"^(?:to|over to|off to|back to)\b"):return {"kind":"along","to":place,"change":change,"group":group}
 	var together:=_has(line,r"\b(?:let's|we should|shall we|can we|could we) (?:walk|head|go|check|stop|visit|try)\b")
 	if not (called or (not place.is_empty() and (_has(line,FIRST) and _has(line,r"\b(?:with (?:me|us)|come|join|along|company|showing you)\b") or together or change))):return {"kind":"mention"} if not place.is_empty() else {}
 	if _has(line,r"\b(?:if|unless|when|until|once|after|before)\b") and not _has(line,r"\bif you (?:want|like|feel like it|care)\b"):return {}
 	return {"kind":"along","to":place,"change":change,"group":group and group_call}
+
+
+## A reply that answers first and then asks: "Sure! Where are we going?" Beside a plan that only walks along
+## the question is small talk, not a no. The plan is hers, so nothing is guessed from her words: a lone
+## question ("Shall I come along?") still waits for his answer, and a refusal is one with or without it.
+const SPENDS:=["buy","use","purchase","transact","give_item","lend","return_copy","give_back"]
+const WALKS:=["follow","regroup","lead","join","find_place","find_exit","stand","face","step"]
+
+static func walk_only(steps:Array)->bool:
+	var along:=false
+	for item:Variant in steps:
+		if not item is Dictionary or not item.get("tool","") in WALKS:return false
+		along=along or item.tool in ["follow","regroup","lead"]
+	return along
+
+
+static func statement(text:String)->String:
+	var line:=text.strip_edges()
+	while line.ends_with("?") or line.ends_with("？"):
+		var parts:=_rx(r"^(.*[.!…—–])[^.!?？…—–]*[?？]+$").search(line.replace("\n"," "))
+		line=parts.get_string(1).strip_edges() if parts!=null else ""
+	return line
+
+
+## In the plain notation the list of steps is her answer, since a no leaves it empty. "Alright, I'm up. What's on your
+## mind?" goes ahead. A plan behind a lone question or a no still waits, and so does spending while she asks something.
+static func answered(text:String,steps:Array,written:=false)->bool:
+	var first:=statement(text)
+	if written and first!="" and not declined(first):
+		return first==text.strip_edges() or not steps.any(func(row:Variant)->bool:return row is Dictionary and SPENDS.any(func(k:String)->bool:return '"tool":"'+k+'"' in JSON.stringify(row)))
+	return first!=text.strip_edges() and walk_only(steps) and not declined(first)
 
 
 static func declined(text:String)->bool:
@@ -211,7 +297,15 @@ static func declined(text:String)->bool:
 	# agrees. Only that remark is set aside. Every other word still counts.
 	line=_rx(NOW_THEN).sub(line,"")
 	line=_rx(r"^no (?:problem|worries|trouble|doubt|objections?)\b").sub(line,"yes")
-	return line.is_empty() or line.ends_with("?") or line.ends_with("？") or _has(line,REFUSAL) or _has(line,r"^(?:sorry[, ]+)?no(?:$|[,.! ])")
+	# "I can't promise toast, but I'll come along": what follows the last "but" is the answer.
+	var parts:=line.split(" but ")
+	if parts.size()>1:line=parts[-1].strip_edges()
+	# "I can't cook here, so I'll come along" agrees too.
+	var so:=line.split(", so i'll ")
+	if so.size()>1:line="i'll "+so[-1].strip_edges()
+	# "I'm not busy, but I'll stay here", "..., so I'll wave from here" and "..., so I'll not follow" do not.
+	if (parts.size()>1 or so.size()>1) and _has(line,r"^i'll (?:just |only |rather )?(?:not\b|wave\b|stay (?:right )?here[.!]*$)"):return true
+	return line.is_empty() or line.ends_with("?") or line.ends_with("？") or _has(line,REFUSAL) or _has(line,r"^(?:sorry[, ]+)?no(?:$|[,.!;:]| (?:thanks|thank|way|i|you|we|he|she|not|never|sorry|chance|sir|ma'am|need|please|deal|dice|more|can)\b)")
 
 
 ## Short prompts describe a single agreed walk, not an entire

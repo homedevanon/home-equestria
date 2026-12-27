@@ -1,19 +1,19 @@
 {
 	"common": {
-		"thatch":"ead4a0", "hay":"f7e4b5", "straw":"c5a476",
-		"brick":"ae7e65", "stone":"9b735e", "shade":"845c50", "mortar":"c9a280", "lace":"dcb88e",
+		"thatch":"e1cf74", "hay":"f0e684", "straw":"ae9b53",
+		"brick":"c08a72", "stone":"c3b79c", "shade":"9c8f78", "mortar":"d9cfb4", "lace":"e8d9b0",
 		"trim":"f7dfa2", "brass":"d9974e", "gold":"e9b75d", "honey":"c78746", "pom":"cb775b",
 		"iron":"493441", "leaf":"52804a", "sprout":"90b749", "rose":"d85972", "butter":"ffe47b"
 	},
 	"walls": [
-		{"outside":"fffaef", "beam":"996957", "lightwood":"bd896d", "endgrain":"76504c", "sash":"945e52"},
-		{"outside":"fff4e5", "beam":"965f56", "lightwood":"b88176", "endgrain":"744b45", "sash":"925f57"},
-		{"outside":"fcf5eb", "beam":"a46b59", "lightwood":"c98c72", "endgrain":"7c4f4a", "sash":"9b6057"},
-		{"outside":"fdf6ed", "beam":"966958", "lightwood":"be8c75", "endgrain":"72524a", "sash":"8f6052"},
-		{"outside":"fff1e7", "beam":"9e685f", "lightwood":"be8875", "endgrain":"7e514e", "sash":"985e58"},
-		{"outside":"fff8eb", "beam":"a46757", "lightwood":"cb8c6a", "endgrain":"764b46", "sash":"9c6151"},
-		{"outside":"fff9ee", "beam":"a67458", "lightwood":"c99067", "endgrain":"81574a", "sash":"9d684e"},
-		{"outside":"fff6ef", "beam":"966b60", "lightwood":"b98378", "endgrain":"704c49", "sash":"906057"}
+		{"outside":"fff6d6", "beam":"a2594a", "lightwood":"c08868", "endgrain":"7a453c", "sash":"d63a92"},
+		{"outside":"ffe6e2", "beam":"c8705f", "lightwood":"dd9c8e", "endgrain":"9c564c", "sash":"c02f78"},
+		{"outside":"fff0b8", "beam":"9c5642", "lightwood":"bc8060", "endgrain":"764034", "sash":"9050c8"},
+		{"outside":"fff6da", "beam":"9a4668", "lightwood":"b87590", "endgrain":"6f3350", "sash":"9050c8"},
+		{"outside":"d2f2dc", "beam":"a2594a", "lightwood":"c08868", "endgrain":"7a453c", "sash":"d63a92"},
+		{"outside":"fff8de", "beam":"96544a", "lightwood":"b87a68", "endgrain":"70403a", "sash":"b83a90"},
+		{"outside":"ffe0ea", "beam":"a85c46", "lightwood":"c88a68", "endgrain":"7c4638", "sash":"9050c8"},
+		{"outside":"d6ecf8", "beam":"98506a", "lightwood":"b87c92", "endgrain":"6e3a50", "sash":"d63a92"}
 	],
 	"gardens": [
 		{"rose":"e36770", "petal":"fff1ca", "lilac":"faab83", "leaf":"548049", "sprout":"9bbb53", "jade":"77ac67", "evergreen":"386345"},
@@ -23,7 +23,7 @@
 		{"rose":"c64b60", "petal":"ffb9ad", "lilac":"fff1d6", "leaf":"58814e", "sprout":"9cbe60", "jade":"72aa75", "evergreen":"335f49"},
 		{"rose":"f0d477", "petal":"fff9e4", "lilac":"f3baa1", "leaf":"568755", "sprout":"a4c669", "jade":"79b27e", "evergreen":"3f6c4f"}
 	],
-	"closed_doors": ["d15a85", "507f78", "a1463d", "b54a74", "748445", "a46639", "54778a", "c4526e"],
+	"closed_doors": ["ba287b", "63989a", "c43a78", "7a4c9c", "8f9a4e", "d0486e", "5b84a8", "ba287b"],
 	"accents": [
 		{"door":"af525b", "inset":"79323c", "shutter":"537f74", "deep":"315855", "peach":"ffab71"},
 		{"door":"507f78", "inset":"335650", "shutter":"52786f", "deep":"31504b", "peach":"ff9969"},

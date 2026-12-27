@@ -10,9 +10,10 @@ var progress := 0.0
 var rate := 0.0
 var refusal := ""
 var _wait := 0.0
-var _rise_clear := true
-## Seconds a stand request has waited for a clear rise box (thread #11 0056: wedged between a bed
-## and a wall she waited forever). After RISE_WAIT she stands in place; the body pushes her free.
+var _rise_retry := 0.0
+var _rising_on_capsule := false
+## Seconds a stand request has waited for room to rise (thread #11 0056: wedged between a bed and a
+## wall she waited forever). After RISE_WAIT she stands in place; the body pushes her free.
 var _rise_blocked := 0.0
 const RISE_WAIT := 1.5
 var ready := false
@@ -36,6 +37,10 @@ var automatic_rest := true
 var intentional_rest := false
 var _initial: Array[Transform3D] = []
 var _initial_pivot := Transform3D.IDENTITY
+## The outgoing corrected pose already carries a look. Add the live gaze
+## only to the incoming clip's share of the handoff.
+var _initial_gaze := 0.0
+var _live_gaze := 1.0
 var phase := "stand"
 var clip := "sit"
 var _join_time := 0.0
@@ -138,9 +143,8 @@ func rescale(relative: float) -> void:
 		_standing_shape.radius *= relative
 	_standing_transform.origin *= relative
 	_standing_position *= relative
-	if not active():
-		pony._collision.shape = _standing_shape
-		pony._collision.transform = _standing_transform
+	if not active() or _rising_on_capsule:
+		_restore_standing_collider()
 	_last_source_time = -1.0
 
 ## Land in the native prone pose, then use the ordinary rise animation. This
@@ -198,15 +202,23 @@ func request(value: String) -> bool:
 	pony.stop()
 	return true
 func reset(retain_limits := false) -> void:
+	_rising_on_capsule = false
+	_rise_retry = 0.0
 	intentional_rest=false
 	seated_seconds=0.0
 	seat.clear()
+	if pony != null: pony.secondary.set_look_posture("stand")
 	_handoff=retain_limits
 	if not retain_limits:restore_limits()
 	requested="stand"; phase="stand"; progress=0.0; rate=0.0; _last_progress=-1.0;_last_source_time=-1.0
 	soft_sink=0.0;_soft_goal=0.0;_soft_at=Vector3.INF;_soft_top=NAN
 	if pony!=null and is_instance_valid(pony._collision):
-		pony._collision.shape=_standing_shape; pony._collision.transform=_standing_transform
+		_restore_standing_collider()
+
+func _restore_standing_collider() -> void:
+	pony._collision.shape = _standing_shape
+	pony._collision.transform = _standing_transform
+
 func support() -> bool:
 	var center: Dictionary=pony._probe(pony.global_position)
 	# A fitted shape stands on the seat her root is over; a table top in front is no slope.
@@ -237,6 +249,16 @@ func support() -> bool:
 	if not normal.is_finite() or normal.angle_to(Vector3.UP)>deg_to_rad(25.0): normal=Vector3.UP
 	_slope=Basis(Quaternion(Vector3.UP,normal))
 	return true
+func _clearance_query() -> PhysicsShapeQueryParameters3D:
+	var query := PhysicsShapeQueryParameters3D.new()
+	var floor_layers: Variant = pony.get("floor_mask")
+	query.collision_mask = 2 | (int(floor_layers) if floor_layers != null else 1)
+	var excluded: Array[RID] = [pony.get_rid()]
+	for other: PhysicsBody3D in pony.get_collision_exceptions():
+		excluded.append(other.get_rid())
+	query.exclude = excluded
+	return query
+
 func clearance(value: String) -> bool:
 	# A pony on a bench seat was placed there with its room already measured.
 	if pony.has_meta("seated"): return true
@@ -244,15 +266,33 @@ func clearance(value: String) -> bool:
 	# Reserve the whole rise/lower sweep; omit its thin contact band at the floor.
 	var bottom:=maxf(.055,bounds.position.y)
 	var shape:=BoxShape3D.new(); shape.size=Vector3(bounds.size.x+.04,maxf(.1,bounds.end.y-bottom+.03),bounds.size.z+.04)
-	var query:=PhysicsShapeQueryParameters3D.new(); query.shape=shape; query.collision_mask=2|int(pony.get("floor_mask") if pony.get("floor_mask")!=null else 1); query.exclude=[pony.get_rid()]
-	# Bodies she is allowed to overlap (a bench back, a picnic table top) do not block sitting.
-	for other: PhysicsBody3D in pony.get_collision_exceptions(): query.exclude.append(other.get_rid())
+	var query := _clearance_query()
+	query.shape = shape
 	query.transform=pony.global_transform*Transform3D(_slope, _slope*(Vector3(bounds.get_center().x,bottom+shape.size.y*.5,bounds.get_center().z) * pony.body_scale))
 	# Pressed into a mattress, she rises out of the foam first: measure from the bedding's top.
 	query.transform.origin+=Vector3.UP*soft_sink
 	shape.size *= pony.body_scale
 	if not pony.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty(): refusal="Not enough room to lower and stand up"; return false
 	return true
+
+func _can_begin_rise() -> bool:
+	if clip_output: return true
+	if _rise_retry > 0.0: return false
+	if clearance("stand"):
+		refusal = ""
+		return true
+	if requested == "stand" and pony.grounded():
+		var query := _clearance_query()
+		query.shape = _standing_shape
+		query.transform = pony.global_transform * _standing_transform
+		if pony.get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty():
+			_rising_on_capsule = true
+			_restore_standing_collider()
+			refusal = ""
+			return true
+	_rise_retry = .2
+	return false
+
 ## The clip `name` plays from: the native postures or the fitted seat shapes.
 func seat_animation(name: String) -> Animation:
 	return SEAT.LIBRARY.get_animation(name) if SEAT.owns(name) else LIBRARY.get_animation(name)
@@ -267,6 +307,8 @@ func _start_clip(name: String, state: String) -> void:
 
 func _start_clip_raw(name: String, state: String, at: float) -> void:
 	clip=name;phase=state;source_time=at;_join_time=0.0
+	pony.secondary.set_look_posture(kind)
+	_initial_gaze = 0.0 if pony.corrected_pose.is_empty() else 1.0
 	_initial=pony.corrected_pose.duplicate() if not pony.corrected_pose.is_empty() else pony.profile.rest.duplicate()
 	_initial_pivot=pony.pivot.transform
 	_last_source_time=-1.0
@@ -274,16 +316,11 @@ func _start_clip_raw(name: String, state: String, at: float) -> void:
 
 func update(delta: float) -> void:
 	seat.ease_look(minf(delta,.25))
+	_rise_retry = maxf(0.0, _rise_retry - delta)
 	_wait-=delta
 	if _wait<=0.0:
 		_wait=.2
-		if clip_output:
-			# No collision body on the clip tiers: nothing to get stuck on while rising, and
-			# the slope measured when she lowered holds while she stays put.
-			_rise_clear=true
-		else:
-			if not support():requested="stand"
-			_rise_clear=clearance("stand")
+		if not clip_output and not support(): requested="stand"
 		_soft_goal=_measure_soft() if kind=="lie_down" and requested=="lie_down" else 0.0
 	_ease_soft(delta)
 	if pony.get("sleeping") == true and kind == "lie_down":
@@ -319,16 +356,20 @@ func update(delta: float) -> void:
 			reset();pony._initialized=false;pony._spawn_settle=.2
 			if next!="stand":
 				kind=next;requested=next;activate_limits(kind);_start_clip(kind,"enter")
+				# This same update just produced the plain standing pose, before apply_attention.
+				_initial_gaze = 0.0
 		return
-	if requested!=kind and (phase=="hold" or phase=="enter") and not _rise_clear:
-		_rise_blocked+=delta
-		if _rise_blocked<RISE_WAIT:return
-	else:_rise_blocked=0.0
-	if phase=="hold" and requested!=kind:
-		_start_clip(kind+"_stand","exit")
-	if phase=="enter" and requested!=kind:
-		phase="reverse"
-	elif phase=="reverse" and requested==kind:phase="enter"
+	if phase in ["hold", "enter"] and requested != kind:
+		if not _can_begin_rise():
+			# No room even for her standing capsule (thread #11 0056): after RISE_WAIT she rises anyway.
+			_rise_blocked += delta
+			if _rise_blocked < RISE_WAIT: return
+		_rise_blocked = 0.0
+		if phase == "hold": _start_clip(kind + "_stand", "exit")
+		else: phase = "reverse"
+	else:
+		_rise_blocked = 0.0
+		if phase == "reverse" and requested == kind and not _rising_on_capsule: phase = "enter"
 	var duration:float=seat_animation(clip).length
 	var step:=minf(delta,.25)
 	_join_time+=step
@@ -341,6 +382,9 @@ func update(delta: float) -> void:
 		phase="hold";progress=1.0
 	elif (phase=="exit" and source_time>=duration) or (phase=="reverse" and source_time<=0.0):
 		phase="recover";progress=.000001;_join_time=0.
+		# apply() wrote the clip before this tick's live gaze. A quick interruption
+		# can still leave a fraction of the previous look in the snapshot.
+		_initial_gaze = 1.0 - _live_gaze
 		_initial=pony.corrected_pose.duplicate();_initial_pivot=pony.pivot.transform
 
 func apply() -> void:
@@ -363,6 +407,7 @@ func apply() -> void:
 	if phase=="recover":
 		pose=pony.profile.standing.duplicate()
 		amount=smoothstep(0.,.2,_join_time)
+	_live_gaze = 1.0 - _initial_gaze * (1.0 - amount)
 	if not _initial.is_empty() and amount<1.0:
 		for b in pose.size():pose[b]=_initial[b].interpolate_with(pose[b],amount)
 		pivot=_initial_pivot.interpolate_with(pivot,amount)
@@ -377,6 +422,9 @@ func apply() -> void:
 		var leg:Dictionary=pony.profile.legs[i];var foot:Dictionary=pony.feet[i]
 		foot.dynamic_sole=leg.sole;foot.target=globals[leg.leaf]*Vector3(leg.sole)
 		foot.valid=false;foot.planted=false;foot.weight=0.;foot.correction_angle=0.
+	# Once a tight rise starts, keep its fitted collider through recovery. A new
+	# sit can begin from stand after recovery, when reset restores normal posture rules.
+	if _rising_on_capsule: return
 	# Keep the complete native transition sweep reserved for safe interruption.
 	var box:AABB=SEAT.BOX if SEAT.owns(clip) else _sweep_bounds[kind]
 	_box.size=Vector3(maxf(.38,box.size.x),maxf(.3,box.end.y),maxf(.38,box.size.z)) * pony.body_scale
@@ -492,11 +540,7 @@ func apply_attention() -> void:
 	var cuddling:bool=pony.get_meta("cuddle_active",false) and not pony.sleeping
 	var supported_head:bool=pony.get_meta("shared_nap_head_supported",false)
 	if not cuddling and not supported_head and seat.look>0.0:
-		var secondary:RefCounted=pony.secondary
-		var gaze:Vector3=secondary.gaze_angles;var neck:Vector3=secondary._neck_gaze
-		secondary.gaze_angles=gaze*seat.look;secondary._neck_gaze=neck*seat.look
-		secondary.apply_rest_gaze(live)
-		secondary.gaze_angles=gaze;secondary._neck_gaze=neck
+		pony.secondary.apply_rest_gaze(live, seat.look * _live_gaze)
 	if _sleep_style!="" and _sleep_blend>0.0:
 		var sequence:Array=SLEEP_SEQUENCES[_sleep_style]
 		for i in live.size():
@@ -511,7 +555,7 @@ func apply_attention() -> void:
 		if _hips<0:_hips=pony.skeleton.find_bone("pony_hips")
 		live[_hips].origin.y+=_sleep_rise()
 	# The couch curl keeps its native body pose; an awake companion can still look around.
-	if cuddling and not supported_head:pony.secondary.apply_rest_gaze(live)
+	if cuddling and not supported_head:pony.secondary.apply_rest_gaze(live, _live_gaze)
 	pony.corrected_pose=live
 	pony.modifier.prepared=live
 func restore_limits() -> void:

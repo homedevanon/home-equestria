@@ -2,7 +2,7 @@ extends RefCounted
 ## A shared folded card on the surface. Long names get a second line.
 const STOCK := preload("res://world/shop/stalls/ticket.res")
 const FADE := preload("res://world/food/food_mesh_merge.gd")
-const TYPE := preload("res://world/books/fonts/AtkinsonHyperlegible-Bold.ttf")
+const TYPE := preload("res://world/ui/fonts/CelestiaMediumRedux.ttf")
 
 static func mount(display: Node3D, at: Transform3D, words: String, typeface: Font, food := false) -> MeshInstance3D:
 	var card := MeshInstance3D.new()
@@ -27,6 +27,12 @@ static func mount(display: Node3D, at: Transform3D, words: String, typeface: Fon
 	write(label,words)
 	FADE.fade_out_far(card,.245)
 	FADE.fade_out_far(label,.13)
+	# At 900p and a normal 75-degree view the largest 19.5mm type
+	# is below a pixel at 12m. Leave the folded card and goods in place.
+	if not preload("res://world/perf/try_switch.gd").off("ticket_range"):
+		label.visibility_range_end = 13.
+		label.visibility_range_end_margin = 2.
+		if label.has_meta(&"far_cap_own_end"): label.set_meta(&"far_cap_own_end", 13.)
 	return card
 
 ## The measured customer place nearest along the counter to an item at `x`.

@@ -16,7 +16,8 @@ func _ready() -> void:
 		_install(path, PRODUCE_MESH, PRODUCE_COLLISION)
 	for path: String in ["Town/Market/kiosk_02_02", "East/Fair/kiosk_02_01"]:
 		_install(path, BAKERY_MESH, BAKERY_COLLISION)
-	_install("Town/Market/cloudsdale_hotdogstand_02", PANTRY_MESH, PANTRY_COLLISION)
+	for path: String in ["Town/Market/cloudsdale_hotdogstand_02", "East/Fair/cloudsdale_hotdogstand_01"]:
+		_install(path, PANTRY_MESH, PANTRY_COLLISION)
 	_install("Town/Market/tent_friagram_lightbrown_01", GOODS_MESH, GOODS_COLLISION)
 	_install("Town/Market/tent_friagram_pinkish_01", FURNITURE_MESH, FURNITURE_COLLISION)
 	# The original tents faced away from the market, leaving merchandise at their backs.

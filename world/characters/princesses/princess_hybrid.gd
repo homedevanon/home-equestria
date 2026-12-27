@@ -4,7 +4,7 @@ const NATIVE_BODY := preload("res://world/characters/hybrid_mare/body.glb")
 static var _native_positions: Dictionary = {}
 static var _native_trot: Animation
 
-func _ready() -> void:
+func _fit_inputs() -> void:
 	if _native_positions.is_empty():
 		var native := NATIVE_BODY.instantiate()
 		var sk: Skeleton3D = native.find_children("*", "Skeleton3D", true, false)[0]
@@ -14,13 +14,29 @@ func _ready() -> void:
 		native.free()
 	profile.native_rest_positions = _native_positions
 	profile.native_trot = _native_trot
+
+## Only the original two fitted layouts take this path. These models
+## retarget the source trot and gallop before measuring the joint arcs.
+func prepare_fitted_motion() -> bool:
+	if is_inside_tree() or pivot != null or identity == null or identity.id not in ["luna", "celeste"]: return false
+	if model_scene == null or model_scene.resource_path != "res://world/characters/princesses/"+identity.id+"_body.glb": return false
+	_fit_inputs()
+	if not RIG_SETUP.bind_model(self): return false
+	set_meta(&"_prepared_motion",true)
+	return true
+
+func _ready() -> void:
+	_fit_inputs()
 	set_meta("open_wing_scene", "res://world/characters/princesses/"+identity.id+"_wings.glb")
 	super._ready()
 	# These exports already wear a fitted horn and native tail root.
 	for mi in head.model.find_children("Unicorn Horn", "MeshInstance3D", true, false): mi.hide()
 	var dock := find_child("OpenPonyDock", true, false)
 	if dock != null: dock.hide()
-	profile.clearance = 1.95 if identity.character() == "celeste" else 1.45
+	# (times her size, as modChad's Pathfinding Fix keeps it: set unscaled, a size given before this was lost)
+	profile.clearance = (1.85 if identity.character() == "celeste" else 1.45) * body_scale   # 1.95 did not fit a house door (modChad's Pathfinding Fix)
+	var navigator := get_node_or_null("Navigator")
+	if navigator != null and navigator.has_method("sync_agent_size"): navigator.sync_agent_size()
 	_update_capsule()
 
 func _attach_devkit_hair() -> void:

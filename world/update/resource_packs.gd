@@ -18,6 +18,11 @@ const MISSING_DATA := "Install the game's data (the OBB files, SideQuest does it
 ## the autoloads preload in the APK, and refuses to write presets that leave one out.
 const ANDROID_REQUIRED_APK := [
 	"res://world/ui/title_screen.tscn",
+	# These pages resolve at runtime. Keep their entire preload trees
+	# available while the first-run game data is still downloading.
+	"res://world/ui/settings_page.gd",
+	"res://world/ui/ai_context_page.gd",
+	"res://world/ui/journal_page.gd",
 	"res://world/ui/fonts/CelestiaMediumRedux.ttf",
 	"res://world/books/fonts/AtkinsonHyperlegible-Regular.ttf",
 	"res://world/books/fonts/AtkinsonHyperlegible-Bold.ttf",

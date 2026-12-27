@@ -24,7 +24,8 @@ const STONE := "if (ct_mix>.0) {"
 # These change all the time and do not enter the store: the eye, hoofprints near it, and rain (the store is off while it is wet).
 const SKIP := [&"_camera_pos", &"imprint_map", &"imprint_window", &"season_rain", &"season_puddles", &"season_wet_surfaces"]
 const LOOSE := ["season_wetness", "season_blossom", "season_ice", "season_rain", "season_flowers", "season_leaf", "season_leaf_drop"]   # the ground does not show these
-## Texels of a square for each quality preset, Very Low .. Ultra. 2048 takes 277 MB of the card, 1024 takes 69.
+## Nominal size, Very Low .. Ultra. Keep the same texel pitch and all eleven levels.
+## High and Ultra store seven tiles across (202.125 MiB) instead of eight (264 MiB).
 const SIDES: Array[int] = [1024, 1024, 1024, 2048, 2048]
 
 const READ := "
@@ -132,7 +133,7 @@ const NAMES := {"VERTEX": "v_vertex", "UV": "b_uv", "UV2": "b_uv2", "ALBEDO": "b
 	"v_vertex_xz_dist": "b_far"}
 
 var terrain: Object            # the Terrain3D node
-var side := 2048               # texels of a square
+var side := 2048               # nominal size, also controls the baking distance
 var wanted := true             # the switch
 var passes := 0                # sheets worked out since the start
 var _tiles := 8                # tiles along a square
@@ -266,11 +267,13 @@ func _build(made: PackedStringArray) -> void:
 
 func _make_pictures() -> void:
 	_tiles = side / TILE
+	if side == 2048 and not TRY.off("compact_ground_store"): _tiles -= 1
+	var texels := _tiles * TILE
 	var device := RenderingServer.get_rendering_device()
 	for form: bool in [false, true]:
 		var f := RDTextureFormat.new()
 		f.texture_type = RenderingDevice.TEXTURE_TYPE_2D_ARRAY
-		f.width = side / 2 if form else side; f.height = f.width; f.array_layers = LEVELS
+		f.width = texels / 2 if form else texels; f.height = f.width; f.array_layers = LEVELS
 		f.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT
 		f.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT if form else RenderingDevice.DATA_FORMAT_R8G8B8A8_SRGB
 		if not form:
@@ -288,8 +291,9 @@ func _make_pictures() -> void:
 ## All of the store's own values, for a shader that does not have them yet.
 func _introduce() -> void:
 	_worn = terrain.material.shader_override
-	_give(&"gs_look", _shown_look); _give(&"gs_form", _shown_form); _give(&"gs_side", side * FINEST); _give(&"gs_window", _windows)
-	_give(&"gs_reach", (_tiles * .5 - .5) / _tiles - 24.0 / side)
+	var texels := _tiles * TILE
+	_give(&"gs_look", _shown_look); _give(&"gs_form", _shown_form); _give(&"gs_side", texels * FINEST); _give(&"gs_window", _windows)
+	_give(&"gs_reach", (_tiles * .5 - .5) / _tiles - 24.0 / texels)
 	_shown_levels = -1; _shown_live = -1.0
 
 func _hide() -> void:
@@ -396,7 +400,9 @@ func _process(delta: float) -> void:
 	if camera == null or not camera.global_position.is_finite(): return
 	var eye := Vector2(camera.global_position.x, camera.global_position.z)
 	for k: int in LEVELS:
-		var c := Vector2i((eye / metres(k)).round())
+		# Odd squares centre on a tile, even squares on a tile boundary.
+		var at := eye / metres(k)
+		var c := Vector2i(at.floor() if _tiles % 2 != 0 else at.round())
 		if c != _centre[k]:
 			_centre[k] = c
 			if k not in _stale: _stale.append(k)

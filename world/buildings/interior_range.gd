@@ -45,6 +45,7 @@ static func limit_range(root:Node,end:float,fade:bool) -> void:
 		gi.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if fade else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
 ## With a cap shorter than this (Very Low) the curtains go with the rest of the room.
+const DETAIL_RANGES := preload("res://world/performance/scenery_ranges.gd")
 const CURTAIN_CAP := 40.0
 
 static func _apply_interior_range(context: Node3D) -> void:
@@ -52,24 +53,28 @@ static func _apply_interior_range(context: Node3D) -> void:
 	var quality:Node=context.get_node_or_null("/root/Quality")
 	context._range_cap=float(quality.get_value("interior_range",0.0)) if quality!=null else 0.0
 	if (context._range_cap as float)<=0.0:return
-	(context._range_originals as Dictionary).clear()
+	var previous: Dictionary = context._range_originals
+	context._range_originals = {}
 	for node in context.find_children("*","GeometryInstance3D",true,false):
 		var gi:=node as GeometryInstance3D
 		if gi==null:continue
 		# Approved room architecture stays to 60 m, overlapping the 46–50 m
 		# window glow. The door's shorter cap applies to ordinary room contents.
 		if gi.find_parent("AuthoredLining")!=null:continue
+		# The roof socket is parented here for placement only. Keep the
+		# exterior stack at its authored range in either door state.
+		if DETAIL_RANGES.detail_ranges and gi.name==&"FlashingAndPots" and gi.get_parent().name==&"Chimney":continue
 		# Curtains are seen from the street: they stay until the card covers the glass.
 		if (context._range_cap as float)>=CURTAIN_CAP and gi.has_meta(&"window_dressing"):continue
-		(context._range_originals as Dictionary)[gi]=gi.visibility_range_end
-	context._set_interior_range(false)
+		(context._range_originals as Dictionary)[gi]=previous.get(gi,gi.visibility_range_end) if DETAIL_RANGES.detail_ranges else gi.visibility_range_end
 	var timer:=context.get_node_or_null("InteriorRangeTimer") as Timer
 	if timer==null:
 		timer=DoorTimer.new();timer.name="InteriorRangeTimer";timer.wait_time=0.5;timer.autostart=true;context.add_child(timer)
 		timer.timeout.connect(context._tend_interior_range)
 	elif timer is DoorTimer:
-		# Re-furnishing reset the room to its closed cap above.
+		# Re-furnishing starts the room at its closed cap again.
 		timer.wake()
+	context._set_interior_range(false)
 
 static func _tend_interior_range(context: Node3D) -> void:
 	var leaf:=(context.door() as Node)
@@ -80,9 +85,20 @@ static func _tend_interior_range(context: Node3D) -> void:
 
 static func _set_interior_range(context: Node3D, open:bool) -> void:
 	context._range_door_open=open
+	var furniture := DETAIL_RANGES.detail_ranges and context.get_node_or_null("InteriorRangeTimer") is DoorTimer
 	for gi:GeometryInstance3D in (context._range_originals as Dictionary):
 		if not is_instance_valid(gi):continue
 		var own:float=float((context._range_originals as Dictionary)[gi])
+		if furniture:
+			# Curtains and the lining retain their own handover to the window
+			# cards. Furniture keeps extra reach for each merged room.
+			var cap := 64. if open else minf(24., float(context._range_cap))
+			var limit := cap + float(gi.get_meta(&"range_reach", 0.))
+			gi.visibility_range_end = minf(own, limit) if own > 0. else limit
+			gi.visibility_range_end_margin = 2.
+			gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			if gi.has_meta(&"far_cap_own_end"): gi.set_meta(&"far_cap_own_end", gi.visibility_range_end)
+			continue
 		if open:
 			gi.visibility_range_end=own
 		else:

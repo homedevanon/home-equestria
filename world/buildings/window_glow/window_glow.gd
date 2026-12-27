@@ -31,11 +31,16 @@ var _near: MultiMeshInstance3D
 ## Houses waiting for the next (deferred) build, per parent instance id.
 static var _pending: Dictionary = {}
 
+## B, C and D also ship as wrapped structure scenes. The authored lining
+## and the glow must resolve the same cottage when loaded directly.
+static func _design_of(house: Node3D) -> String:
+	return str(house.get_meta(&"horseville_cottage",house.scene_file_path.get_file().get_basename()))
+
 ## A standard house joins its town's glow. Called from the house's own setup (its parent is still
 ## adding children then), so the build waits for the end of the frame.
 static func add_house(house: Node3D) -> void:
 	var town := house.get_parent() as Node3D
-	if town == null or not _load_panes().has(house.scene_file_path.get_file().get_basename()): return
+	if town == null or not _load_panes().has(_design_of(house)): return
 	var id := town.get_instance_id()
 	if not _pending.has(id):
 		_pending[id] = []
@@ -58,6 +63,11 @@ var _houses: Array = []
 var _ranges: Dictionary = {}    # place id -> Vector2i(first card, card count)
 ## Each card's custom data as written: switching writes from here, never reads the GPU copy back.
 var _customs: PackedColorArray = []
+# A lot can be a flat image while its neighbours still use real walls.
+# Keep the household state independent of the visible representation.
+var _impostors := {}
+var _pane_spans := {}
+var _by_place := {}
 static var _lit_places: Dictionary = {}   # place id -> true while its household has a lamp on
 
 ## Household lamps switched (house_lamps.gd): that house's window cards light or go dark.
@@ -76,7 +86,20 @@ func _show_lit(place: String, on: bool) -> void:
 		var c := _customs[i]
 		c.a = fmod(c.a, 1.0) + (1.0 if on else 0.0)
 		_customs[i] = c
-		multimesh.set_instance_custom_data(i, c)
+		if not _impostors.has(_by_place.get(place)):
+			multimesh.set_instance_custom_data(i, c)
+
+## Only at the 400/464 metre LOD hand-off. Alpha below zero parks this
+## household's cards. Its lamp switches continue to update the CPU copy.
+func set_impostor(house: Node3D, distant: bool) -> void:
+	if not _pane_spans.has(house) or _impostors.has(house) == distant: return
+	if distant: _impostors[house] = true
+	else: _impostors.erase(house)
+	var span: Vector2i = _pane_spans[house]
+	for i in range(span.x, span.x + span.y):
+		var data := _customs[i]
+		if distant: data.a = -1.0
+		multimesh.set_instance_custom_data(i, data)
 
 static func _place_of(house: Node3D) -> String:
 	for child: Node in house.get_children():
@@ -138,11 +161,13 @@ func add(houses: Array) -> void:
 	var customs: PackedColorArray = []
 	var kept: Array[Node3D] = []
 	_ranges.clear()
+	_pane_spans.clear()
+	_by_place.clear()
 	for entry: Variant in _houses:
 		if not is_instance_valid(entry) or not (entry as Node3D).is_inside_tree(): continue
 		var house := entry as Node3D
 		kept.append(house)
-		var design := house.scene_file_path.get_file().get_basename()
+		var design := _design_of(house)
 		var data: Dictionary = designs[design]
 		var to_world := house.global_transform
 		var centre := to_world * _vec(data.centre)
@@ -152,8 +177,14 @@ func add(houses: Array) -> void:
 		var place := _place_of(house)
 		# Custom alpha: the seed, plus 1 while the household has a lamp on.
 		var lit_flag := 1.0 if _lit_places.has(place) else 0.0
-		if place != "": _ranges[place] = Vector2i(transforms.size(), (data.panes as Array).size())
+		var span := Vector2i(transforms.size(), (data.panes as Array).size())
+		_pane_spans[house] = span
+		if place != "":
+			_ranges[place] = span
+			_by_place[place] = house
 		var measured: Array = house.get_meta(&"cottage_panes",[])
+		if measured.size() > 0 and measured.size() == (data.panes as Array).size() and not preload("res://world/perf/try_switch.gd").off("cottage_sheet"):
+			_cover_glass(house, centre)
 		var index := 0
 		for pane: Dictionary in data.panes:
 			var normal := _vec(pane.n)
@@ -188,3 +219,26 @@ func add(houses: Array) -> void:
 	_customs = customs
 	multimesh = cards
 	if _near != null: _near.multimesh = cards
+	var previous := _impostors
+	_impostors = {}
+	for h: Variant in previous:
+		if is_instance_valid(h): set_impostor(h, true)
+
+## By 50m the day and night cards have covered every pane. Retire just
+## the second transparent draw after the opaque card is fully present.
+## Moving leaves have independent mesh owners. The frame and its lamp
+## illumination keep their existing materials at every distance.
+static func _cover_glass(house: Node3D, centre: Vector3) -> void:
+	if not house.has_meta(&"horseville_cottage"): return
+	var panes := house.get_node_or_null("Casements/MergedGlass") as MeshInstance3D
+	if panes == null or panes.mesh == null or not panes.has_meta(&"shut"): return
+	if panes.visibility_range_begin > 0. or not panes.visibility_parent.is_empty(): return
+	var lens := panes.material_override as ShaderMaterial
+	if lens == null or lens.shader != preload("res://world/interiors/horseville/casement_glass.gdshader"): return
+	var bounds := panes.global_transform * panes.get_aabb()
+	var end := 70. + bounds.get_center().distance_to(centre) + bounds.size.length() * .5
+	if panes.visibility_range_end > 0. and panes.visibility_range_end <= end: return
+	panes.visibility_range_end = end
+	panes.visibility_range_end_margin = 8.
+	panes.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	if panes.has_meta(&"far_cap_own_end"): panes.set_meta(&"far_cap_own_end", end)

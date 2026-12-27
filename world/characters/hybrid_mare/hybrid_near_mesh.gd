@@ -28,8 +28,8 @@ extends RefCounted
 ## each mesh's own skeleton and Skin (bind indices unchanged), so face bones, mouth, lids, ears,
 ## tail and hair springs move exactly as before and no skin upload is added. The rig meshes' own
 ## LODs are carried over level by level: at each merged edge length every source contributes its
-## coarsest level whose edge length is not above it, so no source is ever coarser than it was on
-## its own (it can be a little finer: the merged mesh has one bounding box). Sources without LODs
+## coarsest level whose edge length is not above it. Dense hair uses the same imported levels
+## with shorter intervals once its fine edges are subpixel. Sources without LODs
 ## (the head: removed on purpose, snout_detail.gd) stay at full detail in every level.
 ##
 ## The geometry is built once per identity (gathered on the main thread, concatenated on a
@@ -38,6 +38,12 @@ extends RefCounted
 ## was shown), as the fallback and as the far mesh's gather sources. `--near-mesh off` on the
 ## command line disables it (A/B).
 
+const BATCH := preload("res://world/characters/hybrid_mare/near_batch/skin.gd")
+const CARDS := {
+	"Eye": "res://world/characters/openpony/show_eyes/iris.gdshader",
+	"Eyelashes": "res://world/characters/openpony/openpony_lashes.gdshader",
+	"Eyebrows": "res://world/characters/openpony/openpony_brows.gdshader",
+}
 const PALETTE := preload("res://world/characters/hybrid_mare/near_pony.gdshader")
 const PALETTE_OCCLUSION := preload("res://world/characters/hybrid_mare/near_pony_occlusion.gdshader")
 const PALETTE_OUTLINE := preload("res://world/characters/hybrid_mare/near_pony_outline.gdshader")
@@ -52,6 +58,12 @@ const KEEP_APART := ["wing folded", "HornMagic"]
 ## A merged LOD level starts where a source level's edge length exceeds the previous merged
 ## level's by this ratio (fewer index buffers; in between, sources stay one level finer).
 const LOD_STEP := 1.5
+## Only dense, rigidly laid out palette hair has a second skin buffer. The renderer can still
+## choose every fine index set on the full buffer. Both use the same Skin and shader inputs.
+const HAIR_DENSE_TRIANGLES := 32000
+const HAIR_BUFFER_CUT := 0.0078
+const HAIR_FINE_EDGE := 0.003
+static var compact_hair := "--full-hair-buffers" not in OS.get_cmdline_user_args()
 const SOURCES := preload("res://world/characters/crowd/mesh_source_cache.gd")
 const META := &"near_mesh"
 const HIDDEN := &"near_hidden"
@@ -76,6 +88,20 @@ const LID_UNIFORMS := ["eyelid_color", "eyelid_weights", "eyelid_rest_from_pose"
 	"eyebag_color", "eyebag_line", "eyebag_arc", "eyebag_span", "eyebag_shadow", "eyebag_shadow_size",
 	"blaze_color", "blaze_ab", "blaze_cd", "blaze_width"]
 
+## The stock head, sclera, lashes and brows use the same authored shape data.
+## Material grouping can vary by actor. Only reuse the packed surface buffers
+## for an identical partition of the same source resources in the same order.
+## Each caller still gets its own ArrayMesh, materials and expression weights.
+const SHAPES := preload("res://world/characters/openpony/face_sculpt.gd")
+const LIDS := preload("res://world/characters/openpony/show_lid.gd")
+const SNOUT := preload("res://world/characters/hybrid_mare/snout_detail.gd")
+## Keep the same merge policy on rollback, using the original eager reads
+## and full normal restoration.
+const PACKED_GEOMETRY := true
+const FACE_LAYOUT_LIMIT := 2
+static var _face_layouts: Dictionary = {}
+static var _batch_shapes: Dictionary = {}
+static var _face_generation := 0
 static var enabled := _enabled_from_args()
 static var cache: Dictionary = {}     # key -> plan {"groups": [...]} (no groups = nothing to merge)
 static var _pending: Dictionary = {}  # key -> {task, job}
@@ -87,6 +113,7 @@ static func discard_pending() -> void:
 		WorkerThreadPool.wait_for_task_completion(pending.task)
 	_pending.clear()
 	SOURCES.clear()
+	_clear_face_layouts()
 
 
 ## Behind the loading cover (game_loading.gd): assembles worker builds that finished but that no
@@ -123,34 +150,26 @@ static func shown(mi: Node3D) -> bool:
 
 
 ## The cached plan for `pony`'s identity, or null while it is being built (kicks the build).
-static func request(pony: Node) -> Variant:
-	var k := key(pony)
+## take_step is polled only for a gather or a completed build. It stays on the main thread.
+static func request(pony: Node, take_step: Callable, mode := 0) -> Variant:
+	var k := key(pony) + ("|draw=%d" % mode if mode != 0 else "")
 	if cache.has(k):
 		return cache[k]
 	if _pending.has(k):
 		var pending: Dictionary = _pending[k]
-		if not WorkerThreadPool.is_task_completed(pending.task) or not _room():
+		if not WorkerThreadPool.is_task_completed(pending.task) or not take_step.call():
 			return null
 		WorkerThreadPool.wait_for_task_completion(pending.task)
 		_pending.erase(k)
 		cache[k] = _assemble(pending.job)
 		return cache[k]
-	if not _room():
+	if not take_step.call():
 		return null
 	preload("res://world/debug/hitch_monitor.gd").mark("near mesh gather " + k)
-	var job := _gather(pony)
+	var job := _gather_batch(pony, k, mode) if mode != 0 else _gather(pony)
 	var task := WorkerThreadPool.add_task(_build.bind(job), false, "Near mesh " + k)
 	_pending[k] = {"task": task, "job": job}
 	return null
-
-
-## One main-thread step (a gather, about 9 ms, or an assembly, about 8) a frame in play, shared with the
-## far mesh's steps: several ponies who came close in the same quarter second did all of theirs in one
-## frame. Until her turn a pony shows her rig meshes, the same picture in more draws. Behind the loading
-## cover as before, all at once. Asked by path: hybrid_far_mesh.gd preloads this script.
-static func _room() -> bool:
-	var far: GDScript = load("res://world/characters/hybrid_mare/hybrid_far_mesh.gd")
-	return far.steps_per_frame > 1 or far._take_step()
 
 
 ## Synchronous build (tools, tests); also fills the cache.
@@ -216,7 +235,93 @@ static func _hair_meshes(hair: Node, identity: Resource, lod: bool) -> Array:
 	return out
 
 
-static func _gather(pony: Node) -> Dictionary:
+## A separate plan for NEAR. A HERO plan never shares a reduced buffer.
+## Group compatible cel surfaces across all three spaces only for the
+## shared-skin plan. Interactive gear, open wings and unsupported shaders
+## stay attached to their live owners. Authored LOD1 remains a distinct
+## variant, including its own materials.
+static func _gather_batch(pony: Node, k: String, mode: int) -> Dictionary:
+	var job := {"key": k, "mode": mode, "groups": [], "tables": {}, "bindings": {}, "rigs": {},
+		"slot_count": 0, "reduced": 0, "sources": {}, "fitted": {}, "wings": []}
+	var shared := (mode & BATCH.SHARED) != 0
+	var sets := _skeleton_sets(pony)
+	var identity: Resource = pony.identity
+	SOURCES.begin(String(identity.id) if identity != null else "default")
+	var by_key := {}
+	var face_script: GDScript = SHAPES
+	var authored: Variant = face_script.get_script_constant_map().get("MESHES")
+	var has_lod := false
+	var mixed_hair := false
+	for part in sets:
+		var label: String = part[0]
+		var skeleton: Skeleton3D = part[1]
+		var variants: Dictionary = part[2]
+		has_lod = has_lod or variants.has("lod")
+		var seen := {}
+		for vname: String in variants:
+			for mi: MeshInstance3D in variants[vname]:
+				if mi.skin == null or mi == pony.shadow_proxy or mi == pony.far_mesh or mi == pony.far_eyes: continue
+				if not seen.has(mi):
+					if String(mi.name).begins_with("wing folded") and label == "Body" and (mode & BATCH.REDUCE):
+						if _follows(mi) == skeleton: BATCH.gather_wing(job, pony, mi)
+						continue
+					var stock: bool = authored is Dictionary and authored.get(String(mi.name)) == mi.mesh
+					var picked := _candidate(pony, mi, skeleton, mi.skin, false, true, stock)
+					if not picked.is_empty() and mi.name == &"OpenPonyDock":
+						job.fitted[picked.path] = BATCH.LOD.fit_source(mi)
+					if not picked.is_empty() and shared and not BATCH.bind_source(job, picked.path, skeleton, mi.skin, pony):
+						picked.clear()
+					seen[mi] = picked
+				var info: Dictionary = seen[mi]
+				if info.is_empty():
+					if label == "Hair" and variants.has("lod"): mixed_hair = true
+					continue
+				var group_key: String = info.group_key
+				if not shared: group_key += "|%s|%s" % [label, mi.skin.get_instance_id()]
+				# Each animated card keeps the original live shader instances,
+				# weights and instance uniforms. Never join a card to the head.
+				if not (info.blend_names as PackedStringArray).is_empty() or String(mi.name) in CARDS:
+					group_key += "|" + str(info.path)
+				var row: Dictionary = by_key.get(group_key, {"full": [], "lod": [], "label": label, "skeleton": skeleton})
+				if label == "Hair": row["hair"] = true
+				if vname == "full": row.full.append(info)
+				if vname == "lod" or not variants.has("lod"): row.lod.append(info)
+				by_key[group_key] = row
+				job.sources[info.path] = mi.skin
+	if mixed_hair: return job
+	var index := 0
+	for row: Dictionary in by_key.values():
+		if row.full.is_empty() or row.lod.is_empty():
+			# An incompatible change of settings at a hair boundary.
+			job.groups.clear()
+			return job
+		var first: Dictionary = row.full[0]
+		var head: Skeleton3D = pony.head.skeleton
+		var target: Skeleton3D = head if shared else row.skeleton
+		var variants := {}
+		for vname: String in (["full", "lod"] if has_lod and row.full != row.lod else ["full"]):
+			var infos: Array = row[vname]
+			var paths := []
+			var counts := {}
+			for info: Dictionary in infos:
+				paths.append(info.path)
+				counts[info.path] = info.counts
+			variants[vname] = {"outputs": _outputs(infos), "sources": paths, "counts": counts}
+		var label: String = "Batch" if shared else row.label
+		job.groups.append({"name": "Near%s%d" % [label, index], "skeleton": pony.get_path_to(target),
+			"skin": first.skin, "ink": first.ink, "variants": variants,
+			"blend_names": first.blend_names, "blend_mode": first.blend_mode})
+		if row.has("hair"): job.groups[-1]["hair"] = true
+		if (mode & BATCH.LIGHT) and authored is Dictionary and first.mi.mesh == authored.get(String(first.mi.name)):
+			var sculpt := _face_sculpt(pony)
+			if sculpt != null and sculpt.get_script() == SHAPES:
+				BATCH.light_channels(job.groups[-1], str(sculpt.get("portrait")))
+		index += 1
+	return job
+
+
+static func _gather(pony: Node, defer_shapes := true) -> Dictionary:
+	defer_shapes = defer_shapes and PACKED_GEOMETRY and not pony.has_meta(&"custom_head") and SOURCES.enabled and merge_blend_shapes and RenderingServer.is_on_render_thread() and RenderingServer.get_rendering_device() != null
 	var job := {"key": key(pony), "groups": []}
 	var identity: Resource = pony.get("identity")
 	SOURCES.begin(String(identity.id) if identity != null else "default")
@@ -234,7 +339,7 @@ static func _gather(pony: Node) -> Dictionary:
 			for mi in variants[vname]:
 				if not seen.has(mi):
 					var own: Skin = (mi as MeshInstance3D).skin
-					seen[mi] = _candidate(pony, mi, skeleton, own if group_by_skin and own != null else skin)
+					seen[mi] = _candidate(pony, mi, skeleton, own if group_by_skin and own != null else skin, defer_shapes)
 				var info: Dictionary = seen[mi]
 				if info.is_empty():
 					continue
@@ -260,7 +365,13 @@ static func _gather(pony: Node) -> Dictionary:
 					sources.append(info.path)
 					counts[info.path] = info.counts
 				worthwhile = worthwhile or group[vname].size() > 1 or outputs.size() < surfaces
-				built[vname] = {"outputs": outputs, "sources": sources, "counts": counts}
+				var variant := {"outputs": outputs, "sources": sources, "counts": counts}
+				if defer_shapes and not (group[vname][0].blend_names as PackedStringArray).is_empty():
+					if not _prepare_shapes(variant, group[vname]):
+						# Retry eager selection to retain the original fallback when
+						# a source cannot be read and must stay on its rig.
+						return _gather(pony, false)
+				built[vname] = variant
 			if not worthwhile:
 				continue
 			# The face-sculpt group (blend shapes) is named apart, so every other group keeps the name it
@@ -296,8 +407,14 @@ static func _common_skin(variants: Dictionary, skeleton: Skeleton3D) -> Skin:
 	return best
 
 
+## Preserve other cards and modded instance parameters on their live nodes.
+static func _stock_card(mi: MeshInstance3D, material: Material) -> bool:
+	var shader := material as ShaderMaterial
+	return shader != null and shader.shader != null and CARDS.get(String(mi.name)) == shader.shader.resource_path
+
+
 ## One rig mesh as a merge source, or {} when it stays apart.
-static func _candidate(pony: Node, mi: MeshInstance3D, skeleton: Skeleton3D, skin: Skin) -> Dictionary:
+static func _candidate(pony: Node, mi: MeshInstance3D, skeleton: Skeleton3D, skin: Skin, defer_shapes := false, batch := false, stock := false) -> Dictionary:
 	var mesh := mi.mesh as ArrayMesh
 	if mesh == null or mi.material_override != null:
 		return {}
@@ -325,6 +442,8 @@ static func _candidate(pony: Node, mi: MeshInstance3D, skeleton: Skeleton3D, ski
 			return {}
 		var material := mi.get_active_material(si)
 		var kind := _kind(material, format)
+		if batch and _stock_card(mi, material):
+			kind = ["copy", material]
 		if kind.is_empty():
 			return {}
 		counts.append(mesh.surface_get_array_len(si))
@@ -332,11 +451,26 @@ static func _candidate(pony: Node, mi: MeshInstance3D, skeleton: Skeleton3D, ski
 	var settings := [mi.layers, mi.cast_shadow, mi.gi_mode, mi.visibility_range_begin, mi.visibility_range_end,
 		mi.visibility_range_begin_margin, mi.visibility_range_end_margin, mi.visibility_range_fade_mode,
 		mi.extra_cull_margin, mi.lod_bias, mi.transparency, mi.ignore_occlusion_culling, _ink_eligible(mi)]
-	if group_by_skin:
+	if group_by_skin and not batch:
 		settings.append(skin.get_instance_id())
 	# Only meshes with the same blend shapes share a merged mesh (none with none, as before).
 	if not blend_names.is_empty():
 		settings.append([int(mesh.blend_shape_mode), blend_names])
+	# Defer the expensive shape readback until material grouping has chosen
+	# which surfaces need rebuilding. _outputs uses only their metadata.
+	if defer_shapes and not blend_names.is_empty():
+		for s in surfaces:
+			s["arrays"] = []
+			s["lods"] = []
+			s["normals"] = {}
+	elif not _read_buffers(mesh, surfaces, counts, blend_names, stock and SOURCES.enabled):
+		return {}
+	return {"mi": mi, "path": pony.get_path_to(mi), "surfaces": surfaces, "counts": counts,
+		"ink": _ink_eligible(mi), "group_key": var_to_str(settings), "skin": skin,
+		"blend_names": blend_names, "blend_mode": int(mesh.blend_shape_mode)}
+
+
+static func _read_buffers(mesh: ArrayMesh, surfaces: Array, counts: Array, blend_names: PackedStringArray, stock := false) -> bool:
 	# Mesh data (GPU readback, once per identity). The stored form ("_surfaces", the saved-resource
 	# layout) gives the exact normal/tangent bytes and the LOD index buffers
 	# (RenderingServer.mesh_get_surface returns a "lods" array that contains itself in 4.5).
@@ -349,15 +483,22 @@ static func _candidate(pony: Node, mi: MeshInstance3D, skeleton: Skeleton3D, ski
 		# custom mesh is rebuilt. Never hide the source rig in that case.
 		var arrays:Array=s.arrays
 		if arrays.size()!=Mesh.ARRAY_MAX or not arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array or arrays[Mesh.ARRAY_VERTEX].size()!=counts[s.si] or counts[s.si]<=0:
-			return {}
+			return false
 		s["lods"] = _lods(raw)
 		s["normals"] = _normal_stream(raw)
 		if not blend_names.is_empty():
-			s["blend"] = mesh.surface_get_blend_shape_arrays(s.si)
+			# A stock resource has dozens of full expression buffers. Read them
+			# once for the batch workers. Packed arrays remain copy-on-write.
+			if stock:
+				if not mesh.changed.is_connected(_clear_face_layouts):
+					mesh.changed.connect(_clear_face_layouts, CONNECT_ONE_SHOT)
+				var id := [mesh.get_instance_id(), s.si]
+				if not _batch_shapes.has(id): _batch_shapes[id] = mesh.surface_get_blend_shape_arrays(s.si)
+				s["blend"] = _batch_shapes[id]
+			else:
+				s["blend"] = mesh.surface_get_blend_shape_arrays(s.si)
 			s["blend_normals"] = _blend_normal_streams(raw, blend_names.size())
-	return {"mi": mi, "path": pony.get_path_to(mi), "surfaces": surfaces, "counts": counts,
-		"ink": _ink_eligible(mi), "group_key": var_to_str(settings), "skin": skin,
-		"blend_names": blend_names, "blend_mode": int(mesh.blend_shape_mode)}
+	return true
 
 
 ## The stored normal/tangent bytes of each blend shape of one surface (the engine keeps every shape
@@ -530,16 +671,96 @@ static func _outputs(infos: Array) -> Array:
 	return outputs
 
 
+static func _clear_face_layouts() -> void:
+	_face_layouts.clear()
+	_batch_shapes.clear()
+	_face_generation += 1
+
+
+static func _shape_key(outputs: Array, infos: Array) -> Array:
+	if not SOURCES.enabled or not merge_blend_shapes or not RenderingServer.is_on_render_thread() or RenderingServer.get_rendering_device() == null:
+		return []
+	var key := [_face_generation]
+	# Mounted face providers may replace any of these helpers. A different
+	# table contract or a scripted, mutable mesh takes the ordinary build.
+	var face_script: GDScript = SHAPES
+	var snout_script: GDScript = SNOUT
+	var lid_script: GDScript = LIDS
+	var authored: Variant = face_script.get_script_constant_map().get("MESHES")
+	var prepared_heads: Variant = snout_script.get(&"_prepared")
+	var rings: Variant = lid_script.get(&"_baked_rings")
+	if not authored is Dictionary or not prepared_heads is Dictionary or not rings is Dictionary: return []
+	if not authored.has("Head") or not authored.has("Eyelashes"): return []
+	var stocks: Array = authored.values()
+	# SNOUT.prepare can have added rest coordinates to the stock head.
+	var prepared: Mesh = prepared_heads.get(authored.Head) as Mesh
+	if prepared != null: stocks.append(prepared)
+	var ring: Mesh = rings.get(authored.Eyelashes) as Mesh
+	var ids := {}
+	for info in infos:
+		var source: ArrayMesh = info.mi.mesh
+		if source == null or source.get_script() != null or (source != ring and not stocks.has(source)): return []
+		if not source.changed.is_connected(_clear_face_layouts):
+			source.changed.connect(_clear_face_layouts, CONNECT_ONE_SHOT)
+		ids[info.path] = [source.get_instance_id(), info.counts.duplicate(), info.blend_names, info.blend_mode]
+	for out in outputs:
+		var layout := [out.kind, out.layout, out.eight]
+		for entry in out.entries:
+			layout.append([ids[entry[0]], entry[1]])
+		key.append(layout)
+	return key
+
+
+## Gather on the scene thread. Reuse only the geometry, never a material
+## or an expression. A miss reuses the normal worker and assembly stages.
+static func _prepare_shapes(variant: Dictionary, infos: Array) -> bool:
+	var key := _shape_key(variant.outputs, infos)
+	if not key.is_empty():
+		if _face_layouts.has(key):
+			variant["packed_face"] = _face_layouts[key]
+			for out in variant.outputs: out.erase("parts")
+			return true
+		if _face_layouts.size() < FACE_LAYOUT_LIMIT: variant["face_key"] = key
+	for info in infos:
+		if not _read_buffers(info.mi.mesh, info.surfaces, info.counts, info.blend_names):
+			return false
+	variant.outputs = _outputs(infos)
+	return true
+
+
 # --- Build (worker thread) ---------------------------------------------------------------------
 
 static func _build(job: Dictionary) -> void:
+	if job.has("mode"):
+		if not BATCH.prepare(job):
+			job.groups.clear()
+		job.erase("bindings")
+		job.erase("tables")
+		job.erase("fitted")
 	for group in job.groups:
+		var includes_hair: bool = group.has("hair") or String(group.name).begins_with("NearHair")
 		for vname in group.variants:
-			for out in group.variants[vname].outputs:
-				_concatenate(out)
+			if group.variants[vname].has("packed_face"): continue
+			var v: Dictionary = group.variants[vname]
+			var dense: bool = compact_hair and vname == "full" and includes_hair and _dense_palette(v.outputs)
+			for out in v.outputs:
+				_concatenate(out, dense)
+		if compact_hair and includes_hair:
+			_add_hair_buffer(group.variants)
+		if group.has("light_ids"): BATCH.light_variant(group)
 
 
-static func _concatenate(out: Dictionary) -> void:
+static func _dense_palette(outputs: Array) -> bool:
+	var count := 0
+	for out in outputs:
+		if out.kind != "palette": return false
+		for part in out.parts:
+			if not part.blend.is_empty(): return false
+			count += (part.arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
+	return count >= HAIR_DENSE_TRIANGLES * 3
+
+
+static func _concatenate(out: Dictionary, dense := false) -> void:
 	var stride := 8 if out.eight else 4
 	var palette: bool = out.kind != "copy"
 	# Palette surfaces keep what their shaders read (the cel shaders read no tangent or colour);
@@ -689,7 +910,8 @@ static func _concatenate(out: Dictionary) -> void:
 	out["arrays"] = arrays
 	out["flags"] = flags
 	out["normals"] = normals if exact_normals else PackedByteArray()
-	out["lods"] = _merge_lods(out.parts, offsets)
+	out["lods"] = _merge_lods(out.parts, offsets, dense)
+	if dense: out["dense_hair"] = true
 	out.erase("parts")  # source arrays are no longer needed
 
 
@@ -702,9 +924,9 @@ static func _joined(head: Variant, tail: Variant) -> Variant:
 
 
 ## Merged LOD levels: at each merged edge length E every part contributes its coarsest level
-## whose edge length is <= E (its full indices when it has none), so no part is ever coarser than
-## it was on its own at the same distance.
-static func _merge_lods(parts: Array, offsets: PackedInt32Array) -> Dictionary:
+## whose edge length is <= E (its full indices when it has none). For dense hair close the band
+## on its last contributor, so a stripe just past its neighbour no longer waits a whole level.
+static func _merge_lods(parts: Array, offsets: PackedInt32Array, dense := false) -> Dictionary:
 	var lengths: Array = []
 	for part in parts:
 		_decode_lods(part.lods)
@@ -712,9 +934,21 @@ static func _merge_lods(parts: Array, offsets: PackedInt32Array) -> Dictionary:
 			lengths.append(float(lod[0]))
 	lengths.sort()
 	var levels: Array = []
-	for length in lengths:
-		if length > 0.0 and (levels.is_empty() or length > float(levels[-1]) * LOD_STEP):
+	var start := 0.0
+	var fine_tail := false
+	for length: float in lengths:
+		if length <= 0.0: continue
+		if levels.is_empty() or length > start * LOD_STEP or (dense and start < HAIR_FINE_EDGE and length >= HAIR_FINE_EDGE):
+			start = length
 			levels.append(length)
+			if length < HAIR_FINE_EDGE: fine_tail = false
+		elif dense and length > start:
+			if length < HAIR_FINE_EDGE: fine_tail = true
+			else: levels[-1] = length
+	# Retain the original thresholds up close, including an incomplete final fine band.
+	if fine_tail and not levels.has(HAIR_FINE_EDGE):
+		levels.append(HAIR_FINE_EDGE)
+		levels.sort()
 	var result := {}
 	for level in levels:
 		var indices := PackedInt32Array()
@@ -730,7 +964,10 @@ static func _merge_lods(parts: Array, offsets: PackedInt32Array) -> Dictionary:
 			else:
 				for i in chosen.size():
 					indices.append(chosen[i] + base)
-		result[level] = indices
+		var edge: float = level
+		if dense and edge > HAIR_FINE_EDGE:
+			edge = HAIR_FINE_EDGE + 0.5 * (edge - HAIR_FINE_EDGE)
+		result[edge] = indices
 	return result
 
 
@@ -749,10 +986,109 @@ static func _decode_lods(lods: Array) -> void:
 		lod[1] = indices
 
 
+## The renderer selects LOD indices but still skins the whole vertex buffer. Give it a compact
+## buffer with the very same triangles once it is already below the selected cut. Keep the full
+## plan for mirrors, portraits and approaches. Use only the imported levels and palette layout.
+static func _add_hair_buffer(variants: Dictionary) -> void:
+	var full: Dictionary = variants.full
+	var outputs := []
+	var reduced := false
+	for out in full.outputs:
+		if not out.has("dense_hair"): return
+		var cut := 0.0
+		for edge: float in out.lods:
+			if edge <= HAIR_BUFFER_CUT: cut = maxf(cut, edge)
+		var next: Dictionary = out.duplicate()
+		if cut > 0.0:
+			var compact := compact_skin(out.arrays, out.lods, cut, 8 if out.eight else 4, out.normals)
+			if compact.is_empty(): return
+			next.merge(compact, true)
+			reduced = true
+		outputs.append(next)
+	if reduced:
+		variants["compact"] = {"sources": full.sources, "counts": full.counts, "outputs": outputs}
+
+
+## Shared worker path for the hair palette, distant hair and the material-free shadow proxy. In particular a
+## later index set can use vertices absent from the first one. Never merge coincident vertices
+## or truncate influences. Original packed normals retain the cel band and hull direction.
+static func compact_skin(arrays: Array, lods: Dictionary, cut: float, stride: int, normal_bytes := PackedByteArray()) -> Dictionary:
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var hair := arrays[Mesh.ARRAY_CUSTOM1] != null
+	var shaded := arrays[Mesh.ARRAY_NORMAL] is PackedVector3Array and arrays[Mesh.ARRAY_TEX_UV] is PackedVector2Array
+	if stride not in [4, 8] or bones.size() != vertices.size() * stride or weights.size() != bones.size(): return {}
+	if not lods.has(cut) or (hair and (not shaded or normal_bytes.size() != vertices.size() * 8)): return {}
+	var map := PackedInt32Array()
+	map.resize(vertices.size())
+	map.fill(-1)
+	var kept := PackedInt32Array()
+	var lower := {}
+	var base := PackedInt32Array()
+	for edge: float in lods:
+		if edge < cut: continue
+		var indices: PackedInt32Array = lods[edge]
+		if indices.is_empty() or indices.size() % 3 != 0: return {}
+		var remapped := PackedInt32Array()
+		remapped.resize(indices.size())
+		for k in indices.size():
+			var src := indices[k]
+			if src < 0 or src >= map.size(): return {}
+			if map[src] < 0:
+				map[src] = kept.size()
+				kept.append(src)
+			remapped[k] = map[src]
+		if edge == cut: base = remapped
+		else: lower[edge] = remapped
+	if kept.size() >= vertices.size(): return {}
+	var positions := PackedVector3Array()
+	var ids := PackedInt32Array()
+	var values := PackedFloat32Array()
+	positions.resize(kept.size())
+	ids.resize(kept.size() * stride)
+	values.resize(kept.size() * stride)
+	for i in kept.size():
+		var source := kept[i]
+		positions[i] = vertices[source]
+		for j in stride:
+			ids[i * stride + j] = bones[source * stride + j]
+			values[i * stride + j] = weights[source * stride + j]
+	var result: Array = []
+	result.resize(Mesh.ARRAY_MAX)
+	result[Mesh.ARRAY_VERTEX] = positions
+	result[Mesh.ARRAY_BONES] = ids
+	result[Mesh.ARRAY_WEIGHTS] = values
+	result[Mesh.ARRAY_INDEX] = base
+	var packed := PackedByteArray()
+	if shaded:
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var coords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var entries: PackedFloat32Array = arrays[Mesh.ARRAY_CUSTOM1] if hair else PackedFloat32Array()
+		if normals.size() != vertices.size() or coords.size() != vertices.size() or (hair and entries.size() != vertices.size()): return {}
+		var n := PackedVector3Array()
+		var uv := PackedVector2Array()
+		var entry := PackedFloat32Array()
+		if hair: packed.resize(kept.size() * 8)
+		for i in kept.size():
+			var source := kept[i]
+			n.append(normals[source])
+			uv.append(coords[source])
+			if hair:
+				entry.append(entries[source])
+				packed.encode_s64(i * 8, normal_bytes.decode_s64(source * 8))
+		result[Mesh.ARRAY_NORMAL] = n
+		result[Mesh.ARRAY_TEX_UV] = uv
+		if hair: result[Mesh.ARRAY_CUSTOM1] = entry
+	return {"arrays": result, "lods": lower, "normals": packed}
+
+
 # --- Assemble (main thread) --------------------------------------------------------------------
 
 static func _assemble(job: Dictionary) -> Dictionary:
 	var plan := {"key": job.key, "groups": []}
+	if job.has("mode"):
+		plan.merge({"mode": job.mode, "rigs": job.rigs, "slot_count": job.slot_count, "sources": job.sources, "reduced": job.reduced, "wings": BATCH.build_wings(job)})
 	for group in job.groups:
 		var variants := {}
 		for vname in group.variants:
@@ -760,10 +1096,22 @@ static func _assemble(job: Dictionary) -> Dictionary:
 			var mesh := ArrayMesh.new()
 			mesh.resource_name = "near_%s_%s_%s" % [job.key, group.name, vname]
 			var blend_names: PackedStringArray = group.get("blend_names", PackedStringArray())
+			if vname == "light":
+				blend_names = group.light_names
+				mesh.set_meta(&"expression_channels", group.light_expressions)
 			if not blend_names.is_empty():
 				mesh.blend_shape_mode = int(group.blend_mode) as Mesh.BlendShapeMode
 				for shape_name in blend_names: mesh.add_blend_shape(StringName(shape_name))
 			var outputs := []
+			if v.has("packed_face"):
+				mesh.set("_surfaces", v.packed_face)
+				if mesh.get_surface_count() != v.outputs.size():
+					variants.clear()
+					break
+				for out in v.outputs:
+					outputs.append({"kind": out.kind, "class": out["class"], "entries": out.entries})
+				variants[vname] = {"mesh": mesh, "outputs": outputs, "sources": v.sources, "counts": v.counts}
+				continue
 			for out in v.outputs:
 				var blend: Array = out.get("blend", [])
 				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, out.arrays, blend, out.lods, out.flags)
@@ -781,19 +1129,57 @@ static func _assemble(job: Dictionary) -> Dictionary:
 			if outputs.size() != v.outputs.size():
 				variants.clear()
 				break
-			_restore_normals(mesh, v.outputs)
+			if v.has("face_key") and v.face_key[0] == _face_generation and _face_layouts.size() < FACE_LAYOUT_LIMIT:
+				var stored := _restore_normals(mesh, v.outputs)
+				if stored.size() == v.outputs.size() and not stored.is_empty():
+					_face_layouts[v.face_key] = stored
+			elif not PACKED_GEOMETRY or not _upload_normals(mesh, v.outputs):
+				_restore_normals(mesh, v.outputs)
 			variants[vname] = {"mesh": mesh, "outputs": outputs, "sources": v.sources, "counts": v.counts}
 		if variants.is_empty():
 			continue
 		plan.groups.append({"name": group.name, "skeleton": group.skeleton, "skin": group.skin, "ink": group.ink,
 			"variants": variants, "blend_names": group.get("blend_names", PackedStringArray())})
+		if group.has("light_ids"):
+			plan.groups[-1]["light_ids"] = group.light_ids
+			plan.groups[-1]["portrait"] = group.portrait
+	if job.has("mode") and plan.groups.size() != job.groups.size(): plan.groups.clear()
 	return plan
+
+
+## The mesh has just been built and has no instances. On RenderingDevice
+## the uncompressed position stream is followed by a tightly packed normal
+## and tangent stream. Upload just those original bytes instead of reading
+## every buffer back from the GPU, destroying them and uploading them again.
+## Validate the whole layout before writing. The stored-surface path remains
+## for blend stream repairs, other layouts and other backends.
+static func _upload_normals(mesh: ArrayMesh, outputs: Array) -> bool:
+	if not RenderingServer.is_on_render_thread() or RenderingServer.get_rendering_device() == null or mesh.get_surface_count() != outputs.size():
+		return false
+	var offsets := PackedInt32Array()
+	offsets.resize(outputs.size())
+	for i in outputs.size():
+		var normals: PackedByteArray = outputs[i].normals
+		if normals.is_empty(): continue
+		if not (outputs[i].get("blend_bytes", []) as Array).is_empty(): return false
+		var format := mesh.surface_get_format(i)
+		var count := mesh.surface_get_array_len(i)
+		if count <= 0 or (format & Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES) != 0: return false
+		if not (format & Mesh.ARRAY_FORMAT_NORMAL) or not (format & Mesh.ARRAY_FORMAT_TANGENT): return false
+		var offset := RenderingServer.mesh_surface_get_format_offset(format, count, Mesh.ARRAY_NORMAL)
+		var stride := RenderingServer.mesh_surface_get_format_normal_tangent_stride(format, count)
+		if offset != 12 * count or stride != 8 or normals.size() != count * stride: return false
+		offsets[i] = offset
+	for i in outputs.size():
+		if offsets[i] > 0:
+			mesh.surface_update_vertex_region(i, offsets[i], outputs[i].normals)
+	return true
 
 
 ## Put the rig meshes' stored normal/tangent bytes back: add_surface_from_arrays re-encodes the
 ## decoded normals, which moves some by one octahedral step (a cel band edge can then flip a pixel).
 ## The stream is [positions][normal+tangent per vertex]; only the second part is replaced.
-static func _restore_normals(mesh: ArrayMesh, outputs: Array) -> void:
+static func _restore_normals(mesh: ArrayMesh, outputs: Array) -> Array:
 	var stored: Array = mesh.get("_surfaces")
 	var changed := false
 	for i in outputs.size():
@@ -833,6 +1219,7 @@ static func _restore_normals(mesh: ArrayMesh, outputs: Array) -> void:
 			push_warning("Near mesh: %s surface %d blend shape layout differs; keeping re-encoded shape normals" % [mesh.resource_name, i])
 	if changed:
 		mesh.set("_surfaces", stored)
+	return stored
 
 
 # --- Per pony ----------------------------------------------------------------------------------
@@ -842,6 +1229,15 @@ static func _restore_normals(mesh: ArrayMesh, outputs: Array) -> void:
 ## longer match the plan keeps its rig meshes.
 static func attach(pony: Node, plan: Dictionary, lod: bool) -> Dictionary:
 	var state := {"groups": [], "hidden": []}
+	var mode := int(plan.get("mode", 0))
+	var driver: BATCH
+	if mode != 0:
+		if plan.groups.is_empty(): return {}
+		if mode & BATCH.SHARED:
+			driver = BATCH.new()
+			if not driver.start(pony, plan): return {}
+		state["batch"] = {"mode": mode, "active": driver != null, "driver": driver,
+			"slots": plan.slot_count, "reduced": plan.reduced, "wings": plan.wings, "folded": []}
 	for group in plan.groups:
 		var skeleton := pony.get_node_or_null(group.skeleton) as Skeleton3D
 		if skeleton == null:
@@ -849,11 +1245,15 @@ static func attach(pony: Node, plan: Dictionary, lod: bool) -> Dictionary:
 		var built := {}
 		var ok := true
 		for vname in group.variants:
+			if vname in ["compact", "light"] and built.has("full"):
+				built[vname] = built.full
+				continue
 			var v: Dictionary = group.variants[vname]
 			var sources := []
 			for path in v.sources:
 				var mi := pony.get_node_or_null(path) as MeshInstance3D
-				if mi == null or mi.mesh == null or mi.skin != group.skin or mi.mesh.get_surface_count() != (v.counts[path] as Array).size():
+				var skin: Skin = plan.sources[path] if mode != 0 else group.skin
+				if mi == null or mi.mesh == null or mi.skin != skin or mi.mesh.get_surface_count() != (v.counts[path] as Array).size():
 					ok = false; break
 				for si in mi.mesh.get_surface_count():
 					if mi.mesh.surface_get_array_len(si) != int(v.counts[path][si]):
@@ -883,13 +1283,22 @@ static func attach(pony: Node, plan: Dictionary, lod: bool) -> Dictionary:
 				"visibility_range_begin_margin", "visibility_range_end_margin", "visibility_range_fade_mode",
 				"extra_cull_margin", "lod_bias", "transparency", "ignore_occlusion_culling"]:
 			mi.set(property, first.get(property))
+		if driver != null:
+			mi.skeleton = NodePath()
+			mi.set_meta(&"near_shared_skin", true)
 		skeleton.add_child(mi)
-		mi.skin = group.skin
-		mi.skeleton = mi.get_path_to(skeleton)
+		if driver == null:
+			mi.skin = group.skin
+			mi.skeleton = mi.get_path_to(skeleton)
 		var entry := {"mi": mi, "group": group, "built": built, "variant": ""}
 		entry["bounds_margin"] = _bounds_margin(pony, mi, skeleton)
 		_show_variant(entry, "lod" if lod and built.has("lod") else "full")
+		if driver != null:
+			entry["driver"] = driver
+			driver.attach(mi)
 		_mirror_face(pony, entry)
+		if mode != 0 and String(first.name) in CARDS:
+			_mirror_card(pony, first, entry)
 		# Every variant's rig meshes hide; the meta keeps whether each was shown.
 		for vname in built:
 			for source in built[vname].sources:
@@ -899,16 +1308,87 @@ static func attach(pony: Node, plan: Dictionary, lod: bool) -> Dictionary:
 				source.visible = false
 				state.hidden.append(source)
 		state.groups.append(entry)
+		if built.has("light"):
+			if not state.batch.has("faces"):
+				state.batch.merge({"faces": [], "light": false, "portrait": group.portrait, "sculpt": _face_sculpt(pony)})
+			state.batch.faces.append(entry)
+		if built.has("compact"): state["dense_hair"] = entry
+	if mode != 0 and state.groups.size() != plan.groups.size():
+		detach(state)
+		return {}
+	if mode != 0: BATCH.apply_wings(pony, state.batch)
 	return state if not state.groups.is_empty() else {}
+
+
+## Single-writer exceptions on the authored cards. The iris material
+## remains the same object. Its Lid clearance channel is written directly
+## by OpenPonyMare rather than the weight list shared by FaceSculpt.
+static func _mirror_card(pony: Node, source: MeshInstance3D, entry: Dictionary) -> void:
+	var mi: MeshInstance3D = entry.mi
+	if source == pony.head._show_eye_mesh:
+		entry["eye_head"] = pony.head
+		entry["eye_source"] = source
+		pony.head._show_eye_mesh = mi
+	if source.name == &"Eyebrows":
+		if source.has_meta(&"joined_ink"): mi.set_meta(&"joined_ink", true)
+		pony.expressions.bind_brow_visual(mi)
+		entry["brows"] = pony.expressions
+
+
+static func _unmirror_card(entry: Dictionary) -> void:
+	if entry.has("eye_head") and is_instance_valid(entry.eye_head) and entry.eye_head._show_eye_mesh == entry.mi:
+		if is_instance_valid(entry.eye_source) and is_instance_valid(entry.mi) and entry.mi.mesh != null and entry.mi.mesh.get_blend_shape_count() > 0:
+			entry.eye_source.set_blend_shape_value(0, entry.mi.get_blend_shape_value(0))
+		entry.eye_head._show_eye_mesh = entry.eye_source
+	if entry.has("brows"):
+		entry.brows.brow_visuals.erase(entry.mi)
+
+
+## The full shape set stays ready. Any expression, including externally
+## supplied weights, restores it before rendering that frame. The neutral
+## buffers keep each actor's cut, fan, blink followers and eye clearance.
+static func update_face(batch: Dictionary) -> void:
+	var sculpt: Object = batch.sculpt
+	if not is_instance_valid(sculpt): return
+	var weights: Dictionary = sculpt.get("_weights")
+	var light: bool = weights.is_empty() and sculpt.get("portrait") == batch.portrait
+	if light == batch.light: return
+	batch.light = light
+	for entry: Dictionary in batch.faces:
+		var mi: MeshInstance3D = entry.mi
+		var source: MeshInstance3D = entry.built.full.sources[0]
+		var lid := mi.get_blend_shape_value(0) if entry.has("eye_head") else 0.0
+		_show_variant(entry, "light" if light else "full")
+		var ids: PackedInt32Array = entry.group.light_ids
+		for i in mi.mesh.get_blend_shape_count():
+			mi.set_blend_shape_value(i, source.get_blend_shape_value(ids[i] if light else i))
+		if entry.has("eye_head"): mi.set_blend_shape_value(0, lid)
+		if entry.has("brows"): entry.brows._write_brow_ink(mi)
+
+
+static func release_skin(state: Dictionary) -> void:
+	if not state.has("batch") or not state.batch.active: return
+	for entry: Dictionary in state.groups:
+		if is_instance_valid(entry.mi):
+			RenderingServer.instance_attach_skeleton(entry.mi.get_instance(), RID())
+	state.batch.driver.stop()
+	state.batch.active = false
 
 
 ## Restore the rig meshes and free the merged ones. With `hold`, body rig meshes under
 ## `hold_root` stay hidden for the far mesh swap (meta far_hidden) instead of showing.
 static func detach(state: Dictionary, hold := false, hold_root: Node = null) -> void:
+	release_skin(state)
+	if state.has("batch"): BATCH.restore_wings(state.batch)
 	for entry in state.get("groups", []):
+		_unmirror_card(entry)
 		_unmirror_face(entry)
 		var mi: MeshInstance3D = entry.mi
 		if is_instance_valid(mi):
+			# Retire the server instance's base while the variant and all
+			# its per-actor palette materials are still held. A queued draw
+			# may otherwise outlive the surface override during a tier swap.
+			mi.mesh = null
 			if mi.get_parent() != null:
 				mi.get_parent().remove_child(mi)
 			mi.queue_free()
@@ -982,6 +1462,26 @@ static func set_lod(state: Dictionary, lod: bool) -> void:
 			_show_variant(entry, "lod" if lod else "full")
 
 
+## Match Godot's projected edge test, leaving room for the moving bounds and a quarter second
+## of approach. Hysteresis affects only which buffer carries the same index set. The existing
+## authored LOD1 swap takes precedence. Orthographic and XR views keep per-view selection.
+static func update_hair_buffer(state: Dictionary, camera: Camera3D, distance: float, lod: bool) -> void:
+	var entry: Dictionary = state.dense_hair
+	if lod and entry.built.has("lod"): return
+	var mi: MeshInstance3D = entry.mi
+	var use_small := false
+	var vp := camera.get_viewport()
+	if distance > 3.5 and camera.projection == Camera3D.PROJECTION_PERSPECTIVE and not vp.use_xr:
+		var axes := mi.global_basis.get_scale().abs()
+		var size: float = axes[axes.max_axis_index()] * mi.lod_bias
+		var width := vp.get_visible_rect().size.x
+		var limit := HAIR_BUFFER_CUT * (1.05 if entry.variant == "compact" else 1.2)
+		# Width in world units of one pixel at a conservative near edge of the moving hair.
+		var error := (distance - 1.8 * size) * camera.get_camera_projection().get_lod_multiplier()
+		use_small = error * minf(1.0, vp.mesh_lod_threshold) > width * limit * size
+	_show_variant(entry, "compact" if use_small else "full")
+
+
 static func instances(state: Dictionary) -> Array:
 	var out := []
 	for entry in state.get("groups", []):
@@ -996,6 +1496,7 @@ static func _show_variant(entry: Dictionary, vname: String) -> void:
 	entry.variant = vname
 	var mi: MeshInstance3D = entry.mi
 	mi.mesh = entry.group.variants[vname].mesh
+	if entry.has("driver"): entry.driver.attach(mi)
 	if FIXED_BOUNDS and entry.has("bounds_margin") and mi.mesh != null:
 		var grow: Array = BOUNDS_GROW.get(String(mi.name), BOUNDS_GROW_OTHER)
 		var per_metre := float(entry.bounds_margin)
@@ -1049,6 +1550,7 @@ static func _output_material(pony: Node, out: Dictionary) -> Material:
 			return null
 		var material := mi.get_active_material(e[1])
 		var kind := _kind(material, mi.mesh.surface_get_format(e[1]))
+		if out.kind == "copy" and _stock_card(mi, material): kind = ["copy", material]
 		if kind.is_empty() or kind[0] != out.kind or (out.kind != "copy" and kind[1] != out["class"]):
 			return null
 		sources.append(material)

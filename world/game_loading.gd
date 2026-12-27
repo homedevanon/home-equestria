@@ -14,6 +14,10 @@ const IMPOSTORS := preload("res://world/characters/hybrid_mare/pony_impostors.gd
 const PIPELINE_SAVES := preload("res://world/perf/pipeline_saves.gd")
 
 var host: Node3D
+# StandardMaterial3D releases the program with its last instance. Keep
+# this textureless swatch until this world closes, across zone changes.
+var _normal_swatch: StandardMaterial3D
+var _instrument_samples: Array[Dictionary] = []
 
 
 func _init(owner_node: Node3D) -> void:
@@ -203,6 +207,19 @@ func _warm_up_pipelines() -> bool:
 	for entry: Dictionary in IMPOSTORS.atlases.values():
 		var impostor: Material = entry.get("material")
 		if impostor != null: seen[impostor.get_rid()] = impostor; break
+	# The first target under a hand can be in a different town. Use the same
+	# shared material that the desktop cursor and controller rays will use.
+	var highlight := preload("res://world/ui/interact_outline.gd").material()
+	seen[highlight.get_rid()] = highlight
+	_normal_swatch = StandardMaterial3D.new()
+	_normal_swatch.normal_enabled = true
+	_normal_swatch.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	seen[_normal_swatch.get_rid()] = _normal_swatch
+	# First setup used to read every note during a room reveal. Keep only
+	# these short samples across visits, never the room or the instrument.
+	_instrument_samples.clear()
+	for harp in [false, true]:
+		_instrument_samples.append(preload("res://world/household/instrument.gd").load_notes(harp))
 	var samples := _pony_mesh_samples()
 	var effects := _effect_samples()
 	effects.append_array(preload("res://world/cantertown/venue_warmup.gd").samples())
@@ -211,8 +228,16 @@ func _warm_up_pipelines() -> bool:
 	if rig == null:
 		for node: Node in effects: node.free()
 		return true
+	var city: Node
+	if not camera.get_viewport().use_xr and RenderingServer.get_current_rendering_method() == "forward_plus":
+		city = host.get_tree().get_first_node_in_group(&"cloudsdale_city")
+		if city != null and city.has_method(&"prime_art"): city.prime_art(rig)
 	PIPELINE_SAVES.allow()
 	for frame in 6:
+		# The sky overlay and its active quality setting exist after the first draw.
+		if frame == 2 and is_instance_valid(city) and host.get_node_or_null("/root/Mods/better_clouds") != null:
+			var sky_script := load("res://world/cloudsdale/sky.gd") as GDScript
+			if sky_script != null: sky_script.prime_banks(rig, city)
 		if not await SHUTDOWN.rendered_frame(host):
 			PIPELINE_SAVES.hold()
 			if is_instance_valid(rig): rig.queue_free()
@@ -305,6 +330,11 @@ func _warm_rig(camera: Camera3D, materials: Array, samples: Array[MeshInstance3D
 ## quality change); it is generated per emitter.
 func _effect_samples() -> Array[GeometryInstance3D]:
 	var out: Array[GeometryInstance3D] = []
+	# The dusk swarm is an instanced draw with per-instance data. A quad
+	# alone doesn't warm that pipeline. No live swarm or random draws here.
+	var fireflies := host.get_node_or_null("Fireflies")
+	if fireflies != null and fireflies.has_method("warm_sample"):
+		out.append(fireflies.warm_sample())
 	var aura_script := load("res://world/characters/magic/magic_aura.gd") as GDScript
 	if aura_script != null:
 		var disc := MeshInstance3D.new()

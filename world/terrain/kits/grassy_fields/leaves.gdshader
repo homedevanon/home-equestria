@@ -60,10 +60,14 @@ varying flat float twig_card;
 varying vec2 twig_uv;
 varying vec3 twig_up;
 
+varying flat vec2 show_own;
+#include "res://world/look/show_tree.gdshaderinc"
+
 void vertex() {
 	source_world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	vec3 world_m = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	local_ground_color=vegetation_ground(world_m.xz);
+	show_own = show_tree_own(MODEL_MATRIX[3].xyz);
 	season_local = vegetation_season_local(world_m.xz);
 	autumn_tree = vegetation_autumn_tree(MODEL_MATRIX[3].xyz);
 	// A card is four consecutive vertices (Everfree build_trees.gd and the Grassy LOD0 cards), so
@@ -152,6 +156,7 @@ void fragment() {
 	// taken first, outside any branch and before any discard, so it is defined on every Vulkan
 	// driver (AMD report 2026-11-12). Same values as before wherever they were defined.
 	float mask = texture(opacity_mask, UV).r;
+	mask = show_puff(mask, UV, card_vary, show_own.y);
 	vec2 tdx = dFdx(twig_uv);
 	vec2 tdy = dFdy(twig_uv);
 	if (leaf_kept < 0.5 && twig_card < 0.5) { discard; }
@@ -186,15 +191,19 @@ void fragment() {
 		// Spring: young leaves are a light yellow green; a growing share of a flowering tree's cards flower.
 		// The material's own greenness, not the card's: an underside card stayed dark beside a lit one.
 		ALBEDO = vegetation_spring_young(ALBEDO, leaf_green, season_local.x);
+		ALBEDO = show_tree(ALBEDO, show_own, evergreen);
 		ALBEDO = vegetation_blossom(ALBEDO, blossom_card);
 		ALBEDO = vegetation_blossom_tree(ALBEDO, spring_card.x, spring_card.z, card_vary);
 		// The last leaves on a bare tree are dead brown ones.
 		if (leaf_amount < 0.999) ALBEDO = vegetation_dead_leaves(ALBEDO);
 		vec3 highlight = vegetation_ground_hue(highlight_color.rgb, local_ground_color, ground_hue_strength * leaf_green);
 		highlight = vegetation_season_tint_tree(highlight, vegetation_green_mask(highlight_color.rgb), season_local.x, evergreen, card_vary, autumn_tree);
+		highlight = show_tree(highlight, show_own, evergreen);
 		highlight = vegetation_blossom(highlight, blossom_card);
 		highlight = vegetation_blossom_tree(highlight, spring_card.x, spring_card.z, card_vary);
 		ALBEDO = season_snow_albedo(ALBEDO, snow);
+		ALBEDO *= show_crown(normalize(source_world_normal).y);
+		ALBEDO = show_lobes(ALBEDO, vec2(UV.x, 1.0 - UV.y), card_vary, vec2(0.0, 1.0), -VERTEX.z, show_own.y);
 		// Clamped to 1 as well: a dot of two unit vectors can round past 1, and pow() of the
 		// negative base below is undefined (NaN on some drivers).
 		float facing = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
