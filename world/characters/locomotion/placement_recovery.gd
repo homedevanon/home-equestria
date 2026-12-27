@@ -8,6 +8,8 @@ extends RefCounted
 const PLACEMENT := preload("res://world/navigation/roster_placement.gd")
 const THROW := preload("res://world/characters/locomotion/pony_throw.gd")
 const EDGES := preload("res://world/cloudsdale/edges.gd")
+const INDOORS := preload("res://world/buildings/indoors.gd")
+const CAPITAL := preload("res://world/cantertown/footing.gd")
 const WAIT_SECONDS := 4.0
 ## Furniture is low: a short look over the edge, then the hop.
 const HOP_WAIT_SECONDS := 1.5
@@ -357,6 +359,9 @@ func _roof(pony: CharacterBody3D, hit: Dictionary) -> bool:
 	var collider: Node = hit.collider
 	if collider is CollisionObject3D and collider.collision_layer & (1 << 18): return false
 	if not PLACEMENT.building(collider) or _indoors(pony,hit.position): return false
+	# The palace's own walks and balconies belong to a "Building" as well.
+	var capital := CAPITAL.city(pony.get_tree(),hit.position)
+	if capital != null and CAPITAL.is_floor(capital,hit): return false
 	# The restaurant and other specialty rooms have no HouseInterior registration.
 	# A ceiling overhead makes their floor an interior, not the building's roof.
 	# A flag, finial or single beam above a roof is not an interior ceiling.
@@ -377,7 +382,8 @@ func _entrance_support(hit: Dictionary) -> bool:
 func _indoors(pony: CharacterBody3D, point: Vector3) -> bool:
 	for home: Node3D in pony.get_tree().get_nodes_in_group("house_interiors"):
 		if home.contains(point,true): return true
-	return false
+	# The palace's halls are taller than the ceiling rays in _roof(), and no shop or restaurant is in that group.
+	return not INDOORS.at(pony.get_tree(),point,[pony.get_rid()]).is_empty()
 
 func _isolated(pony: CharacterBody3D, point: Vector3) -> bool:
 	# A prop top too narrow to step off without a fall is another trapped placement.

@@ -10,6 +10,7 @@ const BURGER := "res://world/buildings/hayburger/show_shell"
 const COTTAGE := "res://world/buildings/flustershy/show_shell"
 const LEAVES := preload("res://world/look/landmark_leaves.gdshader")
 const PUB := "res://world/buildings/public_house/show_dress.res"
+const ART := preload("res://world/buildings/show_rooms/room_art.gd")
 const DYE := preload("res://world/look/landmark_dye.gdshader")
 const CART := "res://world/props/apple_cart/show_"
 const STATION := "res://world/props/rnl/rnl_ponyville_trainstation/mesh_0"
@@ -246,7 +247,7 @@ func _pub() -> bool:
 	# The older porch gable ran back through the room's ceiling; the new straw roof covers its place.
 	var street := pub.find_child("Street", true, false) as MeshInstance3D
 	if street != null: _without(street, AABB(Vector3(-6.0, 3.9, -8.0), Vector3(12.0, 6.0, 14.95)))
-	# Its own paint pot: petrol becomes aqua, oxblood and black-brown become rosewood.
+	# Its own paint pot: petrol becomes aqua, oxblood becomes rosewood. The timber framing stays dark.
 	for title: String in ["Street", "Shell", "Trimming", "OriginalDoorArtwork"]:
 		var view := pub.find_child(title, true, false) as MeshInstance3D
 		var old := view.get_active_material(0) as ShaderMaterial if view != null and view.mesh != null else null
@@ -254,6 +255,7 @@ func _pub() -> bool:
 		if not pots is PackedVector4Array: continue
 		var colours: PackedVector4Array = (pots as PackedVector4Array).duplicate()
 		for i: int in colours.size():
+			if i in ART.TIMBER: continue
 			var c := Color(colours[i].x, colours[i].y, colours[i].z).linear_to_srgb()
 			if c.v > 0.68 or c.s < 0.2: continue
 			var cool := c.b > c.r

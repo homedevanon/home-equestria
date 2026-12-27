@@ -24,7 +24,7 @@ uniform vec4 wall_roll = vec4(-1.0); // display layer, scale, shear, offset
 #define SHOW_GLOSS 0.24
 #include "res://world/look/show_light.gdshaderinc"
 
-// Show look (v0.5.1): near-black beams, frames and boards read as a clean colour instead of brown-black.
+// Show Style: near-black dyes read as a clean colour instead of brown-black. Structural timber keeps its dark stain.
 vec3 show_lift(vec3 linear) {
 	vec3 e = pow(max(linear, vec3(0.0)), vec3(0.45455));
 	float high = max(e.r, max(e.g, e.b));
@@ -69,7 +69,8 @@ void vertex() {
 		}
 		tint *= 1.0 + wash * vec3(0.064,0.088,0.126);
 	}
-	tint = show_lift(tint / gain) * gain;
+	bool timber = role == 4 || role == 6 || role == 28 || role == 29; // beam, end grain, frame, wood
+	if (!timber) { tint = mix(tint, show_lift(tint / gain) * gain, show_look); }
 	print_uv = UV;
 	print_id = print_layers[int(layer)];
 	if (role == 7 && board_roll.x >= 0.0) {

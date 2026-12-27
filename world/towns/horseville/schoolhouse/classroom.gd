@@ -378,6 +378,8 @@ func _find_school() -> bool:
 	_school = found
 	_root = Node3D.new()
 	_root.name = "SchoolInterior"
+	_root.set_meta("room_box", ROOM)
+	_root.add_to_group("surveyed_rooms")     # world/buildings/indoors.gd: she is told she is inside, not on the roof
 	_school.add_child(_root)
 	var building: Node3D = (load(MODELS % "building") as PackedScene).instantiate()
 	building.name = "Building"

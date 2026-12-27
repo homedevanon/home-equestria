@@ -22,6 +22,8 @@ const PILE_RANGE := 12.0
 ## Active towns keep the actual warning in the observer’s witness log.
 const MIND_YOUR_HEAD := preload("res://world/ai/awareness_events/mind_your_head.gd")
 const SKY := preload("res://world/cloudsdale/sky_day.gd")
+const INDOORS := preload("res://world/buildings/indoors.gd")
+const CAPITAL := preload("res://world/cantertown/footing.gd")
 var _observations: Dictionary = {}
 var last_ray_count := 0
 var held_items: Callable
@@ -387,12 +389,14 @@ func sample(id: String, observer: Node3D, characters: Dictionary, player: Node3D
 	if not observer.get_world_3d().direct_space_state.intersect_ray(roof).is_empty():
 		sample.cover = "There is nearby cover overhead; this alone does not establish being indoors."
 	sample.doorway = in_doorway(observer)
-	var house:Node3D=preload("res://world/buildings/house_lookup.gd").at(observer.get_tree(),position)
-	sample["space_type"]="HOUSE" if house!=null else "LAND"
-	if house!=null:
-		sample["house_id"]=house.place_id()
-		var house_name: Dictionary = PLACES.find(observer.get_tree(), house.place_id())
-		sample.cover="HOUSE: inside "+str(house_name.get("label", house.label()))+". Use its doorway to enter or leave; walls are solid."
+	# Any room, home or public, up to its ceiling (player reports on v0.5.1: at a table in Joe's Donuts she was told
+	# she stood on top of it, and all of the capital was "a structure" hundreds of metres up).
+	var room: Dictionary = INDOORS.at(observer.get_tree(), position, _own_body(observer))
+	sample["space_type"]="LAND" if room.is_empty() else "HOUSE"
+	if not room.is_empty():
+		sample["house_id"]=room.id
+		var house_name: Dictionary = PLACES.find(observer.get_tree(), room.id)
+		sample.cover="HOUSE: inside "+str(house_name.get("label", room.name))+". Use its doorway to enter or leave; walls are solid."
 		sample.ground="on the house floor"
 	else:
 		sample.footing = footing(observer, position)
@@ -490,7 +494,13 @@ static func rest_words(observer: Node3D) -> String:
 	if kind == "stand" and not observer.has_meta("seated"): return ""
 	if observer.get("sleeping") == true: return ""        # (asleep in bed: told elsewhere)
 	if observer.has_meta("seated"): return pose + " on a seat"
-	return pose + (" on the floor" if preload("res://world/buildings/house_lookup.gd").at(observer.get_tree(), observer.global_position) != null else " on the ground")
+	return pose + (" on the ground" if INDOORS.at(observer.get_tree(), observer.global_position, _own_body(observer)).is_empty() else " on the floor")
+
+
+static func _own_body(observer: Node3D) -> Array[RID]:
+	var own: Array[RID] = []
+	if observer is CollisionObject3D: own.append(observer.get_rid())
+	return own
 
 
 ## A seat's name from the prop it belongs to: "a bench", "a picnic table's bench", "a chair", "a tree stump"...
@@ -527,18 +537,26 @@ const QUIET_LIFT := 1.0
 ## What she physically stands on when it is not the open ground: a roof, a bridge,
 ## a cloud house, a prop. Read from the collider under her hooves, never guessed.
 func footing(observer: Node3D, position: Vector3) -> String:
-	var excluded: Array[RID] = []
-	if observer is CollisionObject3D: excluded.append(observer.get_rid())
+	var excluded := _own_body(observer)
 	var query := PhysicsRayQueryParameters3D.create(position + Vector3.UP * .4, position - Vector3.UP * 1.5, 1 | CLOUD_LAYER, excluded)
 	last_ray_count += 1
 	var hit := observer.get_world_3d().direct_space_state.intersect_ray(query)
 	var ground := NAN
 	if is_instance_valid(WorldTerrain.instance): ground = WorldTerrain.instance.height_at(position)
 	var height: float = position.y - ground if is_finite(ground) else 0.0
+	var below := "ground"
+	var collider: Object = hit.get("collider")
+	if not hit.is_empty() and (collider == null or collider.is_class("Terrain3D")): return ""
+	# The capital's paving lies far above the height field: it is the ground there, and heights count from it.
+	var capital := CAPITAL.city(observer.get_tree(), position)
+	if capital != null:
+		if not hit.is_empty() and CAPITAL.is_floor(capital, hit): return ""
+		var paving := CAPITAL.street(capital, position, hit, excluded)
+		if is_finite(paving):
+			height = position.y - paving
+			below = "street"
 	if hit.is_empty():
-		return "in mid-air, about %d m above the ground" % roundi(height) if height > 2.0 else ""
-	var collider: Object = hit.collider
-	if collider == null or collider.is_class("Terrain3D"): return ""
+		return "in mid-air, about %d m above the %s" % [roundi(height), below] if height > 2.0 else ""
 	var street := SKY.words(position)
 	if street != "":
 		var cloud: bool = collider is CollisionObject3D and (collider as CollisionObject3D).collision_layer & CLOUD_LAYER
@@ -561,6 +579,8 @@ func footing(observer: Node3D, position: Vector3) -> String:
 		if node.has_method("is_inside") and node.is_inside(position): return ""
 		if str(node.name) in PLACES.TOWN_BUILDINGS:
 			what = "the roof of " + str(PLACES.TOWN_BUILDINGS[str(node.name)]); break
+		if capital != null and node.has_meta("house"):
+			what = "the roof of a house"; break
 		node = node.get_parent()
 	if collider is CollisionObject3D and (collider as CollisionObject3D).collision_layer & CLOUD_LAYER:
 		return "on the clouds of %s, high in the sky about %d m above the ground; only a pegasus can stand here" % [what if what != "" else "a cloud house", roundi(height)]
@@ -569,7 +589,7 @@ func footing(observer: Node3D, position: Vector3) -> String:
 	if height < 1.2: return "on " + what if what != "" and not what.begins_with("the roof") else ""
 	if what == "": what = "a structure"
 	elif not what.begins_with("the roof"): what = "top of " + what
-	return "ON %s, about %d m above the ground" % [what, roundi(height)]
+	return "ON %s, about %d m above the %s" % [what, roundi(height), below]
 
 
 ## The player may explicitly name or address another participant.

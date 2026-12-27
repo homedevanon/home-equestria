@@ -75,6 +75,8 @@ static func grade_prop(root: Node, name: String) -> void:
 				_graded[art] = paint
 			view.set_surface_override_material(s, _graded[art])
 
+## Slots of the cottage paint that are structural timber: beam, end grain, frame. They keep their dark stain.
+const TIMBER := [4, 6, 28]
 static var _repainted: Dictionary = {}
 
 ## The cottage paint (paint.gdshader) with every pigment lifted to the show's clear colours, for one room only.
@@ -87,6 +89,7 @@ static func repaint(view: MeshInstance3D) -> void:
 			var paint := old.duplicate() as ShaderMaterial
 			var inks: Array = Array(paint.get_shader_parameter("pigments"))
 			for i: int in inks.size():
+				if i in TIMBER: continue
 				var v: Variant = inks[i]
 				var c: Color = v if v is Color else Color((v as Vector4).x, (v as Vector4).y, (v as Vector4).z, (v as Vector4).w)
 				var bright := cheer(c.linear_to_srgb()).srgb_to_linear()

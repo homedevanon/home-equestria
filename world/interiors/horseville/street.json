@@ -6,14 +6,14 @@
 		"iron":"493441", "leaf":"52804a", "sprout":"90b749", "rose":"d85972", "butter":"ffe47b"
 	},
 	"walls": [
-		{"outside":"fff6d6", "beam":"a2594a", "lightwood":"c08868", "endgrain":"7a453c", "sash":"d63a92"},
-		{"outside":"ffe6e2", "beam":"c8705f", "lightwood":"dd9c8e", "endgrain":"9c564c", "sash":"c02f78"},
-		{"outside":"fff0b8", "beam":"9c5642", "lightwood":"bc8060", "endgrain":"764034", "sash":"9050c8"},
-		{"outside":"fff6da", "beam":"9a4668", "lightwood":"b87590", "endgrain":"6f3350", "sash":"9050c8"},
-		{"outside":"d2f2dc", "beam":"a2594a", "lightwood":"c08868", "endgrain":"7a453c", "sash":"d63a92"},
-		{"outside":"fff8de", "beam":"96544a", "lightwood":"b87a68", "endgrain":"70403a", "sash":"b83a90"},
-		{"outside":"ffe0ea", "beam":"a85c46", "lightwood":"c88a68", "endgrain":"7c4638", "sash":"9050c8"},
-		{"outside":"d6ecf8", "beam":"98506a", "lightwood":"b87c92", "endgrain":"6e3a50", "sash":"d63a92"}
+		{"outside":"fff6d6", "beam":"7b4537", "lightwood":"c08868", "endgrain":"5c352c", "sash":"d63a92"},
+		{"outside":"ffe6e2", "beam":"84483e", "lightwood":"dd9c8e", "endgrain":"643935", "sash":"c02f78"},
+		{"outside":"fff0b8", "beam":"7a4331", "lightwood":"bc8060", "endgrain":"5a332a", "sash":"9050c8"},
+		{"outside":"fff6da", "beam":"723a50", "lightwood":"b87590", "endgrain":"562c3e", "sash":"9050c8"},
+		{"outside":"d2f2dc", "beam":"7b4537", "lightwood":"c08868", "endgrain":"5c352c", "sash":"d63a92"},
+		{"outside":"fff8de", "beam":"76433a", "lightwood":"b87a68", "endgrain":"59322c", "sash":"b83a90"},
+		{"outside":"ffe0ea", "beam":"804632", "lightwood":"c88a68", "endgrain":"60362a", "sash":"9050c8"},
+		{"outside":"d6ecf8", "beam":"743e52", "lightwood":"b87c92", "endgrain":"562f40", "sash":"d63a92"}
 	],
 	"gardens": [
 		{"rose":"e36770", "petal":"fff1ca", "lilac":"faab83", "leaf":"548049", "sprout":"9bbb53", "jade":"77ac67", "evergreen":"386345"},

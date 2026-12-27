@@ -131,7 +131,7 @@ void fragment() {
 	vec3 paint = tint;
 	// Projected height in pixels of one metre at this surface. Preserve
 	// the near drawing and suppress flashes from unresolved window bars.
-	float detail = smoothstep(1.0, 6.5, 0.5 * VIEWPORT_SIZE.y * PROJECTION_MATRIX[1][1] / max(.01, -VERTEX.z));
+	float detail = smoothstep(1.0, 6.5, 0.5 * VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]) / max(.01, -VERTEX.z));
 	bool partition = role == 1 && all(greaterThanEqual(local_pos.xz,shared_wall.xy))
 		&& all(lessThanEqual(local_pos.xz,shared_wall.zw));
 	if (partition || (!FRONT_FACING && !closed_house && role < 18)) {
@@ -169,7 +169,7 @@ void fragment() {
 	// Drawn surfaces: the print only whispers. Straw keeps its strokes.
 	ALBEDO = min(vec3(1.0), mix(ink,vec3(0.754),accent == 2 ? finish.z : max(finish.z,0.82)) * paint);
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
-	EMISSION = lamp * vec3(1.35, 0.86, 0.13) * mix(.19, 1., detail);
+	EMISSION = lamp * vec3(1.35, 0.86, 0.13) * .19;
 	ROUGHNESS = finish.x;
 	SPECULAR = 0.14;
 	METALLIC = 0.0;

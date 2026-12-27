@@ -65,9 +65,9 @@
    "dot": "f3b65e",
    "inks": {
     "outside": "fff6d9",
-    "beam": "9e5847",
+    "beam": "794236",
     "sash": "cc2e84",
-    "endgrain": "8a4c58",
+    "endgrain": "5d3030",
     "thatch": "e3cf6f",
     "hay": "f7e384",
     "straw": "c4ab58",
@@ -90,9 +90,9 @@
    "dot": "ffc957",
    "inks": {
     "outside": "fff4c7",
-    "beam": "9e5540",
+    "beam": "7e432d",
     "sash": "cc2878",
-    "endgrain": "8a574c",
+    "endgrain": "5e342c",
     "thatch": "e4cc68",
     "hay": "f6e17e",
     "straw": "c5a954",
@@ -115,9 +115,9 @@
    "dot": "ffc67a",
    "inks": {
     "outside": "ffe6e6",
-    "beam": "b4605e",
+    "beam": "82443a",
     "sash": "cc368d",
-    "endgrain": "8a4c4c",
+    "endgrain": "623431",
     "thatch": "ead67e",
     "hay": "f9e893",
     "straw": "ccb264",
@@ -140,9 +140,9 @@
    "dot": "e8b451",
    "inks": {
     "outside": "cdf0d6",
-    "beam": "5f8fb8",
+    "beam": "634056",
     "sash": "8f55c4",
-    "endgrain": "6a78a4",
+    "endgrain": "4c344a",
     "thatch": "e8d47a",
     "hay": "f8e78e",
     "straw": "cab060",
@@ -156,8 +156,8 @@
     "door": "4ec0cc",
     "inset": "3d8f99",
     "shutter": "b35ecc",
-    "beam": "9e5847",
-    "endgrain": "8a4c58",
+    "beam": "794236",
+    "endgrain": "5d3030",
     "sash": "cc4ea2"
    }
   },
@@ -168,9 +168,9 @@
    "dot": "e4ae52",
    "inks": {
     "outside": "fff9dc",
-    "beam": "9e5847",
+    "beam": "7b4537",
     "sash": "cc40a1",
-    "endgrain": "8a5358",
+    "endgrain": "5f352c",
     "thatch": "e3ca62",
     "hay": "f6e07c",
     "straw": "c4a852",
@@ -184,7 +184,7 @@
     "door": "4ec0cc",
     "inset": "3d8f99",
     "shutter": "b966cc",
-    "beam": "9a5a6e"
+    "beam": "723c4c"
    }
   },
   "house_h": {
@@ -194,9 +194,9 @@
    "dot": "e6ae54",
    "inks": {
     "outside": "ffd3df",
-    "beam": "a2543f",
+    "beam": "80432c",
     "sash": "cc2e84",
-    "endgrain": "8a5b4b",
+    "endgrain": "60382c",
     "thatch": "dcc661",
     "hay": "f3dc78",
     "straw": "c0a24e",
@@ -219,9 +219,9 @@
    "dot": "dcaa57",
    "inks": {
     "outside": "d2eafa",
-    "beam": "a0587c",
+    "beam": "703c56",
     "sash": "8a55c8",
-    "endgrain": "8a4c6a",
+    "endgrain": "563046",
     "thatch": "dfc863",
     "hay": "f4de7a",
     "straw": "c2a550",
@@ -235,8 +235,8 @@
     "door": "9e4ecc",
     "inset": "743d99",
     "shutter": "7cc9a4",
-    "beam": "a2664a",
-    "endgrain": "8a5b4b",
+    "beam": "7a4632",
+    "endgrain": "5e382c",
     "sash": "cc3e98"
    }
   },
@@ -247,9 +247,9 @@
    "dot": "f8aabe",
    "inks": {
     "outside": "fff7db",
-    "beam": "9e4f6d",
+    "beam": "743a4e",
     "sash": "cc3b8f",
-    "endgrain": "8a4c76",
+    "endgrain": "582e44",
     "thatch": "e6d274",
     "hay": "f8e588",
     "straw": "c8ae5c",
@@ -263,8 +263,8 @@
     "door": "964ecc",
     "inset": "703d99",
     "shutter": "d12f93",
-    "beam": "8f5590",
-    "endgrain": "7d4a86"
+    "beam": "683c60",
+    "endgrain": "4f3050"
    }
   }
  }

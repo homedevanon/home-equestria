@@ -3,6 +3,7 @@ extends RefCounted
 ## Split out of conversation_director.gd (2026-10-13); the host keeps forwards for every name reachable
 ## from elsewhere, so callers did not change. `host` is the owning conversation_director node; shared state stays there.
 
+const INDOORS := preload("res://world/buildings/indoors.gd")
 
 var host: Node
 var _patience: Dictionary = {}      # id -> chat length (s) after which she wants to move on
@@ -126,8 +127,9 @@ func _together_at_home(id: String) -> bool:
 	if not is_instance_valid(node): return false
 	var runtime: Node = host.get_tree().get_first_node_in_group("player_relationships")
 	var partner: bool = runtime != null and is_instance_valid(runtime.bonds) and str(runtime.bonds.record_for(id).stage) in ["dating", "engaged", "married"]
-	var house: Node3D = preload("res://world/buildings/house_lookup.gd").at(host.get_tree(), host.player_head.global_position)
-	var same_house: bool = house != null and house == preload("res://world/buildings/house_lookup.gd").at(host.get_tree(), (node as Node3D).global_position)
+	# His head is above the floor band house_lookup.gd answers for: ask for the whole room.
+	var room: Dictionary = INDOORS.at(host.get_tree(), host.player_head.global_position)
+	var same_house: bool = not room.is_empty() and room.id == INDOORS.at(host.get_tree(), (node as Node3D).global_position).get("id")
 	return partner or same_house
 
 
