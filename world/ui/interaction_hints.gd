@@ -771,7 +771,11 @@ static func control_icons(control: String) -> Array:
 			"rmb", "right-click", "right click": icons.append("mouse_right")
 			"e", "q", "f", "r", "c", "1", "2", "3", "4", "tab", "esc", "space", "ctrl", "shift", "enter", "wasd":
 				icons.append("key_" + t)
-	return icons
+	# "LMB drag" and "Click/drag" are one button: it was drawn twice (/mlp/ 43810819).
+	var once: Array = []
+	for icon: Variant in icons:
+		if icon not in once: once.append(icon)
+	return once
 
 func _build_prompt(text: String) -> void:
 	_text = text

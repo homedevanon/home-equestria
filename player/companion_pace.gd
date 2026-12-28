@@ -8,6 +8,11 @@ var _remaining := 0.0
 var _speed := DEFAULT_SPEED
 var _companion: Node3D
 
+## Back to the player's own speed: he sprints, sleeps or asks to be unstuck. It stayed on for the rest
+## of the session after one stray Caps Lock, with no word about it (player issue #28, "Super Slow").
+func stop() -> void:
+	if enabled: toggle()
+
 func toggle() -> void:
 	enabled = not enabled
 	_remaining = 0.0

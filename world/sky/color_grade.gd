@@ -14,12 +14,16 @@ const HEAD := 3.0
 const KNEE := 0.86
 const FINE := 33
 const STEPS := 9
+## Show look: depth at night and at golden hour, none by day. An S-curve inside the table: black and white stay where they are. The
+## Environment's own contrast cannot do it here: it works on the picture divided by HEAD, where 1.07 turns every dark colour black.
+const CONTRAST_NIGHT := 0.14
+const CONTRAST_GOLDEN := 0.16
 ## [shadow tint, highlight tint, strength] per mood; tints are RGB offsets at full weight.
 ## Shadow tints stay small: at dusk and night the shadows are most of the frame, and a
 ## bigger lift read as muddy violet and washed-out blue in the first review renders.
 const NIGHT := [Vector3(-0.012, -0.004, 0.018), Vector3(-0.006, 0.0, 0.02), 1.0]
 const DAY := [Vector3(-0.006, 0.0, 0.011), Vector3(0.012, 0.006, -0.007), 1.0]
-const GOLDEN := [Vector3(0.006, -0.004, 0.011), Vector3(0.058, 0.026, -0.035), 1.0]
+const GOLDEN := [Vector3(0.004, -0.005, 0.018), Vector3(0.070, 0.028, -0.045), 1.0]
 const REAL_DAY := [Vector3(-0.012, 0.0, 0.022), Vector3(0.03, 0.016, -0.018), 1.0]
 const REAL_GOLDEN := [Vector3(0.008, -0.006, 0.012), Vector3(0.08, 0.035, -0.05), 1.0]
 static var _tables: Array[ImageTexture3D] = []
@@ -45,10 +49,13 @@ static func ready() -> bool:
 ## Table for daylight 0..1 and golden 0..1 (sky_controller's daylight() and golden_amount()).
 static func table(daylight: float, golden: float, show := true) -> Texture3D:
 	if not ready(): return null
+	if show:
+		# 0..4 night -> golden, 4..8 golden -> day: the sun always sets through golden hour, so no step is skipped.
+		return _tables[roundi(maxf(daylight, 0.0) * 8.0) if daylight < 0.5 else 8 - roundi(clampf(golden, 0.0, 1.0) * 4.0)]
 	# Tables 0..4 run night -> day, 5..8 day -> golden.
 	var index := roundi(clampf(daylight, 0.0, 1.0) * 4.0)
 	if golden > 0.05 and daylight > 0.25: index = 4 + roundi(clampf(golden, 0.0, 1.0) * 4.0)
-	return (_tables if show else _real)[clampi(index, 0, STEPS - 1)]
+	return _real[clampi(index, 0, STEPS - 1)]
 
 ## How far above white the tables of a style reach.
 static func head(show: bool) -> float: return HEAD if show else 1.0
@@ -58,17 +65,16 @@ static func _build_all() -> void:
 	var real: Array[ImageTexture3D] = []
 	for i in STEPS:
 		var t := float(i) / 4.0 if i <= 4 else float(i - 4) / 4.0
-		built.append(_build(_mix(NIGHT, DAY, t) if i <= 4 else _mix(DAY, GOLDEN, t), true))
-		real.append(_build(_mix(NIGHT, REAL_DAY, t) if i <= 4 else _mix(REAL_DAY, REAL_GOLDEN, t), false))
+		built.append(_build_open(_mix(NIGHT, GOLDEN, t) if i <= 4 else _mix(GOLDEN, DAY, t), lerpf(CONTRAST_NIGHT, CONTRAST_GOLDEN, t) if i <= 4 else lerpf(CONTRAST_GOLDEN, 0.0, t)))
+		real.append(_build(_mix(NIGHT, REAL_DAY, t) if i <= 4 else _mix(REAL_DAY, REAL_GOLDEN, t)))
 	_real = real
 	_tables = built
 
 static func _mix(a: Array, b: Array, t: float) -> Array:
 	return [(a[0] as Vector3).lerp(b[0], t), (a[1] as Vector3).lerp(b[1], t), lerpf(a[2], b[2], t)]
 
-static func _build(mood: Array, open := true) -> ImageTexture3D:
+static func _build(mood: Array) -> ImageTexture3D:
 	var shadow: Vector3 = mood[0]; var highlight: Vector3 = mood[1]; var strength: float = mood[2]
-	if open: return _build_open(shadow * strength, highlight * strength)
 	var layers: Array[Image] = []
 	for b in SIZE:
 		var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGB8)
@@ -86,7 +92,8 @@ static func _build(mood: Array, open := true) -> ImageTexture3D:
 	return texture
 
 ## The table with headroom: entry = what the screen shows for light = HEAD * entry colour.
-static func _build_open(shadow: Vector3, highlight: Vector3) -> ImageTexture3D:
+static func _build_open(mood: Array, contrast: float) -> ImageTexture3D:
+	var shadow: Vector3 = mood[0] * mood[2]; var highlight: Vector3 = mood[1] * mood[2]
 	var axis := PackedFloat32Array()
 	# The engine reads the table at texel centres. The first entry stands for black, or black would be grey.
 	for i in FINE: axis.append(0.0 if i == 0 else Color((float(i) + 0.5) / float(FINE), 0.0, 0.0).srgb_to_linear().r * HEAD)
@@ -105,6 +112,7 @@ static func _build_open(shadow: Vector3, highlight: Vector3) -> ImageTexture3D:
 					var top := KNEE + (1.0 - KNEE) * over / (over + (1.0 - KNEE)) * (1.0 + (1.0 - KNEE) / (HEAD - KNEE))
 					c = (c * (top / peak)).lerp(Vector3(top, top, top), smoothstep(1.0, HEAD, peak) * 0.5)
 				var e := Color(clampf(c.x, 0.0, 1.0), clampf(c.y, 0.0, 1.0), clampf(c.z, 0.0, 1.0)).linear_to_srgb()
+				e = e.lerp(Color(smoothstep(0.0, 1.0, e.r), smoothstep(0.0, 1.0, e.g), smoothstep(0.0, 1.0, e.b)), contrast)
 				var luma := e.r * 0.2126 + e.g * 0.7152 + e.b * 0.0722
 				var add := shadow * ((1.0 - luma) * (1.0 - luma)) + highlight * (luma * luma)
 				data[at] = clampf(e.r + add.x, 0.0, 1.0)

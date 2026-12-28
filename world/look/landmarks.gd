@@ -1,5 +1,5 @@
 extends Node
-## Show look (v0.5.1): the outsides of the special buildings of Ponyville whose scenes keep their rooms, doors,
+## Show look (v0.5.1): the outsides of the special buildings of Horseville whose scenes keep their rooms, doors,
 ## floors and collision. The older outside is taken out of sight and the show model hangs in its place as "Exterior".
 ## Started by world/performance/town_scenery_lod.gd before it collects its shells, so the far view treats both alike.
 const HALL_INSIDE := preload("res://world/look/landmark_inside.gdshader")

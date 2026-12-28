@@ -26,6 +26,7 @@ enum Preset { VERY_LOW, LOW, MEDIUM, HIGH, ULTRA }
 signal preset_changed(preset: int)
 
 const LOG_LEVEL := preload("res://world/debug/log_level.gd")
+const ONE_DEPTH := preload("res://world/look/one_depth.gd")
 const PRESET_NAMES: Array[String] = ["Very Low", "Low", "Medium", "High", "Ultra"]
 
 ## Temporary --debug experiments; never merged into saved quality settings.
@@ -667,6 +668,7 @@ func _ready() -> void:
 		_apply_viewport_settings()
 	get_viewport().size_changed.connect(_on_window_resized)
 	_plan_engine_threads()
+	if ONE_DEPTH.wanted(): add_child(ONE_DEPTH.new())
 	_prime_mobile_debug_material()
 	# Player builds log errors and warnings only until debug mode is on (world/debug/log_level.gd).
 	LOG_LEVEL.apply()

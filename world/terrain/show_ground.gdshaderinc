@@ -4,7 +4,7 @@
 #include "res://world/look/show_strokes.gdshaderinc"
 #include "res://world/look/look_switch.gdshaderinc"
 #include "res://world/look/show_wild.gdshaderinc"
-const vec3 SG_ROAD = vec3(.345, .560, .420);       // street of Ponyville
+const vec3 SG_ROAD = vec3(.345, .560, .420);       // street of Horseville
 const vec3 SG_ROAD_DEEP = vec3(.262, .455, .335);  // its big soft patches
 const vec3 SG_ROAD_PALE = vec3(.398, .565, .440);
 const vec3 SG_STONE = vec3(.539, .737, .565);      // groups of pale stones

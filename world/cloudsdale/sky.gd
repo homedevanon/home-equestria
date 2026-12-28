@@ -590,7 +590,7 @@ func lamps()->Array[OmniLight3D]:
 
 func _light_lamps()->void:
 	for light:OmniLight3D in lamps():
-		# Match Ponyville's street lights. Only Trim uses the Lamp_ names.
+		# Match Horseville's street lights. Only Trim uses the Lamp_ names.
 		# The quay and factory pendants keep their existing receivers.
 		if light.name.begins_with("Lamp_"):light.light_cull_mask &= ~(1<<16)
 		if not light.has_meta("night_energy"):light.set_meta("night_energy",light.light_energy)

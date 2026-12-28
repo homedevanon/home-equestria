@@ -281,7 +281,7 @@ func cmd_click(r: Dictionary) -> Dictionary:
 	var up := ev.duplicate(); up.pressed = false; Input.parse_input_event(up)
 	return {}
 
-## Turn: {"yaw":deg, "pitch":deg} relative, or {"face":[x,z]} / {"face_pony":"Twilight"} absolute.
+## Turn: {"yaw":deg, "pitch":deg} relative, or {"face":[x,z]} / {"face_pony":"Purple Smart"} absolute.
 func cmd_look(r: Dictionary) -> Dictionary:
 	var body := player()
 	if r.has("face"): _face(_yaw_to(Vector3(r.face[0], 0, r.face[1])))

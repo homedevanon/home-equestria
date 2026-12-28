@@ -221,7 +221,7 @@ func _record() -> void:
 	var others: Array = []
 	for seat: Dictionary in game.seats:
 		if seat.id!=winner: others.append(_name(seat.id))
-	memory.record("day","%s won all the chips from %s at cards in the Ponyville Public House."%[_name(winner)," and ".join(others)],sat.duplicate(),sat.duplicate(),"","house:pub")
+	memory.record("day","%s won all the chips from %s at cards in the Horseville Public House."%[_name(winner)," and ".join(others)],sat.duplicate(),sat.duplicate(),"","house:pub")
 
 
 # --- What lies on the table -----------------------------------------------------------------------

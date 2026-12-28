@@ -47,6 +47,7 @@ func _native_tick_allowed() -> bool:
 
 const EYE_HEIGHT := 1.7
 var companion_pace := preload("res://player/companion_pace.gd").new()
+const PACE_NOTICE := preload("res://player/pace_notice.gd")
 ## Fraction of standing height when crouched.
 const CROUCH_RATIO := 0.55
 const CROUCH_LERP := 12.0
@@ -337,10 +338,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		if InputMap.has_action("stand_up") and event.is_action_pressed("stand_up") and not event.is_echo():
 			if seat == null and is_instance_valid(form_driver) and form_driver.has_method("stand_from_ground"):
 				form_driver.stand_from_ground()
+		# Sprinting always works: it ends the companion pace a stray Caps Lock may have started.
+		if event.is_action_pressed("move_sprint") and not event.is_echo(): companion_pace.stop()
 		match (event as InputEventKey).physical_keycode:
 			KEY_CAPSLOCK:
 				if not event.echo:
 					companion_pace.toggle()
+					PACE_NOTICE.show_for(self, companion_pace.enabled)
 					get_viewport().set_input_as_handled()
 			KEY_ESCAPE:
 				# The game's pause menu (world/ui/pause_menu.gd) owns Escape; labs keep the toggle.
@@ -765,6 +769,17 @@ func _pony_step(delta: float, input: Vector2) -> void:
 	var walking := _walking() and not sprinting
 	var unheld := not controls_locked and not has_meta("kiss_hold")
 	_drive(delta, input, unheld and sprinting, unheld and ((not _typing and Input.is_key_pressed(KEY_CTRL)) or walking))
+
+## Alt+Tab is no tap on the walk key (Alt): the window takes the key away while it is down, which read
+## as a short tap and left him walking (player issue #28).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT: _walk_key_down = false
+
+## Everything that can leave him slow, cleared at once (waking up, Get unstuck).
+func clear_slow() -> void:
+	companion_pace.stop()
+	walk_toggled = false; _walk_key_down = false; sprint_toggled = false
+	if not headset_view and not _stand_blocked(): crouching = false
 
 ## The walk key: a short tap flips walk_toggled; while held it walks either way.
 func _walking() -> bool:

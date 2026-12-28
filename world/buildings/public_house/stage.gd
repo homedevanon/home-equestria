@@ -320,7 +320,7 @@ func _record() -> void:
 		if watchers[id].heard>0: seen.append(id)
 	var how: String = {"warm":"Most of the ponies listening laughed.","split":"Some of the ponies listening laughed and some did not.","quiet":"Hardly anypony laughed.","empty":"Nopony came over to listen."}[last_mood]
 	if player_near(): how += " Anon was there."
-	memory.record("day","%s did a short stand-up turn on the stage at the Ponyville Public House. %s"%[title(performer),how],seen,[performer],"","house:pub")
+	memory.record("day","%s did a short stand-up turn on the stage at the Horseville Public House. %s"%[title(performer),how],seen,[performer],"","house:pub")
 
 
 # --- Seen and heard -------------------------------------------------------------------------------

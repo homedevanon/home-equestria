@@ -15,6 +15,7 @@ shader_type spatial;
 render_mode depth_draw_always;
 #endif
 
+#include "res://world/look/paint_once.gdshaderinc"
 #include "includes/base-cel-shader.gdshaderinc"
 
 #if USE_EMISSION
@@ -161,7 +162,7 @@ void light() {
 #else
 	vec3 lit_fill = mix(ALBEDO, color.rgb * texture(base_texture, base_uv).rgb, shadow_color.a);
 	DIFFUSE_LIGHT += diffuse_light(
-			lit_fill,
+			paint_once(lit_fill, ALBEDO),
 			LIGHT_COLOR,
 			LIGHT,
 			NORMAL,

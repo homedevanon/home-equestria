@@ -5,7 +5,7 @@
 ## inflated importance, sales talk, chatbot courtesies, generic closers and stock AI words. Its rules
 ## about headings, bold, lists, sources and sentence shape are left out, and so are adverbs, questions,
 ## contractions, stammers and pet phrases: those are how ponies talk. As in the original, one stock word
-## proves nothing (Rarity may praise a vibrant tapestry); two different ones in a line do. A hit takes the
+## proves nothing (Charity may praise a vibrant tapestry); two different ones in a line do. A hit takes the
 ## director's one bounded rewrite; dashes are fixed locally at no cost.
 const KEY := "ai/humanizer"
 const PROMPT_LINE := "YOUR OWN VOICE: speak as yourself, with small everyday words and real details from your own day. Mix short and longer sentences, say what you honestly feel or think about it, and stop once it is said."

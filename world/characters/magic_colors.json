@@ -1,140 +1,112 @@
 {
-	"_why": "Canonical magic aura colours, MLP Vector Club colour guide 'Magic' group.",
 	"ponies": {
 		"amethyst_star": {
 			"name": "Amethyst Star",
-			"aura": "#B572E0",
-			"source": "mlpvector.club appearance 174 (Amethyst Star)"
+			"aura": "#B572E0"
 		},
 		"clear_sky": {
 			"name": "Clear Sky",
-			"aura": "#67C1C9",
-			"source": "mlpvector.club appearance 483 (Clear Sky)"
+			"aura": "#67C1C9"
 		},
 		"diamond_mint": {
 			"name": "Diamond Mint",
-			"aura": "#B0A4F0",
-			"source": "mlpvector.club appearance 567 (Diamond Mint)"
+			"aura": "#B0A4F0"
 		},
 		"lemon_hearts": {
 			"name": "Lemon Hearts",
-			"aura": "#D9539D",
-			"source": "mlpvector.club appearance 17 (Lemon Hearts)"
+			"aura": "#D9539D"
 		},
 		"lily_lace": {
 			"name": "Lily Lace",
-			"aura": "#80C2E7",
-			"source": "mlpvector.club appearance 259 (Lily Lace)"
+			"aura": "#80C2E7"
 		},
 		"lyra_heartstrings": {
 			"name": "Lyra Heartstrings",
-			"aura": "#EEA92A",
-			"source": "mlpvector.club appearance 12 (Lyra Heartstrings)"
+			"aura": "#EEA92A"
 		},
 		"minuette": {
 			"name": "Colgate",
-			"aura": "#F8EA96",
-			"source": "mlpvector.club appearance 10 (Minuette)"
+			"aura": "#F8EA96"
 		},
 		"moon_dancer": {
 			"name": "Moon Dancer",
-			"aura": "#E3BFD0",
-			"source": "mlpvector.club appearance 36 (Moon Dancer)"
+			"aura": "#E3BFD0"
 		},
 		"night_light": {
 			"name": "Night Light",
-			"aura": "#E4D480",
-			"source": "mlpvector.club appearance 91 (Night Light)"
+			"aura": "#E4D480"
 		},
 		"party_favor": {
 			"name": "Party Favor",
-			"aura": "#E79AC3",
-			"source": "mlpvector.club appearance 28 (Party Favor)"
+			"aura": "#E79AC3"
 		},
 		"saffron_masala": {
 			"name": "Saffron Masala",
-			"aura": "#824581",
-			"source": "mlpvector.club appearance 158 (Saffron Masala)"
+			"aura": "#824581"
 		},
 		"sea_swirl": {
 			"name": "Sea Swirl",
-			"aura": "#AE2E6D",
-			"source": "mlpvector.club appearance 312 (Sea Swirl)"
+			"aura": "#AE2E6D"
 		},
 		"shining_armor": {
 			"name": "Shining Armor",
-			"aura": "#EA428B",
-			"source": "mlpvector.club appearance 44 (Shining Armor)"
+			"aura": "#EA428B"
 		},
 		"starlight_glimmer": {
 			"name": "Starlight Glimmer",
-			"aura": "#9BE9D8",
-			"source": "mlpvector.club appearance 29 (Starlight Glimmer)"
+			"aura": "#9BE9D8"
 		},
 		"stellar_flare": {
 			"name": "Stellar Flare",
-			"aura": "#C0F3C5",
-			"source": "mlpvector.club appearance 401 (Stellar Flare)"
+			"aura": "#C0F3C5"
 		},
 		"sugar_belle": {
 			"name": "Sugar Belle",
-			"aura": "#21C4C2",
-			"source": "mlpvector.club appearance 22 (Sugar Belle)"
+			"aura": "#21C4C2"
 		},
 		"sunburst": {
 			"name": "Sunburst",
-			"aura": "#FEF78A",
-			"source": "mlpvector.club appearance 62 (Sunburst)"
+			"aura": "#FEF78A"
 		},
 		"tempest_shadow": {
 			"name": "Tempest Shadow",
-			"aura": "#99FBFF",
-			"source": "mlpvector.club appearance 526 (Tempest Shadow)"
+			"aura": "#99FBFF"
 		},
 		"trixie": {
 			"name": "Trixie Lulamoon",
-			"aura": "#E3B2DA",
-			"source": "mlpvector.club appearance 32 (Trixie Lulamoon)"
+			"aura": "#E3B2DA"
 		},
 		"twilight_velvet": {
 			"name": "Twilight Velvet",
-			"aura": "#EB448E",
-			"source": "mlpvector.club appearance 89 (Twilight Velvet)"
+			"aura": "#EB448E"
 		},
 		"twinkleshine": {
 			"name": "Twinkleshine",
-			"aura": "#6BF0ED",
-			"source": "mlpvector.club appearance 16 (Twinkleshine)"
+			"aura": "#6BF0ED"
 		},
 		"vinyl_scratch": {
 			"name": "Vinyl Scratch",
-			"aura": "#CB4DB6",
-			"source": "mlpvector.club appearance 69 (Vinyl Scratch / DJ Pon-3)"
+			"aura": "#CB4DB6"
 		},
 		"charity": {
 			"name": "Charity",
-			"aura": "#82C1DC",
-			"source": "mlpvector.club appearance 6 (Charity)"
+			"aura": "#82C1DC"
 		},
 		"purple_smart": {
 			"name": "Purple Smart",
-			"aura": "#EA428B",
-			"source": "mlpvector.club appearance 1 (Purple Smart)"
+			"aura": "#EA428B"
 		},
 		"celeste": {
 			"name": "Princess Celeste",
-			"aura": "#FEFD96",
-			"source": "mlpvector.club appearance 34 (Princess Celeste)"
+			"aura": "#FEFD96"
 		},
 		"luna": {
 			"name": "Princess Luna",
-			"aura": "#5684E5",
-			"source": "mlpvector.club appearance 9 (Princess Luna)"
+			"aura": "#5684E5"
 		},
 		"king_sombra": {
 			"name": "King Sombra",
-			"aura": "#DE2C12",
-			"source": "show: red horn aura (The Crystal Empire); the guide has no Magic group, hex is its iris red (appearance 132)"
+			"aura": "#DE2C12"
 		}
 	},
 	"missing": [

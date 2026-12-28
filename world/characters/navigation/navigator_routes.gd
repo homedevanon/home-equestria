@@ -170,7 +170,7 @@ static func next_leg(nav: Node) -> void:
 			nav.state = nav.State.MOVING; nav.reason = "Flying toward a far destination"
 			return
 	# A generated leg is a walking target, not a terrain sample. In
-	# Canterlot the rock can clear a pony beneath the paving. A search
+	# Cantertown the rock can clear a pony beneath the paving. A search
 	# will happily pick that lower floor, then explore an entire district
 	# for a way underneath it. Only lift a synthetic waypoint where the
 	# city confirms walkable paving. Authored stops and flights returned above.

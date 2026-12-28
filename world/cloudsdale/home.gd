@@ -232,7 +232,7 @@ func slots()->Array[Vector3]:
 	for i:int in plan.slots:points.append(to_global(PLANS.point(plan,i)))
 	return points
 
-## Her shoulders pass, as at the doors of Ponyville. These doors are 1.2 metres wide and more.
+## Her shoulders pass, as at the doors of Horseville. These doors are 1.2 metres wide and more.
 func fits(profile:Resource)->bool:
 	return door_width>profile.radius*1.4+.06 and float(plan.height)>profile.clearance+.1
 

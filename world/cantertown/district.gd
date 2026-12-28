@@ -8,7 +8,7 @@ const STONE := preload("res://world/cantertown/stone.gd")
 const CANAL := preload("res://world/cantertown/canal.gd")
 const GARDENS := preload("res://world/cantertown/gardens.gd")
 const PINES := preload("res://world/foliage/pine_impostors.gd")
-## Awnings, parasols, bunting, planters and stands of the show's Canterlot. Same batches as the gardens; places and solids are baked.
+## Awnings, parasols, bunting, planters and stands of the show's Cantertown. Same batches as the gardens; places and solids are baked.
 const DRESS := "street_dress.res"
 const DRESS_SOLIDS := "res://world/cantertown/street_dress.json"
 const LANTERNS := preload("res://world/cantertown/lamps.gd")

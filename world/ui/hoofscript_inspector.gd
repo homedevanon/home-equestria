@@ -64,7 +64,20 @@ func _build() -> void:
 	_root.add_child(column)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_theme_constant_override("separation",9)
-	_title = _label(column,"HoofScript",18,"f4ead8")
+	var top := HBoxContainer.new()
+	column.add_child(top)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_title = _label(top,"HoofScript",18,"f4ead8")
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not in_page:
+		# For a free mouse. With the mouse in the game Esc does the same (player issue #30).
+		var close := Button.new()
+		top.add_child(close)
+		close.name = "Close"
+		close.text = "Close (Esc)"
+		close.focus_mode = Control.FOCUS_NONE
+		close.add_theme_font_size_override("font_size",15)
+		close.pressed.connect(hide)
 	_notice = _label(column,"",20,"fff5fb")
 	_notice.clip_text = false
 	_notice.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
@@ -98,7 +111,7 @@ func _build() -> void:
 			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			button.pressed.connect(part[1])
 		return
-	_label(column,"← →  View     PgUp / PgDn  Reply     ↑ ↓  Scroll     End  Live",14,"b7c6ce")
+	_label(column,"← →  View     PgUp / PgDn  Reply     ↑ ↓  Scroll     End  Live     Esc  Close",14,"b7c6ce")
 	_label(column,"Ctrl+Home  Hide     ·     Session only     ·     Ctrl+Delete  Clear",14,"99b3b4")
 
 
@@ -183,6 +196,8 @@ func handle_key(event: InputEvent) -> void:
 	var key: Key = event.keycode if event.keycode != KEY_NONE else event.physical_keycode
 	if key == KEY_HOME and event.ctrl_pressed and not event.echo:
 		toggle()
+	elif visible and key == KEY_ESCAPE and not event.echo:
+		hide()   # before the pause menu, which takes the next Esc
 	elif not visible or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	elif key == KEY_DELETE and event.ctrl_pressed and not event.echo:

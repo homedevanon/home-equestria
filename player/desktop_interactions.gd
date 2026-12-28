@@ -13,6 +13,7 @@ const STROKE := preload("res://player/desktop_stroke.gd")
 const STATION_INPUT := preload("res://world/mechanics/stations/station_input.gd")
 var _stroke: RefCounted
 var _approaching := false
+var _trailing := 0.
 const SUPPORT := preload("res://player/carry_support.gd")
 ## Where his palms rest relative to her chest's side grips while carrying (negative = inside them).
 const CARRY_PALM := -.03
@@ -203,13 +204,16 @@ func carry_offer(distance:float)->Dictionary:
 # Lower the standing eye only after a deliberate press. A longer arm could
 # select through a wall or above a shelf. The moving patch still has to be
 # visible and within the arm's original reach before the hand touches it.
-func _lowering_room() -> float:
+## A hoof or a lower leg asks for a deeper bend than her back does.
+const LEAN := .43
+const HOOF_LEAN := .62
+func _lowering_room(deepest := LEAN) -> float:
 	if not is_instance_valid(interactor) or not "contact_lean" in interactor: return 0.
 	if not body is DesktopPlayerNative or body.headset_view or not body.is_on_floor(): return 0.
 	if body.crouching or is_instance_valid(body.seat) or body.get("lying")==true: return 0.
 	if body.swimming.active or body.has_meta("lay_hold") or body.has_meta("kiss_hold"): return 0.
 	if body.get("_eye_height") == null: return 0.
-	return minf(.43, maxf(0., float(body._eye_height)-.92))
+	return minf(deepest, maxf(0., float(body._eye_height)-.92))
 
 
 func _lower_to(at: Vector3, limit: float, room: float) -> float:
@@ -224,10 +228,31 @@ func _lower_to(at: Vector3, limit: float, room: float) -> float:
 	return drop+now
 
 
-func _select(slap: bool = false, carry_reach := 0., stroke := false, hint := false) -> Dictionary:
+## Her nose when he points at it, near enough for his arm or for his arm after a small bend, else {}.
+## Asked before stroking: standing, her nose is often just out of reach, and the bend for a stroke took
+## the click, so a boop aimed from above petted her instead (player, 27 December).
+func _boop_offer(best: Dictionary, origin: Vector3, end: Vector3, limit: float, room: float) -> Dictionary:
+	var boop: Node = best.target.get("boop_node")
+	if not is_instance_valid(boop): return {}
+	var nose: Vector3 = boop.nose_world()
+	if not nose.is_finite(): return {}
+	var pointed:=Vector3(best.point).distance_to(nose)<.065
+	if not pointed and best.get("region","") in ["head","mane"] and boop.has_method("aimed_at_nose"):
+		pointed=origin.distance_to(nose)<=limit+room and boop.aimed_at_nose(origin,end) and _clear_to(nose)
+	if not pointed: return {}
+	var offer := best.duplicate()
+	offer.kind = "boop"; offer.point = nose
+	if origin.distance_to(nose) > limit*.986:
+		var dip := _lower_to(nose,limit,room)
+		if dip > 0.: offer.lower = dip
+		elif origin.distance_to(nose) > limit: return {}
+	return offer
+
+
+func _select(slap: bool = false, carry_reach := 0., stroke := false, hint := false, deepest := LEAN) -> Dictionary:
 	var origin := camera.global_position
 	var limit := _touch_limit()
-	var room := _lowering_room() if stroke else 0.
+	var room := _lowering_room(deepest) if stroke else 0.
 	var reach := minf(TOUCH_REACH,limit+room)
 	if carry_reach>0.:reach=carry_reach
 	elif hint and is_instance_valid(interactor):reach=interactor.REACH
@@ -247,6 +272,9 @@ func _select(slap: bool = false, carry_reach := 0., stroke := false, hint := fal
 		closest = distance; best = hit
 	if best.is_empty(): return {}
 	if carry_reach>0.:return best
+	if not slap:
+		var nose_offer := _boop_offer(best,origin,end,limit,room)
+		if not nose_offer.is_empty(): return nose_offer
 	if closest>limit:
 		var dip := _lower_to(best.point,limit,room)
 		if dip>0.:
@@ -272,14 +300,6 @@ func _select(slap: bool = false, carry_reach := 0., stroke := false, hint := fal
 		hit.flank = flank
 		return hit
 	var boop: Node = best.target.get("boop_node")
-	if is_instance_valid(boop):
-		var nose: Vector3 = boop.nose_world()
-		var pointed:=Vector3(best.point).distance_to(nose)<.065
-		if not pointed and best.get("region","") in ["head","mane"] and boop.has_method("aimed_at_nose"):
-			pointed=origin.distance_to(nose)<=limit and boop.aimed_at_nose(origin,end) and _clear_to(nose)
-		if pointed:
-			best.kind = "boop"; best.point = nose
-			return best
 	best.kind = "pet"
 	if stroke and closest>limit*.945:
 		var ease:=_lower_to(best.point,limit,room)
@@ -358,7 +378,7 @@ func _begin(action: String, offer: Dictionary) -> bool:
 	_action = action; _target = offer.target; _offer = offer
 	_point = offer.point; _normal = offer.normal; _time = 0.0; _used = false
 	_claim()
-	if action=="pet" and offer.has("lower"):
+	if action in ["pet","boop","hoof_hold"] and offer.has("lower"):
 		if not OWNER.available(inventory,self) or not is_instance_valid(_avatar) or _avatar.is_busy():
 			_finish()
 			return false
@@ -374,12 +394,38 @@ func _begin_hoof(offer: Dictionary) -> bool:
 	var hoof: RefCounted = offer.target.get("hoof_hold")
 	if hoof == null: return false
 	var hit: Dictionary = hoof.candidate(offer.point, .12)
-	if hit.is_empty() or not hoof.begin(hit, offer.point): return false
+	if hit.is_empty(): return false
+	# Standing, her hooves are below his arm: he bends down first and takes the hoof when he is there.
+	if offer.has("lower"): return _begin("hoof_hold", offer)
+	if not hoof.begin(hit, offer.point): return false
 	if not _begin("hoof_hold", offer):
 		hoof.release(); return false
-	_hoof_anchor = camera.to_local(offer.point)
-	if not _target.has_meta("spa_client"): _target.physical_reaction.emit("hoofhold")   # spa care is not a hoof-hold
+	_hoof_taken()
 	return true
+
+
+func _hoof_taken() -> void:
+	_hoof_anchor = camera.to_local(_point)
+	if not _target.has_meta("spa_client"): _target.physical_reaction.emit("hoofhold")   # spa care is not a hoof-hold
+
+
+## Bending down to her nose or her hoof. The hand goes out once the spot is within his arm.
+func _approach_step() -> void:
+	var at := _point
+	if _action == "boop":
+		var boop: Node = _target.get("boop_node")
+		at = boop.nose_world() if is_instance_valid(boop) else Vector3.INF
+	if not at.is_finite() or _time > .85 or _lowering_room(HOOF_LEAN) <= 0. or not _clear_to(at): _finish(); return
+	_point = at
+	if camera.global_position.distance_to(at) > _touch_limit()*.986: return
+	_approaching = false; _time = 0.
+	if _action == "hoof_hold":
+		var hoof: RefCounted = _target.get("hoof_hold")
+		var hit: Dictionary = hoof.candidate(at, .16) if hoof != null else {}
+		if hit.is_empty() or not hoof.begin(hit, at): _finish(); return
+		if not _present("hoof_hold", at, _normal): _finish(); return
+		_hoof_taken()
+	elif not _present(_action, at, (camera.global_position - at).normalized()): _finish()
 
 
 func _input(event: InputEvent) -> void:
@@ -410,7 +456,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _action == "hoof_hold":
 			_finish(); get_viewport().set_input_as_handled(); return
 		if _social_free():
-			var offer := _select()
+			var offer := _select(false,0.,true,false,HOOF_LEAN)
 			if _begin_hoof(offer): get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventMouseButton or not event.pressed: return
@@ -467,6 +513,7 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_target) or not _target.is_inside_tree() or camera.global_position.distance_to(_point) > TOUCH_REACH + .3:
 		_finish(); return
 	_time += delta
+	if _approaching and _action in ["boop","hoof_hold"]: _approach_step(); return
 	if _action == "boop": _watch_finger(delta)
 	if _action == "hoof_hold":
 		var hoof: RefCounted = _target.get("hoof_hold")
@@ -512,6 +559,10 @@ func _physics_process(delta: float) -> void:
 			_approaching=false
 			if not _present("pet",_point,_normal):_finish()
 			return
+		# She shifts, or the stroke runs down her side: bend a little further rather than let go.
+		if camera.global_position.distance_to(_point) > _touch_limit()*.965:
+			var more := _lower_to(_point,_touch_limit(),_lowering_room(HOOF_LEAN))
+			if more > 0.: interactor.contact_lean = maxf(interactor.contact_lean, more)
 		var current: Dictionary = _stroke.sample(camera, _target, _touch_limit(), delta)
 		if current.is_empty() or not is_instance_valid(_avatar) or not _avatar.update_action_target("pet",current.point,current.normal):
 			_finish()
@@ -519,7 +570,9 @@ func _physics_process(delta: float) -> void:
 		_point = current.point; _normal = current.normal; _offer = current
 		if _used:
 			var touch: Node = _target.get("touch_body")
-			if _avatar.hand_frame("right").origin.distance_to(_point) > .16:
+			# The palm may trail a quick stroke for a moment.
+			_trailing = _trailing + delta if _avatar.hand_frame("right").origin.distance_to(_point) > .16 else 0.
+			if _trailing > .5:
 				_finish()
 				return
 			if is_instance_valid(touch):
@@ -647,12 +700,12 @@ func interaction_hint() -> Dictionary:
 		var contact:Node=offer.target.get("boop_node")
 		if is_instance_valid(contact) and contact.has_method("tap_hint") and contact.tap_hint() and is_instance_valid(_avatar) and _avatar.has_method("offered_tip") and _avatar.offered_tip("right").is_finite():
 			text+="   Hold click · Offer finger"
-	if offer.has("lower") and camera.global_position.distance_to(offer.point)>_touch_limit():
+	if offer.kind != "boop" and offer.has("lower") and camera.global_position.distance_to(offer.point)>_touch_limit():
 		text="Hold and drag · Lean down to stroke"
 	if offer.has("pad"):text+="   Shift + click · Pinch cheek"
 	var hoof: RefCounted = offer.target.get("hoof_hold")
+	if hoof != null and not hoof.candidate(offer.point, .12).is_empty(): text += "   E · Hold hoof"
 	if not offer.has("lower"):
-		if hoof != null and not hoof.candidate(offer.point, .12).is_empty(): text += "   E · Hold hoof"
 		if not _select(true).is_empty(): text += "   Right click · Smack"
 	if SUPPORT.available(offer.target) and SUPPORT.clear(offer.target,camera.global_position,offer.point):
 		text += "   G · Carry   Hold G · Bridal carry"
@@ -750,6 +803,7 @@ func _finish() -> void:
 	_clear_hold_pose()
 	if is_instance_valid(interactor) and "contact_lean" in interactor:interactor.contact_lean=0.
 	_approaching=false
+	_trailing = 0.
 	_stroke = null
 	_action = ""; _target = null; _offer = {}; _pressed = false; _used=false
 	_unclaim()

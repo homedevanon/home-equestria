@@ -957,7 +957,7 @@ func _handler_script(name: String) -> Script:
 	return _handlers[name]
 
 ## An action's script used to be read at the first step that needs it, in play: 29 ms in one physics step
-## (24 December, Canterlot). The ones on today's cards are read while the loading cover is up, one a step.
+## (24 December, Cantertown). The ones on today's cards are read while the loading cover is up, one a step.
 ## What is not read by then (a new action on a later day, one her model asks for) loads at its first use, as before.
 ## Rollback: WARM_ACTIONS = false.
 const WARM_ACTIONS := true

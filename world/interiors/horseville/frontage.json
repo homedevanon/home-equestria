@@ -114,7 +114,7 @@
    "bloom": "e66c80",
    "dot": "ffc67a",
    "inks": {
-    "outside": "ffe6e6",
+    "outside": "ffefd0",
     "beam": "82443a",
     "sash": "cc368d",
     "endgrain": "623431",
@@ -139,7 +139,7 @@
    "bloom": "d881a5",
    "dot": "e8b451",
    "inks": {
-    "outside": "cdf0d6",
+    "outside": "f7f0d6",
     "beam": "634056",
     "sash": "8f55c4",
     "endgrain": "4c344a",
@@ -180,7 +180,7 @@
     "pom": "fa809f"
    },
    "second": {
-    "outside": "e2f5e4",
+    "outside": "f8ecc8",
     "door": "4ec0cc",
     "inset": "3d8f99",
     "shutter": "b966cc",
@@ -193,7 +193,7 @@
    "bloom": "de7768",
    "dot": "e6ae54",
    "inks": {
-    "outside": "ffd3df",
+    "outside": "fff4c7",
     "beam": "80432c",
     "sash": "cc2e84",
     "endgrain": "60382c",
@@ -218,7 +218,7 @@
    "bloom": "e67892",
    "dot": "dcaa57",
    "inks": {
-    "outside": "d2eafa",
+    "outside": "faf1d2",
     "beam": "703c56",
     "sash": "8a55c8",
     "endgrain": "563046",
@@ -259,7 +259,7 @@
     "pom": "fa97b0"
    },
    "second": {
-    "outside": "f1e4fb",
+    "outside": "fdeecb",
     "door": "964ecc",
     "inset": "703d99",
     "shutter": "d12f93",

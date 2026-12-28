@@ -105,7 +105,7 @@ func recipient_names() -> Dictionary:
 	if not _names.is_empty(): return _names
 	var profiles: Dictionary = PROFILES.profiles()
 	# A full name, alias or nickname outranks a bare name part another pony shares; a shared part
-	# goes to the main cast ("Twilight" is Purple Smart, not Twilight Velvet).
+	# goes to the main cast (the daughter before her mother).
 	var strong := {}
 	var weak := {}
 	for id: String in profiles:

@@ -18,6 +18,7 @@ const MANUAL := {
 		"upper": [[Vector3(0, 0.7, 0), Vector3(3.25, 0.12, 1.22)], [Vector3(0, 0.33, 0), Vector3(0.3, 0.64, 0.9)]]},
 }
 const CELL := 0.1
+const TABLE_DEPTH := 0.45         # a level top narrower than this is the edge of a backrest
 const SPACING := 0.95
 const BACK_ROOM := 0.42           # metres forward on the seat per unit of body_scale over 1 (_hop_on)
 const BED_REST := preload("res://world/relationships/shared_bed.gd")
@@ -80,7 +81,11 @@ func _build(prop: Node3D, replace: bool) -> void:
 			if h < 0.25 or h > 1.05: continue
 			var target := cells if h <= 0.75 else table
 			_raster(target, Vector2(a.x, a.z), Vector2(b.x, b.z), Vector2(c.x, c.z), h)
-	var table_cells := table.keys()
+	# Only a level top as deep as a table is one. The flat top edge of a high backrest also lies over 0.75 m,
+	# and the sitter faced it (player issue #30: every town bench was used back to front).
+	var table_cells := []
+	for component: Array in _components(table):
+		if _narrow_side(component, ax, az) >= TABLE_DEPTH: table_cells.append_array(component)
 	var added := false
 	var bodies: Array = []
 	for component: Array in _components(cells):
@@ -166,6 +171,15 @@ func _box(parent: Node3D, at: Vector3, along: Vector3, across: Vector3, size: Ve
 	var shape := BoxShape3D.new(); shape.size = size
 	var col := CollisionShape3D.new(); col.shape = shape; parent.add_child(col)
 	col.global_transform = Transform3D(Basis(along, Vector3.UP, across).orthonormalized(), at)
+
+## The shorter side of a group of cells, in metres along the prop's own axes.
+static func _narrow_side(component: Array, ax: Vector3, az: Vector3) -> float:
+	var lo := Vector2(INF, INF); var hi := Vector2(-INF, -INF)
+	for key: Vector2i in component:
+		var w := Vector3((key.x + .5) * CELL, 0, (key.y + .5) * CELL)
+		var p := Vector2(w.dot(ax), w.dot(az))
+		lo = lo.min(p); hi = hi.max(p)
+	return minf(hi.x - lo.x, hi.y - lo.y) + CELL
 
 func _raster(target: Dictionary, a: Vector2, b: Vector2, c: Vector2, h: float) -> void:
 	var lo := a.min(b).min(c); var hi := a.max(b).max(c)

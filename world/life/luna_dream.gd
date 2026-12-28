@@ -64,7 +64,11 @@ func _exit_tree() -> void:
 	# Scene reload/quit can interrupt visit() before its normal wake-up cleanup.
 	active = false
 	_end = true
+	# The whole world leaves with him (a save loaded on the moon, or the title): its sky is half gone, and lighting it
+	# again from here asked a dead scene for the date and drew with it (player issue #30, crash on loading).
+	_leaving = true
 	_space(false)
+	_leaving = false
 	_release_bed_claim()
 
 func _state() -> Dictionary:
@@ -181,6 +185,22 @@ func _physics_process(delta: float) -> void:
 	if not pressed: _wake_armed = true
 	_hold = _hold + delta if pressed and _wake_armed else 0.0
 	if _hold > 1.5: _end = true
+	_keep_on_moon()
+
+## Nothing holds him to the far side of the moon: he walked over the edge and fell for ever, and loading a
+## game from down there crashed (player issue #30). Past the edge, or under the ground, he is beside Luna again.
+const EDGE := 330.0
+var _leaving := false
+func _keep_on_moon() -> void:
+	if _end or not is_instance_valid(_surface_mesh) or not is_instance_valid(game) or not is_instance_valid(game.player): return
+	var body: Node3D = game.player.get_node_or_null("Body") if game.xr_active else game.player
+	var camera: Camera3D = game._find_camera(game.player)
+	if body == null or camera == null or not body.is_inside_tree(): return
+	var away := Vector2(body.global_position.x - MOON_TOP.x, body.global_position.z - MOON_TOP.z)
+	if away.length() < EDGE and body.global_position.y > _surface(away).y - 4.0: return
+	print("[dream] off the edge at %s, back beside Luna" % body.global_position.round())
+	_place(body, camera, _surface(Vector2.ZERO) + Vector3.UP * 0.1, 0.0)
+	if body.has_method("reset_physics_interpolation"): body.reset_physics_interpolation()
 
 func _place(body: Node3D, camera: Camera3D, feet: Vector3, yaw: float) -> void:
 	if game.xr_active: body.get_node("XROrigin").rotate_y(yaw - camera.global_rotation.y)
@@ -254,7 +274,7 @@ func _space(on: bool) -> void:
 		for node: Variant in [get_node_or_null("/root/ZoneManager"), WorldTerrain.instance, game.get("population")]:
 			if is_instance_valid(node): _saved.paused.append([node, node.process_mode]); node.process_mode = Node.PROCESS_MODE_DISABLED
 	else:
-		if sky != null and sky.has_method("end_luna_dream"): sky.end_luna_dream()
+		if not _leaving and sky != null and sky.has_method("end_luna_dream"): sky.end_luna_dream()
 		var clock := get_node_or_null("/root/TimeOfDay")
 		if clock != null: clock.release("luna_dream")
 		for pair: Array in _saved.get("paused", []):

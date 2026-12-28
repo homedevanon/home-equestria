@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode cull_back, specular_disabled;
-// One flat painted colour in show light (v0.5.1): walls, kerbs, trims and railings of Canterlot's streets.
+// One flat painted colour in show light (v0.5.1): walls, kerbs, trims and railings of Cantertown's streets.
 #include "res://world/look/show_light.gdshaderinc"
 #include "res://world/seasons/season.gdshaderinc"
 uniform vec4 paint : source_color = vec4(1.0);

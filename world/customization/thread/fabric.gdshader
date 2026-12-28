@@ -3,6 +3,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 
+#include "res://world/look/paint_once.gdshaderinc"
 #include "res://addons/cel-shader/includes/base-cel-shader.gdshaderinc"
 
 uniform vec4 cloth : source_color = vec4(0.06,0.53,0.58,1.);
@@ -73,5 +74,5 @@ void fragment() {
 }
 
 void light() {
-	DIFFUSE_LIGHT+=diffuse_light(ALBEDO,LIGHT_COLOR,LIGHT,NORMAL,ATTENUATION);
+	DIFFUSE_LIGHT+=diffuse_light(paint_once(ALBEDO, ALBEDO),LIGHT_COLOR,LIGHT,NORMAL,ATTENUATION);
 }

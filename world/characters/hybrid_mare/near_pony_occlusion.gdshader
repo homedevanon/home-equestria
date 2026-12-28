@@ -9,6 +9,7 @@ shader_type spatial;
 // on the rig: per entry (pal_lid) for the surfaces face_sculpt.gd dresses; the lid uniforms are the
 // same on every such surface, so they stay single (perf 2026-11-21, draws lane).
 
+#include "res://world/look/paint_once.gdshaderinc"
 #include "res://addons/cel-shader/includes/base-cel-shader.gdshaderinc"
 #include "res://addons/cel-shader/includes/occlusion.gdshaderinc"
 #include "res://world/characters/openpony/lid_color.gdshaderinc"
@@ -89,7 +90,7 @@ void light() {
 	vec3 lid_base = freckled(colored_lid(base_fill, vec3(1.0)), vec3(1.0), base_uv);
 	vec3 lit_fill = mix(ALBEDO, (pal_lid[pal] > 0.5 ? lid_base : base_fill) * snout_tint(), shadow_color.a);
 	DIFFUSE_LIGHT += diffuse_light(
-			lit_fill,
+			paint_once(lit_fill, ALBEDO),
 			LIGHT_COLOR,
 			LIGHT,
 			NORMAL,

@@ -5,7 +5,7 @@ extends Node
 ## wide and half as fine as the one before (2.5 mm, 5 mm, ... 2.6 m a texel). The ground then reads four texels in place of the sums.
 ## Walking on works out only the new tiles; a picture wraps around, so nothing is copied or moved. What moves by itself stays
 ## live, after the read: haze, cloud shadows, daylight. The full sums still run where nothing is stored yet, on steep slopes
-## (a picture from above is too coarse there), on Canterlot's lit limestone, near the eye on snow (prints, trails), and
+## (a picture from above is too coarse there), on Cantertown's lit limestone, near the eye on snow (prints, trails), and
 ## everywhere while the ground is wet (ripples, reflections). `--try=no_ground_store` starts the game without it.
 ## Order: world_terrain.gd puts it on after the ground shader is finished and before Better Clouds makes its own copy of that
 ## shader; every line that mod looks for still stands in the text exactly once.

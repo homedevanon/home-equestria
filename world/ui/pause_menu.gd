@@ -45,6 +45,7 @@ const SETTINGS_SIZE := Vector2(1280, 840)
 const CREDITS_SIZE := Vector2(1000, 840)
 ## The storybook column's place on the left.
 const COLUMN_LEFT := 56.0
+const COLUMN_MARGINS := 132.0  # above and below the column (36 each) and inside its card (30 each)
 const COLUMN_WIDTH := 430.0
 
 var game: Node
@@ -154,7 +155,7 @@ func _build_main(root: Control) -> void:
 	box.add_child(HSeparator.new())
 	for entry in [["Continue", close, "play", "Primary"], ["Save game", _open_saves, "save", ""], ["Load game", _open_saves, "folder", ""],
 			["Journal", _show.bind("journal"), "book", ""], ["Settings", _show.bind("settings"), "gear", ""], ["AI Settings", _open_provider, "chat", ""],
-			["Credits", _show.bind("credits"), "heart", ""], ["Support", _show.bind("support"), "lifebuoy", ""], ["", Callable(), "", ""],
+			["Get unstuck", _unstuck_here, "home", ""], ["Credits", _show.bind("credits"), "heart", ""], ["Support", _show.bind("support"), "lifebuoy", ""], ["", Callable(), "", ""],
 			["Quit to title", quit_to_title, "home", "Ghost"], ["Quit game", quit_game, "moon", "Ghost"]]:
 		if str(entry[0]).is_empty():
 			var gap := Control.new(); gap.custom_minimum_size.y = 4; gap.size_flags_vertical = Control.SIZE_EXPAND_FILL; box.add_child(gap)
@@ -195,7 +196,10 @@ func _describe_here() -> void:
 	_where.visible = not _where.text.is_empty()
 	# Small windows: a smaller logo keeps every button on screen.
 	var tall := _root.size.y
-	_logo.custom_minimum_size.y = clampf(tall * 0.125, 70.0, 150.0)
+	var rows := _logo.get_parent() as VBoxContainer
+	rows.add_theme_constant_override("separation", 3 if tall < 1000.0 else 6)
+	var others := rows.get_combined_minimum_size().y - _logo.custom_minimum_size.y
+	_logo.custom_minimum_size.y = clampf(minf(tall * 0.125, tall - COLUMN_MARGINS - others), 84.0, 150.0)
 	_logo.visible = tall >= 600.0
 
 
@@ -248,6 +252,11 @@ func _build_support(root: Control) -> void:
 	_support_status = STYLE.label("", "Muted", 17); _support_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_support_status.custom_minimum_size.x = 620; box.add_child(_support_status)
 
+
+## The same from the first page, where a stuck player looks first. The Support page says what happened.
+func _unstuck_here() -> void:
+	_show("support")
+	_unstuck()
 
 ## Player bug board #37: out of a wall, a tree or a roof, to the nearest front door.
 func _unstuck() -> void:

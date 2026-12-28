@@ -2,6 +2,7 @@ extends RefCounted
 ## Both detail meshes already have physical water. Only replace the surface
 ## of each horizontal pool or reach. The animated curtains use vertical UVs.
 const SPRAY := preload("res://world/cantertown/flow.gdshader")
+const UNDERSIDE := preload("res://world/cantertown/pool_underside.gdshader")
 var river: ShaderMaterial = WorldWater.surface(false)
 var pool: ShaderMaterial = WorldWater.surface(false)
 var basin: ShaderMaterial = WorldWater.fountain()
@@ -10,6 +11,8 @@ var water: WorldWater
 func _init() -> void:
 	for material: ShaderMaterial in [river, pool]:
 		WorldWater.canal_banks(material)
+		var underside := ShaderMaterial.new(); underside.shader = UNDERSIDE
+		material.next_pass = underside
 	river.set_shader_parameter("flow_enabled", 2.0)
 	river.set_shader_parameter("flow_speed", 1.0)
 

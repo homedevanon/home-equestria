@@ -17,13 +17,9 @@
 			"src_poninnahka_overhaul/derpyhooves",
 			"src_revamped_sourcefile_factory_2_0_sfw/derpy"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/11",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/81.svg",
-			"source": "http://fav.me/da27cuh",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -47,13 +43,9 @@
 			"src_stenovhouse_enhanced/lyra",
 			"src_poninnahka_overhaul/lyra"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/12",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/82.svg",
-			"source": "http://fav.me/da97br3",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -78,12 +70,9 @@
 			"src_poninnahka_overhaul/bonbon",
 			"src_revamped_sourcefile_factory_2_0_sfw/bonbon"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/111",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/129.svg",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -108,13 +97,9 @@
 			"src_poninnahka_overhaul/octavia",
 			"src_revamped_sourcefile_factory_2_0_sfw/octavia"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/110",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/164.svg",
-			"source": "http://fav.me/daumpuo",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -139,13 +124,9 @@
 			"src_revamped_sourcefile_factory_2_0_sfw/vinylscratch",
 			"src_stenovhouse_enhanced/vinyl_scratch"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/69",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/116.svg",
-			"source": "http://fav.me/d9zhh0l",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -170,13 +151,9 @@
 			"src_poninnahka_overhaul/trixie",
 			"src_revamped_sourcefile_factory_2_0_sfw/trixie"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/32",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/91.svg",
-			"source": "http://fav.me/d9bxest",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "character voice",
@@ -202,13 +179,9 @@
 			"redacted",
 			"src_revamped_sourcefile_factory_2_0_sfw/glimmer_standard"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/29",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/89.svg",
-			"source": "http://fav.me/d8old4s",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "character voice",
@@ -230,13 +203,9 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/10",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/80.svg",
-			"source": "http://fav.me/da9hno4",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -261,13 +230,9 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/30",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/90.svg",
-			"source": "http://fav.me/dafcpik",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built, fitted tail and pose checks, appearance review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -289,13 +254,9 @@
 		],
 		"triangles": 15740,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/16",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/83.svg",
-			"source": "http://fav.me/d6t4847",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -321,11 +282,8 @@
 			"src_revamped_sourcefile_factory_2_0_sfw/teacherlee",
 			"src_stenovhouse_enhanced/teacherlee"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/79",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "original Source right-flank UV; coat removed; mirrored to left frame",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -373,11 +331,8 @@
 			"src_revamped_sourcefile_factory_2_0_sfw/carrottop",
 			"src_stenovhouse_enhanced/carrottop"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/237",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "original Source right-flank UV; coat removed; mirrored to left frame",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -422,11 +377,8 @@
 			"src_revamped_sourcefile_factory_2_0_sfw/berrypunch",
 			"src_stenovhouse_enhanced/berrypunch"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/358",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "original Source right-flank UV; coat removed; mirrored to left frame",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -471,13 +423,9 @@
 			"src_revamped_sourcefile_factory_2_0_sfw/cloudchaser",
 			"src_stenovhouse_enhanced/cloudchaser"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/100",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/125.svg",
-			"source": "http://fav.me/da7y90w",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -503,11 +451,8 @@
 			"src_poninnahka_overhaul/flitter",
 			"src_revamped_sourcefile_factory_2_0_sfw/flitter"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/103",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "original Source right-flank UV; coat removed; mirrored to left frame",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -552,13 +497,9 @@
 			"src_revamped_sourcefile_factory_2_0_sfw/lightningdust",
 			"src_stenovhouse_enhanced/lightningdust"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/56",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/103.svg",
-			"source": "http://fav.me/d9fl30m",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -583,13 +524,9 @@
 			"src_poninnahka_overhaul/spitfire",
 			"src_revamped_sourcefile_factory_2_0_sfw/spitfire"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/55",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/102.svg",
-			"source": "http://fav.me/d5nzngs",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "character voice",
@@ -609,13 +546,9 @@
 		],
 		"triangles": 9856,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/19",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/84.svg",
-			"source": "http://fav.me/d97x7vd",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -637,13 +570,9 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/89",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/232.svg",
-			"source": "http://fav.me/der632r",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -665,13 +594,9 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/87",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/122.svg",
-			"source": "http://fav.me/d9zhguu",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -694,13 +619,9 @@
 			"redacted",
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/173",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/147.svg",
-			"source": "http://fav.me/dab62ik",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -722,13 +643,9 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/172",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/146.svg",
-			"source": "http://fav.me/da8l1xp",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -752,13 +669,9 @@
 			"src_stenovhouse_enhanced/aloeblossom",
 			"src_poninnahka_overhaul/aloeblossom"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/145",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/137.svg",
-			"source": "http://fav.me/da4gv05",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -781,13 +694,9 @@
 			"redacted",
 			"src_stenovhouse_enhanced/lotusblossom"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/146",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/138.svg",
-			"source": "http://fav.me/da4gvw5",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -812,13 +721,9 @@
 			"src_poninnahka_overhaul/redheart",
 			"src_revamped_sourcefile_factory_2_0_sfw/redheart"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/245",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/172.svg",
-			"source": "http://fav.me/db6usyy",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -840,11 +745,8 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/76",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "original Source right-flank UV; coat removed; mirrored to left frame",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -886,11 +788,8 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/258",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "original Source right-flank UV; coat removed; mirrored to left frame",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -930,13 +829,9 @@
 		],
 		"triangles": 13642,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/36",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/94.svg",
-			"source": "http://fav.me/d9vcpeu",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -956,11 +851,8 @@
 		],
 		"triangles": 15740,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/17",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "original Source right-flank UV; coat removed; mirrored to left frame",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -1002,13 +894,9 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/52",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/101.svg",
-			"source": "http://fav.me/d7apvq4",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "character voice",
@@ -1031,13 +919,9 @@
 			"redacted",
 			"src_revamped_sourcefile_factory_2_0_sfw/marblepie"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/50",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/99.svg",
-			"source": "http://fav.me/dbky1u6",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built, fitted tail and pose checks, appearance review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -1063,13 +947,9 @@
 			"redacted",
 			"src_revamped_sourcefile_factory_2_0_sfw/limestonepie"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/51",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/100.svg",
-			"source": "http://fav.me/dbl5pd1",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -1089,11 +969,8 @@
 		],
 		"triangles": 16136,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/54",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "original Source right-flank UV; coat removed; mirrored to left frame",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -1133,11 +1010,8 @@
 		],
 		"triangles": 7424,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/22",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "original Source right-flank UV; coat removed; mirrored to left frame",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -1177,13 +1051,9 @@
 		],
 		"triangles": 9856,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/26",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/87.svg",
-			"source": "http://fav.me/d8oovxh",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -1205,13 +1075,9 @@
 		],
 		"triangles": 40552,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/58",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/104.svg",
-			"source": "http://fav.me/dbl0kwr",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built, fitted tail and pose checks, appearance review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -1233,11 +1099,8 @@
 		],
 		"triangles": 8928,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/159",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "original Source right-flank UV; coat removed; mirrored to left frame",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -1282,13 +1145,9 @@
 			"redacted",
 			"src_revamped_sourcefile_factory_2_0_sfw/rara"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/59",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/105.svg",
-			"source": "http://fav.me/d9hm2yd",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -1308,11 +1167,8 @@
 		],
 		"triangles": 10086,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/153",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "original Source right-flank UV; coat removed; mirrored to left frame",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -1352,13 +1208,9 @@
 		],
 		"triangles": 14014,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/253",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/175.svg",
-			"source": "http://fav.me/db9yq7l",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -1378,13 +1230,9 @@
 		],
 		"triangles": 19088,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/158",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/143.svg",
-			"source": "http://fav.me/da62xsm",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -1407,11 +1255,9 @@
 		],
 		"triangles": 5408,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from tempest_shadow",
 		"mark_source": {
-			"booru_id": 2680985,
-			"method": "derpibooru flank mark only"
+			"booru_id": 2680985
 		},
 		"recolour_of": "tempest_shadow",
 		"status": "built; rig PASS; dev visual review pending",
@@ -1434,11 +1280,9 @@
 		],
 		"triangles": 20016,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from somnambula",
 		"mark_source": {
-			"booru_id": 2466654,
-			"method": "derpibooru flank mark only"
+			"booru_id": 2466654
 		},
 		"recolour_of": "somnambula",
 		"status": "built; rig PASS; dev visual review pending",
@@ -1459,11 +1303,9 @@
 		],
 		"triangles": 12112,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from ms_harshwhinny",
 		"mark_source": {
-			"booru_id": 1299646,
-			"method": "derpibooru flank mark only"
+			"booru_id": 1299646
 		},
 		"recolour_of": "ms_harshwhinny",
 		"status": "built; rig PASS; dev visual review pending",
@@ -1494,11 +1336,9 @@
 			"Fleur de Lys",
 			"Fleur"
 		],
-		"guide": "MLP Vector Club 128",
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"booru_id": 635792,
-			"method": "Cutie mark chart. Three fleurs-de-lis, two violet above one yellow.",
 			"crop_pixels": [
 				101,
 				569,
@@ -1572,11 +1412,9 @@
 		],
 		"triangles": 6096,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from misty_fly",
 		"mark_source": {
-			"booru_id": 2943267,
-			"method": "derpibooru flank mark only"
+			"booru_id": 2943267
 		},
 		"recolour_of": "misty_fly",
 		"status": "built; rig PASS; dev visual review pending",
@@ -1598,13 +1436,9 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/174",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/148.svg",
-			"source": "http://fav.me/daaeeju",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -1626,11 +1460,8 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/449",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "original Source right-flank UV; coat removed; mirrored to left frame",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -1670,13 +1501,9 @@
 		],
 		"triangles": 5520,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/138",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/135.svg",
-			"source": "http://fav.me/da5vt5m",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -1696,11 +1523,8 @@
 		],
 		"triangles": 5187,
 		"runner_ups": [],
-		"guide": "redacted",
 		"palette_method": "source body dominant colour and representative chromatic iris texel; derived coat outline/shade",
 		"mark_source": {
-			"source": "redacted",
-			"method": "original Source right-flank UV; coat removed; mirrored to left frame",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -1741,11 +1565,9 @@
 		],
 		"triangles": 14454,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from berry_punch",
 		"mark_source": {
-			"booru_id": 2515697,
-			"method": "derpibooru flank mark only"
+			"booru_id": 2515697
 		},
 		"recolour_of": "berry_punch",
 		"status": "built; rig PASS; dev visual review pending",
@@ -1766,11 +1588,9 @@
 		],
 		"triangles": 8656,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from prim_hemline",
 		"mark_source": {
-			"booru_id": 3429272,
-			"method": "derpibooru flank mark only"
+			"booru_id": 3429272
 		},
 		"recolour_of": "prim_hemline",
 		"status": "built; rig PASS; dev visual review pending",
@@ -1793,11 +1613,9 @@
 		],
 		"triangles": 5344,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from sunflower_spectacle",
 		"mark_source": {
-			"booru_id": 3690244,
-			"method": "derpibooru flank mark only"
+			"booru_id": 3690244
 		},
 		"recolour_of": "sunflower_spectacle",
 		"status": "built; rig PASS; dev visual review pending",
@@ -1818,11 +1636,9 @@
 		],
 		"triangles": 14748,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from suri_polomare",
 		"mark_source": {
-			"booru_id": 1698716,
-			"method": "derpibooru flank mark only"
+			"booru_id": 1698716
 		},
 		"recolour_of": "suri_polomare",
 		"status": "built; rig PASS; dev visual review pending",
@@ -1845,11 +1661,9 @@
 		],
 		"triangles": 5360,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from twilight_velvet",
 		"mark_source": {
 			"booru_id": 2092012,
-			"url": "https://derpicdn.net/img/download/2019/7/15/2092012.svg",
 			"viewbox": [
 				1000,
 				250,
@@ -1857,8 +1671,7 @@
 				250
 			],
 			"symbol": "winged heart",
-			"artist": "cheezedoodle96",
-			"method": "identified source artwork; isolated symbol"
+			"artist": "cheezedoodle96"
 		},
 		"recolour_of": "twilight_velvet",
 		"status": "built; rig PASS; dev visual review pending",
@@ -1879,11 +1692,9 @@
 		],
 		"triangles": 11234,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from teacherlee",
 		"mark_source": {
-			"booru_id": 712003,
-			"method": "derpibooru flank mark only"
+			"booru_id": 712003
 		},
 		"recolour_of": "teacherlee",
 		"status": "built; rig PASS; dev visual review pending",
@@ -1906,11 +1717,9 @@
 		],
 		"triangles": 9616,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from coloratura",
 		"mark_source": {
-			"booru_id": 253697,
-			"method": "derpibooru flank mark only"
+			"booru_id": 253697
 		},
 		"recolour_of": "coloratura",
 		"status": "built; rig PASS; dev visual review pending",
@@ -1931,12 +1740,7 @@
 		],
 		"triangles": 5360,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from twilight_velvet",
-		"mark_source": {
-			"svg": "/cg/flankmark/115.svg",
-			"method": "MLP Vector Club colour guide"
-		},
 		"recolour_of": "twilight_velvet",
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -1956,12 +1760,7 @@
 		],
 		"triangles": 16136,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from cloudy_quartz",
-		"mark_source": {
-			"svg": "/cg/flankmark/168.svg",
-			"method": "MLP Vector Club colour guide"
-		},
 		"recolour_of": "cloudy_quartz",
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -1981,11 +1780,9 @@
 		],
 		"triangles": 13304,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from golden_harvest",
 		"mark_source": {
 			"booru_id": 767915,
-			"url": "https://derpicdn.net/img/download/2014/11/19/767915.svg",
 			"crop_pixels": [
 				557,
 				630,
@@ -1993,8 +1790,7 @@
 				718
 			],
 			"symbol": "three caramel apples",
-			"artist": "the smiling pony",
-			"method": "identified source artwork; isolated symbol"
+			"artist": "the smiling pony"
 		},
 		"recolour_of": "golden_harvest",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2015,11 +1811,9 @@
 		],
 		"triangles": 14454,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from berry_punch",
 		"mark_source": {
-			"booru_id": 2563967,
-			"method": "derpibooru flank mark only"
+			"booru_id": 2563967
 		},
 		"recolour_of": "berry_punch",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2040,11 +1834,9 @@
 		],
 		"triangles": 5520,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from sunshower_raindrops",
 		"mark_source": {
 			"booru_id": 2092012,
-			"url": "https://derpicdn.net/img/download/2019/7/15/2092012.svg",
 			"viewbox": [
 				2500,
 				1750,
@@ -2052,8 +1844,7 @@
 				250
 			],
 			"symbol": "sun and two clouds",
-			"artist": "cheezedoodle96",
-			"method": "identified source artwork; isolated symbol"
+			"artist": "cheezedoodle96"
 		},
 		"recolour_of": "sunshower_raindrops",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2074,12 +1865,7 @@
 		],
 		"triangles": 17616,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from fleur_dis_lee",
-		"mark_source": {
-			"svg": "/cg/flankmark/213.svg",
-			"method": "MLP Vector Club colour guide"
-		},
 		"recolour_of": "fleur_dis_lee",
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -2099,11 +1885,9 @@
 		],
 		"triangles": 5344,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from sunflower_spectacle",
 		"mark_source": {
 			"booru_id": 2092012,
-			"url": "https://derpicdn.net/img/download/2019/7/15/2092012.svg",
 			"viewbox": [
 				2750,
 				1250,
@@ -2111,8 +1895,7 @@
 				250
 			],
 			"symbol": "sun and clouds",
-			"artist": "cheezedoodle96",
-			"method": "identified source artwork; isolated symbol"
+			"artist": "cheezedoodle96"
 		},
 		"recolour_of": "sunflower_spectacle",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2133,14 +1916,12 @@
 		],
 		"triangles": 15740,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from lemon_hearts",
 		"mark_source": {
 			"booru_id": 436824,
 			"file": "captures/roster-census/marks_src/diamondmint_436824.png",
 			"symbol": "three brilliant-cut gems",
-			"artist": "axemgr",
-			"method": "identified source artwork; isolated symbol"
+			"artist": "axemgr"
 		},
 		"recolour_of": "lemon_hearts",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2161,11 +1942,9 @@
 		],
 		"triangles": 11234,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from teacherlee",
 		"mark_source": {
-			"booru_id": 1273834,
-			"method": "derpibooru flank mark only"
+			"booru_id": 1273834
 		},
 		"recolour_of": "teacherlee",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2188,11 +1967,9 @@
 		],
 		"triangles": 8190,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from octavia_melody",
 		"mark_source": {
-			"booru_id": 1074908,
-			"method": "derpibooru flank mark only"
+			"booru_id": 1074908
 		},
 		"recolour_of": "octavia_melody",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2213,11 +1990,9 @@
 		],
 		"triangles": 15740,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from twinkleshine",
 		"mark_source": {
-			"booru_id": 2028318,
-			"method": "derpibooru flank mark only"
+			"booru_id": 2028318
 		},
 		"recolour_of": "twinkleshine",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2238,11 +2013,9 @@
 		],
 		"triangles": 5344,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from sunflower_spectacle",
 		"mark_source": {
-			"booru_id": 2369401,
-			"method": "derpibooru flank mark only"
+			"booru_id": 2369401
 		},
 		"recolour_of": "sunflower_spectacle",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2263,12 +2036,7 @@
 		],
 		"triangles": 8656,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from prim_hemline",
-		"mark_source": {
-			"svg": "/cg/flankmark/214.svg",
-			"method": "MLP Vector Club colour guide"
-		},
 		"recolour_of": "prim_hemline",
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -2290,14 +2058,12 @@
 		],
 		"triangles": 15740,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from lemon_hearts",
 		"mark_source": {
 			"booru_id": 436824,
 			"file": "captures/roster-census/marks_src/lemonygem_436824.png",
 			"symbol": "three brilliant-cut gems",
-			"artist": "axemgr",
-			"method": "identified source artwork; isolated symbol"
+			"artist": "axemgr"
 		},
 		"recolour_of": "lemon_hearts",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2318,11 +2084,9 @@
 		],
 		"triangles": 17616,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from fleur_dis_lee",
 		"mark_source": {
-			"booru_id": 2114576,
-			"method": "derpibooru flank mark only"
+			"booru_id": 2114576
 		},
 		"recolour_of": "fleur_dis_lee",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2343,11 +2107,9 @@
 		],
 		"triangles": 4992,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from sweetie_drops",
 		"mark_source": {
-			"booru_id": 807682,
-			"method": "derpibooru flank mark only"
+			"booru_id": 807682
 		},
 		"recolour_of": "sweetie_drops",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2368,11 +2130,9 @@
 		],
 		"triangles": 17616,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from fleur_dis_lee",
 		"mark_source": {
 			"booru_id": 2092012,
-			"url": "https://derpicdn.net/img/download/2019/7/15/2092012.svg",
 			"viewbox": [
 				500,
 				750,
@@ -2380,8 +2140,7 @@
 				250
 			],
 			"symbol": "heart with lace and ribbon",
-			"artist": "cheezedoodle96",
-			"method": "identified source artwork; isolated symbol"
+			"artist": "cheezedoodle96"
 		},
 		"recolour_of": "fleur_dis_lee",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2402,12 +2161,7 @@
 		],
 		"triangles": 7000,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from sunset_shimmer",
-		"mark_source": {
-			"svg": "/cg/flankmark/225.svg",
-			"method": "MLP Vector Club colour guide"
-		},
 		"recolour_of": "sunset_shimmer",
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -2427,14 +2181,12 @@
 		],
 		"triangles": 15740,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from lemon_hearts",
 		"mark_source": {
 			"booru_id": 1640820,
 			"file": "captures/roster-census/marks_src/lyricalilac_1640820.png",
 			"symbol": "golden lyre",
-			"artist": "the smiling pony",
-			"method": "identified source artwork; isolated symbol"
+			"artist": "the smiling pony"
 		},
 		"recolour_of": "lemon_hearts",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2455,12 +2207,7 @@
 		],
 		"triangles": 5360,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from twilight_velvet",
-		"mark_source": {
-			"svg": "/cg/flankmark/114.svg",
-			"method": "MLP Vector Club colour guide"
-		},
 		"recolour_of": "twilight_velvet",
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -2480,11 +2227,9 @@
 		],
 		"triangles": 5520,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from sunshower_raindrops",
 		"mark_source": {
-			"booru_id": 3690244,
-			"method": "derpibooru flank mark only"
+			"booru_id": 3690244
 		},
 		"recolour_of": "sunshower_raindrops",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2505,12 +2250,7 @@
 		],
 		"triangles": 15740,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from twinkleshine",
-		"mark_source": {
-			"svg": "/cg/flankmark/145.svg",
-			"method": "MLP Vector Club colour guide"
-		},
 		"recolour_of": "twinkleshine",
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -2530,11 +2270,9 @@
 		],
 		"triangles": 5360,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from twilight_velvet",
 		"mark_source": {
-			"booru_id": 1888887,
-			"method": "derpibooru flank mark only"
+			"booru_id": 1888887
 		},
 		"recolour_of": "twilight_velvet",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2555,11 +2293,9 @@
 		],
 		"triangles": 15740,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from twinkleshine",
 		"mark_source": {
-			"booru_id": 709181,
-			"method": "derpibooru flank mark only"
+			"booru_id": 709181
 		},
 		"recolour_of": "twinkleshine",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2580,11 +2316,9 @@
 		],
 		"triangles": 15740,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from lemon_hearts",
 		"mark_source": {
-			"booru_id": 3060367,
-			"method": "derpibooru flank mark only"
+			"booru_id": 3060367
 		},
 		"recolour_of": "lemon_hearts",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2605,11 +2339,9 @@
 		],
 		"triangles": 11234,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from teacherlee",
 		"mark_source": {
-			"booru_id": 3593591,
-			"method": "derpibooru flank mark only"
+			"booru_id": 3593591
 		},
 		"recolour_of": "teacherlee",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2632,12 +2364,7 @@
 		],
 		"triangles": 13642,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from moon_dancer",
-		"mark_source": {
-			"svg": "/cg/flankmark/134.svg",
-			"method": "MLP Vector Club colour guide"
-		},
 		"recolour_of": "moon_dancer",
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -2657,11 +2384,9 @@
 		],
 		"triangles": 5344,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from sunflower_spectacle",
 		"mark_source": {
-			"booru_id": 2218544,
-			"method": "derpibooru flank mark only"
+			"booru_id": 2218544
 		},
 		"recolour_of": "sunflower_spectacle",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2682,11 +2407,9 @@
 		],
 		"triangles": 15740,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from twinkleshine",
 		"mark_source": {
-			"booru_id": 3593593,
-			"method": "derpibooru flank mark only"
+			"booru_id": 3593593
 		},
 		"recolour_of": "twinkleshine",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2707,11 +2430,9 @@
 		],
 		"triangles": 5344,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from sunflower_spectacle",
 		"mark_source": {
 			"booru_id": 767915,
-			"url": "https://derpicdn.net/img/download/2014/11/19/767915.svg",
 			"crop_pixels": [
 				375,
 				465,
@@ -2719,8 +2440,7 @@
 				540
 			],
 			"symbol": "two yellow lightning bolts",
-			"artist": "the smiling pony",
-			"method": "identified source artwork; isolated symbol"
+			"artist": "the smiling pony"
 		},
 		"recolour_of": "sunflower_spectacle",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2741,11 +2461,9 @@
 		],
 		"triangles": 15740,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from lemon_hearts",
 		"mark_source": {
-			"booru_id": 1434687,
-			"method": "derpibooru flank mark only"
+			"booru_id": 1434687
 		},
 		"recolour_of": "lemon_hearts",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2766,11 +2484,9 @@
 		],
 		"triangles": 11650,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from lightning_dust",
 		"mark_source": {
-			"booru_id": 2114576,
-			"method": "derpibooru flank mark only"
+			"booru_id": 2114576
 		},
 		"recolour_of": "lightning_dust",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2791,11 +2507,9 @@
 		],
 		"triangles": 13304,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from golden_harvest",
 		"mark_source": {
-			"booru_id": 807682,
-			"method": "derpibooru flank mark only"
+			"booru_id": 807682
 		},
 		"recolour_of": "golden_harvest",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2820,11 +2534,9 @@
 		],
 		"triangles": 5520,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from sunshower_raindrops",
 		"mark_source": {
-			"booru_id": 3623469,
-			"method": "derpibooru flank mark only"
+			"booru_id": 3623469
 		},
 		"recolour_of": "sunshower_raindrops",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2845,12 +2557,7 @@
 		],
 		"triangles": 17268,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from cloudchaser",
-		"mark_source": {
-			"svg": "/cg/flankmark/155.svg",
-			"method": "MLP Vector Club colour guide"
-		},
 		"recolour_of": "cloudchaser",
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -2871,11 +2578,9 @@
 		],
 		"triangles": 25436,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from coco_pommel",
 		"mark_source": {
-			"booru_id": 3198064,
-			"method": "derpibooru flank mark only"
+			"booru_id": 3198064
 		},
 		"recolour_of": "coco_pommel",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2899,12 +2604,7 @@
 		],
 		"triangles": 11234,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from teacherlee",
-		"mark_source": {
-			"svg": "/cg/flankmark/197.svg",
-			"method": "MLP Vector Club colour guide"
-		},
 		"recolour_of": "teacherlee",
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -2926,11 +2626,9 @@
 		],
 		"triangles": 5360,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from twilight_velvet",
 		"mark_source": {
 			"booru_id": 2092012,
-			"url": "https://derpicdn.net/img/download/2019/7/15/2092012.svg",
 			"viewbox": [
 				2750,
 				1500,
@@ -2938,8 +2636,7 @@
 				250
 			],
 			"symbol": "three raindrops",
-			"artist": "cheezedoodle96",
-			"method": "identified source artwork; isolated symbol"
+			"artist": "cheezedoodle96"
 		},
 		"recolour_of": "twilight_velvet",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2960,11 +2657,9 @@
 		],
 		"triangles": 15740,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from lemon_hearts",
 		"mark_source": {
-			"booru_id": 2375056,
-			"method": "derpibooru flank mark only"
+			"booru_id": 2375056
 		},
 		"recolour_of": "lemon_hearts",
 		"status": "built; rig PASS; dev visual review pending",
@@ -2985,12 +2680,7 @@
 		],
 		"triangles": 17616,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from fleur_dis_lee",
-		"mark_source": {
-			"svg": "/cg/flankmark/154.svg",
-			"method": "MLP Vector Club colour guide"
-		},
 		"recolour_of": "fleur_dis_lee",
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "temporary shared Teacherlee voice",
@@ -3010,11 +2700,9 @@
 		],
 		"triangles": 11234,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from teacherlee",
 		"mark_source": {
-			"booru_id": 139456,
-			"method": "derpibooru flank mark only"
+			"booru_id": 139456
 		},
 		"recolour_of": "teacherlee",
 		"status": "built; rig PASS; dev visual review pending",
@@ -3037,11 +2725,9 @@
 		],
 		"triangles": 4848,
 		"runner_ups": [],
-		"guide": "wiki list of ponies colour cells",
 		"palette_method": "wiki HSL; hair recoloured from marble_pie",
 		"mark_source": {
 			"booru_id": 2092012,
-			"url": "https://derpicdn.net/img/download/2019/7/15/2092012.svg",
 			"viewbox": [
 				1250,
 				750,
@@ -3049,8 +2735,7 @@
 				250
 			],
 			"symbol": "flame",
-			"artist": "cheezedoodle96",
-			"method": "identified source artwork; isolated symbol"
+			"artist": "cheezedoodle96"
 		},
 		"recolour_of": "marble_pie",
 		"status": "built; rig PASS; dev visual review pending",
@@ -3075,13 +2760,9 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/35",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/93.svg",
-			"source": "http://fav.me/d9zhgk0",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
@@ -3107,12 +2788,9 @@
 			"redacted",
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/44",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/96.svg",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
@@ -3133,13 +2811,9 @@
 		],
 		"triangles": 16720,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/121",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/130.svg",
-			"source": "http://fav.me/d9zls6n",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
@@ -3165,13 +2839,9 @@
 			"src_poninnahka_overhaul/drwhooves",
 			"src_revamped_sourcefile_factory_2_0_sfw/whooves"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/80",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/121.svg",
-			"source": "http://fav.me/da9gbnl",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
@@ -3196,13 +2866,9 @@
 			"src_poninnahka_overhaul/soarin",
 			"src_revamped_sourcefile_factory_2_0_sfw/soarin"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/127",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/131.svg",
-			"source": "http://fav.me/d72vipj",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
@@ -3225,13 +2891,9 @@
 		],
 		"triangles": 2964,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/101",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/126.svg",
-			"source": "http://fav.me/da82bww",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
@@ -3256,13 +2918,9 @@
 			"src_poninnahka_overhaul/caramel",
 			"src_revamped_sourcefile_factory_2_0_sfw/caramel"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/147",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/139.svg",
-			"source": "http://fav.me/da4h4c6",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
@@ -3287,11 +2945,8 @@
 			"src_poninnahka_overhaul/pokeypierce",
 			"src_revamped_sourcefile_factory_2_0_sfw/pokeypierce"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/477",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "Inspected original right-flank artwork crop; coat removed and mirrored to left-facing sheet",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -3332,12 +2987,8 @@
 		],
 		"triangles": 6304,
 		"runner_ups": [],
-		"guide": "captures/roster-census/wiki_colours.json: Noteworthy",
 		"palette_method": "cached wiki HSL palette; derived coat outline",
 		"mark_source": {
-			"url": "https://derpicdn.net/img/view/2024/3/1/3312867.png",
-			"author": "Cloudy Glow",
-			"source": "redacted",
 			"facing": "left"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
@@ -3362,11 +3013,8 @@
 			"src_poninnahka_overhaul/nightlight",
 			"src_revamped_sourcefile_factory_2_0_sfw/nightlight"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/91",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "Inspected original right-flank artwork crop; coat removed and mirrored to left-facing sheet",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -3409,13 +3057,9 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/62",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/113.svg",
-			"source": "http://fav.me/d9iyv1r",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
@@ -3436,13 +3080,9 @@
 		],
 		"triangles": 25808,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/27",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/88.svg",
-			"source": "http://fav.me/da8pwr4",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
@@ -3463,11 +3103,8 @@
 		],
 		"triangles": 8640,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/28",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "Inspected original right-flank artwork crop; coat removed and mirrored to left-facing sheet",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -3508,11 +3145,8 @@
 		],
 		"triangles": 14656,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/160",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "Inspected original right-flank artwork crop; coat removed and mirrored to left-facing sheet",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -3557,11 +3191,8 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/538",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "Inspected original right-flank artwork crop; coat removed and mirrored to left-facing sheet",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -3604,11 +3235,8 @@
 		"runner_ups": [
 			"redacted"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/53",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "Inspected original right-flank artwork crop; coat removed and mirrored to left-facing sheet",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -3649,11 +3277,8 @@
 		],
 		"triangles": 9656,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/307",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "Inspected original right-flank artwork crop; coat removed and mirrored to left-facing sheet",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -3694,13 +3319,9 @@
 		],
 		"triangles": 6304,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/177",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "left",
-			"svg": "/cg/flankmark/149.svg",
-			"source": "http://fav.me/dabxlg3",
-			"contributor": "redacted"
+			"facing": "left"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese; no approved male TTS voice bank yet",
@@ -3721,11 +3342,8 @@
 		],
 		"triangles": 6784,
 		"runner_ups": [],
-		"guide": "captures/roster-census/wiki_colours.json: Compass Star",
 		"palette_method": "cached wiki HSL palette; derived coat outline",
 		"mark_source": {
-			"source": "redacted",
-			"method": "Inspected original right-flank artwork crop; coat removed and mirrored to left-facing sheet",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -3766,11 +3384,8 @@
 		],
 		"triangles": 7968,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/393",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"source": "redacted",
-			"method": "Inspected original right-flank artwork crop; coat removed and mirrored to left-facing sheet",
 			"facing": "right",
 			"canonical_frame": "left",
 			"uv_window": [
@@ -3813,7 +3428,6 @@
 		],
 		"triangles": 6202,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/132",
 		"palette_method": "show colour guide",
 		"mark_source": {
 			"blank": true,
@@ -3842,11 +3456,9 @@
 		],
 		"triangles": 10544,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/23",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -3870,11 +3482,9 @@
 		],
 		"triangles": 4992,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/25",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -3898,11 +3508,9 @@
 		],
 		"triangles": 3830,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/24",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -3927,13 +3535,9 @@
 		],
 		"triangles": 9958,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/74",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": null,
-			"svg": "/cg/flankmark/161.svg",
-			"source": "http://fav.me/dauj5bo",
-			"contributor": "redacted"
+			"facing": null
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -3958,13 +3562,9 @@
 		],
 		"triangles": 5166,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/67",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/165.svg",
-			"source": "http://fav.me/dawapki",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -3989,11 +3589,9 @@
 		],
 		"triangles": 6656,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/37",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -4018,11 +3616,9 @@
 		],
 		"triangles": 5520,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/38",
 		"palette_method": "show colour guide; hair recoloured to #C24D87",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -4048,11 +3644,9 @@
 		],
 		"triangles": 3830,
 		"runner_ups": [],
-		"guide": "https://mlp.fandom.com/wiki/List_of_ponies/Foals#Archer (colour cells)",
 		"palette_method": "wiki HSL colour cells; derived outline/shadow; hair recoloured to #527ebc",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -4078,11 +3672,9 @@
 		],
 		"triangles": 8190,
 		"runner_ups": [],
-		"guide": "https://mlp.fandom.com/wiki/List_of_ponies/Foals#Noi (colour cells)",
 		"palette_method": "wiki HSL colour cells; derived outline/shadow; hair recoloured to #eecc86",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -4110,13 +3702,9 @@
 			"redacted",
 			"src_revamped_sourcefile_factory_2_0_sfw/sunsetshimmer"
 		],
-		"guide": "https://mlpvector.club/cg/pony/v/313",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/196.svg",
-			"source": "http://fav.me/dcefv8e",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; dev visual review pending",
 		"voice_status": "character voice",

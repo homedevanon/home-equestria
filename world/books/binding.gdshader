@@ -12,6 +12,8 @@ varying flat float story;
 
 void vertex() {
 	story = plate < 0.0 ? INSTANCE_CUSTOM.x : plate;
+	// Moves nothing: depth and colour are then drawn by this one shader (black books on AMD, world/look/one_depth.gd).
+	VERTEX = VERTEX;
 }
 
 // Show look (v0.5.1): dark leather becomes clear full colour, grey leather takes one of six show inks.

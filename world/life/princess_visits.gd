@@ -431,10 +431,12 @@ func _approach(actor: Node3D) -> void:
 		if required and visit.time < float(visit.get("greeting_retry_at", 0.0)): return
 		var greeting: String = str(visit.get("greeting", "")) if str(visit.get("greeting", "")) != "" else GREETING.get(visit.id, "")
 		# Without the AI (--no-ai) there is no director: she has simply arrived.
-		if game.director == null or game.director.begin_player_greeting(visit.id, greeting):
+		# "Only when I talk" is the same to her: she stands beside him and waits for his first word.
+		var silent: bool = game.director == null or not preload("res://world/ai/ai_config.gd").background_allowed(game.director.get("config"))
+		if silent or game.director.begin_player_greeting(visit.id, greeting):
 			# The turn that carries her greeting: a story encounter counts it as delivered only
 			# when it is spoken to its end (world/ai/encounters/encounter_runtime.gd).
-			visit.greeted = true; visit.greeting_turn = int(game.director._turn_id) if game.director != null else -1
+			visit.greeted = true; visit.greeting_turn = int(game.director._turn_id) if not silent else -1
 			_set_phase("with_player")
 			_met_guest(actor)
 		elif required: visit.greeting_retry_at = visit.time + GREETING_RETRY_SECONDS

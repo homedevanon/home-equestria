@@ -168,6 +168,8 @@ func _pass_night(target: Array, message: String, in_bed: bool, luna := false, co
 		_end_sleep(serial)
 		return
 	_end_sleep(serial)
+	# He gets up at his own pace: nothing that slowed him yesterday lasts through a night (player issue #28).
+	if is_instance_valid(body) and body.has_method("clear_slow"): body.clear_slow()
 	if in_bed:woke_in_bed.emit(slept)
 	print("[sleep] slept %.1f h, woke day %d %.2f" % [slept, int(clock.day), float(clock.hours)])
 	if is_instance_valid(game.get("saves")) and game.saves.ready_to_save:

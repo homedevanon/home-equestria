@@ -1,13 +1,13 @@
 shader_type spatial;
 render_mode cull_disabled, ambient_light_disabled, diffuse_lambert, specular_disabled;
-// Dressing of Canterlot's public rooms (v0.5.1): curtains, sweets, hats and the like. The colour comes from the vertices;
+// Dressing of Cantertown's public rooms (v0.5.1): curtains, sweets, hats and the like. The colour comes from the vertices;
 // the light is the even fill of interior.gdshader (SHOW_ROOM_DAY and SHOW_ROOM_NIGHT there), lamps add soft pools.
 global uniform vec4 interior_light;
 uniform float glow = 0.0; // lamps: a little by day, bright at night
 instance uniform float daylight_fill = 0.2;
 varying float night;
 const vec3 ROOM_DAY = vec3(.845, .800, .765);
-const vec3 ROOM_NIGHT = vec3(.330, .285, .400);
+const vec3 ROOM_NIGHT = vec3(.229, .198, .278);
 void vertex() {
 	night = 1.0 - smoothstep(.12, .35, dot(interior_light.rgb, vec3(.2126, .7152, .0722)));
 }

@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_back, specular_disabled;
-// Canterlot's streets, pavements and lawns as the show paints them (v0.5.1): lilac road with soft ovals, pale lilac
-// flagstones with thin drawn joints, clear green lawn with curls. Colours in linear light. Same strokes as Ponyville's ground.
+// Cantertown's streets, pavements and lawns as the show paints them (v0.5.1): lilac road with soft ovals, pale lilac
+// flagstones with thin drawn joints, clear green lawn with curls. Colours in linear light. Same strokes as Horseville's ground.
 #include "res://world/look/show_light.gdshaderinc"
 #include "res://world/look/show_strokes.gdshaderinc"
 #include "res://world/seasons/season.gdshaderinc"

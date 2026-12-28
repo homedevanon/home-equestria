@@ -8,6 +8,7 @@ shader_type spatial;
 // Colours arrive linear (the rig's source_color uniforms are converted the same way on upload).
 // Lighting is eldskald's cel base (addons/cel-shader, MIT) unchanged.
 
+#include "res://world/look/paint_once.gdshaderinc"
 #include "res://addons/cel-shader/includes/base-cel-shader.gdshaderinc"
 
 const int ENTRIES = 32;
@@ -65,7 +66,7 @@ void light() {
 	vec4 shadow_color = pal_shadow[pal];
 	vec3 lit_fill = mix(ALBEDO, color.rgb * texture(base_texture, base_uv).rgb, shadow_color.a);
 	DIFFUSE_LIGHT += diffuse_light(
-			lit_fill,
+			paint_once(lit_fill, ALBEDO),
 			LIGHT_COLOR,
 			LIGHT,
 			NORMAL,

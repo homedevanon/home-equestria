@@ -13,11 +13,9 @@
 		],
 		"triangles": 10544,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/23",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -42,11 +40,9 @@
 		],
 		"triangles": 4992,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/25",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -70,11 +66,9 @@
 		],
 		"triangles": 3830,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/24",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -99,13 +93,9 @@
 		],
 		"triangles": 9958,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/74",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": null,
-			"svg": "/cg/flankmark/161.svg",
-			"source": "http://fav.me/dauj5bo",
-			"contributor": "redacted"
+			"facing": null
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -130,13 +120,9 @@
 		],
 		"triangles": 5166,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/67",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"facing": "right",
-			"svg": "/cg/flankmark/165.svg",
-			"source": "http://fav.me/dawapki",
-			"contributor": "redacted"
+			"facing": "right"
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -161,11 +147,9 @@
 		],
 		"triangles": 6656,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/37",
 		"palette_method": "show colour guide",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -190,11 +174,9 @@
 		],
 		"triangles": 5520,
 		"runner_ups": [],
-		"guide": "https://mlpvector.club/cg/pony/v/38",
 		"palette_method": "show colour guide; hair recoloured to #C24D87",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -220,11 +202,9 @@
 		],
 		"triangles": 3830,
 		"runner_ups": [],
-		"guide": "https://mlp.fandom.com/wiki/List_of_ponies/Foals#Archer (colour cells)",
 		"palette_method": "wiki HSL colour cells; derived outline/shadow; hair recoloured to #527ebc",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",
@@ -250,11 +230,9 @@
 		],
 		"triangles": 8190,
 		"runner_ups": [],
-		"guide": "https://mlp.fandom.com/wiki/List_of_ponies/Foals#Noi (colour cells)",
 		"palette_method": "wiki HSL colour cells; derived outline/shadow; hair recoloured to #eecc86",
 		"mark_source": {
-			"blank": true,
-			"method": "blank flank (Season 2)"
+			"blank": true
 		},
 		"status": "built; rig PASS; awaiting dev visual review",
 		"voice_status": "Ponese at filly pitch; no child TTS voice",

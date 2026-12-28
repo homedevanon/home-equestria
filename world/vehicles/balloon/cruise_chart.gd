@@ -5,7 +5,7 @@ extends RefCounted
 const WORLD:=preload("res://world/world_layout.gd")
 const SKY:=preload("res://world/cloudsdale/sky_day.gd")
 const KEYS:=["town","canterlot","cloudsdale"]
-const LABELS:=["Valley circuit","Canterlot","Cloudsdale"]
+const LABELS:=["Valley circuit","Cantertown","Cloudsdale"]
 const CRUISE:=25.
 const VERTICAL:=14.
 const STOPPING:=4.1

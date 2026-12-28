@@ -10,7 +10,7 @@ const COUNTERS := [
 		"items":["goods:paper-plain","goods:paper-cream","goods:paper-floral","goods:paper-hearts","goods:quill","notebook"]},
 	{"id":"cantertown:jewel:case","title":"Jewel Box","place":"gem","board":"stones",
 		"items":["goods:sunstone","goods:moonstone","goods:rainstone","wear:spa-necklace:0"]},
-	{"id":"cantertown:carousel:formal","title":"Canterlot Carousel","place":"boutique","board":"formal",
+	{"id":"cantertown:carousel:formal","title":"Cantertown Carousel","place":"boutique","board":"formal",
 		"items":["outfit:opera-night","outfit:garden-party","outfit:observatory","outfit:cantertown-evening","outfit:manehattan-business","outfit:saddle-arabian-travel"]},
 	{"id":"cantertown:carousel:ribbons","title":"Ribbon counter","place":"boutique","board":"ribbons",
 		"items":["wear:scarf:14","wear:bowtie:0","wear:necktie:0"]},

@@ -806,4 +806,4 @@ func _record(winner: String) -> void:
 		if id!=PLAYER: seen.append(id)
 	var names: Array = []
 	for id: String in [winner,other]: names.append("Anon" if id==PLAYER else title(id))
-	memory.record("day","%s beat %s at darts, 301, in the Ponyville Public House."%names,seen,seen.duplicate(),"","house:pub")
+	memory.record("day","%s beat %s at darts, 301, in the Horseville Public House."%names,seen,seen.duplicate(),"","house:pub")

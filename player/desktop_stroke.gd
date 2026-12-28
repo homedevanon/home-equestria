@@ -6,12 +6,18 @@ const COAT := preload("res://world/characters/hybrid_mare/coat_contact.gd")
 const METRES_PER_PIXEL := .00135
 const MAX_SWIPE := .24
 const EDGE := .06
+## A hand that runs into an edge, a strand of hair or a fold rests where it is and the drag it could not
+## follow is dropped. Only a patch that stays out of sight this long lets go (player, 27 December: "kinda
+## hard to pet on desktop, the hand slips off easily").
+const GRACE := .7
+## Coat this close in front of a hidden patch takes the hand over: a mane or a leg swung across it.
+const REGRIP := .11
 var _pending := Vector2.ZERO
 var _patch: RefCounted
 var _point := Vector3.INF
 var _normal := Vector3.UP
 var _facet: Dictionary = {}
-var _invalid := false
+var _lost := 0.
 var ended_by := ""
 
 func _stop(why: String) -> Dictionary:
@@ -42,17 +48,15 @@ func _attach(hit: Dictionary) -> bool:
 
 func drag(relative: Vector2) -> void:
 	var d := relative * METRES_PER_PIXEL
-	if not d.is_finite() or d.length() > MAX_SWIPE:
-		_invalid = true
-		return
-	_pending += d
-	if _pending.length() > MAX_SWIPE: _invalid = true
+	if not d.is_finite(): return
+	# A quick flick strokes as far as a hand can follow. It does not throw the hand off her.
+	_pending = (_pending + d.limit_length(MAX_SWIPE)).limit_length(MAX_SWIPE)
 
 
 func sample(view: Camera3D, target: Node3D, limit: float, dt: float, approaching := false) -> Dictionary:
 	slide = 0.
 	var touch: Node = target.get("touch_body")
-	if _invalid or not is_instance_valid(touch) or not target.is_visible_in_tree() or target.is_held(): return _stop("lost ownership")
+	if not is_instance_valid(touch) or not target.is_visible_in_tree() or target.is_held(): return _stop("lost ownership")
 	var origin := view.global_position
 	# A moving or breathing pony should move the resting hand without
 	# registering a stroke. A missing skeleton immediately drops the hand.
@@ -73,7 +77,7 @@ func sample(view: Camera3D, target: Node3D, limit: float, dt: float, approaching
 		if current.is_empty():
 			current=_probe(touch,target,view,base,Vector3.ZERO,limit)
 			if not current.is_empty() and (current.point as Vector3).distance_to(base)>.014:
-				return _stop("edge")
+				return _rest(touch,target,base,limit,dt,"edge",origin)
 			part=Vector2.ZERO
 	if current.is_empty() and _patch!=null and not _facet.is_empty():
 		# A line ending at the exact silhouette can miss the same convex
@@ -85,14 +89,14 @@ func sample(view: Camera3D, target: Node3D, limit: float, dt: float, approaching
 		if is_same(check.get("entry"),_facet) and (check.point as Vector3).distance_to(base)<.014:
 			current=check
 			part=Vector2.ZERO
-	if current.is_empty():return _stop("missed")
+	if current.is_empty():return _rest(touch,target,base,limit,dt,"missed",origin)
 	var at: Vector3 = current.point
 	var n: Vector3 = current.normal
 	if _patch == null and not preload("res://player/carry_support.gd").clear(target, origin, at): return {}
 	if not part.is_zero_approx():
 		slide = minf(part.length(), at.distance_to(base))
 		travel += slide
-		if not _attach(current): return _stop("patch")
+		if not _attach(current): return _rest(touch,target,base,limit,dt,"patch",origin)
 	elif _patch != null and at.distance_to(base) < .014:
 		# The hull can settle a few millimetres between skeleton ticks.
 		# Keep the original attachment instead of walking it along a seam.
@@ -101,10 +105,32 @@ func sample(view: Camera3D, target: Node3D, limit: float, dt: float, approaching
 	speed = lerpf(speed, slide/maxf(.001,dt), 1.-exp(-dt*12.))
 	_normal = _normal.slerp(n.normalized(), 1.-exp(-dt*22.)).normalized()
 	_point = at
+	_lost = 0.
 	current.point = at
 	current.normal = _normal
 	current.kind = "pet"
 	return current
+
+
+## The hand stays on its patch while the next one cannot be found.
+func _rest(touch: Node, target: Node3D, base: Vector3, limit: float, dt: float, why: String, origin: Vector3) -> Dictionary:
+	_pending = Vector2.ZERO
+	_lost += dt
+	speed = lerpf(speed, 0., 1.-exp(-dt*12.))
+	if _patch == null: return _stop(why)
+	var ray := (base-origin).normalized()
+	var front: Dictionary = touch.desktop_offer(origin,origin+ray*(limit+EDGE))
+	if front.get("target") == target:
+		var at: Vector3 = front.point
+		if at.is_finite() and origin.distance_to(at) <= limit and at.distance_to(base) < REGRIP and _attach(front):
+			# Hers and in sight, just not the same patch any more.
+			_point = at; _lost = 0.
+			_normal = _normal.slerp((front.normal as Vector3).normalized(), 1.-exp(-dt*22.)).normalized()
+			front.normal = _normal; front.kind = "pet"
+			return front
+	if _lost > GRACE: return _stop(why)
+	_point = base
+	return {"target": target, "point": base, "normal": _normal, "region": _patch.region, "kind": "pet"}
 
 
 func _probe(touch: Node, target: Node3D, view: Camera3D, base: Vector3, offset: Vector3, limit: float) -> Dictionary:

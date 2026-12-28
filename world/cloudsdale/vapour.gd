@@ -58,6 +58,10 @@ const WARP_EYE:=.25           # metres the eye may be from the picture's at most
 const WARP_EDGE:=16           # pixels of the picture kept round the view then: as many of the view's as eleven of three were
 const WARP_EDGE_WAS:=11
 var fine_banks:=not TRY.off("bank_fine")
+# In clear air the march reads out of `body` how far it may go in one step. Over a street the thickness is steep and stops at -.223
+# (floor_slope), which read as two metres of clear air eight centimetres above the cloud: rays went over the rims of the mounds,
+# and which ones they missed changed with every few centimetres of a walk. (--try=no_cloud_rims)
+var true_air:=not TRY.off("cloud_rims")
 # A walk gets a picture of its own for every frame, drawn from the eye itself. One that served several frames, drawn for
 # where the eye was expected, put the edges of the near puffs in two places by turns. (--try=no_bank_walk)
 var walk_fresh:=not TRY.off("bank_walk")
@@ -1393,6 +1397,11 @@ func bank_code()->String:
 	crease=min(crease,1.-shelter*(.423+.245*(1.-shape)));
 	body=d;
 	""")
+	if true_air:
+		# The soft field from before the street's own shape keeps the true distance.
+		assert(s.count("float calm=calm_top*")==1 and s.count("*(1.-shape)));\n	body=d;")==1)
+		s=s.replace("float calm=calm_top*","float open_air=d;\n	float calm=calm_top*")
+		s=s.replace("*(1.-shape)));\n	body=d;","*(1.-shape)));\n	body=d>0.?d:min(-.0001,max(d,open_air));")
 	s=s.replace("float wrap = 1.0 - exp(-be * cloud_wrap);", """
 #ifdef BANK_RESOLVE_WRAP
 	// Adjacent samples on a pitched roof can end half a metre apart.

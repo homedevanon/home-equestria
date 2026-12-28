@@ -4,7 +4,7 @@ extends Resource
 ##
 ## One scene and one script (hybrid_mare.tscn / .gd) serve every Mane 6 member; only this
 ## resource differs. Defaults are Blue Fast so an unset identity behaves as before.
-## Colours: mlpvector.club Friendship is Magic colour guide (coat fill / outline / shadow fill).
+## Colours: the show colour guide (coat fill / outline / shadow fill).
 
 const IMPORTS := preload("res://world/names/id_alias.gd")
 const NAMES := preload("res://world/names/names.gd")
@@ -83,7 +83,7 @@ static var _eyelid_palette: Dictionary = {}
 @export var heart_colors: Array[Color] = [Color("ff5c8a"), Color("ff2f5f"), Color("ff86b0")]
 @export var blush_color := Color(1.0, 0.42, 0.58)
 ## Horn magic aura. Alpha 0 = the canonical colour from world/characters/magic_colors.json
-## (MLP Vector Club colour guide), else one derived from the iris (UnicornMagic.color_for).
+## (the show colour guide), else one derived from the iris (UnicornMagic.color_for).
 @export var magic_color := Color(0.0, 0.0, 0.0, 0.0)
 ## Personality knobs (hybrid_attention.gd / hybrid_expressions.gd).
 ## Only a free outdoor stroll. Negative values take their time and

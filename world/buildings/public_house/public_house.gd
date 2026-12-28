@@ -235,7 +235,7 @@ func _add_place(record: Dictionary) -> void:
 	chairs.append(seat)
 
 
-func label() -> String:return "Ponyville Public House"
+func label() -> String:return "Horseville Public House"
 func place_id() -> String:return "house:pub"
 func center() -> Vector3:return to_global(Vector3(.016,0.,.624))
 func slots() -> Array[Vector3]:

@@ -50,7 +50,6 @@ func _apply_show_shading(model: Node) -> void:
 			var material := mi.get_active_material(surface) as ShaderMaterial
 			if material != null:
 				# Original texture's two colors -> Braeburn's published show palette.
-				# https://mlpvector.club/cg/pony/v/121-Braeburn
 				material.set_shader_parameter("replace_texture_palette", true)
 				material.set_shader_parameter("texture_palette_source_a", Color("f7a433"))
 				material.set_shader_parameter("texture_palette_source_b", Color("f8d45a"))

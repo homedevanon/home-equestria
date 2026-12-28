@@ -442,7 +442,7 @@ func _dress_head() -> void:
 	if _lip_open: set_lip_hull_open(true)
 	if _lip_tone > 0.0: set_lip_tone(_lip_tone)
 	if head.face_sculpt != null:
-		# MLP Vector Club: black at 5–15% over coat for expressive lids, or the
+		# The show colour guide: black at 5–15% over coat for expressive lids, or the
 		# identity's explicit eyeshadow (Charity, Luna, Maud, etc.).
 		var lid_color: Color = identity.eyeshadow()
 		var makeup := lid_color.a > 0.0

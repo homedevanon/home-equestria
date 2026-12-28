@@ -7,6 +7,7 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 // show_eyes/iris.gdshader. hybrid_far_mesh verifies both source revisions.
 // A baked eye already has its neutral frame, so it reads its own UV directly.
 
+#include "res://world/look/paint_once.gdshaderinc"
 #include "res://addons/cel-shader/includes/base-cel-shader.gdshaderinc"
 
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
@@ -174,11 +175,11 @@ void fragment() {
 void light() {
 	if (surface_kind == 0 || surface_kind == 3) {
 		vec3 lit_fill = mix(ALBEDO, fill, two_tone.a);
-		DIFFUSE_LIGHT += diffuse_light(lit_fill, LIGHT_COLOR, LIGHT, NORMAL, ATTENUATION);
+		DIFFUSE_LIGHT += diffuse_light(paint_once(lit_fill, ALBEDO), LIGHT_COLOR, LIGHT, NORMAL, ATTENUATION);
 		SPECULAR_LIGHT += specular_light(LIGHT_COLOR, specular.rgb, specular.a, NORMAL, VIEW, LIGHT, ATTENUATION);
 		SPECULAR_LIGHT += fresnel_light(LIGHT_COLOR, fresnel.rgb, fresnel.a, NORMAL, VIEW, LIGHT, ATTENUATION);
 	} else if (lid_mask > 0.5) {
-		DIFFUSE_LIGHT += diffuse_light(lid_coat.rgb, LIGHT_COLOR, LIGHT, NORMAL, ATTENUATION);
+		DIFFUSE_LIGHT += diffuse_light(paint_once(lid_coat.rgb, ALBEDO), LIGHT_COLOR, LIGHT, NORMAL, ATTENUATION);
 	} else {
 		// Lambert for the eye itself, on the same scale as the cel include (LIGHT_COLOR carries PI).
 		DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION / PI;

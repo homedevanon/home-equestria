@@ -1567,7 +1567,7 @@ func _reload_for_key(coord: Vector2i, fresh: String) -> bool:
 	_admit_keyed(coord, chunk, STAGE_DERIVED)
 	return true
 
-## Opening a Canterlot room replaces an existing guard shape. Index it
+## Opening a Cantertown room replaces an existing guard shape. Index it
 ## with the same deadlines and stale-result checks as an added collider.
 func street_shell_changed(body: StaticBody3D) -> void:
 	if zone_id == "cantertown" and chunk_keys and ready_for_paths:

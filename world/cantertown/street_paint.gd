@@ -1,5 +1,5 @@
 extends RefCounted
-## Show look (v0.5.1): gives Canterlot's streets, walls and trims flat show colours in place of tinted photo textures. The
+## Show look (v0.5.1): gives Cantertown's streets, walls and trims flat show colours in place of tinted photo textures. The
 ## meshes, their batches and the walking surface stay as they are. One material per colour for the whole city.
 ## Rollback: ON = false.
 const ON := true

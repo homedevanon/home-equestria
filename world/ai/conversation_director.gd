@@ -270,6 +270,14 @@ func _llm_section() -> Dictionary:
 	if not CONFIG.ai_enabled(config): section.merge({"base_url": "", "model": "", "api_key": ""}, true)
 	return section
 
+## "Only when I talk" and "Off" take effect at once: whatever the ponies had started among themselves or were
+## walking over to say is dropped, spoken or still being written.
+func _stop_background() -> void:
+	if CONFIG.background_allowed(config): return
+	_ambient_continuation.clear()
+	if not player_approaches.knocked: player_approaches.cancel()
+	if state != "idle" and ((group.active() and group.ambient) or _proactive_turn): interrupt()
+
 func reload_config() -> String:
 	config = CONFIG.load_config()
 	if companion_brain != null: companion_brain.configure()
@@ -284,6 +292,7 @@ func reload_config() -> String:
 	tts.configure(config.section("tts")); tts.debug = debug
 	vocal.configure(config.section("tts"))
 	_configure_speech(config.section("stt"))
+	_stop_background()
 	speech.apply_settings()
 	if str(config.get_value("stt/provider", "off")) == "builtin":
 		_builtin_stt.set_model(str(config.get_value("stt/builtin_model", "base")))
@@ -967,6 +976,8 @@ func answer_knock(door: Node3D, home: Node3D) -> bool:
 
 func begin_player_greeting(id: String, context := "") -> bool:
 	if _authored_holds(id) or (context.is_empty() and _encounter_claimed(id)) or quiet_moment(id): return false
+	# A greeting is the game's idea unless he knocked on her door: only with AI usage "full" (player issue #30).
+	if not CONFIG.background_allowed(config) and not player_approaches.knocked: return false
 	if state != "idle" or group.active() or speech.state == "hearing" or not characters.has(id): return false
 	if not awareness.can_hear(characters[id].node, player_head, 4.0): return false
 	_current = id; _listener_id = "player"; _turn_id += 1; _rewrite_used = false; _recorded = false
@@ -2183,6 +2194,11 @@ func movement_dialogue_allowed(id: String) -> bool:
 	return _group_turns.movement_dialogue_allowed(id)
 
 func _begin_group(ids: Array[String], ambient := false) -> void:
+	# Every chat among the ponies passes here: day scenes, outings and visits asked for one without looking at
+	# "Only when I talk", which stopped only the random ones (player issue #30).
+	if ambient and not CONFIG.background_allowed(config):
+		_group_request = ""
+		return
 	_group_turns._begin_group(ids, ambient)
 	# M-AI-15: ponies chatting together pass on what they heard about Anon (no extra request).
 	if ambient and is_instance_valid(world_context):

@@ -91,7 +91,7 @@ static func strike_last_sentence(text: String) -> String:
 		return text.substr(0, start) + STRIKE + text.substr(start, end - start) + STRIKE + text.substr(end)
 	return text
 
-## The name after "Dear" on the first line: "Dear Purple Smart," -> "Twilight", "Dear Princess Luna"
+## The name after "Dear" on the first line: "Dear Purple Smart," -> "Purple Smart", "Dear Princess Luna"
 ## -> "Princess Luna"; at most four words, up to the first comma or sentence mark. "" if none.
 static func greeting_name(text: String) -> String:
 	var first := ""

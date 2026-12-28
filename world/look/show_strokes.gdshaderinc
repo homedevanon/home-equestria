@@ -1,4 +1,4 @@
-// Drawn details of the show look (v0.5.1), shared by Ponyville's ground and Canterlot's streets: loose groups of pale stones, short
+// Drawn details of the show look (v0.5.1), shared by Horseville's ground and Cantertown's streets: loose groups of pale stones, short
 // curved scuffs and curls. They depend on the place only, so nothing swims or repeats.
 vec2 sg_hash(vec2 c) {
 	vec3 p = fract(vec3(c.xyx) * vec3(.1031, .1030, .0973));

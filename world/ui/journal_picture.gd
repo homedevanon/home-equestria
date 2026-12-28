@@ -32,7 +32,7 @@ const PORTRAIT := 62
 const CAST_SHOWN := 8
 ## [key, name, pony whose flank mark stands for it ("" = its icon), icon] in the studio's order.
 ## Dev 2026-10-28: "make it pony based instead ... the mane6 and the two princesses + other".
-const LOOK_NAMES := [["twilight", "Twilight", "purple_smart", "sparkle"], ["charity", "Charity", "charity", "gem"],
+const LOOK_NAMES := [["twilight", "Purple Smart", "purple_smart", "sparkle"], ["charity", "Charity", "charity", "gem"],
 	["applesack", "Applesack", "applesack", "apple"], ["blue_fast", "Blue Fast", "blue_fast", "cloud"],
 	["ponka_po", "Ponka Po", "ponka_po", "cupcake"], ["flustershy", "Flustershy", "flustershy", "butterfly"],
 	["celeste", "Celeste", "", "sun"], ["luna", "Luna", "", "moon"], ["spike", "Spike", "", "quill"],

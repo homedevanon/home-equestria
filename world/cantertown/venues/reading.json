@@ -1,6 +1,6 @@
 {
   "library": {
-    "name": "Canterlot Library",
+    "name": "Cantertown Library",
     "notes": [
       "The lending desk",
       [
@@ -128,7 +128,7 @@
     ]
   },
   "boutique": {
-    "name": "Canterlot Carousel",
+    "name": "Cantertown Carousel",
     "notes": [
       "A fitting in the capital",
       [
@@ -167,7 +167,7 @@
     ]
   },
   "post": {
-    "name": "Canterlot Post Office",
+    "name": "Cantertown Post Office",
     "notes": [
       "A letter from the capital",
       [

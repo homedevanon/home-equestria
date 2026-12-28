@@ -56,7 +56,8 @@ void show_house(vec3 swatch, out vec3 wall, out vec3 roof) {
 // Show look (v0.5.1): inside, dark navy, plum and brown paint is lifted until it reads as a clean colour, and shade keeps
 // most of the paint, as in the show's rooms. Gold, glass, lamps and water keep their own bytes.
 const vec3 SHOW_ROOM_DAY = vec3(.845,.800,.765);
-const vec3 SHOW_ROOM_NIGHT = vec3(.330,.285,.400);
+// 28 Dec: dimmed by the same share as the rooms of Horseville the evening before (sky_controller.gd SHOW_ROOM_NIGHT, x 0.695).
+const vec3 SHOW_ROOM_NIGHT = vec3(.229,.198,.278);
 vec3 show_room_paint(vec3 enamel) {
 	float high = max(enamel.r,max(enamel.g,enamel.b));
 	float low = min(enamel.r,min(enamel.g,enamel.b));
@@ -92,8 +93,10 @@ void vertex() {
 	// Three layers of a venue door jamb were baked on one plane.
 	// Raise the ivory lining off the paint and the brass off the lining.
 	if (trim_relief > 0.) {
-		float ivory = float(tag < .12 && min(COLOR.r, min(COLOR.g, COLOR.b)) > .86);
-		float brass = float(tag > .23 && tag < .26);
+		// The Last Star's lining is cream (1, .91, .65) and its gilding (1, .84, .51) carries no brass tag.
+		float gilt = float(tag < .12 && COLOR.r > .95 && COLOR.g > .80 && COLOR.g < .87 && COLOR.b < .6);
+		float ivory = float(tag < .12 && min(COLOR.r, COLOR.g) > .86 && COLOR.b > .6);
+		float brass = max(gilt, float(tag > .23 && tag < .26));
 		VERTEX += NORMAL * (trim_relief * (ivory + 2.0 * brass));
 	}
 #endif

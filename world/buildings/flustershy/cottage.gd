@@ -24,7 +24,7 @@ const FURNISHER := preload("res://world/interiors/interior_furnisher.gd")
 const HOUSE := preload("res://world/buildings/house_interior.gd")
 const LAMP := preload("res://world/props/lamps/kit_lamp.gd")
 const ART := preload("res://world/buildings/show_rooms/room_art.gd")
-## Show look: cream panels between golden timber, green boards underfoot (MLP_FIM_110, 611).
+## Show look: cream panels between golden timber, green boards underfoot (episodes 110, 611).
 const SHOW_COLOURS := {"Walls_1": {"panels": 1.0}, "Ceiling_Floor": {"meadow": 1.0}, "CottageEntranceFloor": {"meadow": 1.0}, "Masonry": {"stone": 1.0}, "FC_Furnace": {"stone": 1.0},
 	"Rug_Rectangle": {"rug": 1.0, "soft": 1.0}, "Rug_Round": {"rug": 1.0, "soft": 1.0}, "Sofa_1": {"soft": 1.0}, "Sofa_2": {"soft": 1.0}, "Bed": {"soft": 1.0}, "Chest": {"soft": 1.0},
 	"Pillow_1": {"soft": 1.0}, "Pillow_2": {"soft": 1.0}, "Pet_Bed": {"soft": 1.0}, "Desk_1": {"soft": 1.0}, "Desk_2": {"soft": 1.0}}

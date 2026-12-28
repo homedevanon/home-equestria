@@ -1,5 +1,5 @@
 extends Node3D
-## The small things of the show's Ponyville (v0.5.1): lilies, grass clumps, flowers, benches, planters, parasols, carts,
+## The small things of the show's Horseville (v0.5.1): lilies, grass clumps, flowers, benches, planters, parasols, carts,
 ## bunting, bushes. Laid over the town as the kit does it (horseville_kit/kit_dressing.gd): one MultiMesh per kind per
 ## cell with a visible distance, no shadows for small things, one simple box each for the few solid ones.
 ## placements.json is written by art-source/show-look-v051/details/src/plan.py. A row is

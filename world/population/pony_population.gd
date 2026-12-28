@@ -16,7 +16,7 @@ const QUEST_ACTIVATE_DISTANCE := 150.0
 const QUEST_RELEASE_DISTANCE := 210.0
 const BACKGROUND_SCRIPT := "res://world/characters/background/background_pony.gd"
 const BAKED_GAITS := preload("res://world/characters/locomotion/baked_gaits.gd")
-# Read hints for the two fitted skeletons first encountered in Canterlot.
+# Read hints for the two fitted skeletons first encountered in Cantertown.
 # A replacement body still chooses its clips by its actual bone layout.
 const FITTED_LAYOUTS := {"luna": "191_9e6857f13110", "celeste": "191_c242e6a142e7"}
 ## Spawned first, in this order, before everypony else in range (dev 2026-09-24: Blue Fast

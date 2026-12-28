@@ -212,10 +212,10 @@
 		{
 			"id": "director_contacts.4bfb989f",
 			"group": "Dialogue rules",
-			"label": "The player has been quiet since your last reply. Sometimes just relish",
+			"label": "An optional contribution during a conversation pause",
 			"file": "world/ai/director_contacts.gd",
 			"placeholders": 0,
-			"text": "The player has been quiet since your last reply. Sometimes just relish the moment with them: comfortable silence is a complete answer, so reply with only [silence], above all if you already asked a question. Speak only with a reason: a few natural words, then wait; never continue a monologue, restart your last topic or invent a project from the scenery. You may bring up something new instead. "
+			"text": "Let your last question stand. Reply with [silence] unless you have something new and specific to share. If you speak, keep it brief and leave the pause itself unremarked. "
 		},
 		{
 			"id": "director_contacts.5808fcbc",
@@ -4138,28 +4138,28 @@
 			"text": ". You are still waiting for your food. If asked to repeat the order, give this exact one and do not guess from earlier in the chat."
 		},
 		{
-			"id": "arm_table.08f396a5",
+			"id": "arm_table.84ab2783",
 			"group": "Story and events",
-			"label": "Anon and %s arm wrestled in the Ponyville Public House and neither wen",
+			"label": "%s beat Anon at arm wrestling in the Horseville Public House.",
 			"file": "world/buildings/public_house/arm_table.gd",
 			"placeholders": 1,
-			"text": "Anon and %s arm wrestled in the Ponyville Public House and neither went down."
+			"text": "%s beat Anon at arm wrestling in the Horseville Public House."
 		},
 		{
-			"id": "arm_table.3733ca61",
+			"id": "arm_table.e4abb04d",
 			"group": "Story and events",
-			"label": "Anon beat %s at arm wrestling in the Ponyville Public House.",
+			"label": "Anon beat %s at arm wrestling in the Horseville Public House.",
 			"file": "world/buildings/public_house/arm_table.gd",
 			"placeholders": 1,
-			"text": "Anon beat %s at arm wrestling in the Ponyville Public House."
+			"text": "Anon beat %s at arm wrestling in the Horseville Public House."
 		},
 		{
-			"id": "arm_table.93a23d15",
+			"id": "arm_table.fe6b30f8",
 			"group": "Story and events",
-			"label": "%s beat Anon at arm wrestling in the Ponyville Public House.",
+			"label": "Anon and %s arm wrestled in the Horseville Public House and neither we",
 			"file": "world/buildings/public_house/arm_table.gd",
 			"placeholders": 1,
-			"text": "%s beat Anon at arm wrestling in the Ponyville Public House."
+			"text": "Anon and %s arm wrestled in the Horseville Public House and neither went down."
 		},
 		{
 			"id": "stage_lines.9b108337",

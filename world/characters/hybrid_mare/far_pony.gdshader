@@ -7,6 +7,7 @@ shader_type spatial;
 // material: rgb = shadow_color / color (halved to fit 0..1), a = how far the unlit band takes
 // it (shadow_color.a). Lighting is eldskald's cel base (addons/cel-shader, MIT) unchanged.
 
+#include "res://world/look/paint_once.gdshaderinc"
 #include "res://addons/cel-shader/includes/base-cel-shader.gdshaderinc"
 
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
@@ -34,7 +35,7 @@ void fragment() {
 
 void light() {
 	vec3 lit_fill = mix(ALBEDO, fill, two_tone.a);
-	DIFFUSE_LIGHT += diffuse_light(lit_fill, LIGHT_COLOR, LIGHT, NORMAL, ATTENUATION);
+	DIFFUSE_LIGHT += diffuse_light(paint_once(lit_fill, ALBEDO), LIGHT_COLOR, LIGHT, NORMAL, ATTENUATION);
 	SPECULAR_LIGHT += specular_light(LIGHT_COLOR, specular.rgb, specular.a, NORMAL, VIEW, LIGHT, ATTENUATION);
 	SPECULAR_LIGHT += fresnel_light(LIGHT_COLOR, fresnel.rgb, fresnel.a, NORMAL, VIEW, LIGHT, ATTENUATION);
 }

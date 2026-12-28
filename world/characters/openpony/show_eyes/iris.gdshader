@@ -45,9 +45,12 @@ void vertex() {
 	vec3 change = rest - CUSTOM0.xyz;
 	vec2 shift = vec2(-change.x * 0.7071067812 / 0.110, -change.y / 0.148);
 	iris_uv = baked_eye_uv ? UV : UV + shift * (portrait_frame.x > 0.0 ? 1.0 : iris_projection);
+	// Moves nothing: depth and colour are then drawn by this one shader (black eyes on AMD, world/look/one_depth.gd).
+	VERTEX = VERTEX;
 }
 
 // Show lids drawn on the eye (dev 2026-11-02, world/characters/openpony/show_lid.gd).
+#include "res://world/look/paint_once.gdshaderinc"
 #include "res://world/characters/openpony/show_lid.gdshaderinc"
 // +1 when this eye's nose side is toward +UV.x (the eye on the mesh's +x), -1 otherwise.
 uniform float nose_sign = 1.0;
@@ -130,7 +133,7 @@ void fragment() {
 
 void light() {
 	if (lid_mask > 0.5) {
-		DIFFUSE_LIGHT += diffuse_light(lid_coat.rgb, LIGHT_COLOR, LIGHT, NORMAL, ATTENUATION);
+		DIFFUSE_LIGHT += diffuse_light(paint_once(lid_coat.rgb, ALBEDO), LIGHT_COLOR, LIGHT, NORMAL, ATTENUATION);
 	} else {
 		// Lambert for the eye itself, on the same scale as the cel include (LIGHT_COLOR carries PI).
 		DIFFUSE_LIGHT += ALBEDO * LIGHT_COLOR * clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION / PI;

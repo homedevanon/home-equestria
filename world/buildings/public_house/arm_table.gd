@@ -353,8 +353,8 @@ func _record() -> void:
 	var s := _service()
 	var memory: Variant = s.game.get("world_context") if is_instance_valid(s) and is_instance_valid(s.game) else null
 	if not is_instance_valid(memory): return
-	var text: String = {"player":"Anon beat %s at arm wrestling in the Ponyville Public House.","pony":"%s beat Anon at arm wrestling in the Ponyville Public House.",
-		"draw":"Anon and %s arm wrestled in the Ponyville Public House and neither went down."}[str(bout.result)]
+	var text: String = {"player":"Anon beat %s at arm wrestling in the Horseville Public House.","pony":"%s beat Anon at arm wrestling in the Horseville Public House.",
+		"draw":"Anon and %s arm wrestled in the Horseville Public House and neither went down."}[str(bout.result)]
 	memory.record("day",text%title(asked),[asked],[asked],"","house:pub")
 
 

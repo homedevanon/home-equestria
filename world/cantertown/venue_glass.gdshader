@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode blend_mix, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
-// Glass covers and jars in Canterlot's public rooms (v0.5.1): clear in the middle, a pale rim.
+// Glass covers and jars in Cantertown's public rooms (v0.5.1): clear in the middle, a pale rim.
 global uniform vec4 interior_light;
 void fragment() {
 	float rim = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.2);

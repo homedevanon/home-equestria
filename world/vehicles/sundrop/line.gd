@@ -63,7 +63,7 @@ func setup(transport:Node,town:Node3D)->bool:
 	# in the world frame so altitude and berth precision do not depend on
 	# subtracting the capital transform thousands of times.
 	ship.top_level=true
-	# The pier belongs to static Canterlot (interpolation off). Sundrop
+	# The pier belongs to static Cantertown (interpolation off). Sundrop
 	# moves every physics tick with its passenger. Draw them at the same
 	# fraction of the tick. Tracked VR moves both on the render clock.
 	ship.physics_interpolation_mode=Node.PHYSICS_INTERPOLATION_MODE_OFF if line.tracked else Node.PHYSICS_INTERPOLATION_MODE_ON

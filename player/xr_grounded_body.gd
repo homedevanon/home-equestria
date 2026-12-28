@@ -547,6 +547,10 @@ func _on_thruster(value: Vector2) -> void:
 		var ctrl := (%XRControllerRight if turn_with_left else %XRControllerLeft) as XRController3D
 		ctrl.trigger_haptic_pulse("haptic", 0.0, 0.25, 0.06, 0.0)
 
+## Back to his own pace (waking up, Get unstuck), as on the desktop.
+func clear_slow() -> void:
+	companion_pace.stop()
+
 func _reset_run_taps() -> void:
 	running = false
 	_stick_forward = false
@@ -578,6 +582,7 @@ func _run_tap(value: Vector2, now: float) -> bool:
 	if _forward_tap_at >= 0.0 and _forward_release_at >= 0.0 \
 			and now - _forward_tap_at <= RUN_TAP_WINDOW and now - _forward_release_at >= RUN_RELEASE_MIN:
 		running = true; _forward_tap_at = -1.0; _forward_release_at = -1.0
+		companion_pace.stop()   # running always works (player issue #28)
 		return true
 	_forward_tap_at = now; _forward_release_at = -1.0
 	return false

@@ -28,7 +28,7 @@ const DESKS := {
 	"donuts":["cantertown:joes:diner", "Joe’s Donuts", Vector2(1.82, .35), Vector2(4.049, -.95)],
 	"cafe":["cantertown:cafe:breakfast", "Little Hooves", Vector2(-.73,-.98), Vector2(1.28,-.99)],
 	"dining":["cantertown:tea:service", "The Tea Garden", Vector2(-.84,-3.01), Vector2(1.22,-3.01)],
-	"boutique":["cantertown:carousel:formal", "Canterlot Carousel", Vector2(-.73,-1.84), Vector2(1.33,-1.84)],
+	"boutique":["cantertown:carousel:formal", "Cantertown Carousel", Vector2(-.73,-1.84), Vector2(1.33,-1.84)],
 	"hat":["cantertown:milliner:crowns", "The Hat Stand", Vector2(-.62,-.39)],
 	"gem":["cantertown:jewel:case", "Jewel Box", Vector2(.56,-.81)],
 	"post":["cantertown:post:paper", "Royal Post", Vector2(-2.62,-.98)],

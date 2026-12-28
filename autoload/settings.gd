@@ -68,6 +68,8 @@ const DEFAULTS := {
 	"video/color_grade": true,
 	# "show" = Show Style, "realism" = the light, sky, leaves, ground and water of v0.5.0 (sky_controller.gd set_style()).
 	"video/visual_style": "show",
+	# Percent on the whole picture's colour strength (sky_controller.gd _apply_time): 0 = the 1.14 of v0.5.1, -12 = none added.
+	"video/saturation": -5,
 	"video/ocean": "preset",
 	# 0 = Auto: the preset's own scale, capped to about 1080p's pixel count on bigger windows.
 	"video/render_scale": 0,
@@ -191,6 +193,7 @@ const SPECS := {
 	"video/vr_desktop_effects": {"type": "bool", "labels": ["Off (restart)", "On (restart)"]},
 	"video/color_grade": {"type": "bool", "labels": ["Off", "On"]},
 	"video/visual_style": {"type": "choice", "options": [["show", "Show Style"], ["realism", "Realism Style"]], "note": "Shift+F7"},
+	"video/saturation": {"type": "int", "min": -20, "max": 0, "step": 1, "fmt": "%d%%"},
 	"video/ocean": {"type": "choice", "options": [["preset", "Follow preset"], ["fft", "Stylized waves"], ["classic", "Classic flat"]]},
 	"video/render_scale": {"type": "choice", "options": [[0, "Auto"], [50, "50%"], [55, "55%"], [60, "60%"], [65, "65%"], [70, "70%"], [75, "75%"], [80, "80%"], [85, "85%"], [90, "90%"], [95, "95%"], [100, "100%"], [105, "105%"], [110, "110%"], [115, "115%"], [120, "120%"], [125, "125%"], [130, "130%"], [135, "135%"], [140, "140%"], [145, "145%"], [150, "150%"]]},
 	"video/antialiasing": {"type": "choice", "options": [["preset", "Follow preset"], ["off", "Off"], ["fxaa", "FXAA"], ["smaa", "SMAA"], ["taa", "TAA"], ["msaa2", "MSAA 2x"], ["msaa4", "MSAA 4x"]], "note": "desktop"},
@@ -287,7 +290,7 @@ const TABS := [
 	["Saved notes", []],
 	# Every pony's, place's and term's shown name (world/ui/names_settings.gd, world/names/names.gd).
 	["Names", []],
-	["Graphics", [["Quality preset", "video/quality"], ["Visual style", "video/visual_style"], ["Shadows", "video/shadows"], ["Ambient occlusion", "video/ambient_occlusion"], ["Glow", "video/glow"], ["Draw distance", "video/draw_distance"], ["Land view distance", "video/land_distance"],
+	["Graphics", [["Quality preset", "video/quality"], ["Visual style", "video/visual_style"], ["Saturation", "video/saturation"], ["Shadows", "video/shadows"], ["Ambient occlusion", "video/ambient_occlusion"], ["Glow", "video/glow"], ["Draw distance", "video/draw_distance"], ["Land view distance", "video/land_distance"],
 		["Grass density", "video/grass_density"], ["Trees & plants", "video/foliage_density"], ["Max nearby ponies", "ponies/max_nearby"], ["Pony pictures from", "video/pony_impostors"],
 ["Clouds", "video/clouds"], ["Rain & snow particles", "video/weather_particles"], ["Seasonal effects", "video/seasonal_effects"], ["Tree crowns", "video/tree_crowns"], ["Ocean", "video/ocean"], ["Glow in VR", "video/vr_desktop_effects"], ["Colour grade", "video/color_grade"],
 		["Render scale", "video/render_scale"], ["Upscaler", "video/upscaler"], ["Anti-aliasing", "video/antialiasing"], ["V-Sync", "video/vsync"], ["FPS cap", "video/fps_cap"], ["Background FPS", "video/background_fps"], ["CPU workers", "video/cpu_workers"], ["Triple buffering", "video/frames_ahead"], ["Window", "video/window"], ["Window size", "video/window_size"]]],

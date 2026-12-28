@@ -94,23 +94,26 @@ const SHOW_FILL := Color(0.850, 0.885, 0.940)
 const SHOW_FILL_ENERGY := 0.80
 const SHOW_SUN := Color(1.0, 0.965, 0.905)
 const SHOW_SUN_ENERGY := 0.80
-const SHOW_GOLDEN_SUN := Color(1.0, 0.80, 0.58)   # yellower than this, the lawn turned muddy olive at dawn
-const SHOW_GOLDEN_SUN_ENERGY := 0.90
-const SHOW_GOLDEN_FILL := Color(0.86, 0.81, 0.97)
+# dev 27 Dec, evening: warm low sun against cool violet shade. Before: sun (1.0, 0.80, 0.58) x 0.90, fill (0.86, 0.81, 0.97) x 1.0.
+const SHOW_GOLDEN_SUN := Color(1.0, 0.70, 0.42)   # redder than this, the lawn turns muddy olive
+const SHOW_GOLDEN_SUN_ENERGY := 1.25
+const SHOW_GOLDEN_FILL := Color(0.60, 0.55, 0.94)
+## The fill's strength at golden hour, of what the hour would give without it.
+const SHOW_GOLDEN_FILL_MUL := 0.90
 const SHOW_GOLDEN_EXPOSURE := 0.16
 const SHOW_OVERCAST_FILL := Color(0.86, 0.89, 0.94)
 const SHOW_OVERCAST_FILL_ENERGY := 1.06
 const SHOW_OVERCAST_EXPOSURE := 0.97
 const SHOW_HAZE := Color(0.70, 0.82, 0.92)
-## Night in the show is violet and easy to read (measured on MLP_FIM_220 Canterlot street, 412 town square, 810 Ponyville street):
-## lilac walls, violet sky, yellow windows. Rooms keep their own night light.
-const SHOW_NIGHT_FILL := Color(0.66, 0.55, 0.86)
-const SHOW_NIGHT_ENERGY := 0.80
-const SHOW_NIGHT_HAZE := Color(0.37, 0.27, 0.60)
-const SHOW_NIGHT_OVERCAST := Color(0.50, 0.47, 0.74)
-const SHOW_TWILIGHT_FILL := Color(0.70, 0.54, 0.86)
+## Night: dark indigo and violet, so the moon, the street lamps and the yellow windows carry it (dev 27 Dec, evening). v0.5.1 had the
+## bright lilac night of the show: fill (0.66, 0.55, 0.86) x 0.80, haze (0.37, 0.27, 0.60), room (0.863, 0.696, 1.225).
+const SHOW_NIGHT_FILL := Color(0.50, 0.39, 0.72)
+const SHOW_NIGHT_ENERGY := 0.40
+const SHOW_NIGHT_HAZE := Color(0.17, 0.12, 0.33)
+const SHOW_NIGHT_OVERCAST := Color(0.37, 0.35, 0.60)
+const SHOW_TWILIGHT_FILL := Color(0.62, 0.47, 0.80)
 const SHOW_TWILIGHT_ENERGY := 0.06
-const SHOW_TWILIGHT_HAZE := Color(0.62, 0.38, 0.66)
+const SHOW_TWILIGHT_HAZE := Color(0.45, 0.27, 0.50)
 ## Colour strength of the whole picture by day.
 const SHOW_VIBRANCE := 1.14
 ## Rooms by day: the old brightness, without the blue.
@@ -122,7 +125,7 @@ const SHOW_CLOUD_LIGHT := {&"cloud_under_light": 2.6, &"cloud_under_cool": 0.0, 
 const SHOW_CLOUD_SHADE := {&"shade_tint": Color(0.74, 0.81, 0.88), &"shade_back": 0.0, &"overcast_dim": 0.12, &"overcast_desat": 0.12}
 const REAL_DAY_SKY := {&"day_zenith": Color(0.18, 0.38, 0.78), &"day_horizon": Color(0.62, 0.78, 0.95)}
 ## A room at night without a lamp: violet moonlight that still shows the room, as in the show; was a dim grey.
-const SHOW_ROOM_NIGHT := Color(0.863, 0.696, 1.225)
+const SHOW_ROOM_NIGHT := Color(0.60, 0.485, 0.85)
 
 # --- Look overhaul, stage 1: light and air (dev 2026-11-10) -------------------
 ## The moods the old rules got wrong, measured on the baseline sheets
@@ -595,6 +598,15 @@ func _on_mod_entered(mod: Node) -> void: _style_clouds.call_deferred(mod)
 func _on_setting_changed(key: String) -> void:
 	if key == "video/clouds": _apply_clouds()
 	elif key == "video/visual_style" and _style_wanted() != SHOW_LOOK: set_style(_style_wanted())
+	elif key == "video/saturation": _saturation = -1.0; _apply_time()
+
+## The Saturation row in Settings > Graphics as a factor, 0.8 to 1. Read once, then again when the row changes.
+var _saturation := -1.0
+func _saturation_setting() -> float:
+	if _saturation < 0.0:
+		var settings := get_node_or_null("/root/Settings")
+		_saturation = 1.0 + (float(settings.get_value("video/saturation")) if settings != null else 0.0) / 100.0
+	return _saturation
 
 
 ## The cloud layer for the current tier and the player's Clouds row: volumetric or flat, and
@@ -1116,6 +1128,7 @@ func _apply_time() -> void:
 	var legacy_ambient := (SHOW_ROOM_NIGHT.lerp(SHOW_ROOM / AMBIENT_DAY_ENERGY, daylight) if SHOW_LOOK else ambient_color).lerp(AMBIENT_GOLDEN_COLOR, golden * 0.6) * ambient_tint * _grade_ambient
 	var base_energy := lerpf(
 		SHOW_NIGHT_ENERGY if SHOW_LOOK else AMBIENT_NIGHT_ENERGY, SHOW_FILL_ENERGY if SHOW_LOOK else AMBIENT_DAY_ENERGY, daylight) * lerpf(1.0, ambient_boost, daylight) * lerpf(clampf(_pmul("ambient_mul"), 0.95, 1.10), _pmul("ambient_mul"), daylight)
+	if SHOW_LOOK: base_energy *= lerpf(1.0, SHOW_GOLDEN_FILL_MUL, glow)
 	if LOOK_MOODS:
 		# Shade opposite the light at sunset, deep blue through the blue hour.
 		ambient_color = ambient_color.lerp(SHOW_GOLDEN_FILL if SHOW_LOOK else LOOK_GOLDEN_FILL, glow * (0.85 if SHOW_LOOK else 0.6)).lerp(SHOW_TWILIGHT_FILL if SHOW_LOOK else LOOK_TWILIGHT_FILL, twilight * 0.7)
@@ -1128,7 +1141,7 @@ func _apply_time() -> void:
 	# Neutral night contrast preserves the existing ambient fill instead of clipping it.
 	env.adjustment_contrast = lerpf(float(_profile.get("night_contrast", 1.04)), 1.04 - .052 * local_fog, daylight)
 	if SHOW_LOOK: env.adjustment_contrast = 1.0
-	env.adjustment_saturation = lerpf(1.0, SHOW_VIBRANCE if SHOW_LOOK else 1.22, daylight) * _pmul("saturation") * lerpf(1.0, LOOK_OVERCAST_SATURATION if LOOK_MOODS else 0.78, weather_overcast) * _grade_saturation
+	env.adjustment_saturation = lerpf(1.0, SHOW_VIBRANCE if SHOW_LOOK else 1.22, daylight) * _pmul("saturation") * lerpf(1.0, LOOK_OVERCAST_SATURATION if LOOK_MOODS else 0.78, weather_overcast) * _grade_saturation * _saturation_setting()
 	if LOOK_MOODS:
 		# Cloud cover: cooler and a little dimmer, but still coloured light.
 		env.ambient_light_color = env.ambient_light_color.lerp((SHOW_NIGHT_OVERCAST if SHOW_LOOK else LOOK_OVERCAST_FILL_NIGHT).lerp(SHOW_OVERCAST_FILL if SHOW_LOOK else LOOK_OVERCAST_FILL_DAY, daylight), weather_overcast * 0.6)

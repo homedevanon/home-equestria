@@ -66,7 +66,7 @@ var _worn:Dictionary={}
 var _wore_at:=-1
 var _trim_draw:=TrimDraw.new()
 
-## The show's street pieces: tents, carts, ribbon gates, flags, rose barrels and curls of cloud. Same batches as Canterlot's
+## The show's street pieces: tents, carts, ribbon gates, flags, rose barrels and curls of cloud. Same batches as Cantertown's
 ## gardens. Places and solids are baked against the city's own colliders, clear of every way, seat and door.
 const DRESS:="res://world/cloudsdale/street_dress.res"
 const DRESS_SOLIDS:="res://world/cloudsdale/street_dress.json"
@@ -231,7 +231,7 @@ func _ready_script(key:String)->GDScript:
 	if _reading.has(path) and ResourceLoader.load_threaded_get_status(path)!=ResourceLoader.THREAD_LOAD_LOADED:return null
 	return _read(path)
 
-## The art's paint takes the show's flat light, as the houses of Ponyville and Canterlot do (world/look/show_light.gdshaderinc,
+## The art's paint takes the show's flat light, as the houses of Horseville and Cantertown do (world/look/show_light.gdshaderinc,
 ## v0.5.1). Before anything copies its code. Each shader once, however often the city comes and goes.
 const SHOW_LIGHT:="\n#include \"res://world/look/show_light.gdshaderinc\"\n"
 ## FinishedZone first attaches the empty TownArt containers. Warm the
@@ -267,7 +267,7 @@ func _keep_paint(look:ShaderMaterial,light:bool)->void:
 		look.shader=shader_of(code+SHOW_LIGHT)
 	elif shaders[code]!=look.shader:look.shader=shaders[code]
 
-## The house of Fluttershy's parents. Its roof is only drawn as soft cloud, which grows too thin from far away to hide the
+## The house of Flustershy's parents. Its roof is only drawn as soft cloud, which grows too thin from far away to hide the
 ## slab under it: from there on a light mesh of the same cloud lies on it. Its outer walls take the pale blue of the others.
 const FAMILY_ROOF:="res://world/cloudsdale/family_roof_leaf_roof.res"
 # At 40 m even the full cloud bank exposes the flat ceiling. Keep
@@ -367,7 +367,7 @@ static func of(node:Node)->Node3D:
 	return null
 
 ## The whole city comes when somebody is this near its edge, and goes when he is this far from it. The
-## town, 1.6 km off, and Canterlot, 1.4 km off, see its distant view. So does the land straight below:
+## town, 1.6 km off, and Cantertown, 1.4 km off, see its distant view. So does the land straight below:
 ## who is lower than this under the root has no use for its rooms and floors.
 const NEAR_BY:=450.
 const FAR_OFF:=650.
