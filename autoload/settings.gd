@@ -33,6 +33,9 @@ const DEFAULTS := {
 	# dev 2026-10-31: the machine check is opt-in. A new desktop player is asked once before the
 	# title (world/ui/quality_prompt.gd); saying no keeps High. True once asked (or on old installs).
 	"setup/quality_asked": false,
+	# The first launch's 18+ notice was accepted (world/ui/age_notice.gd, dev 2026-12-29). A profile
+	# from before it has no answer yet, so an updated game shows it once too.
+	"setup/adult_confirmed": false,
 	"setup/season": 0,
 	"title/view": "random",
 	# Anon's real-world height (dev 2026-11-03: "scale anon using real world height with his current
@@ -165,6 +168,7 @@ const SPECS := {
 	"inventory/hud_placement": {"type": "choice", "options": [["gesture", "Hand gestures"]]},
 	"setup/completed": {"type": "bool"},
 	"setup/quality_asked": {"type": "bool"},
+	"setup/adult_confirmed": {"type": "bool"},
 	"setup/season": {"type": "int", "min": 0, "max": 3, "step": 1},
 	"title/view": {"type": "choice", "options": [["random", "Random"], ["above_horseville", "Above Horseville"], ["golden_oak", "Golden Oak Library"], ["flustershy_cottage", "Flustershy's cottage"], ["zecora_hut", "Zecora's hut"], ["town_square", "Town square"], ["sweet_apple_acres", "Sweet Apple Acres"]]},
 	# Shown and typed in feet and inches or centimetres ("unit": "height", height_text/parse_height_cm);
