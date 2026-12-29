@@ -151,13 +151,6 @@ var _music: AudioStreamPlayer
 const CARD_LOGO := 1.6
 const CARD_HOLD := 0.8
 const CARD_REVEAL := 1.4
-## The first launch's 18+ notice (_ask_age), while it waits for its answer; in a headset it stands
-## straight ahead on a panel of its own.
-const AGE_NOTICE := preload("res://world/ui/age_notice.gd")
-const NOTICE_SPOT := Vector3(0.0, -0.02, -1.9)
-var _notice: Control
-## Tests run as a script on the scene tree and skip the notice; its own test turns it on.
-var ask_age_in_tests := false
 ## The home page's logo, in panel pixels: big (dev 2026-10-08: "make it much bigger"), above the
 ## buttons and reaching past the panel's top edge, so it is a sprite on the panel, not a control.
 const LOGO_RECT := Rect2(0, -380, 900, 696)
@@ -200,10 +193,6 @@ func _ready() -> void:
 	if bypass_title(preload("res://world/dev_tools.gd").user_args()):
 		get_tree().change_scene_to_file.call_deferred(game_scene)
 		return
-	# Before every question. A running headset shows it once its camera is up (below); a headset that
-	# had to start and did not only gets its message.
-	if _notice_due() and not _openxr_ready() and not preload("res://world/launch_config.gd").require_vr():
-		if not await _ask_age(): return
 	if game_scene == GAME and preload("res://world/launch_config.gd").should_ask():
 		if not await _ask_play_mode(): return
 	xr_active = _openxr_ready()
@@ -216,8 +205,6 @@ func _ready() -> void:
 	_clock = {"hours": TimeOfDay.hours, "day": TimeOfDay.day}
 	TimeOfDay.hold("title")
 	_build_camera()
-	if xr_active and _notice_due():
-		if not await _ask_age(): return
 	scenery = BAKED.new()
 	add_child(scenery)
 	scenery.setup(camera)
@@ -271,52 +258,6 @@ func _ask_quality() -> void:
 	prompt.queue_free()
 	if pick != "": settings.set_value("video/quality", pick)
 	settings.set_value("setup/quality_asked", true)
-
-## The 18+ notice waits for one yes (dev 2026-12-29). Never for headless runs, tests, labs or menu
-## fixtures; bypass_title() has already sent the other automated launches on to the game.
-func _notice_due() -> bool:
-	if game_scene != GAME or DisplayServer.get_name() == "headless": return false
-	if get_tree().get_script() != null and not ask_age_in_tests: return false
-	if "--lab" in preload("res://world/dev_tools.gd").user_args(): return false
-	return not bool(Settings.get_value("setup/adult_confirmed"))
-
-## Shows the notice (world/ui/age_notice.gd): over the whole window, or on a panel in the headset.
-## False when the player quits.
-func _ask_age() -> bool:
-	_notice = AGE_NOTICE.new(); _notice.name = "AgeNotice"
-	var host: Node
-	var dark: WorldEnvironment
-	if xr_active:
-		dark = WorldEnvironment.new(); dark.environment = Environment.new()
-		dark.environment.background_mode = Environment.BG_COLOR
-		dark.environment.background_color = Color.BLACK
-		add_child(dark)
-		panel = PANEL.new(); panel.name = "NoticePanel"
-		add_child(panel); host = panel
-		_notice.backdrop = false
-		_notice.redraw = panel.refresh
-		_notice.size = PANEL.PIXELS
-		panel.content.add_child(_notice)
-		_place_panel()
-	else:
-		var layer := CanvasLayer.new(); layer.layer = 100
-		add_child(layer); host = layer
-		_notice.set_anchors_preset(Control.PRESET_FULL_RECT)
-		layer.add_child(_notice)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if not await _notice.answered:
-		_quit()
-		return false
-	Settings.set_value("setup/adult_confirmed", true)
-	await _notice.leave()
-	_notice = null
-	if xr_active:
-		panel = null; _owner = null; _focused = 0; _recenter_wait = 0.4
-		for ray: Node3D in _controller_pointers.values(): ray.hide()
-		pointer.hide()
-		remove_child(dark); dark.queue_free()
-	host.queue_free()
-	return true
 
 func _build_card() -> void:
 	_card_active = true
@@ -1122,7 +1063,6 @@ func _journal_open() -> bool:
 
 
 func _focus_list() -> Array:
-	if _notice != null: return _notice.controls
 	if _journal_open(): return _journal_page.controls
 	if _context_page != null and _context_page.visible: return _context_page.controls
 	if _provider_page!=null and _provider_page.visible:return _provider_page.controls
@@ -1138,7 +1078,6 @@ func _place_panel() -> void:
 
 ## Where the panel stands: home's spot, or (desktop pages) nearer and in the middle.
 func _panel_spot() -> Transform3D:
-	if _notice != null: return Transform3D(camera.global_transform.basis, camera.global_transform * NOTICE_SPOT)
 	if overlay_host != null:
 		# Level in front of the eyes, a little left and low so the view stays in sight.
 		var facing := Basis(Vector3.UP, camera.global_rotation.y)
@@ -1452,7 +1391,6 @@ func _focus_button(step: int) -> void:
 func _controller_pressed(action: StringName, controller: XRController3D) -> void:
 	if panel == null or _card_active or entering or is_instance_valid(_setup_window): return
 	if action == &"primary_click": recenter()
-	if action == &"grip_click" and _notice != null: return
 	if action == &"grip_click" and _provider_page.visible:_close_provider();return
 	if action == &"grip_click" and _context_page != null and _context_page.visible: _close_context(); return
 	if action == &"grip_click" and _journal_open(): _journal_page.back(); return
