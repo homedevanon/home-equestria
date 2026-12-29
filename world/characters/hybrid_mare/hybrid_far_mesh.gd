@@ -305,11 +305,11 @@ static func sources(pony: Node) -> Array[Array]:
 	if head != null and head_model != null:
 		var head_skeleton: Skeleton3D = head.get("skeleton")
 		for mi in head_model.find_children("*", "MeshInstance3D", true, false):
-			if mi.mesh == null or mi.skin == null or not HEAD_KEEP.has(String(mi.name)):
+			if mi.mesh == null or mi.skin == null or (not HEAD_KEEP.has(String(mi.name)) and not mi.has_meta(&"far_head_accessory")):
 				continue
 			if not NEAR_MESH.shown(mi):
 				continue
-			sources.append([mi, HEAD_KEEP[String(mi.name)], head_skeleton, -1])
+			sources.append([mi, HEAD_KEEP.get(String(mi.name), "*"), head_skeleton, -1])
 	var hair: Node = pony.get("hair")
 	var hair_skeleton: Skeleton3D = pony.get("hair_skeleton")
 	var identity: Resource = pony.get("identity")
@@ -369,6 +369,7 @@ static func _gather(pony: Node) -> Dictionary:
 		target_inverse.append((body.global_transform * posed * body_skin.get_bind_pose(j)).affine_inverse())
 		pivots.append(body_skin.get_bind_pose(j).affine_inverse().origin)
 	var groups := {}  # material -> surface group
+	var coat_images := {}  # a painted sheet shared across several face and ear materials
 	var order: Array = []
 	var head_skeleton: Skeleton3D = pony.head.skeleton
 	var face_pose: Array[Transform3D] = pony.eye_motion.neutral_global_poses()
@@ -426,7 +427,8 @@ static func _gather(pony: Node) -> Dictionary:
 			if not groups.has(key):
 				var kind := _kind(material)
 				groups[key] = {"material": material, "eight": false, "parts": [], "kind": kind,
-					"tile": _tile_source(material) if kind == "merge" else {}}
+					"tile": _tile_source(material, coat_images) if kind == "merge" else {}}
+				if NEAR_MESH.keep_painted_uv(mi.name, material): groups[key]["keep_uv"] = true
 				order.append(key)
 			# Shared imported meshes are read back once per session, not once per identity.
 			var arrays: Array = SOURCES.arrays(mi.mesh, si)
@@ -452,6 +454,11 @@ static func _gather(pony: Node) -> Dictionary:
 					if level[0] <= 0.030: hair_indices = level
 			groups[key].parts.append({"arrays": arrays, "eight": eight, "matrices": matrices, "remap": remap, "hair_indices": hair_indices,
 				"fit_source": LOD.fit_source(mi), "copy": skeleton == body and skin != null, "primitive": mi.mesh.surface_get_primitive_type(si)})
+			if groups[key].has("keep_uv") and mi == body_mesh and mi.mesh is ArrayMesh:
+				var stored := SOURCES.stored(mi.mesh)
+				if si < stored.size():
+					var levels := NEAR_MESH.painted_lods(mi.name, NEAR_MESH._lods(stored[si]))
+					if not levels.is_empty(): groups[key].parts[-1]["painted_level"] = levels[0]
 	var shadow := {}
 	for stride in [4, 8]:
 		shadow[stride] = {"vertices": PackedVector3Array(), "bones": PackedInt32Array(),
@@ -545,7 +552,10 @@ static func _skin_group(group: Dictionary, target_inverse: Array[Transform3D], s
 		# with the close mesh. A missing map keeps the original imported hair LOD.
 		var arrays: Array = part.arrays
 		var level: Array = part.get("hair_indices", [])
-		if reduce_geometry:
+		var compact_coat: bool = reduce_geometry and part.has("painted_level")
+		if compact_coat:
+			level = part.painted_level
+		elif reduce_geometry and not group.has("keep_uv"):
 			arrays = arrays.duplicate()
 			if LOD.reduce(arrays, 2, [], part.fit_source):
 				level = []
@@ -555,7 +565,8 @@ static func _skin_group(group: Dictionary, target_inverse: Array[Transform3D], s
 			var compact := NEAR_MESH.compact_skin(arrays, {1.0: level[1]}, 1.0, 8 if part.eight else 4)
 			if not compact.is_empty():
 				arrays = compact.arrays
-				dense_hair = true
+				if compact_coat: reduced = true
+				else: dense_hair = true
 		var src_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		if not depth_only and group.kind == "eye" and arrays[Mesh.ARRAY_COLOR] is PackedColorArray:
 			eye_colors.append_array(arrays[Mesh.ARRAY_COLOR])
@@ -670,7 +681,7 @@ static func _skin_all(job: Dictionary) -> void:
 	# them off in the distance and SEE the transition youve failed". Continuous index LODs: the
 	# engine picks a simpler index set as the pony gets smaller on screen (about one pixel of
 	# error), with no separate model to pop to. Worked out here on the worker thread.
-	if job.has("merged"):
+	if job.has("merged") and not job.merged.has("lods"):
 		job.merged["lods"] = _lods(job.merged.arrays, job.merged.flags)
 	# Append both eye surfaces only after the coat index levels are final.
 	_merge_eyes(job)
@@ -845,7 +856,9 @@ static func _with_lods(mesh: ArrayMesh) -> ArrayMesh:
 	return out
 
 static func _assemble(job: Dictionary) -> ArrayMesh:
-	return _with_lods(_assemble_raw(job))
+	var mesh := _assemble_raw(job)
+	# The low quality pass would regenerate the entire index buffer, including the paint.
+	return mesh if job.has("painted_lods") else _with_lods(mesh)
 
 static func _assemble_raw(job: Dictionary) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
@@ -1104,7 +1117,7 @@ static func _param(material: ShaderMaterial, name: String, fallback: Variant) ->
 
 
 ## Main thread: what one source material looks like, for its atlas tile and vertex attributes.
-static func _tile_source(material: Material) -> Dictionary:
+static func _tile_source(material: Material, coat_images := {}) -> Dictionary:
 	var info := {"color": Color.WHITE, "image": null, "shade": Color(0, 0, 0, 0), "alpha": false, "palette": [],
 		"line": Color.BLACK, "line_shade": Color(0, 0, 0, 0), "width": 0.0, "eye_socket_mask": false,
 		"specular": Color(0.3, 0.3, 0.3, 0.5), "fresnel": Color(0.2, 0.2, 0.2, 0.3)}
@@ -1115,7 +1128,13 @@ static func _tile_source(material: Material) -> Dictionary:
 		info.specular = _param(sm, "specular", info.specular)
 		info.fresnel = _param(sm, "fresnel", info.fresnel)
 		var texture: Variant = sm.get_shader_parameter("base_texture")
-		if texture is Texture2D: info.image = SOURCES.image(texture as Texture2D)
+		if texture is Texture2D and sm.has_meta(&"far_coat"):
+			if not coat_images.has(texture): coat_images[texture] = SOURCES.image(texture)
+			info.image = coat_images[texture]
+			# Only the unmodulated surfaces can share a tile. Lip and nostril tints bake separately.
+			if info.image != null and info.color == Color.WHITE: info["far_coat"] = true
+		elif texture is Texture2D:
+			info.image = SOURCES.image(texture)
 		info.alpha = sm.shader != null and "cutout" in sm.shader.resource_path
 		if bool(_param(sm, "replace_texture_palette", false)):
 			info.palette = [_param(sm, "texture_palette_source_a", Color.BLACK), _param(sm, "texture_palette_source_b", Color.WHITE),
@@ -1137,20 +1156,27 @@ static func _tile_source(material: Material) -> Dictionary:
 ## Worker thread: bake every "merge" group into one surface and the atlas image.
 static func _merge(job: Dictionary) -> void:
 	var tiles: Array = []
+	var coats := {}
 	for key in job.order:
 		var group: Dictionary = job.groups[key]
 		if group.kind == "merge" and group.has("out") and group.vertex_count > 0:
 			tiles.append(group)
+			if group.tile.get("far_coat", false): coats[group.tile.image] = null
 	if tiles.is_empty():
 		return
 	var rows := ceili(float(tiles.size()) / ATLAS_COLUMNS)
-	var atlas := Image.create(TILE * ATLAS_COLUMNS, TILE * rows, false, Image.FORMAT_RGBA8)
+	# The normal 56 usable pixels lose narrow stripes. Give each painted coat one
+	# full-width tile, shared by both sides of the face, snout and ears.
+	var width := TILE * ATLAS_COLUMNS
+	var atlas := Image.create(width, TILE * rows + width * coats.size(), false, Image.FORMAT_RGBA8)
 	var size := Vector2(atlas.get_width(), atlas.get_height())
 	var eight: bool = tiles.any(func(g): return g.eight)
 	var stride := 8 if eight else 4
 	var vertices := PackedVector3Array(); var normals := PackedVector3Array(); var uvs := PackedVector2Array()
 	var bones := PackedInt32Array(); var weights := PackedFloat32Array(); var indices := PackedInt32Array()
 	var colors := PackedColorArray(); var line := PackedByteArray(); var line_tone := PackedByteArray()
+	var painted := PackedInt32Array()
+	var ordinary := PackedInt32Array()
 	var alpha := false
 	var first: Dictionary = tiles[0].tile
 	for t in tiles.size():
@@ -1158,8 +1184,17 @@ static func _merge(job: Dictionary) -> void:
 		var info: Dictionary = group.tile
 		alpha = alpha or bool(info.alpha)
 		var cell := Vector2i(t % ATLAS_COLUMNS, t / ATLAS_COLUMNS) * TILE
-		atlas.blit_rect(_tile_image(info), Rect2i(0, 0, TILE, TILE), cell)
 		var inner := float(TILE - 2 * TILE_PAD)
+		if info.get("far_coat", false):
+			if coats[info.image] == null:
+				var start := Vector2i(0, rows * TILE)
+				coats[info.image] = start
+				atlas.blit_rect(_tile_image(info, width), Rect2i(0, 0, width, width), start)
+				rows += ATLAS_COLUMNS
+			cell = coats[info.image]
+			inner = float(width - 2 * TILE_PAD)
+		else:
+			atlas.blit_rect(_tile_image(info), Rect2i(0, 0, TILE, TILE), cell)
 		var fill := (info.color as Color).srgb_to_linear()
 		var shade := (info.shade as Color).srgb_to_linear()
 		var tone := Color(_ratio(shade.r, fill.r), _ratio(shade.g, fill.g), _ratio(shade.b, fill.b), (info.shade as Color).a)
@@ -1189,8 +1224,12 @@ static func _merge(job: Dictionary) -> void:
 			line_tone.append_array([_byte(_ratio(line_shade.r, line_fill.r)), _byte(_ratio(line_shade.g, line_fill.g)),
 				_byte(_ratio(line_shade.b, line_fill.b)), _byte((info.line_shade as Color).a)])
 		var src_indices: PackedInt32Array = src[Mesh.ARRAY_INDEX]
+		var first_index := indices.size()
 		for i in src_indices.size():
 			indices.append(src_indices[i] + base)
+		if not coats.is_empty():
+			if group.has("keep_uv"): painted.append_array(indices.slice(first_index))
+			else: ordinary.append_array(indices.slice(first_index))
 		group["merged"] = true
 	atlas.generate_mipmaps()
 	var out: Array = []
@@ -1208,6 +1247,18 @@ static func _merge(job: Dictionary) -> void:
 	if eight: flags |= Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
 	job["merged"] = {"arrays": out, "flags": flags, "atlas": atlas, "alpha": alpha,
 		"specular": first.specular, "fresnel": first.fresnel}
+	if not painted.is_empty():
+		# Keep the painted triangles intact at every distance. All other parts
+		# keep the generated index levels and still draw in this same surface.
+		var source := out.duplicate()
+		source[Mesh.ARRAY_INDEX] = ordinary
+		var lods := _lods(source, flags)
+		for edge in lods:
+			var level: PackedInt32Array = lods[edge]
+			level.append_array(painted)
+			lods[edge] = level
+		job.merged["lods"] = lods
+		job["painted_lods"] = true
 
 
 ## shade / fill per channel, halved into 0..1 (the shaders double it back).
@@ -1221,8 +1272,8 @@ static func _byte(value: float) -> int:
 
 ## One atlas tile: the source texture shrunk to the tile (edge pixels repeated into the padding
 ## so mipmaps do not bleed), times the material colour, as a linear product stored in sRGB.
-static func _tile_image(info: Dictionary) -> Image:
-	var inner := TILE - 2 * TILE_PAD
+static func _tile_image(info: Dictionary, side := TILE) -> Image:
+	var inner := side - 2 * TILE_PAD
 	var source: Image = null
 	if info.image != null:
 		source = (info.image as Image).duplicate()
@@ -1232,6 +1283,18 @@ static func _tile_image(info: Dictionary) -> Image:
 		while source.get_width() >= inner * 2 and source.get_height() >= inner * 2:
 			source.shrink_x2()
 		source.resize(inner, inner, Image.INTERPOLATE_BILINEAR)
+	if side != TILE:
+		# Painted coats already contain their final colour. Only pad the borders in script.
+		var sheet := Image.create(side, side, false, Image.FORMAT_RGBA8)
+		sheet.blit_rect(source, Rect2i(0, 0, inner, inner), Vector2i(TILE_PAD, TILE_PAD))
+		for i in side:
+			var at := clampi(i - TILE_PAD, 0, inner - 1)
+			for p in TILE_PAD:
+				sheet.set_pixel(i, p, source.get_pixel(at, 0))
+				sheet.set_pixel(i, side - 1 - p, source.get_pixel(at, inner - 1))
+				sheet.set_pixel(p, i, source.get_pixel(0, at))
+				sheet.set_pixel(side - 1 - p, i, source.get_pixel(inner - 1, at))
+		return sheet
 	var color := (info.color as Color).srgb_to_linear()
 	var palette: Array = info.palette
 	var tile := Image.create(TILE, TILE, false, Image.FORMAT_RGBA8)

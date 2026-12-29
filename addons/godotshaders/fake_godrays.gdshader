@@ -31,7 +31,7 @@ void vertex() {
 void fragment() {
 	vec3 fallof = texture(gradient, base_uv).rgb;
 	
-	float fresnel = pow(1.0 - dot(normalize(NORMAL), normalize(VIEW)), rim_power);
+	float fresnel = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), rim_power);
 	float fade = mix(1.0, -1.0, fresnel);
 
 	ROUGHNESS = 0.0; 

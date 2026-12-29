@@ -34,7 +34,9 @@ void fragment() {
 	METALLIC = .235 * brass + .095 * crystal;
 	ROUGHNESS = .865 - .468 * brass - .5 * crystal - .2 * bulb;
 	SPECULAR = .267 + .173 * brass + .336 * crystal;
-	float gloss = pow(1. - max(dot(NORMAL,VIEW),0.),3.);
+	// Clamped to 1 as well: the dot can round past 1 where a face looks straight at the eye, and pow() of
+	// the negative rest is not a number (one such pixel is a white flash in the glow).
+	float gloss = pow(1. - clamp(dot(NORMAL,VIEW),0.,1.),3.);
 	EMISSION = paint * (bulb*(1.03 + .61*dark)*warmth + crystal*(.17+.33*gloss) + .041*brass);
 	EMISSION += paint*interior*(.157 + vec3(1.,.68,.43)*.236*warmth);
 	EMISSION += vec3(.57,.37,.17)*highlight*(.213+.51*gloss);

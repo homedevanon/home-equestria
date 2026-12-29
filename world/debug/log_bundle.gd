@@ -3,7 +3,7 @@ extends RefCounted
 ## Support bundle for bug reports. Usable without the class cache:
 ##   preload("res://world/debug/log_bundle.gd").make_bundle()  -> "user://support/bundle-....zip" or ""
 ##   preload("res://world/debug/log_bundle.gd").open_logs_folder()
-## Contents: version.txt, logs/*, settings.cfg, ai_config.json with every api key redacted,
+## Contents: version.txt, logs/*, settings.cfg without the player's own words, ai_config.json with every api key redacted,
 ## the newest save's header (small top-level fields only, never the world state), and the AI
 ## request traces (ai_trace/*, ai/llm_status.json) when a tester build or --ai-trace wrote them.
 
@@ -40,7 +40,7 @@ static func make_bundle(android: bool = OS.has_feature("android"), user_data: St
 	for name in _files(LOGS_DIR):
 		_add(zip, "logs/" + name, FileAccess.get_file_as_bytes(LOGS_DIR.path_join(name)))
 	if FileAccess.file_exists("user://settings.cfg"):
-		_add(zip, "settings.cfg", FileAccess.get_file_as_bytes("user://settings.cfg"))
+		_add(zip, "settings.cfg", settings_text("user://settings.cfg").to_utf8_buffer())
 	if FileAccess.file_exists("user://ai_config.json"):
 		_add(zip, "ai_config.json", redact(FileAccess.get_file_as_string("user://ai_config.json")).to_utf8_buffer())
 	for name in _files(AI_TRACE_DIR):
@@ -67,6 +67,15 @@ static func open_logs_folder() -> void:
 static func redact(text: String) -> String:
 	var regex := RegEx.create_from_string(REDACT_KEY)
 	return regex.sub(text, "\"$1\": \"<redacted>\"", true)
+
+## The settings without what the player wrote about their looks: a bug report needs only its length.
+static func settings_text(path: String) -> String:
+	var file := ConfigFile.new()
+	var problem := file.load(path)
+	if problem != OK: return "settings.cfg could not be read (error %d, %d bytes)\n" % [problem, FileAccess.get_size(path)]
+	var words := str(file.get_value("player", "persona", ""))
+	if not words.is_empty(): file.set_value("player", "persona", "<%d characters>" % words.length())
+	return file.encode_to_text()
 
 static func newest_save() -> String:
 	var best := ""; var best_time := -1

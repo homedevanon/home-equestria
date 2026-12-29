@@ -268,8 +268,9 @@ func press() -> void:
 
 # ------------------------------------------------------------------ checking
 ## Asks GitHub for the latest release and keeps its manifest when the signature holds and the
-## version is newer. Quiet: failures only log.
-func check() -> bool:
+## version is newer. Quiet: failures only log. `force` (the button in Settings) asks GitHub even when
+## the last answer is less than an hour old.
+func check(force := false) -> bool:
 	if state in ["off", "checking", "working"]: return false
 	# A nightly build with Stable chosen: the way back is to leave, not to download.
 	_leave = build_channel() == NIGHTLY_TAG and channel() == "stable"
@@ -280,7 +281,7 @@ func check() -> bool:
 	state = "checking"
 	var saved := ConfigFile.new(); saved.load(state_path)
 	saved.set_value("check", "last", Time.get_unix_time_from_system()); saved.save(state_path)
-	var found := await _find_update()
+	var found := await _find_update(force)
 	if found.has("error"):
 		print("[update] check: %s" % found.error)
 		_last_error = str(found.error)
@@ -296,8 +297,8 @@ func check() -> bool:
 	_refresh(); return true
 
 
-func _find_update() -> Dictionary:
-	var got := _cached_check()
+func _find_update(force := false) -> Dictionary:
+	var got := {} if force else _cached_check()
 	if got.is_empty():
 		got = await _fetch_release()
 		if got.has("error"): return got

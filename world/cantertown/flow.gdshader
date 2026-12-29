@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://world/cloudsdale/rainbow.gdshaderinc"
+#include "res://world/water/water_surface.gdshaderinc"
 
 uniform vec4 water_tint : source_color;
 uniform bool curtain;
@@ -38,13 +40,18 @@ void fragment() {
 	}
 	vec2 span = fwidth(p);
 	r = mix(r, .503, smoothstep(.1, 2.2, max(span.x, span.y)));
-	vec3 color = water_tint.rgb * (.52 + 1.06 * r);
+	// Half the shared water colour, so a fall and the pool under it are one water.
+	vec3 color = mix(water_tint.rgb, WATER_SHALLOW * 1.3, .5) * (.52 + 1.06 * r);
 	float froth = curtain ? smoothstep(.38, .83, r) : smoothstep(.695, .9, r);
 	ALBEDO = mix(color, vec3(.74, .89, .97), froth * (foam ? 1. : .59));
-	EMISSION = ALBEDO * (foam ? .23 : .056);
+	EMISSION = ALBEDO * (foam ? .23 : .056) * mix(.15, 1., rb_day());
 	ROUGHNESS = curtain ? .51 : .28;
 	SPECULAR = .45;
 	METALLIC = .062;
 	NORMAL = normalize(NORMAL + vec3(.064 * sin(27. * r), .077 * cos(12. * r), 0.));
+	if (!curtain) {
+		vec3 rip = ripple_plain(at.xz, TIME) * ripple_near(length(fwidth(at.xz)));
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(-rip.x, 0., -rip.y));
+	}
 }
 

@@ -208,7 +208,8 @@ void vertex() {
 		vec2 lean = (hash22(cell + 7.7) - 0.5) * 0.08;
 		vec3 top = vec3(xz.x + lean.x, y + h, xz.y + lean.y);
 		vec3 to_cam = CAMERA_POSITION_WORLD - top; to_cam.y *= 0.35;
-		vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), normalize(to_cam)));
+		vec3 right = cross(vec3(0.0, 1.0, 0.0), normalize(to_cam));
+		right = dot(right, right) > 0.0 ? normalize(right) : vec3(1.0, 0.0, 0.0);   // straight above the flower
 		v_head = COLOR.r;
 		if (COLOR.r > 0.5) {
 			// head: a camera-facing square around the top of the stem, tipped a little back

@@ -38,14 +38,14 @@ vec3 anisotropy_specular(
 		vec3 aniso_dir,
 		float aniso_ratio
 ) {
-	vec3 half = normalize(view + light);
+	vec3 half = half_way(view, light, normal);
 	float aniso = max(0, sin(dot(normalize(normal + aniso_dir), half) * PI));
 	float spec = mix(dot(normal, half), aniso, aniso_ratio);
 	float spec_gloss = pow(2.0, 8.0 * (1.0 - specular_strength));
 	float spec_intensity = smoothstep(
 			0.05,
 			0.05 + specular_smoothness,
-			pow(spec, spec_gloss * spec_gloss)
+			pow(max(spec, 0.0), spec_gloss * spec_gloss)
 	);
 	return light_color
 			* specular_color

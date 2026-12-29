@@ -36,7 +36,7 @@ void fragment() {
 	// and widen the highlight before it can wink between the bars.
 	vec2 step_uv = fwidth(local_uv);
 	float sheen = 1. - smoothstep(.015,.10,max(step_uv.x,step_uv.y));
-	float fresnel = pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0);
+	float fresnel = pow(max(1.0 - abs(dot(NORMAL, VIEW)), 0.0), 3.0);
 	if (dot(NORMAL,VIEW)<0.) NORMAL = -NORMAL;
 	day = mix(day,vec3(.168,.640,.770),street);
 	ALBEDO = day * (1.0 + gleam * .264*(1.-street));

@@ -339,8 +339,8 @@ static func apply_show_shading(pony: Node, model: Node) -> void:
 		if mi.mesh == null:
 			continue
 		var lower := mi.name.to_lower()
-		if "cutie" in lower:
-			continue  # textured decal with an alpha border; keep as exported
+		if "cutie" in lower or lower.begins_with("flank mark_"):
+			continue  # Keep the alpha decal after the hybrid normalizes the imported name.
 		var line: Color = pony.mane_line() if ("mane" in lower or "tail" in lower) else pony.coat_line()
 		for si in mi.mesh.get_surface_count():
 			# Remember the export's material so a later re-dress (set_shading_version) starts

@@ -4,6 +4,7 @@
 #include "res://world/look/show_strokes.gdshaderinc"
 #include "res://world/look/look_switch.gdshaderinc"
 #include "res://world/look/show_wild.gdshaderinc"
+#include "res://world/terrain/show_lawn.gdshaderinc"
 const vec3 SG_ROAD = vec3(.345, .560, .420);       // street of Horseville
 const vec3 SG_ROAD_DEEP = vec3(.262, .455, .335);  // its big soft patches
 const vec3 SG_ROAD_PALE = vec3(.398, .565, .440);
@@ -13,11 +14,9 @@ const vec3 SG_PATH = vec3(.665, .470, .235);       // country lanes
 const vec3 SG_PATH_DEEP = vec3(.520, .345, .160);
 const vec3 SG_SOIL = vec3(.500, .255, .115);       // ploughed fields (paint 3)
 const vec3 SG_SOIL_DEEP = vec3(.345, .160, .072);
-const vec3 SG_LAWN = vec3(.195, .500, .090);       // lawn and meadow
-const vec3 SG_LAWN_LIGHT = vec3(.400, .650, .115);
 const vec3 SG_MOSS = vec3(.046, .150, .072);       // floor of the Everfree
 const vec3 SG_MOSS_LIGHT = vec3(.092, .245, .088);
-const vec3 SG_LIP = vec3(.105, .330, .085);        // dark lip where the lawn ends
+const vec3 SG_LIP = vec3(.105, .330, .085) * SG_LAWN / SL_PAINT;   // dark lip where the lawn ends, in the lawn's own green
 
 // Share of street (x), of country lane (y), of forest soil (z) and of ploughed field (w) at a Terrain3D uv, blended between the four paint records around it.
 vec4 sg_paint_record(ivec2 at) {
@@ -49,7 +48,7 @@ vec3 show_ground(vec3 albedo, vec2 xz, vec2 grid, float grass, float natural_roc
 	float lawn = clamp(max(grass, paints.z), 0.0, 1.0) * (1.0 - clamp(natural_rock, 0.0, 1.0)) * (1.0 - show_wild(xz));
 	if (lawn > .01 || any_ > .01) {
 		const vec3 w = vec3(.2126, .7152, .0722);
-		float tone = mix(clamp(dot(albedo, w) / dot(SG_LAWN, w), .90, 1.30), 1.0, clamp(paints.z, 0.0, 1.0));
+		float tone = mix(clamp(dot(albedo, w) / dot(SL_PAINT, w), .90, 1.30), 1.0, clamp(paints.z, 0.0, 1.0));
 		float broad = .80 * broad_variation(xz / 95.0 + 5.0) + .20 * broad_variation(xz / 31.0 + 23.0);
 		float light_ = smoothstep(.46, .72, broad); float deep = 1.0 - smoothstep(.28, .50, broad);
 		vec3 green = mix(SG_LAWN, SG_LAWN_LIGHT, light_ * .30) * mix(1.0, .93, deep);

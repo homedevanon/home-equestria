@@ -1,7 +1,8 @@
 extends Node
 ## Small desktop/stereo HUD and a bounded live diagnostic file.
-## F10 cycles full profile → FPS only → off. F9 records a trace independently.
-## Player builds (world/dev_tools.gd) show only the FPS number: F10 toggles it, no F9 trace.
+## Shift+F10 cycles full profile → FPS only → off. F9 records a trace independently. (F10 alone
+## hides the whole interface, world/ui/hide_ui.gd.)
+## Player builds (world/dev_tools.gd) show only the FPS number: Shift+F10 toggles it, no F9 trace.
 enum DisplayMode { FULL, FPS, OFF }
 const DEV := preload("res://world/dev_tools.gd")
 const RT := preload("res://world/perf/render_thread.gd")
@@ -101,7 +102,7 @@ func _refresh()->void:
 func _unhandled_key_input(event:InputEvent)->void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F9 and DEV.enabled():
 		start_profile();get_viewport().set_input_as_handled();return
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F10:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_F10 and event.shift_pressed:
 		if DEV.enabled(): display_mode = (display_mode + 1) % DisplayMode.size()
 		else: display_mode = DisplayMode.OFF if display_mode == DisplayMode.FPS else DisplayMode.FPS
 		_refresh();get_viewport().set_input_as_handled()

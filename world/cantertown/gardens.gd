@@ -3,6 +3,7 @@ extends RefCounted
 ## format. Near firs overlap the pine cards by 10 m so an 8 m landscape
 ## step cannot open a gap. Street pieces have a separate movement gate.
 const LIBRARY := "town_gardens.res"
+const BENCHES := preload("res://world/cantertown/benches.gd")
 const CELL := 128.
 const SECTORS := 8
 # Only the four dense non-casting rows justify splitting both bands.
@@ -153,6 +154,13 @@ func _init(anchor: Node3D, library: MeshLibrary) -> void:
 		if key.begins_with("Spire"): key = "Fir"+key.right(1)
 		if not banks.has(key): banks[key] = []
 		banks[key].append(row)
+	# Drawn benches stand where the solid ones do.
+	var seat := -1
+	for key: String in banks:
+		if key != "Seat" and not (key.begins_with("Seat") and key.trim_prefix("Seat").is_valid_int()): continue
+		for row: Dictionary in banks[key]:
+			seat = int(row.first) if seat<0 else mini(seat,int(row.first))
+	if seat>=0: poses = BENCHES.fitted(poses,seat)
 	for key: String in banks:
 		var fir := key.begins_with("Fir")
 		var tree := models.has(key+"Mid")

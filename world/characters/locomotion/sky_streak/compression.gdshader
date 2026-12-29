@@ -17,7 +17,7 @@ void fragment() {
 	float lip = 1.-smoothstep(.0,.058,abs(t-.201-.038*sin(11.*theta)));
 	float wave = fract(.87-t*1.52+phase*2.8);
 	float mist = (1.-smoothstep(0.,.23,wave))*(1.-t)*.25;
-	float rim = pow(1.-abs(dot(NORMAL,VIEW)),2.);
+	float rim = pow(max(1.-abs(dot(NORMAL,VIEW)),0.),2.);
 	vec3 col = mix(vec3(.43,.82,1.),vec3(1.,.91,.68),.5+.5*sin(theta*3.+t*2.7));
 	ALBEDO = mix(col,vec3(1.08,1.21,1.25),.70*rim+wisps*.30);
 	ALPHA = min(.74, (.12+.44*rim+wisps*.66+lip*.44+mist)*(1.-smoothstep(.35,1.,t))) * squeeze * smoothstep(.57,1.45,length(VERTEX));

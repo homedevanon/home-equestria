@@ -38,12 +38,16 @@ uniform bool baked_eye_uv = false;
 // x is the apparent width. y is a tiny correction to convergence. A
 // portrait changes the lid opening without shearing the iris artwork.
 uniform vec2 portrait_frame = vec2(0.0);
+// Project moving lids in the same horizontal plane as the neutral eye UVs.
+// The ordinary mare uses only X. Oblique sockets also track depth toward the nose.
+uniform vec2 iris_axis = vec2(0.7071067812, 0.0);
+uniform float nose_sign = 1.0;
 varying vec2 iris_uv;
 
 void vertex() {
 	vec3 rest = (eye_rest_from_pose * vec4(VERTEX, 1.0)).xyz;
 	vec3 change = rest - CUSTOM0.xyz;
-	vec2 shift = vec2(-change.x * 0.7071067812 / 0.110, -change.y / 0.148);
+	vec2 shift = vec2(-dot(change.xz, iris_axis * vec2(1.0, nose_sign)) / 0.110, -change.y / 0.148);
 	iris_uv = baked_eye_uv ? UV : UV + shift * (portrait_frame.x > 0.0 ? 1.0 : iris_projection);
 	// Moves nothing: depth and colour are then drawn by this one shader (black eyes on AMD, world/look/one_depth.gd).
 	VERTEX = VERTEX;
@@ -52,8 +56,6 @@ void vertex() {
 // Show lids drawn on the eye (dev 2026-11-02, world/characters/openpony/show_lid.gd).
 #include "res://world/look/paint_once.gdshaderinc"
 #include "res://world/characters/openpony/show_lid.gdshaderinc"
-// +1 when this eye's nose side is toward +UV.x (the eye on the mesh's +x), -1 otherwise.
-uniform float nose_sign = 1.0;
 // The coat the drawn lid wears, as the head's cel material has it (fill, shade with its mix in a).
 uniform vec4 lid_coat : source_color = vec4(0.6, 0.86, 0.96, 1.0);
 uniform vec4 lid_coat_shade : source_color = vec4(0.0);

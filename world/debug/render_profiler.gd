@@ -118,7 +118,7 @@ func _breakdown(stem: String) -> void:
 	if not panel.visible: toggle()
 	_toast("Breakdown ready (F11 to close)")
 
-## Everything the F10 counter shows (its rolling FPS/p95 too) plus the pony tiers, at the
+## Everything the FPS counter (Shift+F10) shows (its rolling FPS/p95 too) plus the pony tiers, at the
 ## moment F4 was pressed (dev 2026-09-25: a performance "screenshot").
 func _stats() -> Dictionary:
 	var out := {}

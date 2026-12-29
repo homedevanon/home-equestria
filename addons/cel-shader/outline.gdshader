@@ -12,8 +12,9 @@ void vertex() {
 	vec3 clip_normal =
 			mat3(PROJECTION_MATRIX) *
 			(mat3(MODELVIEW_MATRIX) * NORMAL);
+	// A normal that points straight at the eye has no direction on the screen.
 	clip_position.xy +=
-			normalize(clip_normal.xy) /
+			(dot(clip_normal.xy, clip_normal.xy) > 0.0 ? normalize(clip_normal.xy) : vec2(0.0)) /
 			VIEWPORT_SIZE *
 			clip_position.w *
 			outline_width;

@@ -12,6 +12,7 @@ varying vec3 world_p;
 varying vec3 base_rgb;
 varying float upwards;
 varying float cam_dist;
+varying flat vec4 card;   // kind 3: normal and paint, as the real crown (pine_lod.gdshaderinc)
 
 void vertex() {
 	vec3 foot = MODEL_MATRIX[3].xyz;
@@ -38,9 +39,10 @@ void vertex() {
 	if (kind == 3 || (kind == 2 && MODEL_MATRIX[1].y > .5)) {
 		growth = distance(eye,foot) < fir_switch(foot.xz) ? 1. : 0.;
 	}
+	card = kind == 3 ? fir_card(foot,eye) : vec4(0.,1.,0.,1.);
 	VERTEX = mix(foot,p,growth);
 	world_p = p;
-	upwards = NORMAL.y;
+	upwards = kind == 3 ? (p.y-foot.y)/(10.*max(length(MODEL_MATRIX[1].xyz),.01)) : NORMAL.y;   // kind 3: share of the height
 }
 
 void fragment() {
@@ -52,7 +54,8 @@ void fragment() {
 		if (kind == 3) {
 			// Keep sunlit and shaded sides from flipping as the view crosses
 			// one of the three far cutouts.
-			NORMAL = normalize((VIEW_MATRIX*vec4(.12,.97,.21,0.)).xyz);
+			NORMAL = normalize((VIEW_MATRIX*vec4(card.xyz,0.)).xyz);
+			c *= card.w;
 		}
 	}
 	if (painted && kind != 3 && cam_dist < 54.) {
@@ -64,6 +67,11 @@ void fragment() {
 	}
 	float snow = max(season_snow_cover, smoothstep(612.,866.,world_p.y));
 	float frost = smoothstep(.04,.81,upwards) * smoothstep(.14,.88,snow);
+	if (kind == 3) {
+		// The cards stand upright and stayed green between white trees. They take the snow of the far picture.
+		frost = smoothstep(.03,.76,(upwards+.12)/1.2) * smoothstep(.10,.88,snow) * .957;
+		NORMAL = normalize((VIEW_MATRIX*vec4(mix(card.xyz,vec3(.12,.97,.21),frost),0.)).xyz);
+	}
 	c = mix(c,vec3(.73,.844,.92),frost*.94);
 	if (!FRONT_FACING && kind != 3) NORMAL = -NORMAL;
 	ALBEDO = c * (1.-.24*season_wetness);

@@ -91,7 +91,7 @@ void fragment() {
 		gloss = .53;
 		rough = .46;
 	}
-	if (browsing) shine = .10+.5*pow(1.-abs(dot(normalize(NORMAL),normalize(VIEW))),2.);
+	if (browsing) shine = .10+.5*pow(max(1.-abs(dot(normalize(NORMAL),normalize(VIEW))),0.),2.);
 	ALBEDO = pigment;
 	EMISSION = pigment * (type < 1.0 ? .32 : .12) + vec3(.11,.61,1.)*shine;
 	ROUGHNESS = rough;

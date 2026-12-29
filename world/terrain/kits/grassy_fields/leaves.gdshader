@@ -155,6 +155,7 @@ void fragment() {
 	// Everything that needs screen derivatives (the mask's implicit mip, the twig derivatives) is
 	// taken first, outside any branch and before any discard, so it is defined on every Vulkan
 	// driver (AMD report 2026-11-12). Same values as before wherever they were defined.
+	show_spring = vec3(0.0);
 	float mask = texture(opacity_mask, UV).r;
 	mask = show_puff(mask, UV, card_vary, show_own.y);
 	vec2 tdx = dFdx(twig_uv);
@@ -212,7 +213,9 @@ void fragment() {
 		// screen-space subsurface blur; different lighting model, same source colour.
 		// Snow on the crown is not translucent: it takes the leaf glow away where it lies.
 		BACKLIGHT = (ALBEDO + highlight * fresnel * highlight_strength) * (1.0 - snow);
-		EMISSION = vegetation_spring_light(ALBEDO, spring_card.x, leaf_green, season_local.x);
+		EMISSION = vegetation_spring_light(ALBEDO, spring_card.x, leaf_green, season_local.x) * (1.0 - show_look);
+		show_spring = vegetation_spring_light(vec3(1.0), spring_card.x, leaf_green, season_local.x) * show_look;
 		ROUGHNESS = 1.0;
 	}
+	LIGHT_VERTEX = show_shade_point(VERTEX, NORMAL, show_own.y);
 }

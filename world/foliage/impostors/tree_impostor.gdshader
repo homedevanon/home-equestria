@@ -115,6 +115,7 @@ void fragment() {
 	// Screen derivatives before the dither discard: it removes single pixels of a 2x2 quad, and
 	// derivatives taken after that are undefined in Vulkan (AMD report 2026-11-12). UV is linear
 	// over the quad, so the values are the ones taken after the discard where that was defined.
+	show_spring = vec3(0.0);
 	vec2 uv_dx = dFdx(UV);
 	vec2 uv_dy = dFdy(UV);
 	if (impostor_dither(FRAGCOORD.xy) >= fade_t) { discard; }
@@ -187,9 +188,11 @@ void fragment() {
 		ALBEDO = show_tree(ALBEDO, show_own, evergreen);
 		ALBEDO = vegetation_blossom(ALBEDO, bloom);
 		ALBEDO = vegetation_blossom_tree(ALBEDO, bloom_kind, spring_tree.z, 0.0);
-		EMISSION = vegetation_spring_light(ALBEDO, bloom_kind, vegetation_green_mask(albedo.rgb), season_local.x);
+		EMISSION = vegetation_spring_light(ALBEDO, bloom_kind, vegetation_green_mask(albedo.rgb), season_local.x) * (1.0 - show_look);
+		show_spring = vegetation_spring_light(vec3(1.0), bloom_kind, vegetation_green_mask(albedo.rgb), season_local.x) * show_look;
 		ALBEDO = vegetation_crown_snow(ALBEDO, world_n.y, season_local.y);
 		ALBEDO *= mix(1.0, show_crown(world_n.y), packed.a);
 	}
 	ROUGHNESS = 1.0;
+	LIGHT_VERTEX = show_shade_point(VERTEX, NORMAL, show_own.y);
 }

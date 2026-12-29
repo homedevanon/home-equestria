@@ -18,7 +18,7 @@ const CAPTION := preload("res://world/ui/speech_caption.gd")
 const CHATTER := preload("res://world/ai/chatter_voice.gd")
 ## Sidebar order, captions and pictures; a tab missing here is listed at the end.
 const GROUPS := [
-	["Story & AI", [["AI Settings", "chat"], ["Prompts", "quill"], ["Lorebooks", "book"], ["Names", "tag"], ["Saved notes", "note"]]],
+	["Story & AI", [["AI Settings", "chat"], ["Prompts", "quill"], ["Lorebooks", "book"], ["Names", "tag"], ["Your looks", "pencil"], ["Saved notes", "note"]]],
 	["Look & sound", [["Graphics", "sun"], ["Appearance", "sparkle"], ["Audio", "music"], ["Reading", "book"], ["World", "globe"], ["Who lives where", "pony"]]],
 	["Play", [["Controls", "keyboard"], ["Controls map", "map"], ["VR comfort", "headset"], ["Accessibility", "access"], ["Mods", "gem"]]],
 ]
@@ -61,6 +61,8 @@ var provider: Control
 var prompts: Control
 ## Settings → Names (world/ui/names_settings.gd), shown in place of the rows like Prompts.
 var names_page: Control
+## Settings → Your looks (world/ui/player_looks_page.gd): what the player writes about himself.
+var looks_page: Control
 var feedback_notes: Control
 var lorebooks: Control
 ## Settings → Controls map (world/ui/controls_map/controls_map.gd): photos with callout wires.
@@ -135,6 +137,10 @@ func setup(page_size: Vector2, text_size: int, back_text: String, in_xr := false
 	_content.add_child(names_page); names_page.setup(self)
 	names_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	names_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	looks_page = preload("res://world/ui/player_looks_page.gd").new()
+	_content.add_child(looks_page); looks_page.setup(self)
+	looks_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	looks_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lorebooks = preload("res://world/ui/lorebook_settings.gd").new()
 	_content.add_child(lorebooks)
 	lorebooks.setup(self)
@@ -730,7 +736,7 @@ func _build_updates(list: VBoxContainer) -> void:
 	if not is_instance_valid(list) or not list.is_inside_tree(): return
 	var updater: Node = preload("res://world/update/updater.gd").shared(self)
 	updater.attach(list, Callable(), font_size)
-	_button(list, "Check for updates now", func() -> void: updater.check()).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(list, "Check for updates now", func() -> void: updater.check(true)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if not updater.changed.is_connected(_redraw): updater.changed.connect(_redraw)
 
 
@@ -930,6 +936,7 @@ func _show_tab(index: int) -> void:
 	feedback_notes.hide()
 	controls_map.hide()
 	names_page.hide()
+	looks_page.hide()
 	lorebooks.hide()
 	var shown: Control = _scroll
 	if current_tab() == "Controls map":
@@ -944,6 +951,8 @@ func _show_tab(index: int) -> void:
 		_scroll.hide(); provider.hide(); prompts.hide(); feedback_notes.open(); shown = feedback_notes
 	elif current_tab() == "Names":
 		_scroll.hide(); provider.hide(); prompts.hide(); names_page.open(); shown = names_page
+	elif current_tab() == "Your looks":
+		_scroll.hide(); provider.hide(); prompts.hide(); looks_page.open(); shown = looks_page
 	else:
 		provider.hide(); prompts.hide(); _scroll.show()
 	_tab_title.text = current_tab()
@@ -990,7 +999,7 @@ func _mod_list() -> Control:
 func _rows_visibility_changed() -> void:
 	if not _scroll.visible: return
 	# An extension can open the scroll directly, bypassing _show_tab.
-	for panel: Control in [provider, prompts, feedback_notes, controls_map, names_page, lorebooks]:
+	for panel: Control in [provider, prompts, feedback_notes, controls_map, names_page, looks_page, lorebooks]:
 		panel.hide()
 
 
@@ -1089,6 +1098,10 @@ func focusables() -> Array:
 		return out
 	if current_tab() == "Names":
 		out.append_array(names_page.controls)
+		out.append_array(footer.get_children())
+		return out
+	if current_tab() == "Your looks":
+		out.append_array(looks_page.controls)
 		out.append_array(footer.get_children())
 		return out
 	if current_tab() == "Controls map":

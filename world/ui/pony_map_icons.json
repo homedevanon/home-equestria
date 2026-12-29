@@ -3832,29 +3832,30 @@
     "zecora": {
       "name": "Zecora",
       "coat": [
-        0.69999999,
-        0.69999999,
-        0.73000002,
+        0.81176471,
+        0.81960785,
+        0.83921569,
         1.0
-      ],
-      "identity": "res://world/characters/zecora/zecora.tres",
-      "source": null,
-      "blank": true,
-      "upright_bounds": [
-        0,
-        0,
-        1,
-        1
-      ],
-      "icon_art_size": [
-        1,
-        1
       ],
       "rect": [
         384,
         1632,
         96,
         96
+      ],
+      "identity": "res://world/characters/zecora/zecora.tres",
+      "source": "res://world/characters/zecora/zecora_mark.png",
+      "blank": false,
+      "source_sha256": "dd49d4cbd5b4275bbe658c2e133ebe89c50e2b4d467e250aeef09aab8d0e8631",
+      "upright_bounds": [
+        143,
+        128,
+        881,
+        896
+      ],
+      "icon_art_size": [
+        85,
+        88
       ]
     },
     "spike": {

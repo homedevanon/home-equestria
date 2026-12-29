@@ -12,7 +12,7 @@ vec2 show_tree_own(vec3 root) {
 }
 
 vec3 show_tree(vec3 colour, vec2 own, bool pine) {
-	vec3 hue = pine ? vec3(0.066, 0.330, 0.235) : mix(vec3(0.090, 0.375, 0.165), vec3(0.205, 0.490, 0.090), smoothstep(0.15, 0.90, own.x))   /* a step deeper than the lawn, as in the show; no blue, no pale yellow (dev 26 December: "weird tree colors") */;
+	vec3 hue = pine ? vec3(0.066, 0.330, 0.235) : mix(vec3(0.090, 0.375, 0.165), vec3(0.180, 0.445, 0.085), smoothstep(0.15, 0.90, own.x))   /* a step deeper than the lawn, as in the show; no blue, no pale yellow (dev 26 December: "weird tree colors"; 29 December: the yellow end was (0.205, 0.490, 0.090) and stood out of the lawn) */;
 	return mix(colour, hue, SHOW_TREE * own.y * vegetation_green_mask(colour));
 }
 
@@ -26,7 +26,7 @@ float show_puff(float leaves, vec2 uv, float turn, float tamed) {
 
 // Three clean tones, as painted: light on top, the crown's own colour, darker underneath.
 float show_crown(float up) {
-	return mix(1.0, mix(0.93, 1.0, smoothstep(-0.38, -0.12, up)) * mix(1.0, 1.18, smoothstep(0.34, 0.60, up)), show_look);
+	return mix(1.0, mix(0.93, 1.0, smoothstep(-0.38, -0.12, up)) * mix(1.0, 1.09, smoothstep(0.34, 0.60, up)), show_look);
 }
 
 // The puffs of a crown stand out from each other, as the show draws them: some a clear step lighter, some a step deeper, each
@@ -35,20 +35,30 @@ vec3 show_lobes(vec3 colour, vec2 uv, float turn, vec2 up, float d, float tamed)
 	if (tamed < 0.5 || SHOW_TREE <= 0.0) return colour;
 	float near = 1.0 - smoothstep(45.0, 110.0, d);
 	float pick = fract(turn * 53.7);
-	float step_ = pick < 0.34 ? 0.88 : (pick > 0.70 ? 1.13 : 1.0);
+	float step_ = pick < 0.34 ? 0.88 : (pick > 0.70 ? 1.08 : 1.0);
 	float high = dot(uv * 2.0 - 1.0, up);
-	float rim = smoothstep(0.34, 0.44, high) * 0.13;
+	float rim = smoothstep(0.34, 0.44, high) * 0.09;
 	return colour * mix(1.0, step_ + rim, near);
 }
 
-// Sun side and shade side in flat tones. Leaves let some sun through, so the shade stays green.
+#define SHOW_SHADE_OUT 2.6
+// Far off the shadow map is coarser than a crown, and a tree lay wholly in its own shadow (dark olive). The place that asks for
+// the shadow is moved out of the crown, along its surface: the crown no longer shades itself there, while a house, a hill or a
+// mountain between it and the sun still does (dev 29 December: "trees glow at sunset"; before, the shadow itself was lifted).
+vec3 show_shade_point(vec3 at, vec3 normal, float tamed) {
+	return at + normal * (SHOW_SHADE_OUT * smoothstep(30.0, 75.0, length(at)) * step(0.5, tamed) * show_look);
+}
+
+// The little warm fill of a spring crown (vegetation_spring_light) as light, not as glow: written in fragment().
+varying vec3 show_spring;
+
+// Sun side and shade side in soft flat tones. The leaves let a sixth of the sun through, so the shade stays green but is shade.
+#define SHOW_LEAF_SHADE 0.17
 void light() {
 	float facing = dot(NORMAL, LIGHT);
-	float tone = LIGHT_IS_DIRECTIONAL ? mix(0.64, 1.0, smoothstep(-0.08, 0.48, facing)) : clamp(facing * 0.5 + 0.5, 0.0, 1.0);
-	float sun = ATTENUATION;
-	// Far off the shadow map is too coarse for a crown: the tree lies wholly in its own shadow and turns dark olive, most of all
-	// from above. There the painted tones do the shading. The dark woods keep their shade.
-	if (LIGHT_IS_DIRECTIONAL && show_own.y > 0.5) sun = mix(sun, 1.0, 0.85 * smoothstep(30.0, 75.0, 1.0 / max(FRAGCOORD.w, 1e-5)));
+	float tone = LIGHT_IS_DIRECTIONAL ? mix(SHOW_LEAF_SHADE, 1.0, smoothstep(-0.12, 0.40, facing)) : clamp(facing * 0.5 + 0.5, 0.0, 1.0);
 	float lit = clamp(facing, 0.0, 1.0);   // Realism Style: the engine's own falloff, with light through the leaves
-	DIFFUSE_LIGHT += mix((lit + (1.0 - lit) * BACKLIGHT) * ATTENUATION, vec3(tone * sun), show_look) * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += mix((lit + (1.0 - lit) * BACKLIGHT), vec3(tone), show_look) * ATTENUATION * LIGHT_COLOR / PI;
+	// Spring fill only under a high sun: gone at golden hour, at dusk and at night.
+	if (LIGHT_IS_DIRECTIONAL) DIFFUSE_LIGHT += show_spring * smoothstep(0.22, 0.55, dot(LIGHT, VIEW_MATRIX[1].xyz));
 }

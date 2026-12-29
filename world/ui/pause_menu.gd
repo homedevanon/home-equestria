@@ -478,6 +478,7 @@ func quit_to_title() -> void:
 	_autosave()
 	if opened: close()
 	TimeOfDay.paused = false
+	preload("res://world/ui/hide_ui.gd").forget()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file.call_deferred(TITLE_SCENE)
 

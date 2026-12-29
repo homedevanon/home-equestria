@@ -69,6 +69,7 @@ uniform sampler2D branch_silhouette : filter_linear_mipmap, repeat_disable;
 uniform bool has_silhouette = false;
 
 void fragment() {
+	show_spring = vec3(0.0);
 	vec2 mask_coord = (UV + atlas_cell) / vec2(8.0, 3.0);
 	vec2 mask_dx = dFdx(mask_coord);
 	vec2 mask_dy = dFdy(mask_coord);
@@ -136,13 +137,18 @@ void fragment() {
 		}
 		ALBEDO = vegetation_blossom(ALBEDO, bloom);
 		ALBEDO = vegetation_blossom_tree(ALBEDO, bloom_kind, spring_tree.z, 0.0);
-		EMISSION = vegetation_spring_light(ALBEDO, bloom_kind, green, season_local.x);
+		EMISSION = vegetation_spring_light(ALBEDO, bloom_kind, green, season_local.x) * (1.0 - show_look);
+		show_spring = vegetation_spring_light(vec3(1.0), bloom_kind, green, season_local.x) * show_look;
 		// A broad canopy: snow settles on its upper half (the quad's top in UV).
 		ALBEDO = vegetation_crown_snow(ALBEDO, 1.0 - UV.y * 1.3, season_local.y);
 		ALPHA = color.a;
 	}
 	ALPHA_SCISSOR_THRESHOLD = 0.35;
 	// A broad canopy receives daylight from above; avoid view-facing lighting changes.
-	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+	vec3 above = (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+	// Show Style: the round of the crown, so that the picture has the sun side and the shade side of the tree it stands for.
+	vec3 round_ = vec3((UV.x * 2.0 - 1.0) * 0.8, 0.0, 0.6) + above * mix(0.75, -0.15, UV.y);
+	NORMAL = normalize(mix(above, round_, show_look * step(0.5, show_own.y)));
 	ROUGHNESS = 1.0;
+	LIGHT_VERTEX = show_shade_point(VERTEX, NORMAL, show_own.y);
 }

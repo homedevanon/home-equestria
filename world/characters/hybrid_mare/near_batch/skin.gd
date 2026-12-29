@@ -89,7 +89,7 @@ static func prepare(job: Dictionary) -> bool:
 					var arrays: Array = part.arrays.duplicate()
 					var blend: Array = part.blend.duplicate()
 					var update := {"arrays": arrays, "blend": blend}
-					if reduce_geometry and LOD.reduce(arrays, 1, blend, job.fitted.get(source[0], PackedVector3Array())):
+					if reduce_geometry and not part.get("keep_uv", false) and LOD.reduce(arrays, 1, blend, job.fitted.get(source[0], PackedVector3Array())):
 						update.merge({"normals": {}, "blend_normals": [], "lods": []})
 						job.reduced += 1
 					if shared:

@@ -30,6 +30,11 @@ const CORNERS := ["rise_L", "rise_R", "spur_L", "spur_R"]
 # A sculpted neutral basis carries into the static distance mesh. Loading it
 # only on its owner avoids extra blend channels across the whole population.
 const INDIVIDUAL := {
+	"zecora": {
+		"Head":"res://world/characters/openpony/eye_styles/zecora-head.res",
+		"Eyelashes":"res://world/characters/openpony/eye_styles/zecora-eyelashes.res",
+		"Eye":"res://world/characters/openpony/eye_styles/zecora-eye.res",
+	},
 	"maud_pie": {
 		"Head":"res://world/characters/openpony/eye_styles/slate-head.res",
 		"Eyelashes":"res://world/characters/openpony/eye_styles/slate-eyelashes.res",
@@ -56,6 +61,7 @@ func frame() -> Vector2:
 		"flustershy": return Vector2(1.16,.022)
 		"ponka_po": return Vector2(1.29,.028)
 		"maud_pie": return Vector2(.92,.0)
+		"zecora": return Vector2(1.15,.016)
 	return Vector2.ZERO
 
 

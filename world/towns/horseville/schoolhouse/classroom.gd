@@ -33,6 +33,7 @@ extends Node
 
 const MOD := "schoolhouse"
 const MODELS := "res://world/towns/horseville/schoolhouse/models/%s.scn"
+const SCENERY_RANGES := preload("res://world/performance/scenery_ranges.gd")
 const SCHOOL_PATH := "Zones/HorsevilleTown/RNLScenery/South/School/schoolhouse_01"
 
 const ASKS := preload("res://world/mechanics/asks/asks.gd")
@@ -388,9 +389,9 @@ func _find_school() -> bool:
 		var marker := building.get_node_or_null(seat) as Node3D
 		if marker != null: _seats[seat] = marker.position
 	_read_markers(building)
-	# Small furniture is not drawn from afar.
+	# Small furniture is not drawn from afar. The roof and the canopy belong to the outside.
 	for node: Node in building.get_children():
-		if node is MeshInstance3D and str(node.name) != "SchoolhouseShell":
+		if node is MeshInstance3D and str(node.name) != "SchoolhouseShell" and SCENERY_RANGES.school_outside(node) < 0.0:
 			(node as MeshInstance3D).visibility_range_end = 70.0
 	_build_door()
 	_build_decor()

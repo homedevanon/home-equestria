@@ -7,8 +7,8 @@ extends Node3D
 ## depth. Created beside WorldTerrain by ZoneManager.setup.
 
 const TOON_WATER := "res://addons/godotshaders/toon_water.gdshader"
-## Rivers, lakes and canals: the sea's look (Anon 2026-11-30: "unify water everywhere"). The toon
-## shader stays for the classic sea plane.
+## Rivers, lakes, canals, fountains and the classic sea plane: one look (Anon 2026-11-30: "unify water
+## everywhere"). The toon shader above draws nothing since 2026-12-29; mods and checks still name it.
 const INLAND_WATER := "res://world/water/inland_water.gdshader"
 const RIVERS := "res://world/water/rivers.json"
 const LAKES := "res://world/water/lakes.json"
@@ -20,6 +20,9 @@ const FLOW := "res://world/water/horseville_flow.json"
 const WATER_MASK := 1 << 15
 const RIVER_SUPPORT := preload("res://world/water/river_support.gd")
 const SEA_SIZE := 26000.0
+## Rivers of rivers.json: strength of the current on the level, and what each metre of fall per metre adds (1 at most).
+const RIVER_CURRENT := 0.45
+const RIVER_FALL := 9.0
 ## The game and the ocean lab turn this on: the sea is then drawn by WorldOcean (FFT waves, shore
 ## surf) when Settings "video/ocean" is "fft" and a RenderingDevice exists. Off by default so the
 ## offline tools (aerial map, town bakes) keep photographing the flat toon sea.
@@ -93,6 +96,7 @@ static func _load_json(path: String) -> Variant:
 
 func _material(sea: bool, ice_kind := ICE_NONE) -> ShaderMaterial:
 	var material := surface(sea, ice_kind)
+	if not sea: canal_banks(material)
 	bind_surface(material)
 	return material
 
@@ -111,16 +115,14 @@ func bind_surface(material: ShaderMaterial) -> void:
 
 static func surface(sea: bool, ice_kind := ICE_NONE) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
-	material.shader = load(TOON_WATER if sea else INLAND_WATER)
+	material.shader = load(INLAND_WATER)
 	material.set_shader_parameter("ice_kind", ice_kind)
 	if sea:
-		material.set_shader_parameter("wave_amplitude", 0.35)
-		material.set_shader_parameter("wave_frequency", 0.12)
-		material.set_shader_parameter("tile", Vector2(600.0, 600.0))
-		material.set_shader_parameter("distortion_speed", 0.6)
-		material.set_shader_parameter("water_transparency", 0.55)
-		material.set_shader_parameter("water_depth_factor", 0.08)
-		material.set_shader_parameter("foam_width", 1.2)
+		# The classic sea: a flat plane with the open sea's colours (world_ocean.gd MOODS) and the same small ripples.
+		material.set_shader_parameter("wave_amplitude", 0.0)
+		material.set_shader_parameter("foam_width", 0.8)
+		material.set_shader_parameter("deep_color", Color(0.05, 0.22, 0.42))
+		material.set_shader_parameter("shallow_color", Color(0.14, 0.56, 0.62))
 	else:
 		material.set_shader_parameter("wave_amplitude", 0.03)
 		material.set_shader_parameter("wave_frequency", 0.9)
@@ -168,16 +170,17 @@ static func fountain() -> ShaderMaterial:
 	# and let the shallow bowl show the same tint as a deeper reach.
 	look.set_shader_parameter("wave_amplitude", 0.0)
 	look.set_shader_parameter("foam_width", 0.12)
-	look.set_shader_parameter("foam_strength", 0.12)
+	look.set_shader_parameter("foam_strength", 0.4)
 	look.set_shader_parameter("edge_fade", 0.05)
 	look.set_shader_parameter("basin_depth_scale", 4.0)
 	return look
 
 
+## The soft shore of every river, lake and canal.
 static func canal_banks(look: ShaderMaterial) -> void:
 	look.set_shader_parameter("foam_width", 0.4)
 	look.set_shader_parameter("foam_edge_softness", 1.0)
-	look.set_shader_parameter("foam_strength", 0.18)
+	look.set_shader_parameter("foam_strength", 0.85)
 	look.set_shader_parameter("edge_fade", 0.25)
 
 
@@ -301,6 +304,9 @@ func _build_ribbon(points: Array, half: float, name: String, widths: Array = [])
 	var n := points.size()
 	var left := PackedVector3Array()
 	var right := PackedVector3Array()
+	# UV2 is the way the water runs (world xz), from the higher end to the lower one. The surface itself is unchanged.
+	var current := PackedVector2Array()
+	var down := 1.0 if float(points[0][1]) >= float(points[n - 1][1]) else -1.0
 	for i in n:
 		var p := Vector3(float(points[i][0]), float(points[i][1]), float(points[i][2]))
 		var prev := p if i == 0 else Vector3(float(points[i - 1][0]), float(points[i - 1][1]), float(points[i - 1][2]))
@@ -310,17 +316,20 @@ func _build_ribbon(points: Array, half: float, name: String, widths: Array = [])
 		var side := Vector3(-dir.z, 0.0, dir.x) * span
 		left.append(p + side)
 		right.append(p - side)
+		var fall := absf(next.y - prev.y) / maxf(Vector2(next.x - prev.x, next.z - prev.z).length(), 0.01)
+		current.append(Vector2(dir.x, dir.z) * down * minf(RIVER_CURRENT + fall * RIVER_FALL, 1.0))
 	for i in n - 1:
 		var uv0 := float(i) / float(n - 1)
 		var uv1 := float(i + 1) / float(n - 1)
-		st.set_uv(Vector2(0.0, uv0)); st.add_vertex(left[i])
-		st.set_uv(Vector2(1.0, uv0)); st.add_vertex(right[i])
-		st.set_uv(Vector2(1.0, uv1)); st.add_vertex(right[i + 1])
-		st.set_uv(Vector2(0.0, uv0)); st.add_vertex(left[i])
-		st.set_uv(Vector2(1.0, uv1)); st.add_vertex(right[i + 1])
-		st.set_uv(Vector2(0.0, uv1)); st.add_vertex(left[i + 1])
+		st.set_uv(Vector2(0.0, uv0)); st.set_uv2(current[i]); st.add_vertex(left[i])
+		st.set_uv(Vector2(1.0, uv0)); st.set_uv2(current[i]); st.add_vertex(right[i])
+		st.set_uv(Vector2(1.0, uv1)); st.set_uv2(current[i + 1]); st.add_vertex(right[i + 1])
+		st.set_uv(Vector2(0.0, uv0)); st.set_uv2(current[i]); st.add_vertex(left[i])
+		st.set_uv(Vector2(1.0, uv1)); st.set_uv2(current[i + 1]); st.add_vertex(right[i + 1])
+		st.set_uv(Vector2(0.0, uv1)); st.set_uv2(current[i + 1]); st.add_vertex(left[i + 1])
 	st.generate_normals()
-	_add_water(st.commit(), name, false, Transform3D.IDENTITY, ICE_RIVER)
+	var ribbon := _add_water(st.commit(), name, false, Transform3D.IDENTITY, ICE_RIVER)
+	(ribbon.material_override as ShaderMaterial).set_shader_parameter("flow_enabled", 3.0)
 
 
 ## A surface over a height grid (NaN = dry), meshed every `STRIDE` samples. Triangles need

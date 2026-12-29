@@ -262,6 +262,9 @@ func _ready() -> void:
 	settings_menu=preload("res://world/ui/settings_menu.gd").new();add_child(settings_menu);settings_menu.setup(inventory,pause_menu)
 	add_child(pause_menu);pause_menu.setup(self,inventory,save_menu,settings_menu,player.get_node("Body") if xr_active else player)
 	if xr_active:settings_menu.bind_controller(player.find_child("XRControllerLeft",true,false))
+	# F10 hides the interface, F12 saves the picture on the screen.
+	var hide_ui:=preload("res://world/ui/hide_ui.gd").new();hide_ui.name="HideUI";add_child(hide_ui);hide_ui.setup(self)
+	var screenshot:=preload("res://world/ui/screenshot.gd").new();screenshot.name="Screenshot";add_child(screenshot);screenshot.setup(self)
 	add_child(preload("res://world/events/barbiepone/barbiepone.gd").new().setup(self))
 	if xr_active:world_map.saves_requested.connect(save_menu.toggle)
 	else:
@@ -390,6 +393,7 @@ func _leave_for_title(reason:String)->void:
 	push_warning("[scenario] world %s not entered: %s"%[context_world_id,reason])
 	SCENARIO.notice="Could not enter that world: %s."%reason
 	if is_instance_valid(saves):saves.ready_to_save=false
+	preload("res://world/ui/hide_ui.gd").forget()
 	get_tree().change_scene_to_file.call_deferred(TITLE_SCENE)
 
 func _refresh_activity_markers()->void:

@@ -1,7 +1,12 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=7 format=3]
+
 [ext_resource type="Script" path="res://world/characters/zecora/zecora.gd" id="1"]
 [ext_resource type="PackedScene" path="res://world/characters/hybrid_mare/body.glb" id="2"]
 [ext_resource type="Resource" path="res://world/characters/zecora/zecora.tres" id="3"]
+[ext_resource type="Texture2D" path="res://world/characters/zecora/zecora_body.png" id="4_body"]
+[ext_resource type="Texture2D" path="res://world/characters/zecora/zecora_head.png" id="5_head"]
+[ext_resource type="PackedScene" path="res://world/characters/zecora/zecora_jewelry.glb" id="6_jewelry"]
+
 [node name="Zecora" type="PonyLocomotionCore"]
 script = ExtResource("1")
 identity = ExtResource("3")
@@ -9,5 +14,6 @@ model_scene = ExtResource("2")
 preserve_model_materials = true
 eyes_enabled = false
 head_width = 1.0
-far_mesh_enabled = false
-near_mesh_enabled = false
+body_pattern = ExtResource("4_body")
+head_pattern = ExtResource("5_head")
+jewelry_scene = ExtResource("6_jewelry")

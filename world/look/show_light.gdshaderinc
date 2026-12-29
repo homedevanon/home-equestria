@@ -8,7 +8,8 @@ void light() {
 	float tone = LIGHT_IS_DIRECTIONAL ? mix(lit, smoothstep(0.03, 0.22, facing), 0.5) : clamp(facing * 0.65 + 0.35, 0.0, 1.0);
 	DIFFUSE_LIGHT += mix(lit, tone, show_look) * ATTENUATION * LIGHT_COLOR / PI;
 #ifdef SHOW_GLOSS
-	vec3 middle = normalize(VIEW + LIGHT);
+	vec3 middle = VIEW + LIGHT;
+	middle = dot(middle, middle) > 0.0 ? normalize(middle) : NORMAL;   // light exactly behind the view
 	float a = max(ROUGHNESS * ROUGHNESS, 0.03);
 	float nh = clamp(dot(NORMAL, middle), 0.0, 1.0);
 	float lh = clamp(dot(LIGHT, middle), 0.0, 1.0);

@@ -70,3 +70,6 @@ static func fit_nodes(town: Node) -> void:
 		var fit: Dictionary = fits[path]
 		if prop == null or not _matches(fit, prop.global_position): continue
 		prop.global_position.y += float(fit.mm[column]) * .001
+		# A short step sideways, in metres, off a wall or another prop.
+		var step: Array = fit.get("step", [0.0, 0.0])
+		prop.global_position += Vector3(float(step[0]), 0.0, float(step[1]))

@@ -339,7 +339,9 @@ static func _gather(pony: Node, defer_shapes := true) -> Dictionary:
 			for mi in variants[vname]:
 				if not seen.has(mi):
 					var own: Skin = (mi as MeshInstance3D).skin
-					seen[mi] = _candidate(pony, mi, skeleton, own if group_by_skin and own != null else skin, defer_shapes)
+					# A separately exported piece can use the same bones in a different slot order.
+					var separate: bool = group_by_skin or mi.has_meta(&"near_own_skin")
+					seen[mi] = _candidate(pony, mi, skeleton, own if separate and own != null else skin, defer_shapes)
 				var info: Dictionary = seen[mi]
 				if info.is_empty():
 					continue
@@ -451,7 +453,7 @@ static func _candidate(pony: Node, mi: MeshInstance3D, skeleton: Skeleton3D, ski
 	var settings := [mi.layers, mi.cast_shadow, mi.gi_mode, mi.visibility_range_begin, mi.visibility_range_end,
 		mi.visibility_range_begin_margin, mi.visibility_range_end_margin, mi.visibility_range_fade_mode,
 		mi.extra_cull_margin, mi.lod_bias, mi.transparency, mi.ignore_occlusion_culling, _ink_eligible(mi)]
-	if group_by_skin and not batch:
+	if not batch and (group_by_skin or mi.has_meta(&"near_own_skin")):
 		settings.append(skin.get_instance_id())
 	# Only meshes with the same blend shapes share a merged mesh (none with none, as before).
 	if not blend_names.is_empty():
@@ -643,6 +645,19 @@ static func _same_material(a: Material, b: Material) -> bool:
 	return true
 
 
+## The stock reductions join painted UV islands on the mare and simplify the
+## ear rims through the painted inner ear. Preserve those two surface layouts.
+static func keep_painted_uv(part: StringName, material: Material) -> bool:
+	return (part == &"MareBody" or part == &"Ears1") and material != null and material.has_meta(&"far_coat")
+
+
+## The first imported body level keeps every triangle on one UV island.
+## Leave the ear rim intact and keep the full surface if this level is absent.
+static func painted_lods(part: StringName, levels: Array) -> Array:
+	if part != &"MareBody" or levels.is_empty() or levels[0][0] > 0.002: return []
+	return levels.slice(0, 1)
+
+
 ## Output surfaces of one merged mesh: palette surfaces per shader class (up to ENTRIES sources
 ## each), copy surfaces per equal material and array layout. Entries are [source path, surface].
 static func _outputs(infos: Array) -> Array:
@@ -664,7 +679,9 @@ static func _outputs(infos: Array) -> Array:
 					"eight": false, "parts": [], "entries": []}
 				outputs.append(out)
 			out.eight = out.eight or (s.format & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) != 0
-			out.parts.append({"arrays": s.arrays, "lods": s.lods, "normals": s.normals,
+			var keep_uv := keep_painted_uv(info.mi.name, s.material)
+			var lods: Array = painted_lods(info.mi.name, s.lods) if keep_uv else s.lods
+			out.parts.append({"arrays": s.arrays, "lods": lods, "normals": s.normals, "keep_uv": keep_uv,
 				"eight": (s.format & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS) != 0, "entry": out.entries.size(),
 				"blend": s.get("blend", []), "blend_normals": s.get("blend_normals", [])})
 			out.entries.append([info.path, s.si])

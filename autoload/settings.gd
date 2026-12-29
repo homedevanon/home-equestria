@@ -143,6 +143,8 @@ const DEFAULTS := {
 	"ai/stop_slop": false,
 	# Humanizer (world/ai/humanizer_check.gd, after blader/humanizer; 27 December 2026). Off by default.
 	"ai/humanizer": false,
+	# The player's own words on his looks and manner (world/ai/player_persona.gd, "Your looks" tab).
+	"player/persona": "",
 	# When a pony's HoofScript (or a figment's) cannot run: "off" does nothing, "ask" shows a small
 	# message with Try again (world/ui/retry_notice.gd), "auto" asks the AI again by itself, five
 	# tries at most (world/companions/program_retry.gd, dev 2026-12-24).
@@ -251,6 +253,8 @@ const SPECS := {
 	"access/reduced_motion": {"type": "bool", "labels": ["Off", "On"]},
 	# Time stops while Anon talks (world/ai/talk_freeze.gd, dev 2026-10-29).
 	"ai/stop_slop": {"type": "bool", "labels": ["Off", "On"], "note": "a hit costs one rewrite"},
+	# Written on the "Your looks" tab (world/ui/player_looks_page.gd), not as a row.
+	"player/persona": {"type": "text"},
 	"ai/humanizer": {"type": "bool", "labels": ["Off", "On"], "note": "adds voice guide; a hit costs one rewrite"},
 	"ai/hoofscript_retry": {"type": "choice", "options": [["off", "Do nothing"], ["ask", "Ask me"], ["auto", "Retry automatically"]], "note": "every retry is one more AI request"},
 	"appearance/anon_body": {"type":"choice", "options":[["expressions","New Anon"],["classic","Old Anon"]]},
@@ -315,6 +319,8 @@ const TABS := [
 	# Hidden until unlocked (world/ui/settings_page.gd _build_debug).
 	["Debug", []],
 	["Lorebooks", []],
+	# The player's looks and the passing note (world/ui/player_looks_page.gd).
+	["Your looks", []],
 	["Appearance", [["Anon model","appearance/anon_body"], ["New Anon's expression","appearance/anon_expression"]]],
 ]
 ## Shadow tiers the "Shadows" row selects on top of the quality preset (Quality.user_overrides).
@@ -548,6 +554,9 @@ static func validate(key: String, value: Variant) -> Variant:
 				if typeof(option[0]) == TYPE_FLOAT and (value is int or value is float) and is_equal_approx(float(value), float(option[0])): return option[0]
 				if typeof(option[0]) == TYPE_STRING and value is String and value == option[0]: return option[0]
 			return null
+		"text":
+			var words := preload("res://world/ai/player_persona.gd")
+			return words.clean(value, words.PERSONA_MAX) if value is String else null
 		"list":
 			# Names without blanks or repeats, sorted, as a plain Array.
 			if not (value is Array or value is PackedStringArray): return null
@@ -668,6 +677,8 @@ func display(key: String) -> String:
 			var options: Array = window_sizes() if key == "video/window_size" else spec.options
 			for option in options:
 				if same_value(option[0], value): return str(option[1])
+		"text":
+			return "Nothing written" if str(value).is_empty() else "%d characters" % str(value).length()
 	return str(value)
 
 

@@ -3,6 +3,7 @@
 // and only for an eye well below the surface: swimming in a canal looks as before.
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_front, specular_disabled, shadows_disabled;
+#include "res://world/water/water_surface.gdshaderinc"
 const float BELOW = 6.0; // metres
 
 void vertex() {
@@ -11,7 +12,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = vec3(0.045, 0.375, 0.530); // SHOW_DEEP of inland_water.gdshader
+	ALBEDO = WATER_SHALLOW;
 	ROUGHNESS = 1.0;
 	ALPHA = 0.92;
 }

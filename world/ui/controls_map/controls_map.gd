@@ -57,6 +57,8 @@ const KEYBOARD_CALLOUTS := [
 	["Saves", [KEY_F6], "top"],
 	["Settings", [KEY_F7], "top"],
 	["Quick load", [KEY_F8], "top"],
+	["Hide UI", [KEY_F10], "top"],
+	["Screenshot", [KEY_F12], "top"],
 	["Quick slots", [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5], "left"],
 	["Get up · stay awake", ["stand_up"], "left"],
 	["Move", ["move_forward", "move_left", "move_back", "move_right"], "left"],

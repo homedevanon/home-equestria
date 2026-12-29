@@ -18,7 +18,7 @@ void fragment() {
 	vec3 value = colour;
 	if (mineral+bulb>.01) {
 		float t = dot(world_pos, vec3(.637,.926,.73)) + TIME*.84;
-		float gleam = pow(1.-abs(dot(NORMAL,VIEW)),4.);
+		float gleam = pow(max(1.-abs(dot(NORMAL,VIEW)),0.),4.);
 		value += value * (mineral*(.23*gleam+.104*sin(t)) + bulb*(.88+.06*cos(t*.48)));
 	}
 	ALBEDO = value;

@@ -264,7 +264,7 @@ void vertex() {
 		vec3 facing = vec3(cos(yaw), 0.0, sin(yaw));      // the way the blade bends
 		float lean = (mix(0.12, 0.45, h3) + droop) * tall;
 		// Wind: a gust field that travels over the meadow plus a small per-blade flutter.
-		vec2 wdir = normalize(wind);
+		vec2 wdir = dot(wind, wind) > 0.0 ? normalize(wind) : vec2(1.0, 0.0);
 		float gust = spacing >= 1.0 ? 0.5 + 0.25 * sin(dot(xz, wdir) * 0.33 - TIME * 2.0)
 			: value_noise(xz * 0.09 - wdir * TIME * 0.55);
 		float flutter = sin(TIME * (2.2 + h2) + h1 * 6.2831853) * 0.08;

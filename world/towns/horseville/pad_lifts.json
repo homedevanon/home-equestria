@@ -2,7 +2,7 @@
 	"kit": {},
 	"nodes": {},
 	"_overhaul": "Horseville overhaul (tools/town_planner): the lifts onto the old town's pads are gone with the pads.",
-	"_fit": "At = original world site in metres. mm = height offsets on High, Medium, Low, Minimum town density for full ground, and on 2 m ground at every density.",
+	"_fit": "At = original world site in metres. mm = height offsets on High, Medium, Low, Minimum town density for full ground, and on 2 m ground at every density. step = metres moved sideways (x, z), off a wall or another prop.",
 	"kit_fits": {
 		"mailbox_mblo0310": {"at": [-41.316, -12.0, -303.078], "mm": [0, 0, 79, 0, 0]},
 		"mailbox_mbme0449": {"at": [-41.316, -12.0, -303.078], "mm": [0, 79, 0, 0, 0]},
@@ -87,6 +87,25 @@
 		"RNLScenery/SweetAppleAcres/Hay/haybale_03": {"at": [13.33, -10.495, 61.089], "mm": [-154, -154, -154, -154, -153]},
 		"RNLScenery/SweetAppleAcres/Hay/haypile_01": {"at": [11.706, -10.434, 57.168], "mm": [-147, -147, -147, -147, -148]},
 		"RNLScenery/Town/Market/appleacres_wagon_02": {"at": [131.5, -11.882, -277.0], "mm": [-121, -121, -121, -121, -121]},
-		"RNLScenery/West/CarrotFarm/crate_small_05": {"at": [365.714, -11.231, -182.332], "mm": [-98, -98, -98, -98, -98]}
+		"RNLScenery/West/CarrotFarm/crate_small_05": {"at": [365.714, -11.231, -182.332], "mm": [-98, -98, -98, -98, -98]},
+		"OutdoorProps/bench_11": {"at": [154.0, -12.0, -271.0], "mm": [0, 0, 0, 0, 0], "step": [0, -0.95]},
+		"OutdoorProps/streetlamp_06": {"at": [-39.41, -12.0, -178.73], "mm": [0, 0, 0, 0, 0], "step": [0.46, 1.1]},
+		"OutdoorProps/streetlamp_29": {"at": [27.08, -12.0, -150.94], "mm": [0, 0, 0, 0, 0], "step": [0.87, -1.06]},
+		"OutdoorProps/streetlamp_40": {"at": [174.3, -12.0, -307.06], "mm": [0, 0, 0, 0, 0], "step": [0.23, 0.55]},
+		"RNLScenery/Town/Market/kiosk_01_02": {"at": [124.6, -11.888, -281.5], "mm": [-112, -112, -112, -112, -112]},
+		"RNLScenery/East/Fair/cloudsdale_hotdogstand_01": {"at": [145.0, -12.002, -272.75], "mm": [122, 122, 122, 122, 122]},
+		"RNLScenery/Town/SugarcubeParty/partycannon_large_02": {"at": [23.14, -11.892, -140.24], "mm": [-108, -108, -108, -108, -108], "step": [0.5, 0.15]},
+		"RNLScenery/East/Shops/plantpot_02": {"at": [148.511, -12.001, -210.049], "mm": [198, 198, 198, 198, 198]},
+		"RNLScenery/West/Library/plantpot2_01": {"at": [-20.23, -11.969, -279.318], "mm": [95, 95, 95, 95, 95]},
+		"RNLScenery/West/CarrotFarm/haybale_01": {"at": [371.211, -11.204, -179.825], "mm": [-80, -80, -80, -80, -80]},
+		"RNLScenery/SweetAppleAcres/Hay/haybale_04": {"at": [15.421, -10.61, 62.092], "mm": [-45, -45, -45, -45, -45]},
+		"RNLScenery/SweetAppleAcres/Cider/crate_medium_02": {"at": [-22.124, -9.477, 22.983], "mm": [-95, -95, -95, -95, -95]},
+		"RNLScenery/SweetAppleAcres/Farmyard/appleacres_shed_01": {"at": [-0.687, -10.637, 66.211], "mm": [-90, -90, -90, -90, -90]},
+		"RNLScenery/SweetAppleAcres/Farmyard/appleacres_shed_02": {"at": [-2.323, -10.795, 67.725], "mm": [-62, -62, -62, -62, -62]},
+		"RNLScenery/SweetAppleAcres/Farmyard/appleacres_shed_03": {"at": [-3.96, -11.001, 70.239], "mm": [-62, -62, -62, -62, -62]},
+		"RNLScenery/SweetAppleAcres/Cider/barrel_large_01": {"at": [-19.779, -10.219, 29.281], "mm": [-80, -80, -80, -80, -80]},
+		"RNLScenery/SweetAppleAcres/Cider/barrel_large_02": {"at": [-17.826, -10.272, 30.314], "mm": [-80, -80, -80, -80, -80]},
+		"OutdoorProps/flowerbed_86": {"at": [23.93, -12.0, -158.9], "mm": [0, 0, 0, 0, 0], "step": [-0.18, 0.18]},
+		"RNLScenery/East/Plaza/lyrasbench_06": {"at": [108.131, -12.003, -191.351], "mm": [0, 0, 0, 0, 0], "step": [0, 2.1]}
 	}
 }

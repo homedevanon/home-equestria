@@ -219,7 +219,7 @@ vec4 volume_cloud_layer(vec3 ro, vec3 rd, vec3 sky_col, float time, vec2 jitter_
 	vec3 sky_grey = vec3(dot(sky_col, vec3(0.3, 0.45, 0.25)));
 	vec3 amb_sky = mix(sky_col, sky_grey * vec3(0.95, 0.97, 1.0), sky_cloud_shape.z);
 	vec3 ambient_top = amb_sky * 1.1 + vec3(0.06);
-	vec3 ambient_bottom = amb_sky * mix(1.28, 0.6, sky_cloud_shape.z);   // show look: pale undersides (was 0.42, 0.3)
+	vec3 ambient_bottom = amb_sky * mix(0.80, 0.50, sky_cloud_shape.z);   // pale undersides, always below the tops (1.28 turned the clouds upside down)
 	float trans = 1.0;
 	vec3 light = vec3(0.0);
 	for (int i = 0; i < steps; i++) {

@@ -162,6 +162,12 @@ func _mesh(view: MeshInstance3D, site: StringName) -> void:
 	# Range is part of the batch key. Keep already bounded props identical
 	# regardless of yaw or variation in scale, so they can still share a draw.
 	var own := float(view.get_meta(OWN_END, view.visibility_range_end))
+	# The schoolhouse's roof goes with its walls; canopy, door and sign keep their own reach.
+	var outside := RANGES.school_outside(view) if site == &"RNLScenery" else -1.0
+	var roof := outside > 0.0 and view.name == &"Roof"
+	if outside > 0.0 and not roof:
+		RANGES._limit(view, outside)
+		return
 	if own > 0.0 and own <= 600.0 and view.name not in SHELLS: return
 	if site == &"SkyBalloon":
 		RANGES._limit(view, 450.0)
@@ -182,7 +188,7 @@ func _mesh(view: MeshInstance3D, site: StringName) -> void:
 				view.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	if view.name == &"SchoolhouseShell" and site == &"RNLScenery":
 		_school_draws(view)
-	if view.name in SHELLS or (site == &"RNLScenery" and view.name == &"Mesh1" and span > 10.0):
+	if view.name in SHELLS or roof or (site == &"RNLScenery" and view.name == &"Mesh1" and span > 10.0):
 		if view.name == &"Mesh1" and own == 1400.0 and view.get_parent().name in [&"goldenoaklibrary_01", &"rarityboutique_01"]:
 			_landmarks.append(view)
 		_shells[view] = view.lod_bias

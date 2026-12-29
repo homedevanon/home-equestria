@@ -13,7 +13,9 @@ var _direction := false
 var _recipient := {}
 var _channel: Label
 var _inspector: CanvasLayer
-const SAY := "Say something…   ·   /ooc to direct the next reply"
+const LOOKS := preload("res://world/ai/player_persona.gd")
+const SAY := "Say something…  ·  /ooc directs a reply  ·  / for commands"
+const SPEECH_MAX := 400
 var _mouse_before := Input.MOUSE_MODE_CAPTURED
 var _lock_owned := false
 ## Player meta while the field is open: the movement lock is the chat's, so a carried pony and
@@ -47,7 +49,7 @@ func setup(conversation: Node, body: Node, items: Node = null) -> void:
 	column.add_child(_channel)
 	field = LineEdit.new(); field.placeholder_text = SAY
 	field.text_changed.connect(_show_channel)
-	field.max_length = 400; field.add_theme_font_size_override("font_size", 20)
+	field.max_length = LOOKS.COMMAND_MAX; field.add_theme_font_size_override("font_size", 20)
 	field.text_submitted.connect(_submit)
 	column.add_child(field)
 	visible = false
@@ -111,12 +113,31 @@ static func _prefix(text: String) -> bool:
 
 
 func _show_channel(value: String) -> void:
-	var direct := _direction or _prefix(value)
-	_channel.visible = direct
+	_fit_length(value)
+	var looks := LOOKS.command(value)
+	var direct := (_direction or _prefix(value)) and looks.is_empty()
+	var commands := not direct and value.begins_with("/")
+	_channel.visible = direct or commands
+	if commands:
+		if looks.is_empty(): _channel.text = LOOKS.HELP
+		else:
+			var lasting := looks[0] == "persona"
+			_channel.text = "%s  ·  %d/%d  ·  clear: empties it  ·  no text: shows it" % [
+				"Your lasting looks" if lasting else "What ponies see on you now", looks[1].length(), LOOKS.PERSONA_MAX if lasting else LOOKS.NOTE_MAX]
 	if direct:
 		_channel.text = "OOC  ·  " + str(_recipient.get("label", "Look at one pony and reopen chat")) + "  ·  Direct one reply in character"
 	var panel := field.get_parent().get_parent() as Control
-	panel.offset_top = -176 if direct else -150
+	panel.offset_top = -150 - (26 * _channel.text.count("\n") + 26 if _channel.visible else 0)
+
+
+## Speech keeps its limit; a command may be as long as the longest description. An empty field takes
+## both, so a whole pasted command fits.
+func _fit_length(value: String) -> void:
+	var limit := LOOKS.COMMAND_MAX if value.is_empty() or value.begins_with("/") else SPEECH_MAX
+	if field.max_length == limit: return
+	var caret := field.caret_column
+	field.max_length = limit   # rewrites the text and sends the caret home
+	field.caret_column = caret
 
 
 func _submit(text: String) -> void:
@@ -134,6 +155,7 @@ func _submit(text: String) -> void:
 	if not direct and note.to_lower() == "/hsdebug" and is_instance_valid(_inspector):
 		_inspector.toggle()
 		return
+	if not command and LOOKS.typed(director, note): return
 	if direct:
 		if director.has_method("handle_direction"): director.handle_direction(target, note)
 		return

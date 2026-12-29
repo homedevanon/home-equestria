@@ -1,15 +1,23 @@
-[gd_resource type="Resource" script_class="PonyIdentity" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="PonyIdentity" load_steps=3 format=3]
+
 [ext_resource type="Script" path="res://world/characters/zecora/zecora_identity.gd" id="1"]
+[ext_resource type="Texture2D" path="res://world/characters/zecora/zecora_mark.png" id="2_mark"]
+
 [resource]
 script = ExtResource("1")
 id = "zecora"
 display_name = "Zecora"
+species = "zebra"
 race = 0
 can_fly = false
-hair_scene = ""
-hair_prefix = ""
-coat_fill = Color(0.7, 0.7, 0.73, 1)
-coat_line = Color(0.2, 0.19, 0.24, 1)
+hair_scene = "res://world/characters/zecora/zecora_hair.glb"
+hair_prefix = "Zecora"
+coat_fill = Color(0.811764706, 0.819607843, 0.839215686, 1)
+coat_line = Color(0.219607843, 0.227450980, 0.250980392, 1)
+coat_shade = Color(0.698039216, 0.713725490, 0.749019608, 1)
+mane_line = Color(0.160784314, 0.160784314, 0.196078431, 1)
 iris_color = Color(0.1882352941, 0.6666666667, 0.7372549020, 1)
+eyeshadow_color = Color(0.214, 0.484, 0.504, 0.14)
+flank_mark = ExtResource("2_mark")
 notice_distance = 4.0
 ai_profile = "res://world/ai/characters/zecora.json"

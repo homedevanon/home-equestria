@@ -107,10 +107,15 @@ const SHOW_OVERCAST_EXPOSURE := 0.97
 const SHOW_HAZE := Color(0.70, 0.82, 0.92)
 ## Night: dark indigo and violet, so the moon, the street lamps and the yellow windows carry it (dev 27 Dec, evening). v0.5.1 had the
 ## bright lilac night of the show: fill (0.66, 0.55, 0.86) x 0.80, haze (0.37, 0.27, 0.60), room (0.863, 0.696, 1.225).
-const SHOW_NIGHT_FILL := Color(0.50, 0.39, 0.72)
+## dev 29 Dec: "less purple at night": a cool midnight blue, as bright as the violet it replaces. The violet (SHOW_DUSK_*) still lies
+## under sunset and the blue hour; the blue comes in as that hour ends (deep_night). Rollback: give both the same values.
+const SHOW_DUSK_FILL := Color(0.50, 0.39, 0.72)
+const SHOW_DUSK_HAZE := Color(0.17, 0.12, 0.33)
+const SHOW_DUSK_OVERCAST := Color(0.37, 0.35, 0.60)
+const SHOW_NIGHT_FILL := Color(0.362, 0.447, 0.646)
 const SHOW_NIGHT_ENERGY := 0.40
-const SHOW_NIGHT_HAZE := Color(0.17, 0.12, 0.33)
-const SHOW_NIGHT_OVERCAST := Color(0.37, 0.35, 0.60)
+const SHOW_NIGHT_HAZE := Color(0.116, 0.155, 0.252)
+const SHOW_NIGHT_OVERCAST := Color(0.310, 0.378, 0.535)
 const SHOW_TWILIGHT_FILL := Color(0.62, 0.47, 0.80)
 const SHOW_TWILIGHT_ENERGY := 0.06
 const SHOW_TWILIGHT_HAZE := Color(0.45, 0.27, 0.50)
@@ -118,14 +123,31 @@ const SHOW_TWILIGHT_HAZE := Color(0.45, 0.27, 0.50)
 const SHOW_VIBRANCE := 1.14
 ## Rooms by day: the old brightness, without the blue.
 const SHOW_ROOM := Color(0.700, 0.625, 0.550)
-## How the show light meets the clouds: white tops, a pale cool underside. Their shapes are Better Clouds' own in both styles
-## (dev 27 Dec: the round flat puffs, the fair-sky thinning and the curls of v0.5.1 are gone).
-const SHOW_CLOUD_LIGHT := {&"cloud_under_light": 2.6, &"cloud_under_cool": 0.0, &"cloud_inner_tint": Vector3(1.50, 1.48, 1.72), &"cloud_crevice": 0.42}
+## How the show light meets the clouds: soft white tops over a cool, gently shaded underside. Their shapes are Better Clouds' own in
+## both styles (dev 27 Dec: the round flat puffs, the fair-sky thinning and the curls of v0.5.1 are gone).
+## dev 29 Dec: "blown out and white, and the bottoms are wrong". The underside took 2.6 times its light, more than the top, and the
+## inside of a cloud 1.5 times: one flat white mass, beige below, and brighter still at sunset. Now the base is always the darker side.
+## This set is the low sun's and the night's: rose tops, mauve below. Before: 2.6, 0.0, (1.50, 1.48, 1.72), 0.42 and nothing else.
+const SHOW_CLOUD_LIGHT := {&"cloud_under_light": 1.55, &"cloud_under_cool": 0.8, &"cloud_inner_tint": Vector3(0.98, 0.96, 1.62), &"cloud_crevice": 0.35,
+	&"cloud_crevice_tint": Color(0.90, 0.80, 1.0), &"cloud_sunset_cool": 0.55,
+	&"cloud_low_gold": Vector3(0.50, 0.16, 0.09), &"cloud_low_ember": Vector3(0.44, 0.10, 0.08)}
 ## Better Clouds' shadow on the land in Show Style; its own values are made for the realistic light.
 const SHOW_CLOUD_SHADE := {&"shade_tint": Color(0.74, 0.81, 0.88), &"shade_back": 0.0, &"overcast_dim": 0.12, &"overcast_desat": 0.12}
 const REAL_DAY_SKY := {&"day_zenith": Color(0.18, 0.38, 0.78), &"day_horizon": Color(0.62, 0.78, 0.95)}
-## A room at night without a lamp: violet moonlight that still shows the room, as in the show; was a dim grey.
-const SHOW_ROOM_NIGHT := Color(0.60, 0.485, 0.85)
+## The dome on a clear day (dev 29 Dec: brighter, cleaner blue), over the day colours while the sun is well up: whole from 08:00 to
+## 16:00, gone before 07:00, after 17:00, under cloud, in fog and in snowfall. So the low sun, the night and the weather keep their
+## skies, and the light on the land does not move. Rollback: CLEAR_SKY = false.
+const CLEAR_SKY := true
+# dev 29 Dec, later: lighter and airier, less cobalt. Before: (0.35, 0.60, 0.895) and (0.66, 0.805, 0.92).
+const SHOW_CLEAR_SKY := {&"day_zenith": Color(0.453, 0.682, 0.93), &"day_horizon": Color(0.745, 0.875, 0.974)}
+const REAL_CLEAR_SKY := {&"day_zenith": Color(0.152, 0.405, 0.89), &"day_horizon": Color(0.642, 0.818, 0.99)}
+## The clouds under the clear day's dome, and under a grey sky: a lid of cloud is lit from above only, and with the sunny values it
+## went as dark as a storm. (_write_day_sky mixes the three sets.)
+const SHOW_CLEAR_CLOUD := {&"cloud_under_light": 1.65, &"cloud_under_cool": 0.8, &"cloud_inner_tint": Vector3(0.90, 1.03, 1.36), &"cloud_crevice": 0.6, &"cloud_crevice_tint": Color(0.72, 0.80, 0.95)}
+const SHOW_GREY_CLOUD := {&"cloud_under_light": 2.25, &"cloud_under_cool": 0.0, &"cloud_inner_tint": Vector3(1.16, 1.22, 1.40), &"cloud_crevice": 0.5, &"cloud_crevice_tint": Color(0.72, 0.80, 0.95)}
+## A room at night without a lamp: blue moonlight that still shows the room (dev 29 Dec; violet before, and still so at dusk).
+const SHOW_ROOM_DUSK := Color(0.60, 0.485, 0.85)
+const SHOW_ROOM_NIGHT := Color(0.442, 0.545, 0.782)
 
 # --- Look overhaul, stage 1: light and air (dev 2026-11-10) -------------------
 ## The moods the old rules got wrong, measured on the baseline sheets
@@ -208,6 +230,9 @@ const LOOK_BOUNCE_RISE := 0.45
 ## 1 at the heart of the blue hour (sun a little under the horizon), 0 by day and in full night.
 static func twilight_amount(elevation: float) -> float:
 	return smoothstep(-0.50, -0.20, elevation) * (1.0 - smoothstep(-0.10, 0.10, elevation))
+
+## 0 by day, at sunset and in the blue hour, 1 when that hour is over (about 20:25 to 03:35).
+static func deep_night(elevation: float) -> float: return 1.0 - smoothstep(-0.50, -0.24, elevation)
 
 # --- Regional look ----------------------------------------------------------
 ## Biome presets select lighting_profiles.json entries. The same painted weights that
@@ -797,14 +822,26 @@ func _refresh_season_mix() -> void:
 	_grade_fog = Color.WHITE.lerp(g.get("fog", Color.WHITE), w)
 	_grade_saturation = lerpf(1.0, float(g.get("saturation", 1.0)), w)
 	_grade_sun_drop = deg_to_rad(float(g.get("sun_drop_deg", 0.0)))
+	_write_day_sky()
+
+
+## How much of the clear day's dome is out, 0..1 (CLEAR_SKY).
+var _clear_sky := 0.0
+## How much of the grey day's cloud light, 0..1 (SHOW_GREY_CLOUD): by day only.
+var _grey_sky := 0.0
+
+## The dome by day: the style's colours, the season's tint over them, and the clear day's lift on top.
+func _write_day_sky() -> void:
 	if _sky_material == null: return
-	var neutral := not g.has("zenith") and not g.has("horizon")
-	if neutral and _sky_palette_base.is_empty(): return
 	for key: String in ["zenith", "horizon"]:
 		var param := StringName("day_" + key)
 		var base := _sky_palette_default(param)
-		var target: Color = g.get(key, base)
-		_sky_param(param, base.lerp(target, float(g.get(key + "_mix", 0.0)) * w))
+		var clear: Color = (SHOW_CLEAR_SKY if SHOW_LOOK else REAL_CLEAR_SKY)[param]
+		var target: Color = season_grade.get(key, base)
+		var tinted := base.lerp(target, float(season_grade.get(key + "_mix", 0.0)) * _season_climate)
+		_sky_param(param, (tinted + (clear - base) * _clear_sky).clamp())
+	if SHOW_LOOK:
+		for key: StringName in SHOW_CLEAR_CLOUD: _sky_param(key, lerp(lerp(SHOW_CLOUD_LIGHT[key], SHOW_CLEAR_CLOUD[key], _clear_sky), SHOW_GREY_CLOUD[key], _grey_sky))
 
 
 func _sky_palette_default(param: StringName) -> Color:
@@ -1017,6 +1054,7 @@ func _apply_time() -> void:
 	if _grade_sun_drop != 0.0: sun_dir = sun_dir.rotated(Vector3.RIGHT, _grade_sun_drop)
 	var night := 1.0 - daylight
 	var twilight := twilight_amount(TimeOfDay.sun_elevation()) * night if LOOK_MOODS else 0.0
+	var deep := deep_night(TimeOfDay.sun_elevation())
 	# The sunset glow that reaches land, haze and dome: less under cloud.
 	var glow := golden * (1.0 - weather_overcast * LOOK_OVERCAST_GOLDEN_CUT) if LOOK_MOODS else golden
 
@@ -1051,12 +1089,19 @@ func _apply_time() -> void:
 	if _sky_material != null:
 		_sky_param(&"daylight", maxf(daylight, twilight * LOOK_TWILIGHT_SKY))
 		_sky_param(&"golden", glow)
+		var clear := smoothstep(0.22, 0.42, TimeOfDay.sun_elevation()) * (1.0 - clampf(maxf(weather_overcast, maxf(weather_fog, weather_snow)), 0.0, 1.0)) if CLEAR_SKY else 0.0
+		clear = snappedf(clear, 0.02)   # each write draws the reflection map again
+		var grey := snappedf(clampf(weather_overcast, 0.0, 1.0) * daylight, 0.05) if SHOW_LOOK else 0.0
+		if clear != _clear_sky or grey != _grey_sky:
+			_clear_sky = clear
+			_grey_sky = grey
+			_write_day_sky()
 		# No stars through cloud or snowfall.
 		if LOOK_MOODS: _sky_param(&"star_brightness", 1.4 * (1.0 - clampf(weather_overcast * 1.25, 0.0, 1.0)))
 		# Never fully dark: the night sky has to stay readable enough to walk by.
 		_sky_param(&"exposure", lerpf(0.55, 1.0, maxf(daylight, twilight * 0.6)))
 
-	var fog_color := (SHOW_NIGHT_HAZE if SHOW_LOOK else FOG_NIGHT_COLOR).lerp(SHOW_HAZE if SHOW_LOOK else FOG_DAY_COLOR, daylight)
+	var fog_color := (SHOW_DUSK_HAZE.lerp(SHOW_NIGHT_HAZE, deep) if SHOW_LOOK else FOG_NIGHT_COLOR).lerp(SHOW_HAZE if SHOW_LOOK else FOG_DAY_COLOR, daylight)
 	fog_color = fog_color.lerp(SHOW_TWILIGHT_HAZE if SHOW_LOOK else LOOK_TWILIGHT_HAZE, twilight * 0.8)
 	fog_color = fog_color.lerp(FOG_GOLDEN_COLOR, glow * 0.75) * _pcol("fog_tint") * _grade_fog
 	env.fog_light_color = fog_color
@@ -1119,13 +1164,13 @@ func _apply_time() -> void:
 
 	# The boost of the small presets made up for AgX; with true colours it would burn the walls white.
 	var ambient_boost: float = 1.0 if SHOW_LOOK else float(Quality.get_value("ambient_boost", 1.0))
-	var ambient_color := (SHOW_NIGHT_FILL if SHOW_LOOK else AMBIENT_NIGHT_COLOR).lerp(SHOW_FILL if SHOW_LOOK else AMBIENT_DAY_COLOR, daylight)
+	var ambient_color := (SHOW_DUSK_FILL.lerp(SHOW_NIGHT_FILL, deep) if SHOW_LOOK else AMBIENT_NIGHT_COLOR).lerp(SHOW_FILL if SHOW_LOOK else AMBIENT_DAY_COLOR, daylight)
 	# Region colour remains strong by day, subtler at night so dark-biome tints
 	# cannot erase the common visibility floor.
 	var ambient_tint := Color.WHITE.lerp(_pcol("ambient_tint"), lerpf(0.25, 1.0, daylight))
 	# The fill as the old rules had it. House interiors and the far window cards (interior_light)
 	# keep reading this one, so rooms and lit windows look as they did.
-	var legacy_ambient := (SHOW_ROOM_NIGHT.lerp(SHOW_ROOM / AMBIENT_DAY_ENERGY, daylight) if SHOW_LOOK else ambient_color).lerp(AMBIENT_GOLDEN_COLOR, golden * 0.6) * ambient_tint * _grade_ambient
+	var legacy_ambient := (SHOW_ROOM_DUSK.lerp(SHOW_ROOM_NIGHT, deep).lerp(SHOW_ROOM / AMBIENT_DAY_ENERGY, daylight) if SHOW_LOOK else ambient_color).lerp(AMBIENT_GOLDEN_COLOR, golden * 0.6) * ambient_tint * _grade_ambient
 	var base_energy := lerpf(
 		SHOW_NIGHT_ENERGY if SHOW_LOOK else AMBIENT_NIGHT_ENERGY, SHOW_FILL_ENERGY if SHOW_LOOK else AMBIENT_DAY_ENERGY, daylight) * lerpf(1.0, ambient_boost, daylight) * lerpf(clampf(_pmul("ambient_mul"), 0.95, 1.10), _pmul("ambient_mul"), daylight)
 	if SHOW_LOOK: base_energy *= lerpf(1.0, SHOW_GOLDEN_FILL_MUL, glow)
@@ -1144,7 +1189,7 @@ func _apply_time() -> void:
 	env.adjustment_saturation = lerpf(1.0, SHOW_VIBRANCE if SHOW_LOOK else 1.22, daylight) * _pmul("saturation") * lerpf(1.0, LOOK_OVERCAST_SATURATION if LOOK_MOODS else 0.78, weather_overcast) * _grade_saturation * _saturation_setting()
 	if LOOK_MOODS:
 		# Cloud cover: cooler and a little dimmer, but still coloured light.
-		env.ambient_light_color = env.ambient_light_color.lerp((SHOW_NIGHT_OVERCAST if SHOW_LOOK else LOOK_OVERCAST_FILL_NIGHT).lerp(SHOW_OVERCAST_FILL if SHOW_LOOK else LOOK_OVERCAST_FILL_DAY, daylight), weather_overcast * 0.6)
+		env.ambient_light_color = env.ambient_light_color.lerp((SHOW_DUSK_OVERCAST.lerp(SHOW_NIGHT_OVERCAST, deep) if SHOW_LOOK else LOOK_OVERCAST_FILL_NIGHT).lerp(SHOW_OVERCAST_FILL if SHOW_LOOK else LOOK_OVERCAST_FILL_DAY, daylight), weather_overcast * 0.6)
 		env.ambient_light_energy *= lerpf(1.0, lerpf(LOOK_OVERCAST_FILL_ENERGY, SHOW_OVERCAST_FILL_ENERGY, daylight) if SHOW_LOOK else LOOK_OVERCAST_FILL_ENERGY, weather_overcast)
 		_exposure = lerpf(1.0, SHOW_OVERCAST_EXPOSURE if SHOW_LOOK else LOOK_OVERCAST_EXPOSURE, weather_overcast * (1.0 - weather_sun)) * (1.0 + (SHOW_GOLDEN_EXPOSURE if SHOW_LOOK else LOOK_GOLDEN_EXPOSURE) * glow)
 		if SHOW_LOOK: _exposure *= lerpf(1.0, SHOW_DAY_EXPOSURE, daylight)

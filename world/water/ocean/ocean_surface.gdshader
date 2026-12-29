@@ -15,6 +15,8 @@ render_mode blend_mix, depth_draw_always, cull_back, diffuse_burley, specular_sc
 // node's range, so neighbouring nodes of different lods meet without cracks, and the quadtree is
 // fixed in the world, so nothing swims.
 
+#include "res://world/water/water_surface.gdshaderinc"
+
 #define SHORE_GRAVITY 9.81
 #define SHORE_TAU 6.28318530718
 #define SHORE_BEACH_SLOPE 0.066
@@ -376,6 +378,9 @@ void fragment() {
 	d *= amplitude;
 	vec2 slopes = vec2(d.x / max(d.z + 1.0, 0.2), d.y / max(d.w + 1.0, 0.2));
 	float jac = (d.z + 1.0) * (d.w + 1.0);
+	// Small ripples near the eye, the same as on rivers and lakes.
+	float ripple_fade = ripple_near(footprint);
+	if (ripple_fade > 0.0) slopes += ripple_join(texture(ocean_derivatives[3], ripple_uv_a(lag)), texture(ocean_derivatives[3], ripple_uv_b(lag)), vec2(1.0)).xy * ripple_fade;
 
 	// base normal: large shoreline waves (per-vertex) perturbed by FFT detail (reoriented normal mapping)
 	vec3 sn = clamp(v_shore_n, vec3(-1.0), vec3(1.0)) + vec3(0.0, 1e-3, 0.0);
@@ -413,11 +418,10 @@ void fragment() {
 	// stylized: troughs a shade darker, crests a shade lighter (two soft steps)
 	float tone = smoothstep(-0.5, -0.1, v_height) * 0.5 + smoothstep(0.2, 0.7, v_height) * 0.5;
 	col *= mix(0.84, 1.1, tone);
-	// sky reflection at grazing angles, in two crisp bands (cel look) instead of a smooth Fresnel
+	// sky reflection toward grazing angles
 	vec3 nv = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
 	float fres = pow(1.0 - sat(dot(nv, VIEW)), 3.0);
-	float bands = smoothstep(0.16, 0.2, fres) * 0.45 + smoothstep(0.42, 0.46, fres) * 0.55;
-	col = mix(col, sky_tint, bands * reflection_strength);
+	col = mix(col, sky_tint, water_sky(fres) * reflection_strength);
 	col = mix(col, foam_color, foam);
 	if (debug_mode == 1) {
 		col = vec3(sat(d.x * 4.0 + 0.5), sat(d.y * 4.0 + 0.5), 0.3);
@@ -440,16 +444,11 @@ void fragment() {
 	ALPHA *= 1.0 - smoothstep(0.05, 0.6, v_ground - v_height);
 }
 
-// ------------------------------------------------------------ light: cel bands + a hard sun glint
+// ------------------------------------------------------------ light: soft shade + a hard sun glint
 
 void light() {
-	float ndl = dot(NORMAL, LIGHT);
-	// three bands like the cel-shaded world; water never goes fully dark in its own shade
-	float band = ndl > 0.35 ? 1.0 : (ndl > 0.0 ? 0.72 : 0.48);
-	DIFFUSE_LIGHT += band * ATTENUATION * LIGHT_COLOR / PI;
-	vec3 H = normalize(VIEW + LIGHT);
-	float spec = pow(max(dot(NORMAL, H), 0.0), glint_power);
-	float glint = smoothstep(0.25, 0.45, spec) * step(0.0, ndl);
+	DIFFUSE_LIGHT += water_shade(dot(NORMAL, LIGHT)) * ATTENUATION * LIGHT_COLOR / PI;
+	float glint = water_sparkle(NORMAL, VIEW, LIGHT, glint_power, LIGHT_COLOR);
 	// SPECULAR_AMOUNT is 0.16 x the fragment's SPECULAR (0 on foam)
 	SPECULAR_LIGHT += glint * glint_strength * (SPECULAR_AMOUNT / 0.16) * ATTENUATION * LIGHT_COLOR;
 }

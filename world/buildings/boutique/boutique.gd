@@ -24,6 +24,7 @@ static func attach(existing: Node3D) -> Node3D:
 	if RANGE_KIT_PIECES:
 		for node: Node in runtime.interior.find_children("*", "GeometryInstance3D", true, false):
 			var visual := node as GeometryInstance3D
+			if visual.name == &"StoneRamp": continue   # the doorstep is seen from the street
 			if visual.visibility_range_end <= 0.0: visual.visibility_range_end = KIT_RANGE
 	# Combine stationary pieces. Bed metadata and the moving leaf keep their own frames.
 

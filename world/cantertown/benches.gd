@@ -4,6 +4,13 @@ extends RefCounted
 const SEAT := preload("res://world/life/seat.gd")
 const WAKE := 64.0
 const RELEASE := 98.0
+## Three benches that stood half in a raised lawn or with one end in the air: how far each moves to its right, up and
+## to its front, in metres. By their place in the plan (tools/props/audit_town_props.gd --town=cantertown --suggest).
+const FITS := {
+	33: Vector3(.25,-.033,.75),
+	144: Vector3(0,-.09,0),
+	167: Vector3(-1.,-.184,.5),
+}
 var parent: Node3D
 var benches: Array[StaticBody3D] = []
 var active := {}
@@ -11,11 +18,22 @@ var last := Vector3.INF
 var depth: float
 var top: float
 
+## The same places for the solid benches here and the drawn ones (gardens.gd), whose list starts at `first`.
+static func fitted(poses: PackedFloat32Array, first := 0) -> PackedFloat32Array:
+	var out := poses.duplicate()
+	for id: int in FITS:
+		var n := (first+id)*7
+		var step := Basis(Vector3.UP,out[n+3])*(FITS[id] as Vector3)
+		out[n] += step.x
+		out[n+1] += step.y
+		out[n+2] += step.z
+	return out
+
 func _init(site: Node3D, supports: Node3D) -> void:
 	parent = Node3D.new()
 	parent.name = "Benches"
 	site.add_child(parent)
-	var poses: PackedFloat32Array = supports.get_meta("bench_poses")
+	var poses: PackedFloat32Array = fitted(supports.get_meta("bench_poses"))
 	top = supports.get_meta("bench_height")
 	depth = supports.get_meta("bench_depth")
 	var width: float = supports.get_meta("bench_width")

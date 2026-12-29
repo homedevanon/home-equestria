@@ -32,6 +32,7 @@ uniform float cap_line = 700.0;
 uniform bool painted_fields = false;
 // Realism Style has the plain far land of v0.5.0.
 #include "res://world/look/look_switch.gdshaderinc"
+#include "res://world/terrain/show_lawn.gdshaderinc"
 uniform bool grass_variety = false;  // the near ground's grass variety tint (gaea_fragment)
 uniform float sink_base = 2.5;
 uniform float sink_per_km = 3.0;
@@ -96,8 +97,6 @@ vec3 far_land_cover(vec3 albedo, vec4 lc, vec3 p, float rockw) {
 // The distant survey stores bank and rock cover directly. Individual paths,
 // streets and field borders live in the full-resolution control pages.
 vec3 far_fields(vec3 col, vec2 xz, float bank, float rock, float slope_up) {
-	const vec3 lawn = vec3(.195, .500, .090);
-	const vec3 light_lawn = vec3(.400, .650, .115);
 	const vec3 luma = vec3(.2126, .7152, .0722);
 	float flat_ = smoothstep(.80, .93, slope_up);
 	float wild = show_wild(xz);
@@ -106,8 +105,8 @@ vec3 far_fields(vec3 col, vec2 xz, float bank, float rock, float slope_up) {
 		float broad = .80*lc_broad(xz/95.0+5.0)+.20*lc_broad(xz/31.0+23.0);
 		float light_ = smoothstep(.46, .72, broad);
 		float deep = 1.0-smoothstep(.28, .50, broad);
-		float tone = clamp(dot(col,luma)/dot(lawn,luma),.90,1.30);
-		vec3 green = mix(lawn,light_lawn,light_*.30)*mix(1.0,.93,deep)*mix(1.0,tone,.35);
+		float tone = clamp(dot(col,luma)/dot(SL_PAINT,luma),.90,1.30);
+		vec3 green = mix(SG_LAWN,SG_LAWN_LIGHT,light_*.30)*mix(1.0,.93,deep)*mix(1.0,tone,.35);
 		col = mix(col,green,grass*.94*flat_);
 	}
 	float woodland = wild*(1.0-rock)*flat_;

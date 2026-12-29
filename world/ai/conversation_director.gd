@@ -75,6 +75,8 @@ const INTENTS := preload("res://world/ai/director_intents.gd")
 const HOLDS := preload("res://world/ai/director_holds.gd")
 const CONTACTS := preload("res://world/ai/director_contacts.gd")
 const PROMPTS := preload("res://world/ai/director_prompts.gd")
+## What the player wrote about his looks (/persona, /look): added here, behind any prompt builder.
+const PERSONA := preload("res://world/ai/player_persona.gd")
 const GROUP_TURNS := preload("res://world/ai/director_group.gd")
 const COMPANY := preload("res://world/ai/director_company.gd")
 const SPEECH_INPUT := preload("res://world/ai/director_speech_input.gd")
@@ -579,7 +581,8 @@ func _cone_listener() -> String:
 
 ## Everything the model needs about right now, as a short block after the persona.
 func situation_block(id: String) -> String:
-	return _prompts.situation_block(id)
+	var seen := PERSONA.note_line(PERSONA.world_of(self))
+	return _prompts.situation_block(id) + ("" if seen.is_empty() else "\n" + seen)
 
 
 func _anon_pony_line() -> String:
@@ -602,8 +605,18 @@ func _program_request(id:String)->bool:
 	return companion_brain!=null and companion_brain.has_method("authoring_turn") and companion_brain.authoring_turn(id)
 
 
+## The persona behind the player-body line. A group request has no situation block, so the passing
+## note follows the persona there.
+func _with_looks(prompt: String, group_request: bool) -> String:
+	if not is_inside_tree(): return prompt
+	var lasting := PERSONA.persona_line(get_tree())
+	var passing := PERSONA.note_line(PERSONA.world_of(self)) if group_request else ""
+	return prompt if lasting.is_empty() and passing.is_empty() else PERSONA.behind_body(prompt, _anon_pony_line(), [lasting, passing])
+
+
 func system_prompt(id: String) -> String:
 	var prompt: String = _prompts.system_prompt(id,true) if _program_request(id) else _prompts.system_prompt(id)
+	prompt = _with_looks(prompt, false)
 	if companion_brain != null: prompt += companion_brain.instructions(id,false)
 	# Plain speech (slop_check.gd): its line goes just before the length line, which stays last.
 	if SLOP.enabled():
@@ -723,7 +736,7 @@ func handle_direction(target: Dictionary, text: String) -> void:
 ## Text the player said (from STT or typed): answer it if someone is in earshot.
 func handle_text(text: String) -> void:
 	text = text.strip_edges()
-	if text == "": return
+	if text == "" or PERSONA.typed(self, text): return
 	if floor_held():
 		_held_text = text
 		return
@@ -2215,7 +2228,7 @@ func _ambient_audible(ids: Array, distance: float) -> bool:
 
 
 func _group_prompt() -> String:
-	return _prompts._group_prompt() + (str(companion_brain.instructions("",true)) if companion_brain != null else "")
+	return _with_looks(_prompts._group_prompt(), true) + (str(companion_brain.instructions("",true)) if companion_brain != null else "")
 
 
 func _on_group_reply(text: String, error: String, turn: int) -> void:

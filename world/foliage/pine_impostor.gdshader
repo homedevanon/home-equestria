@@ -2,8 +2,6 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_disabled;
 #include "res://world/seasons/season.gdshaderinc"
 #include "res://world/foliage/pine_lod.gdshaderinc"
-#include "res://world/look/show_wild.gdshaderinc"
-#include "res://world/look/look_switch.gdshaderinc"
 
 // The atlas contains premultiplied sRGB. Divide after the mip filter so
 // needles keep their colour even when only a fraction of a pixel wide.
@@ -21,7 +19,9 @@ varying flat float tint;
 varying flat float slope;
 varying flat float shade;
 varying flat float falloff;
-varying flat float tamed;   // show look (v0.5.1): 1 outside the dark woods
+varying flat float painted;   // 1 = a fir of the mountain city: up close a painted model (gardens.gd), in both styles
+const vec3 CITY_FIR = vec3(.076,.400,.232);   // its mean paint, fitted like FIR_DEEP
+varying flat vec4 card;   // normal and paint, as the real crown (pine_lod.gdshaderinc)
 
 float grid_base(vec2 pos, float stride) {
 	vec2 grid = (pos-height_origin)/stride;
@@ -56,11 +56,12 @@ float root_drop(vec3 foot, vec3 eye) {
 void vertex() {
 	vec3 foot = MODEL_MATRIX[3].xyz;
 	float height = MODEL_MATRIX[1].y;
-	tamed = (1. - show_wild(foot.xz)) * show_look;
 	vec3 eye = MAIN_CAM_INV_VIEW_MATRIX[3].xyz;
 	vec3 direction = eye - foot;
 	float d = length(direction);
 	float species = INSTANCE_CUSTOM.x;
+	painted = step(.5,species);
+	card = painted > .5 ? vec4(fir_normal(foot,eye,.5),1.) : fir_card(foot,eye);
 	float mix_id = fir_hash(foot.xz);
 	float limit = species < .5 ? fir_switch(foot.xz) : city_near;
 	float end = reach * (.82 + .18*fir_hash(foot.zx+5.71));
@@ -96,14 +97,19 @@ void fragment() {
 	vec3 needles = min(vec3(1.),sample_.rgb/max(.018,sample_.a));
 	needles = pow(needles,vec3(2.2))*shade;
 	vec3 color = needles * mix(vec3(.74,.84,.99),vec3(1.16,1.04,.81),tint);
-	// The show's firs are clean teal greens, never black: the photo only says where a branch is light or deep.
-	float deep = smoothstep(0., .11, dot(color, vec3(.3, .6, .1)));
-	color = mix(color, mix(vec3(.030,.205,.125), vec3(.085,.395,.225), deep)*mix(.90,1.12,tint), .85*tamed);
+	color *= card.w;
+	if (painted > .5) {
+		// The photo only says where a branch is light or deep, and what is trunk.
+		float light_ = smoothstep(0.,.11,dot(needles,vec3(.3,.6,.1)));
+		float wood = smoothstep(.004,.020,needles.r-needles.g);
+		color = mix(CITY_FIR*mix(.80,1.40,light_)*mix(.95,1.05,tint),color,wood);
+	}
 	float tips = smoothstep(.03,.76,1.-UV.y+.23*slope);
-	color = mix(color,vec3(.73,.844,.92),tips*smoothstep(.10,.88,season_snow_cover)*.90);
+	float snow = tips*smoothstep(.10,.88,season_snow_cover)*.90;
+	color = mix(color,vec3(.73,.844,.92),snow);
 	float side = (UV.x-.5)*1.55;
-	NORMAL = normalize((VIEW_MATRIX*vec4(.12,.97,.21,0.)).xyz+vec3(side,0.,0.));
+	NORMAL = normalize((VIEW_MATRIX*vec4(mix(card.xyz,vec3(.12,.97,.21),snow),0.)).xyz+vec3(side,0.,0.));
 	ALBEDO = color*(1.-.24*season_wetness);
 	ROUGHNESS = .9;
-	EMISSION = color*(.04+.085*sky_daylight);
+	EMISSION = color*(.04+.085*sky_daylight)*(1.-painted);
 }

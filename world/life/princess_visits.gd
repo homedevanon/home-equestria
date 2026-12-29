@@ -6,7 +6,7 @@ extends Node
 ## player so he notices her. She comes up to him and speaks first, stays while they talk, then
 ## checks up on a few nearby ponies ("they like to check up on their subjects") and flies off.
 ## She is spawned only for the visit; pony_population skips her meanwhile (`visiting`).
-## F12 starts a visit now (Celeste by day, Luna by night), for testing.
+## Shift+F12 starts a visit now (Celeste by day, Luna by night), for testing.
 
 signal welcome_arrival(actor:Node3D,hall:Node3D)
 const CONFIG := preload("res://world/population/pony_population_config.gd")
@@ -43,7 +43,7 @@ func setup(host: Node) -> void:
 	game = host
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F12 and visit.is_empty() and preload("res://world/dev_tools.gd").enabled():
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F12 and event.shift_pressed and visit.is_empty() and preload("res://world/dev_tools.gd").enabled():
 		var clock := get_node_or_null("/root/TimeOfDay")
 		start("luna" if clock != null and clock.is_night() else "celeste")
 

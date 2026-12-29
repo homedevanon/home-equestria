@@ -2,6 +2,9 @@ extends RefCounted
 
 const OWN_END := &"far_cap_own_end"
 const SHELLS := [&"Shell", &"Exterior", &"spa_shell", &"ZecoraHut_shell", &"SchoolhouseShell"]
+## Parts of the schoolhouse's outside that stand in one branch with its furniture (classroom.gd), and how far
+## they are drawn: 0 = as far as its walls. The room's short range took them away at 40 to 50 m.
+const SCHOOL_OUTSIDE := {&"Roof": 0.0, &"DoorCanopy": 600.0, &"Door": 220.0, &"SchoolSign": 82.0}
 
 ## Do not lengthen a hand-authored cutoff or split a pair of LODs. FarLandscape
 ## reads each object's own range again whenever the player changes quality.
@@ -25,6 +28,28 @@ static func detail(view: GeometryInstance3D, distance: float) -> void:
 	# The global cap is reapplied on a quality change. Keep its own-end
 	# record in step even if the current view range is already shorter.
 	_limit(view, distance)
+
+static func _span(view: MeshInstance3D) -> float:
+	var size := view.mesh.get_aabb().size * view.global_basis.get_scale().abs()
+	return size[size.max_axis_index()]
+
+## The walls of a landmark.
+static func shell_reach(view: MeshInstance3D) -> float:
+	return maxf(1000., _span(view) * 60.)
+
+## Metres for a part of SCHOOL_OUTSIDE, -1 for everything else: only what stands directly under
+## SchoolInterior or its Building counts, not any other node of that name.
+static func school_outside(view: Node) -> float:
+	var part := view
+	var at := view.get_parent()
+	while at != null and at.name != &"SchoolInterior":
+		if at.name != &"Building": part = at
+		at = at.get_parent()
+	if at == null or not SCHOOL_OUTSIDE.has(part.name): return -1.0
+	var metres: float = SCHOOL_OUTSIDE[part.name]
+	if metres > 0.0: return metres
+	var walls := part.get_parent().get_node_or_null(^"SchoolhouseShell") as MeshInstance3D
+	return shell_reach(walls) if walls != null and walls.mesh != null else 1000.0
 
 ## A shared size band for identical props keeps the batch key independent
 ## of placement and yaw. The budget adds the reach of the entire group.
@@ -52,10 +77,11 @@ static func prop_range(view: MeshInstance3D, town: Node3D) -> void:
 	if shell or (view.name == &"Mesh1" and span > 10.):
 		# The landmark exception belongs to _quality_changed.
 		if view.get_parent().name not in [&"goldenoaklibrary_01", &"rarityboutique_01"]:
-			detail(view, maxf(1000., span * 60.))
+			detail(view, shell_reach(view))
 		return
 	if room:
-		detail(view, 38. + size.length() * .5)
+		var outside := school_outside(view)
+		detail(view, outside if outside > 0. else 38. + size.length() * .5)
 	elif sale:
 		detail(view, clampf(72. * span, 38., 100.))
 	elif view.name != &"Bunting" and span <= 10.:

@@ -1,63 +1,182 @@
 extends "res://world/characters/hybrid_mare/hybrid_mare.gd"
-## The complete original striped Zecora is the only visible pony. The established
-## locomotion/interaction rig remains an invisible driver, never a replacement skin.
-const ASSET := preload("res://world/characters/zecora/source_asset.gd")
-var native_model: Node3D
-var native_skeleton: Skeleton3D
-var _native_pairs: Array[Vector2i] = []
-var _native_offsets: Array[Transform3D] = []
-var _native_faces: Array[MeshInstance3D] = []
+## Painted coat and goldwork on the standard body, face and hair rigs.
 
-func _attach_devkit_hair() -> void:
-	pass # The source includes her own mane, tail, ears, rings and complete face.
+@export var body_pattern: Texture2D
+@export var head_pattern: Texture2D
+@export var jewelry_scene: PackedScene
 
-func _redress() -> void:
-	# Public shading presets only dress the invisible driver. Native Source textures
-	# (stripes, jewelry and iris artwork) retain their own materials and UVs.
-	super._redress()
-	_near_waiting = false
-	if _model != null: _model.visible = false
-	if head != null: head.visible = false
+const SIZE := 1.035
+const EYE_TINT := preload("res://world/characters/zecora/zecora_tint.res")
+const EYE_INK := preload("res://world/characters/zecora/zecora_ink.res")
+const MUZZLE := Color("656572")
+const GOLD_LINE := Color("874619")
+const JEWELRY := [&"ZecoraEarrings", &"ZecoraNeckRings", &"ZecoraLegRings"]
+const SLEEP_FIT := preload("res://world/characters/zecora/zecora_sleep.gd")
+var _earrings: MeshInstance3D
+var _sleep_fit: SLEEP_FIT
+
 
 func _ready() -> void:
-	far_mesh_enabled = false
-	near_mesh_enabled = false
+	set_meta(&"species", identity.species)
+	set_meta(&"geometry_variant", _coat_variant())
 	super._ready()
-	_model.visible = false
-	head.visible = false
-	native_model = ASSET.scene("res://world/characters/zecora/fitted.glb").instantiate()
-	native_model.name = "OriginalStripedZecora"
-	pivot.add_child(native_model)
-	native_skeleton = native_model.find_children("*", "Skeleton3D", true, false)[0]
-	var mapping: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://world/characters/zecora/rig_map.json"))
-	for bone in native_skeleton.get_bone_count():
-		var source_name := native_skeleton.get_bone_name(bone)
-		if not mapping.has(source_name): continue
-		var driver: int = skeleton.find_bone(mapping[source_name])
-		assert(driver >= 0)
-		var driver_rest := skeleton.global_transform * skeleton.get_bone_global_rest(driver)
-		var source_rest := native_skeleton.global_transform * native_skeleton.get_bone_global_rest(bone)
-		_native_pairs.append(Vector2i(driver, bone))
-		_native_offsets.append(driver_rest.affine_inverse() * source_rest)
-	for view: MeshInstance3D in native_model.find_children("*", "MeshInstance3D", true, false):
-		if view.mesh.get_blend_shape_count() > 0: _native_faces.append(view)
-	skeleton.skeleton_updated.connect(_update_native_pose)
-	_update_native_pose()
-	set_meta("species", "zebra")
-	set_meta("source_art", "enhanced-zercora-model-source-files/SFM-zecora")
+	if skeleton == null or head == null or head.skeleton == null: return
+	set_body_scale(1.0)
+	# The stock dock borrows MareBody's material at startup. Its UVs are unrelated.
+	var dock := _model.find_child("OpenPonyDock", true, false) as MeshInstance3D
+	if dock != null and show_shading: _apply_show_shading(dock)
+	_attach_jewelry()
 
-func _update_native_pose() -> void:
-	if not is_instance_valid(native_skeleton): return
-	var into_native := native_skeleton.global_transform.affine_inverse()
-	for i in _native_pairs.size():
-		var pair := _native_pairs[i]
-		native_skeleton.set_bone_global_pose(pair.y, into_native * skeleton.global_transform * skeleton.get_bone_global_pose(pair.x) * _native_offsets[i])
-	var blink: float = 1.0 - (1.0-clampf(eye_motion.closure,0.0,1.0)) * (1.0-clampf(eye_motion.expression_closure,0.0,1.0))
-	for face in _native_faces:
-		for key in ["CloseEyesL", "CloseEyesR"]:
-			var slot: int = face.find_blend_shape_by_name(key)
-			if slot >= 0: face.set_blend_shape_value(slot, blink)
-		var jaw: int = face.find_blend_shape_by_name("JawOpen")
-		if jaw >= 0:
-			# Existing local Ponese / voice playback owns lip timing.
-			face.set_blend_shape_value(jaw, float({"X":0.0,"A":.06,"B":.15,"C":.45,"D":.7,"E":.3,"F":.1,"G":.12,"H":.25}.get(head.mouth.current_viseme, 0.0)))
+
+func set_body_scale(value: float) -> void:
+	super.set_body_scale(value * SIZE)
+
+
+func set_sim_tier(tier: int, phase: int = 0) -> void:
+	var before := sim_tier
+	super.set_sim_tier(tier, phase)
+	if before != sim_tier and _rest_frozen and _sleep_fit != null and not _far_mesh_shown and tail_motion != null:
+		tail_motion.active = true
+		_sleep_fit.resume_hair()
+
+
+func _hybrid_physics(delta: float) -> void:
+	super._hybrid_physics(delta)
+	# Leave the ordinary rig eligible for idle parking and native batching.
+	if posture != null and posture.active() and (sim_tier == SimTier.FAR or _shadow_proxy \
+			or (posture.kind == "lie_down" and posture._sleep_blend > 0.0 and posture._sleep_style in ["head_down", "side"])):
+		if _sleep_fit == null:
+			_sleep_fit = SLEEP_FIT.new()
+			_sleep_fit.bind(self)
+	elif _sleep_fit != null:
+		_sleep_fit.queue_free()
+		_sleep_fit = null
+	# An uncached FAR model cannot be built from a resting pose. While the
+	# visible fallback still wears the live hair, it needs its floor contacts.
+	if sim_tier == SimTier.FAR and tail_motion != null:
+		var live := _sleep_fit != null and not _far_mesh_shown
+		if live != tail_motion.active:
+			tail_motion.active = live
+			if live: tail_motion.reset_history()
+
+
+func _coat_variant() -> String:
+	return "zecora-portrait-v2-shading-%d" % shading_version
+
+
+func _redress() -> void:
+	# FAR and impostors bake the material colours. A new preset needs its own bake.
+	if get_meta(&"geometry_variant", "") != _coat_variant():
+		if _impostor_shown: _set_impostor(false, {})
+		refresh_geometry_variant(_coat_variant())
+	super._redress()
+
+
+func _dress_head() -> void:
+	super._dress_head()
+	if _earrings != null: _apply_show_shading(_earrings)
+	# Drawn lids normally sample the head's fill uniform. On a painted head it is white.
+	if head.show_eyes_enabled:
+		if not head._lid_coat_ready: head._ready_show_lid()
+		var shade := coat_shade() if SHADING_VERSIONS[shading_version].two_tone else Color.TRANSPARENT
+		for iris: ShaderMaterial in head._iris_materials():
+			# Mirror the coloured fan and keep the same light reflection on both eyes.
+			var side: float = iris.get_shader_parameter("nose_sign")
+			iris.set_shader_parameter("tint_mask", EYE_TINT)
+			iris.set_shader_parameter("shine_ink", EYE_INK)
+			iris.set_shader_parameter("tint_source", Vector4(.5, .5, side, 1.0))
+			iris.set_shader_parameter("iris_axis", Vector2(.6624, .694))
+			iris.set_shader_parameter("iris_scale", .62)
+			iris.set_shader_parameter("pupil_metric", Vector3(11.45, 0.0, 8.55))
+			iris.set_shader_parameter("lid_coat", coat_fill())
+			iris.set_shader_parameter("lid_coat_shade", shade)
+
+
+func _apply_show_shading(model: Node) -> void:
+	super._apply_show_shading(model)
+	var meshes: Array = [model] if model is MeshInstance3D else model.find_children("*", "MeshInstance3D", true, false)
+	for view: MeshInstance3D in meshes:
+		if view.name == &"MareBody":
+			_paint(view, body_pattern)
+		elif view.name == &"OpenPonyDock":
+			# The dark stripe continues across the dock to the painted tail stem.
+			_paint(view, null)
+		elif view.name == &"Head" or view.name == &"Ears1":
+			_paint(view, head_pattern)
+		elif view.name in JEWELRY:
+			_gild(view)
+
+
+func _paint(view: MeshInstance3D, texture: Texture2D) -> void:
+	for i in view.mesh.get_surface_count():
+		var material := view.get_active_material(i) as ShaderMaterial
+		if material == null: continue
+		# The flat preset shares the body's fill with the dock and folded wings.
+		if view.name == &"MareBody" or view.name == &"OpenPonyDock":
+			material = material.duplicate() as ShaderMaterial
+			view.set_surface_override_material(i, material)
+		# Keep lips in the snout's texture palette, so pursed speech can still
+		# lighten them on both the individual rig and the combined near face.
+		var tint := coat_line() if view.name == &"OpenPonyDock" else Color.WHITE
+		var source := view.mesh.surface_get_material(i)
+		if source != null and source.resource_name.ends_with(" Lip"):
+			tint = (Color("292734").srgb_to_linear() / MUZZLE.srgb_to_linear()).linear_to_srgb()
+		elif source != null and source.resource_name.ends_with(" Nostril"):
+			tint = (Color("262630").srgb_to_linear() / MUZZLE.srgb_to_linear()).linear_to_srgb()
+		if texture != null:
+			material.set_shader_parameter("base_texture", texture)
+			material.set_meta(&"far_coat", true)
+		material.set_shader_parameter("color", tint)
+		if SHADING_VERSIONS[shading_version].two_tone:
+			material.set_shader_parameter("shadow_color", _shade_of(tint))
+
+
+func _gild(view: MeshInstance3D) -> void:
+	for i in view.mesh.get_surface_count():
+		var material := view.get_active_material(i) as ShaderMaterial
+		if material == null: continue
+		material.set_shader_parameter("specular", Color(0.53, 0.39, 0.18, 0.61))
+		material.set_shader_parameter("fresnel", Color(0.28, 0.19, 0.08, 0.27))
+		var hull := material.next_pass as ShaderMaterial
+		if hull == null: continue
+		hull.set_shader_parameter("outline_width", outline_width * 0.32)
+		if hull.shader == OUTLINE_TINTED:
+			hull.set_shader_parameter("outline_color", GOLD_LINE)
+		else:
+			hull.set_shader_parameter("color", GOLD_LINE)
+			if SHADING_VERSIONS[shading_version].two_tone:
+				hull.set_shader_parameter("shadow_color", _shade_of(GOLD_LINE))
+
+
+## Each exported Skin names the live bones in its own vertex slot order.
+## Only the three meshes enter the tree. The export's armatures are discarded.
+func _attach_jewelry() -> void:
+	var source := jewelry_scene.instantiate()
+	for part: StringName in JEWELRY:
+		var piece := source.find_child(part, true, false) as MeshInstance3D
+		var rig: Skeleton3D = head.skeleton if part == &"ZecoraEarrings" else skeleton
+		if piece == null or piece.mesh == null or not _fits(piece.skin, rig):
+			push_error("Incompatible Zecora jewelry skin on " + String(part))
+			continue
+		var view := MeshInstance3D.new()
+		view.name = part
+		view.mesh = piece.mesh
+		view.skin = piece.skin
+		view.skeleton = NodePath("..")
+		view.set_meta(&"near_own_skin", true)
+		if rig == head.skeleton:
+			view.set_meta(&"far_head_accessory", true)
+			_earrings = view
+		rig.add_child(view)
+		if show_shading:
+			_apply_show_shading(view)
+			OUTLINE_EXCLUSION.apply_to(view, outline_width * 0.32)
+	source.free()
+
+
+static func _fits(skin: Skin, rig: Skeleton3D) -> bool:
+	if skin == null or skin.get_bind_count() == 0: return false
+	for i in skin.get_bind_count():
+		var bone := skin.get_bind_name(i)
+		if bone == &"" or rig.find_bone(bone) < 0: return false
+	return true
